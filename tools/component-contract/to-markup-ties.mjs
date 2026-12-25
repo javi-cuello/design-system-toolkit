@@ -77,7 +77,7 @@ export function tiesOf(c, library = {}, seen = new Set()) {
     if ((all[id] || {}).kind === 'graphic' && asks[id].name.value.includes('aria-label') && roleRule(asks[id].role.value) && !Object.entries(all).some(([k, e]) => k !== 'root' && ['text', 'instance', 'slot'].includes(e.kind))) { ask(id, 'aria-label', 'Label', 'string'); continue; }
     const a = asks[id], e = all[id] || {}, m = mainOf(id), own = m && reached(id) ? implicitRole(reached(id), rolesOf()) : null, rule = roleRule(a.role.value || own);
     if (e.kind === 'graphic' || (e.kind === 'instance' && !m) || !rule) continue;
-    if (!own || own !== a.role.value) for (const p of rule.requiredProps) if (!isState(p) && p !== 'aria-controls' && !a.states.stated.some((s) => s.attr.split('=')[0] === p)) ask(id, p, cap(p.slice('aria-'.length)), 'number | string');
+    if (!own || own !== a.role.value) for (const p of rule.requiredProps) if (!isState(p) && p !== 'aria-controls' && !a.states.stated.some((s) => s.attr.split('=')[0] === p)) ask(id, p, cap(p.slice('aria-'.length)), 'number');
     const by = a.name.value;
     if (!by.length || by.includes('content') || rule.nameFrom.includes('prohibited') || (out.label && out.label.to === id) || (by.includes('aria-labelledby') && named(id))) continue;
     const theirs = m && kindAsks(m).parts.root;
@@ -105,14 +105,22 @@ export function writeTies(c, ties, { children, marks, asks, propsOfPlaced, lang,
   const at = (id) => nodes.get(id) || [], names = new Set(taken), held = new Map();
   // (a copy drawn for a pointer state stands beside the rest's: the id is the rest's alone)
   const first = (id) => at(id).filter(({ y }) => ![...(y.hook || []), ...(y.attrs || [])].some(([k, v]) => k === 'data-pointer' && v.lit !== 'rest'));
+  // (a placed component whose own prop has the attribute's name: written, it would set that prop, so it is said)
+  const holds = (y, attr) => !!y.placed && propsOfPlaced(y.placed).some((p) => p.name === attr);
+  const unwritten = (y, attr) => told(`its kind: ${attr} is a prop of ${y.placed.component}'s own in code, so its element's ${attr} is not written, nor what would name it: that file's to give`);
+  // the code of a part's id, made where it has none; null where it can be given none
   const idOf = (id) => {
     if (held.has(id)) return held.get(id);
+    const own = first(id).find(({ y }) => holds(y, 'id'));
+    if (own) { unwritten(own.y, 'id'); held.set(id, null); return null; }
     const was = first(id).map(({ y }) => y.attrs.find(([k]) => k === 'id')).find(Boolean);
     let code = was && was[1].code;
     if (!code) {
       const plain = argName(id, 'Id'), name = names.has(plain) ? optionName(plain, names) : plain;
       names.add(name); made.push(name); code = lang.ref(name);
       for (const { y } of first(id)) y.attrs.push(['id', { code }]);
+      // (the input its caller's attributes go on may be given an id of its own: every tie names that one)
+      if (first(id).some(({ y }) => y.entry) && !names.has('id')) code = php ? `($attrs['id'] ?? ${code})` : `(rest.id ?? ${code})`;
     }
     held.set(id, code);
     return code;
@@ -121,7 +129,7 @@ export function writeTies(c, ties, { children, marks, asks, propsOfPlaced, lang,
   const both = (...xs) => { const l = xs.filter(Boolean); return l.length > 1 ? l.map(wrap).join(' && ') : l[0] || null; };
   // where one is drawn, beside another drawn under `on`: the conditions of its own; null where wherever that is
   const beside = (id, on) => { const each = first(id).map((x) => both(...x.on.filter((w) => !on.includes(w)))); return each.includes(null) ? null : [...new Set(each)].map((x, _, l) => (l.length > 1 ? wrap(x) : x)).join(' || '); };
-  const put = (y, attr, code, when) => { if (!y.attrs.some(([k]) => k === attr)) y.attrs.push([attr, !when ? { code } : php && !y.placed ? { code, when } : { code: `${wrap(when)} ? ${code} : ${none}` }]); };
+  const put = (y, attr, code, when) => { if (code === null || y.attrs.some(([k]) => k === attr)) return; if (holds(y, attr)) unwritten(y, attr); else y.attrs.push([attr, !when ? { code } : php && !y.placed ? { code, when } : { code: `${wrap(when)} ? ${code} : ${none}` }]); };
   /* Whether a placed part is the one that is on, as its own row's States say it (a tab's Selected): true, false, or the code
      that says so; null where its row states none. */
   const isOn = ({ y }) => {
@@ -151,10 +159,14 @@ export function writeTies(c, ties, { children, marks, asks, propsOfPlaced, lang,
   };
 
   if (ties.label && at(ties.label.to).length) for (const l of at(ties.label.from)) put(l.y, jsx ? 'htmlFor' : 'for', idOf(ties.label.to), beside(ties.label.to, l.on));
-  if (ties.pops && at(ties.pops.to).length) {
+  // (shut by the browser until its button names it: where the box or a button has a prop of its own of a name the tie takes,
+  // it is no popover, and drawn as the design draws it, never shut with nothing to open it)
+  const target = jsx ? 'popoverTarget' : 'popovertarget', stuck = ties.pops && (at(ties.pops.to).find(({ y }) => holds(y, 'popover') || holds(y, 'id')) || ties.pops.from.flatMap(({ id }) => at(id)).find(({ y }) => holds(y, target)));
+  if (stuck) told(`its kind: ${stuck.y.placed.component} has a prop of its own named as what ties a popover to its button (id, popover, ${target}), so ${partName(ties.pops.to)} is not written as a popover and stands open: opening and shutting it is the page's to give`);
+  else if (ties.pops && at(ties.pops.to).length) {
     for (const x of at(ties.pops.to)) x.y.attrs.push(['popover', { lit: 'auto' }]);
     for (const { id, action } of ties.pops.from) for (const x of at(id)) {
-      put(x.y, jsx ? 'popoverTarget' : 'popovertarget', idOf(ties.pops.to), beside(ties.pops.to, x.on));
+      put(x.y, target, idOf(ties.pops.to), beside(ties.pops.to, x.on));
       if (action) x.y.attrs.push([jsx ? 'popoverTargetAction' : 'popovertargetaction', { lit: action }]);
     }
     told(`its kind: ${partName(ties.pops.to)} is a popover, which the browser draws in the middle of the page once opened: its place beside what opens it is frontend-build's to give (anchor positioning)`);
@@ -167,9 +179,9 @@ export function writeTies(c, ties, { children, marks, asks, propsOfPlaced, lang,
     }
     if (!controls || !to.length || !asks[to[0]].name.value.includes('aria-labelledby')) continue;
     for (const t of new Set(pairs.map(([, x]) => x))) for (const x of at(t)) {
-      const mine = pairs.filter(([, y]) => y === t).map(([f, , on]) => [idOf(f), both(on, beside(f, x.on))]), sure = mine.find(([, w]) => !w) || (mine.length === 1 && mine[0]);
+      const mine = pairs.filter(([, y]) => y === t).map(([f, , on]) => [idOf(f), both(on, beside(f, x.on))]).filter(([code]) => code !== null), sure = mine.find(([, w]) => !w) || (mine.length === 1 && mine[0]);
       if (sure) put(x.y, 'aria-labelledby', ...sure);
-      else put(x.y, 'aria-labelledby', mine.reduceRight((rest, [code, w]) => `${wrap(w)} ? ${code} : ${php ? `(${rest})` : rest}`, none), null);
+      else if (mine.length) put(x.y, 'aria-labelledby', mine.reduceRight((rest, [code, w]) => `${wrap(w)} ? ${code} : ${php ? `(${rest})` : rest}`, none), null);
     }
   }
   for (const { from, to } of ties.describes) for (const x of at(from)) {

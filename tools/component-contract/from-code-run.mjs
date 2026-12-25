@@ -12,13 +12,13 @@ import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet, placedModes } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
 import { fieldsStated, statedOut, readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
-import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, heldRead, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
+import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { firstsStanding, figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
-import { markGlyph } from './from-code-marks.mjs';
+import { markGlyph, heldRead } from './from-code-marks.mjs';
 import { instanceInsides, codeKeys, holderOf, keepsRoom, huggedRoom, insetsStretch, stretchedLength, keyInstances, codeName, designDraws, foreignAsInstance, markWithRead, ownIconsRead, joinedValues, joinsOf } from './from-code-parts.mjs';
 import { zeroTokens, delta, figmaNamesOf, asFigma, readFrom, addedIn, unstatedOf, cacheSaid } from './from-code-figma.mjs';
 import { openSource, giveRoom, slotsDrawn, argsAtDefaults } from './from-code-sources.mjs';
-import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn, ownClips } from './from-code-places.mjs';
+import { restOf, stateProp, EMPTY_FORMS, BOUND_CSS, otherAxis, emptyRuleSource, insetsIn, unturn, passedSwaps, swapLayerOf, placedLayoutOf, unplacedIn, ownClips } from './from-code-places.mjs';
 import { CSS_WIDE } from '../shared/web-names.mjs';
 import { walkPage, readSizes } from './from-code-page.mjs';
 import { refusalLine, readPaint, compareWithDesign, takeDesignNames, secondsStale } from './from-code-paint.mjs';
@@ -513,8 +513,9 @@ export async function main() {
       // own; their minimum and maximum are the wrapper's, on the swapped axis (to-code writes them so)
       const turnedIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-turn]')].map((n) => n.getAttribute('data-contract-turn'))));
       const celledIds = new Set(await call(L.tab, () => [...document.querySelectorAll('[data-contract-cell]')].map((n) => n.getAttribute('data-contract-cell'))));
-      // the box a part's size is written on, and read and its token sought on: its turn's wrapper or its cell, else its own in its parent's flow
-      const sizedAt = (id) => (turnedIds.has(id) || celledIds.has(id) ? flowSelector(id, turnedIds, null, celledIds) : flowAt(id));
+      // the boxes a part's size may be written on, the one that says it first, each with whether it stands on the other axis:
+      // its turn's wrapper or its cell, then `own`, its own in its parent's flow (a cell or a wrapper that states none leaves it there)
+      const sizeBoxes = (id, own) => [...(turnedIds.has(id) || celledIds.has(id) ? [[flowSelector(id, turnedIds, null, celledIds), turnedIds.has(id)]] : []), [own, false]];
       // a length the code writes for a property on a box: its own (px or rem), or one written as a token, var(), the length it
       // computes to, which the tokens below name back as that token
       const authoredLength = async (q, css) => {
@@ -525,14 +526,13 @@ export async function main() {
       const emptyOnly = (sel) => EMPTY_FORMS.some((f) => String(sel || '').trim().endsWith(f));
       // (a size said to hold only while the box is empty, beside any already said, in derive's order: width, then height)
       const keptWhileEmpty = (e, f) => [...(e.whileEmpty || []), f].sort((x, y) => (x === 'minWidth' ? -1 : y === 'minWidth' ? 1 : 0));
-      const SWAP = { minWidth: 'minHeight', minHeight: 'minWidth', maxWidth: 'maxHeight', maxHeight: 'maxWidth' };
       // (a part inside a placed instance: sized there by its component's rules)
       const byId = new Map(raw.map((x) => [x.id, x]));
       const insideInstance = (e) => { for (let p = byId.get(e.parent); p; p = byId.get(p.parent)) if (p.kind === 'instance') return true; return false; };
       // (a mark's minimum over its content box is its glyph's room, which keeps it hugging: to-code markRoom; no minimum)
-      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const turnedHere = turnedIds.has(e.id), q = sizedAt(e.id); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
+      for (const e of raw) if (['container', 'slot', 'text', 'instance'].includes(e.kind) || mark.has(e.id)) { const [[q, turnedHere]] = sizeBoxes(e.id, flowAt(e.id)); const room = keepsRoom(e, mark) && (await authoredWidth(L.tab, q, 'box-sizing', { raw: true, cache: styles }) || '').trim() === 'content-box'; for (const [css, side] of BOUND_CSS) {
         if (room && side.startsWith('min')) continue;
-        const field = turnedHere ? SWAP[side] : side;
+        const field = turnedHere ? otherAxis(side) : side;
         const { own, v } = await authoredLength(q, css);
         // (a 0 written as a token, var(), is a minimum the design binds to a token worth 0, read and named back below;
         // a bare 0 is the sheet's own reset (css.mjs: a filling flex item's min-width: 0), no minimum of the design's)
@@ -644,7 +644,7 @@ export async function main() {
         self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredRule, authoredSelector,
         authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
         table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-        inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizedAt, viaVar, boxMark, svgWrap, mark,
+        inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizeBoxes, viaVar, boxMark, svgWrap, mark,
         pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo });
       // (as the design's own ring layer where it draws one: ringKeyOf)
       // (the rings and the combination both in the contract the markup was drawn from: drawnFrom is set only on --second,

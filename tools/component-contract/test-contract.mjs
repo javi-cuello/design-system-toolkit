@@ -1962,6 +1962,9 @@ ok('combinations too many to list are said to be unlisted, never left to read as
     all(of(two, { wrap: true })) === all(tall) && of([label(24)], { wrap: true }) === undefined && of([label(12), label(12, { name: 'More', y: 20 })], { layout: 'VERTICAL', align: 'SPACE_BETWEEN/MIN', gap: 10 }) === undefined, all([of(two, { wrap: true })]));
   ok('…and not where it hugs, clips, or holds no words, nor for a layer out of its flow',
     [of([label(28)], { sizing: 'FIXED/HUG' }), of([label(28)], { clips: true }), of([{ ...label(28), type: 'RECTANGLE' }]), of([label(28, { absolute: true })])].every((x) => x === undefined));
+  const lined = { strokes: ['#000'], strokeSides: [1, 1, 1, 1], strokeAlign: 'INSIDE' };
+  ok('…its own stroke counted where Figma gives it room in the layout, its own or a filling frame\'s, and only there',
+    all(of([label(23)], { ...lined, strokesInLayout: true })) === all(tall) && of([label(22)], { ...lined, strokesInLayout: true }) === undefined && of([label(24)], lined) === undefined && all(of([{ ...frame(24, [label(23)]), ...lined, strokesInLayout: true }])) === all(tall), all([of([label(23)], { ...lined, strokesInLayout: true }), of([label(24)], lined)]));
   const sized = derive({ name: 'S', id: '9:4', props: { Size: ['s', 'm'] }, variants: ['s', 'm'].map((z) => ({ name: `Size=${z}`, ...root([label(z === 's' ? 28 : 24)]) })) });
   ok('…at the combinations it does, beside the part', all(sized.outgrown) === '{"root":[{"size":"s"}]}' && !('outgrown' in sized.anatomy.root), all(sized.outgrown));
   const shown = derive({ name: 'S', id: '9:4', props: { Size: ['s', 'm'], Note: 'BOOLEAN' }, variants: ['s', 'm'].flatMap((z) => [{ name: `Size=${z}`, ...root([label(16)], { layout: 'VERTICAL' }) }, { name: `Size=${z}, Note=true`, ...root([label(16), label(16, { name: 'Note', y: 20 })], { layout: 'VERTICAL' }) }]) });

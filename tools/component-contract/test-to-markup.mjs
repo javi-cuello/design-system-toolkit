@@ -114,7 +114,7 @@ ok('React: a value is the attribute the sheet keys on; a yes-or-no "true" or "fa
 // covers markup: button
 ok('React: Role, ARIA\'s own attribute, is roleOption as any clash is <name>Option, said, its hook still the sheet\'s data-role (code-standard rule 9)', /roleOption\?: ButtonRoleOption;/.test(button) && /data-role=\{roleOption\}/.test(button) && !/\brole\?:/.test(button) && /frontend-build: roleOption: Figma's /.test(button));
 // covers markup: button
-ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| undefined\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
+ok('React: a busy state keeps the button focusable and refuses its action, and is a gap to announce', /aria-disabled=\{state === "loading" \|\| rest\["aria-disabled"\]\}/.test(button) && /onClick=\{state === "loading" \? undefined : onClick\}/.test(button) && /frontend-build: state: say it in the page's status region/.test(button) && !/ disabled=\{state/.test(button));
 { // which value is busy is the settings' busyStates (the house's Loading among them), in any case: a project names its own
   const busyOf = (t) => propsOf(library.Button, library, undefined, t).find((x) => x.key === 'state').busy.join();
   ok('a busy value is the one the settings name busy, in any case; a project\'s own list replaces the house\'s',
@@ -1066,6 +1066,8 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
   const hid = row({ 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'A' } });
   { const d = await run(hid);
     ok('parts: a part the instance hides (kept whole, the part not drawn) is taken away', !find(d, (x) => x.tag === 'ds-trail') && find(d, (x) => x.attrs['data-part'] === 'label').textContent === 'A'); }
+  { const all = row({}); all.anatomy.item.hidesAll = true; const out = toElement(all, 'row', { naming: ELEMENT, library: lib(all) });
+    ok('parts: where the instance hides every part, each keeps its room, as Figma keeps its size', /"label": \{ hidden: "room" \}/.test(out) && /"trail": \{ hidden: "room" \}/.test(out), out); }
   { const shown = { ...item, props: { showTrail: { type: 'boolean', default: true, figma: 'Show trail', shows: ['trail'] } } };
     const r = row({ 'item/label': { kind: 'text', parent: 'item', order: 0, content: 'A' } }), out = toElement(r, 'row', { naming: ELEMENT, library: { ...lib(r), Item: shown } });
     ok('parts: a part a prop of it shows, which the instance says is shown, is not taken away (a reading would take the prop off)', !/hidden: true/.test(out), out); }
@@ -1077,7 +1079,7 @@ ok('a glyph a variant changes is the one its condition draws', /"data-icon": \(t
     const note = box && box.kids[1];
     ok('parts: a layer the placed component has no part for is drawn into the part it sits in, at its place, its look said on it', !!note && note.attrs['data-part'] === 'note' && note.textContent === 'N' && /color: var\(--text-strong\)/.test(note.attrs.style || '') && !/Note: drawn here/.test(out), out);
     // (2026-12-25: a row added to a placed table was put after its row groups, whatever its place)
-    const { h, dressed } = await import(path.join(dir, 'dom.js')), rowsAt = (at) => { const tr = (k) => h('tr', { 'data-part': k }), t = h('table', {}, h('thead', { 'data-rows': true }, tr('a')), h('tbody', { 'data-rows': true }, tr('b'), tr('c'))); dressed({ '': { add: [{ at, node: tr('new') }] } }, t); return t.children.map((g) => (g.children.length ? g.children.map((x) => x.attrs['data-part']).join('') : g.attrs['data-part'])).join('|'); };
+    const { h, dressed } = await import(path.join(dir, 'dom.js')), rowsAt = (at) => { const tr = (k) => h('tr', { 'data-part': k }), t = h('table', {}, h('thead', { 'data-part-rows': true }, tr('a')), h('tbody', { 'data-part-rows': true }, tr('b'), tr('c'))); dressed({ '': { add: [{ at, node: tr('new') }] } }, t); return t.children.map((g) => (g.children.length ? g.children.map((x) => x.attrs['data-part']).join('') : g.attrs['data-part'])).join('|'); };
     ok('parts: a row added to a placed table stands at its place among the rows, in the group they are written in', JSON.stringify([0, 1, 2, 3].map(rowsAt)) === '["newa|bc","a|newbc","a|bnewc","a|bcnew"]', JSON.stringify([0, 1, 2, 3].map(rowsAt)));
     const ls = toParity(r, 'row', { naming: ELEMENT, library: L, framework: 'web-components' }).layers;
     ok('parts: the mapping reads such a layer under the part it is added to, by the name it is drawn with', ls['Item > Box > Note'] === `${ls['Item > Box']} > [data-part="note"]` && typeof ls['Item > Box'] === 'string', JSON.stringify(ls)); }
@@ -1546,9 +1548,10 @@ ok('a custom element with no hyphen in its name is refused (HTML: a valid custom
   const two = it({ size: pick('Size', { code: 'scale' }), scale: pick('Scale') }, { element: 'button', coded: true }), gap = unsaidOf(two).filter((u) => u.kind === 'one-name');
   ok('two props one name in code would answer to: the one code gave it keeps it, the other is no argument, a gap naming both, never renamed and never thrown', !wrong(two) && gap.length === 1 && gap[0].at === 'props.scale' && /Scale/.test(gap[0].why) && /Size/.test(gap[0].why) && propsOf(two, {}).map((x) => `${x.key}:${x.name}`).join() === 'size:scale' && !/scaleOption/.test(el(two)), wrong(two) || JSON.stringify(gap));
   // (two properties of the design code spells alike: one is numbered, so both are said, two of the very same name too)
-  const both = (...names) => { const c = it(Object.fromEntries(names.map((x, i) => [`p${i}`, i ? { type: 'boolean', default: false, figma: x } : pick(x)]))); return [c, unsaidOf(c).filter((u) => u.kind === 'one-name')]; };
+  const both = (...names) => { const c = it(Object.fromEntries(names.map((x, i) => [`p${i}`, i ? { type: 'boolean', default: false, figma: x } : pick(x)]))); return [c, unsaidOf(c).filter((u) => u.kind === 'numbered-name')]; };
   for (const names of [['Show icon', 'Show-icon'], ['Icon', 'Icon']]) { const [c, said] = both(...names), keys = propsOf(c, {}).map((x) => x.name);
     ok(`two properties of the design with one name in code, ${names.join(' and ')}, are both said, by the name each has here`, said.length === 1 && new RegExp(`${names.map((x) => `"${x}"`).join(' and ')}: 2 properties in the design and one name in code`).test(said[0].why) && [re(c), el(c), ph(c)].every((x) => x.includes(said[0].why)), JSON.stringify([said, keys])); }
+  ok('…and as each is written, neither counts among what the file leaves unwritten', !unsaidIn(both('Icon', 'Icon')[0]).some((u) => /one name in code/.test(u.why)), JSON.stringify(unsaidIn(both('Icon', 'Icon')[0])));
   ok('…and two code tells apart say nothing', !both('Icon', 'Icon size')[1].length, JSON.stringify(both('Icon', 'Icon size')[1]));
   const parts = it({ parts: txt('Parts', { sets: ['t'] }) });
   ok('a prop called Parts keeps its name to its caller, beside what a holder sets inside', !wrong(parts) && /\{ parts: parts_ = "x", /.test(el(parts)), wrong(parts));
@@ -1840,9 +1843,9 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const el = toElement(item, 'menu-item', { naming: ELEMENT }), php = toSnippet(item, 'menu-item', { naming: KIRBY }), r = toReact(item, 'menu-item', { naming: CLASS, stylesheet: '../styles/menu-item.css' });
   ok('an <option> the markup holds outside a select is drawn as <div role="option">, never an <option>', !/<option\b|h\("option"/.test(el + php + r) && /h\("div", \{ \.\.\.rest, role: "option"/.test(el) && /<div role="option"/.test(php) && /<div [^>]*role="option"/.test(r) && /ComponentPropsWithRef<"div">/.test(r), [el, php, r].join('\n'));
   ok('…its selected state aria-selected, its disabled aria-disabled, no button type; selected on the host too, as data-selected, HTML having an attribute of that name (code-standard rule 10)',
-    /"aria-selected": selected \? "true" : "false"/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, "data-selected": String\(selected\) \}/.test(el)
+    /"aria-selected": selected \? "true" : "false"/.test(el) && /"aria-disabled": \(disabled\) \? 'true' : rest\["aria-disabled"\] \?\? null/.test(el) && !/\btype\b/.test(el) && /h\("ds-menu-item", \{ \.\.\.host, "data-selected": String\(selected\) \}/.test(el)
     && /aria-selected="<\?= esc\(\$selected \? 'true' : 'false', 'attr'\) \?>"/.test(php) && /\$disabled \? ' aria-disabled="true"' : ''/.test(php) && !/\$type/.test(php)
-    && /aria-selected=\{selected \? "true" : "false"\}/.test(r) && /aria-disabled=\{disabled \|\| undefined\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
+    && /aria-selected=\{selected \? "true" : "false"\}/.test(r) && /aria-disabled=\{disabled \|\| rest\["aria-disabled"\]\}/.test(r) && !/type = "button"/.test(r), [el, php, r].join('\n'));
   const n = namer('menu-item', ELEMENT), dis = condition(item, n, 'disabled', true);
   ok('…and the sheet and the reading reach it by its role, its disabled state by its aria-disabled', selectorOf(item, n, 'label') === 'ds-menu-item > [role="option"] > [data-part="label"]' && dis.includes(':has(> [role="option"][aria-disabled="true"])'), JSON.stringify([selectorOf(item, n, 'label'), dis]));
   // (review of 8023a64c) focusable by script, so its Focus variant's :focus-visible can match, the arrow keys its
@@ -1857,8 +1860,8 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const group = PROJECTS.recordSettings({ contract: 1, component: 'Menu group', folder: 'menu-group', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, title: { kind: 'text', parent: 'root', order: 0, content: 'Fruit' } }, variants: [] }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } });
   const ge = toElement(group, 'menu-group', { naming: ELEMENT }), gr = toReact(group, 'menu-group', { naming: CLASS, stylesheet: '../styles/menu-group.css' });
   const gs = toSnippet(group, 'menu-group', { naming: ELEMENT });
-  ok('an <optgroup> is drawn as role="group" named by its visible title, aria-labelledby that part by an id each drawing makes (code-standard rule 9)', /role: "group"/.test(ge) && /"aria-labelledby": titleId/.test(ge) && /"data-part": "title", id: titleId|id: titleId[^}]*"data-part": "title"|"data-part": "title"[^}]*id: titleId/.test(ge) && /const titleId = uid\(\)/.test(ge) && /import \{[^}]*uid[^}]*\} from '\.\.\/dom\.js'/.test(ge)
-    && /aria-labelledby=\{titleId\}/.test(gr) && /id=\{titleId\}/.test(gr) && /const titleId = useId\(\)/.test(gr) && !/aria-label=|'aria-label': string|label: string/.test(gr)
+  ok('an <optgroup> is drawn as role="group" named by its visible title, aria-labelledby that part by an id each drawing makes (code-standard rule 9)', /role: "group"/.test(ge) && /"aria-labelledby": [^,{}]*\btitleId\b[^,{}]*/.test(ge) && /"data-part": "title", id: titleId|id: titleId[^}]*"data-part": "title"|"data-part": "title"[^}]*id: titleId/.test(ge) && /const titleId = uid\(\)/.test(ge) && /import \{[^}]*uid[^}]*\} from '\.\.\/dom\.js'/.test(ge)
+    && /aria-labelledby=\{[^}]*\btitleId\b[^}]*\}/.test(gr) && /id=\{titleId\}/.test(gr) && /const titleId = useId\(\)/.test(gr) && !/aria-label=|'aria-label': string|label: string/.test(gr)
     && /\$titleId = 'ds-'/.test(gs) && /aria-labelledby/.test(gs) && !/tabindex/.test(ge) && /export const uid/.test(DOM), ge + gr + gs);
   { const more = toElement(PROJECTS.recordSettings({ ...group, anatomy: { ...group.anatomy, note: { kind: 'text', parent: 'root', order: 1, content: 'Ripe' } } }, { ...HOUSE, elements: { 'Menu group': 'optgroup' } }), 'menu-group', { naming: ELEMENT });
     ok('…of several texts, the first is its title, and that is said', /accessible name: taken from Title, the first of its 2 texts/.test(more) && !/the first of its/.test(ge), more); }
@@ -1879,7 +1882,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
     && [nav.el, nav.php, nav.r].every((t) => /frontend-build: disabled: HTML gives a <nav> no disabled attribute/.test(t)) && /\[data-disabled\]/.test(toCss(nav.c, 'pager', { naming: CLASS })), code(nav));
   const a = drawn('a');
   ok('…a link\'s state is its aria-disabled (WAI-ARIA 1.2), in every framework, and the rest of a disabled link is said (code-standard rule 62), its href the caller\'s', !/ disabled=\{|"button"/.test(code(a)) && !/aria-disabled/.test(code(nav))
-    && /"aria-disabled": \(disabled\) \? 'true' : null/.test(a.el) && /\$disabled \? ' aria-disabled="true"' : ''/.test(a.php) && /aria-disabled=\{disabled \|\| undefined\}/.test(a.r) && /<a> no disabled attribute[^\n]*drops its href[^\n]*role="link"[^\n]*code-standard rule 62/.test(a.r), a.r);
+    && /"aria-disabled": \(disabled\) \? 'true' : rest\["aria-disabled"\] \?\? null/.test(a.el) && /\$disabled \? ' aria-disabled="true"' : ''/.test(a.php) && /aria-disabled=\{disabled \|\| rest\["aria-disabled"\]\}/.test(a.r) && /<a> no disabled attribute[^\n]*drops its href[^\n]*role="link"[^\n]*code-standard rule 62/.test(a.r), a.r);
   const plain = drawn(undefined);
   ok('…and a component no element is stated for says nothing announces its Disabled, and takes no aria-disabled', !/aria-disabled/.test(code(plain)) && [plain.el, plain.php, plain.r].every((t) => /disabled: no element or role is stated for it/.test(t)), plain.r);
   const typed = (x) => /type = "button"/.test(x.el) && /\$type = \$type \?\? 'button'/.test(x.php) && /type=\{type\}/.test(x.r), native = (x) => /\{ \.\.\.rest[^}]*disabled: disabled/.test(x.el) && /\$disabled \? ' disabled' : ''/.test(x.php) && / disabled=\{disabled\}/.test(x.r);
@@ -1900,7 +1903,7 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
   const both = drawn('[disabled]', { disabled: { type: 'boolean', default: false, figma: 'Disabled' } });
   ok('…and beside a Disabled of its own, either one disables it', / disabled=\{disabled \|\| state === "disabled"\}/.test(both.r) && (both.r.match(/ disabled=\{/g) || []).length === 1, both.r);
   const link = drawn('[disabled]', {}, { elements: { Act: 'a' } }), nav = drawn('[disabled]', {}, { elements: { Act: 'nav' } }), none = drawn('[disabled]', {}, { elements: {} });
-  ok('…on a link it is aria-disabled, and an element with no such attribute, or none stated, says nothing announces it', /aria-disabled=\{state === "disabled" \|\| undefined\}/.test(link.r) && / no disabled attribute/.test(nav.r) && /state disabled: no element or role is stated/.test(none.r) && ![link, nav, none].some((x) => / disabled=\{/.test(x.r)), [link.r, nav.r, none.r].join('\n')); }
+  ok('…on a link it is aria-disabled, and an element with no such attribute, or none stated, says nothing announces it', /aria-disabled=\{state === "disabled" \|\| rest\["aria-disabled"\]\}/.test(link.r) && / no disabled attribute/.test(nav.r) && /state disabled: no element or role is stated/.test(none.r) && ![link, nav, none].some((x) => / disabled=\{/.test(x.r)), [link.r, nav.r, none.r].join('\n')); }
 
 // an element HTML gives no content (web-names.mjs VOID) is written with none, in every framework, and what the design draws
 // in it is said, by name: React throws on a child of one, and a browser closes it before the child
@@ -2261,7 +2264,7 @@ ok('Kirby: every value is escaped for where it lands: an attribute\'s for an att
 // covers kb: code-a11y.hidden-content.6
 ok('Kirby: Disabled is the button\'s own, busy its aria-disabled, and the click a busy button refuses a gap for the page\'s script', /<\?= \$disabled \? ' disabled' : '' \?>/.test(snip) && /<\?= \$state === 'loading' \? ' aria-disabled="true"' : '' \?>/.test(snip) && /frontend-build: state: the page's script refuses the click/.test(snip));
 ok('Kirby: a placed component is its own snippet, given its values by its names and the part\'s hook as its host', /<\?php snippet\('ds\/icon-container', \['icon' => 'loader-circle', 'size' => '16', 'host' => \['data-part' => 'spinner'\]\]\) \?>/.test(snip));
-ok('Kirby: what a caller adds reaches the button through the scaffold\'s helper, and the host through its own', /\$restAttrs = ds_attrs\(\$attrs \?\? \[\]\);/.test(snip) && /\$hostAttrs = ds_attrs\(\$host \?\? \[\]\);/.test(snip));
+ok('Kirby: what a caller adds reaches the button through the scaffold\'s helper, and the host through its own', /\$restAttrs = ds_attrs\(array_diff_key\(\$attrs \?\? \[\], \(\$state === 'loading'\) \? \['aria-disabled' => true\] : \[\]\)\);/.test(snip) && /\$hostAttrs = ds_attrs\(\$host \?\? \[\]\);/.test(snip));
 // (its slot layer bound to the prop, as the design binds one: S2 NG-b takes no slot by a name that only ends like it)
 const boundStepper = PROJECTS.recordSettings(JSON.parse(JSON.stringify(shapes.Stepper)), PROJECTS.contractSettings(shapes.Stepper));
 boundStepper.variants[0].add.showMoreActionsSlot.content = '{actionsSlot}';

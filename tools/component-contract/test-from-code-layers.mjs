@@ -318,6 +318,10 @@ const box = (order, parent) => ({ kind: 'container', parent, order });
     const keptSet = (shapedOf(c, { added: new Set(['knob/layer']) }).contract.variants[0] || {}).set || {};
     const kept = shapedOf(c, { added: new Set(['knob/layer']) }).contract.anatomy['knob/layer'], dropped = shapedOf(c).contract.anatomy['knob/layer'];
     ok('the layers a placed component does not have are found as such, the base\'s and a variant\'s add, one it has not', (() => { const at = addedIn({ ...c, variants: [{ when: { size: 'sm' }, add: { 'knob/extra': { kind: 'container', parent: 'knob', name: 'Extra' } } }], anatomy: Object.fromEntries(held.map(({ id, ...r }) => [id, r])) }, mainOf); return at.has('knob/layer') && at.has('knob/extra') && !at.has('knob/grip') && !at.has('knob'); })());
+    { const glyph = (name) => ({ kind: 'instance', parent: 'icon', component: name, order: 0 }), icon = { component: 'Icon', props: {}, variants: [], anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Star', order: 0 } } };
+      const banner = { component: 'Banner', props: { look: { type: 'enum', values: ['warning', 'error'], default: 'warning' } }, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon' }, 'icon/warning': glyph('Warning') }, variants: [{ when: { look: 'error' }, add: { 'icon/error': glyph('Error') }, remove: ['icon/warning'] }] };
+      const said = [], own = [...addedIn(banner, (n) => (n === 'Icon' ? icon : null), (id) => said.push(id))];
+      ok('the icons a prop swaps, never drawn together, are each the one part they stand for: none taken by its place, none the design\'s own', !said.length && !own.length, JSON.stringify([said, own])); }
     ok('a layer a placed component does not have keeps its place, and a variant\'s of it, in the reading\'s shape, as derive keeps them; one it has keeps none',
       !statedIn(a, 'knob', 'knob/layer', knob, mainOf) && statedIn(a, 'knob', 'knob/grip', knob, mainOf) && !!kept.absolute && !!kept.constraints && !dropped.absolute && !dropped.constraints && !!keptSet['knob/layer.absolute'], JSON.stringify([kept, dropped, keptSet])); }
   const layoutOfMain = (u) => (u.kind === 'instance' ? (mainOf(u.component) || {}).anatomy.root.layout : u.layout);
@@ -398,19 +402,22 @@ const box = (order, parent) => ({ kind: 'container', parent, order });
 {
   const { cssOrderOf, keptPlace, laidOutOf } = await import('./from-code.mjs');
   const [orderOf, kept, laid] = [cssOrderOf, keptPlace, laidOutOf].map((f) => new Function(`return ${f.toString()}`)());
-  const style = (n) => n.style;
+  const styled = ({ style }) => style;
   const el = (st, attrs = {}, kids = []) => { const n = { style: { display: 'block', position: 'static', visibility: 'visible', ...st }, children: kids, ...attrsOf(attrs), getClientRects: laidOut.getClientRects }; kids.forEach((c) => { c.parentElement = n; }); n.firstElementChild = kids[0] || null; return n; };
   const content = el({ order: '2' }), caret = el({ order: '1' }), wrap = el({ display: 'contents' }, { 'data-turn': '' }, [caret]), shade = el({ position: 'absolute' });
   el({ display: 'flex' }, { 'data-contract-id': 'pop' }, [content, wrap, shade]);
-  const at = (n, o) => kept(n, 'pop', o, style, laid, orderOf);
+  const at = (n, o) => kept(n, 'pop', o, styled, laid, orderOf);
   ok('a placed component\'s own children keep their places by CSS order, through a turn\'s wrapper; one out of the flow keeps its markup place',
     at(content, 0) === 1 && at(caret, 1) === 0 && at(shade, 2) === 2, JSON.stringify([at(content, 0), at(caret, 1), at(shade, 2)]));
   const a = el({}), b = el({ order: '3' }); el({ display: 'block' }, { 'data-contract-id': 'box' }, [a, b]);
-  ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, style, laid, orderOf) === 0 && kept(b, 'box', 1, style, laid, orderOf) === 1 && kept(content, 'other', 0, style, laid, orderOf) === null);
+  ok('…as written where the component lays them out by no order, and none where the parent is not the component', kept(a, 'box', 0, styled, laid, orderOf) === 0 && kept(b, 'box', 1, styled, laid, orderOf) === 1 && kept(content, 'other', 0, styled, laid, orderOf) === null);
   // (a cell its row's markup writes round a placed component, and a turn whose wrapper is a box)
-  for (const [mark, st] of [['data-cell', {}], ['data-cell', { display: 'contents' }], ['data-turn', {}]]) {
+  for (const [mark, st] of [['data-part-cell', {}], ['data-part-cell', { display: 'contents' }], ['data-turn', {}]]) {
     const p = el({}), q = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el(st, { [mark]: '' }, [p]), el(st, { [mark]: '' }, [q])]);
-    ok(`…and one in a wrapper marked ${mark}, ${st.display || 'a box'}, keeps the place its wrapper has`, kept(p, 'row', 0, style, laid, orderOf) === 0 && kept(q, 'row', 1, style, laid, orderOf) === 1); }
+    ok(`…and one in a wrapper marked ${mark}, ${st.display || 'a box'}, keeps the place its wrapper has`, kept(p, 'row', 0, styled, laid, orderOf) === 0 && kept(q, 'row', 1, styled, laid, orderOf) === 1); }
+  // (2026-12-25: `<td data-cell="price">`, a mark other code writes for its own ends, was taken for the cell to-markup writes, and dropped)
+  { const p = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el({}, { 'data-cell': 'price' }, [p])]);
+    ok('…and a page\'s own data-cell is no wrapper of ours', kept(p, 'row', 0, styled, laid, orderOf) === null); }
 }
 
 passed();

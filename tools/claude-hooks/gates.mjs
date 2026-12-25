@@ -1234,7 +1234,8 @@ export const methodTerms = (aim) => {
   return m ? [...m[1].matchAll(/^[ \t]*(?:[-*]|\d+[.)])\s+([^:\n]{1,40}):[*_`]*(?=\s|$)/gm)].map((x) => plain(x[1]).trim()).filter(Boolean) : [];
 };
 const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export function methodGaps(text, today = new Date()) {
+export function methodGaps(raw, today = new Date()) {
+  const text = shownText(raw); // (as `section` gives it, so the Aim is found in it below)
   const aim = section(text, 'Aim');
   const terms = methodTerms(aim);
   if (!terms.length) return [];

@@ -1012,7 +1012,7 @@ const PLACES = ['order', 'flex', 'align-self', 'justify-self', 'z-index', 'inlin
 const PLACING_PROP = new RegExp(`^(${PLACES.join('|')})(-(start|end|inline|block|top|bottom|left|right).*)?$`);
 /* The element written round a placed component, where its holder is one that holds its children by name (a <tr>) and the
    placed one's own element is none of them: the one the page states for its part (a cell round a badge), or null. The
-   wrapper, `[data-cell]`, is the item its holder lays out (`::cell`, drawn) and the component fills it. One drawn turned is
+   wrapper, `[data-part-cell]`, is the item its holder lays out (`::cell`, drawn) and the component fills it. One drawn turned is
    not wrapped twice: misplacedIn says it. `mains`, the library's lookup. */
 export function cellOf(c, id, mains) {
   const e = allOf(c)[id], el = e && e.kind === 'instance' && layerElement(c, id), m = el && !turnedParts(c).has(id) && mains(e.component, e.key ?? null);
@@ -1375,6 +1375,16 @@ function ownable(c, id, t = HOUSE) {
   return layered || (paintsAny(c, id) && (R.some((r) => Q.some((q) => q !== r)) || strokes.some((b) => strokeOutline({ ...(c.anatomy[id] || {}), border: b }))));
 }
 export const paintsAny = (c, id) => PAINTS.some((k) => [c.anatomy[id], ...(c.variants || []).map((v) => (v.add || {})[id])].some((e) => e && paints(e[k])) || (c.variants || []).some((v) => v.set && paints(v.set[`${id}.${k}`])));
+/* Whether a box takes room or paints with nothing in it, in the base or any variant: a paint, a size or a least one, a
+   padding (its layout's, or its own where it has none: derive.cjs), or the room left along its parent's flow, in any direction one states. */
+export const drawsEmpty = (c, id) => {
+  const vs = c.variants || [], each = (at, k) => [c.anatomy[at], ...vs.map((v) => (v.add || {})[at])].map((e) => (e || {})[k]).concat(vs.map((v) => (v.set || {})[`${at}.${k}`])).filter((x) => x != null);
+  const up = (c.anatomy[id] || vs.map((v) => (v.add || {})[id]).find(Boolean) || {}).parent, flows = [...each(up, 'layout').map((l) => l.direction), ...each(up, 'layout.direction')].filter(Boolean);
+  const along = flows.length ? flows.flatMap((d) => (d === 'grid' ? ['width', 'height'] : [isColumn(d) ? 'height' : 'width'])) : ['width'];
+  const pads = [...each(id, 'padding'), ...each(id, 'layout').map((l) => l.padding), ...each(id, 'layout.padding')], sides = vs.flatMap((v) => Object.entries(v.set || {}).filter(([k]) => k.startsWith(`${id}.padding.`) || k.startsWith(`${id}.layout.padding.`)).map(([, x]) => x));
+  return paintsAny(c, id) || ['width', 'height', 'minWidth', 'minHeight'].some((k) => each(id, k).some((x) => x !== 'hug' && (x !== 'fill' || along.includes(k)) && x !== 0))
+    || [...pads.flatMap((p) => (p && typeof p === 'object' ? Object.values(p) : [p])), ...sides].some(Boolean);
+};
 
 // the boxes whose gap is below 0 in the base or any variant (rules.mjs: CSS says it as pull-backs); with `test` and
 // `memo`, the boxes whose layout meets that test instead (insetting: a padding below 0)
@@ -1465,13 +1475,14 @@ const openedAt = (a, icon, mains, sample = false) => { const h = hostOf(a, icon,
 const hostThrough = (a, id, mains, sample = false) => { const near = hostOf(a, id, sample); return near && openedAt(a, near, mains, sample) ? hostOf(a, near, sample) : near; };
 /* Whether box `id` of the parts `a` is sized down by words in its flow, its own or a placed component's (`mains`, at the
    props it is placed at): true; false, it holds none, or they stand out of the flow, where no size of the box follows
-   them; null, where something between cuts or scrolls what it holds at no height of its own, so the box's content is
-   longer than the design shows it. Tested by test-to-code.mjs. */
+   them; null, where the box's content is longer than the design shows it: something between cuts or scrolls what it holds
+   at no height of its own, or a placed component hides its every layer and keeps its room (`hidesAll`). Tested by test-to-code.mjs. */
 export function wordsSize(a, id, mains, depth = 0) {
   if (depth > 32) return null;
   let out = false;
   for (const [k, x] of Object.entries(a)) {
     if (x.parent !== id || leavesFlow(x.position) || x.absolute) continue;
+    if (x.hidesAll) return null;
     const m = x.kind === 'instance' && mains && mains !== NO_MAINS && x.component ? mains(x.component, x.key) : null, R = m ? atProps(m, x.with) || {} : null;
     const e = R && R.root ? { ...R.root, ...x } : x;
     if (e.kind === 'text') { out = true; continue; }
@@ -1482,6 +1493,8 @@ export function wordsSize(a, id, mains, depth = 0) {
   }
   return out;
 }
+/* Every layer any combination of `c` records (allOf), each as where it shows what it holds: none emptied (`hidesAll`). */
+const anyShown = (c) => Object.fromEntries(Object.entries(allOf(c)).map(([k, { hidesAll, ...x }]) => [k, x]));
 /* The frames whose markup holds a box for what scrolls, `[data-scroll]`, by id, each with its parts fixed in some variant,
    which stay outside that box: a frame of this component's own that scrolls in some variant and holds a part fixed in some
    variant beside one never fixed. CSS fixes a part to the box that contains it (css.mjs, `contain: layout` on the frame),
@@ -2262,8 +2275,10 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // only its insides are this component's own parts)
     if (e.fallback) e = { ...e, kind: 'instance' };
     const unheld = e.kind === 'instance' && mains !== NO_MAINS && !(e.component && mains(e.component, e.key));
-    // (asked of every layer any combination records, so a state that hides the words does not take the minimum back)
-    const holdsWords = (x, at) => { const m = x.kind === 'instance' && !unheld && mains !== NO_MAINS ? mains(x.component, x.key) : null; return (m ? wordsSize(atProps(m, x.with) || {}, 'root', mains) : wordsSize({ ...allOf(c), ...a }, at, mains)) === true; };
+    // (asked of every layer any combination records, so a state that hides the words does not take the minimum back; whether
+    // a placed component is emptied, of this combination alone)
+    const heldAs = (x) => (x.kind === 'instance' && !unheld && mains !== NO_MAINS ? mains(x.component, x.key) : null);
+    const holdsWords = (x, at) => { const m = heldAs(x); return !x.hidesAll && (m ? wordsSize(atProps(m, x.with) || {}, 'root', mains) : wordsSize({ ...anyShown(c), ...a }, at, mains)) === true; };
     let asked;
     const { decls, unread, unstated, rooms, before, after } = declarations(e, asked = { picture: (e.kind === 'instance' ? unheld : !!e.foreign) && !!loneGlyph(a, id), pseudo: !slotted && !(e.kind === 'instance' && !unheld), vector: vectorSvgOf(c, id, t), root: id === 'root', paragraphs: paragraphed(c, id, t), holds: holds(e.kind) || unheld, row: !parent || !isColumn((parent.layout || {}).direction), reversed: !!parent && isReversed((parent.layout || {}).direction), wrap: !!(parent && parent.layout && parent.layout.wrap), flow: !!(parent && parent.layout && parent.layout.direction), grid: !!(parent && parent.layout && parent.layout.direction === 'grid'), anchors, box, pull, inset, words: wordsOf(c, e), up: turnBoxed(e, parent) ? null : parent, above: boxesOver(a, parent) }, namesFor(t));
     const kept = (e.kind === 'instance' && !unheld) || slotted ? decls.filter(([p]) => PLACED.test(p)) : decls;
@@ -2303,8 +2318,8 @@ export function drawn(c, when, mains = NO_MAINS, t = HOUSE, known = {}) {
     // its content's. Not one that cuts or scrolls what it holds, nor one whose least or most the design states
     if (!slotted && e.kind !== 'text' && kept.some(([p, v]) => p === 'block-size' && !/%|^(auto|unset|fit-content)$/.test(v)) && !kept.some(([p]) => /^(min|max)-block-size$/.test(p))
       && e.overflow !== 'hidden' && !SCROLLS.test(e.overflowDirection || '') && !turned.has(id) && holdsWords(e, id)) {
-      // (one whose contents outgrow it in the design, the contract's outgrown, stays as drawn at every combination, and says so)
-      if (!(c.outgrown || {})[id]) kept.push(['min-block-size', 'fit-content', MADE.grows]);
+      // (one whose contents outgrow it in the design, the contract's outgrown or the placed component's own, stays as drawn at every combination, and says so)
+      if (!(c.outgrown || {})[id] && !((heldAs(e) || {}).outgrown || {}).root) kept.push(['min-block-size', 'fit-content', MADE.grows]);
       else for (const d of kept) if (d[0] === 'block-size') d[2] = d[2] ? `${d[2]}; ${MADE.outgrown}` : MADE.outgrown;
     }
     // (a button's parts are spans, phrasing inside its <button> (to-markup): a frame of no auto layout, or a mark, in a
@@ -3122,8 +3137,8 @@ const pseudoSel = (p) => (!p || p === 'turn' || p === 'cell' ? '' : p === 'scrol
 // round a table's own rows, rowGroupsOf, and the cell round a placed component, cellOf and hostCellOf)
 // (a numbered copy's cell takes its first's name, as its hook does)
 /* A numbered copy that stands in a cell of its own is alone there: it is its cell that is counted among the cells of that name. */
-export const countedByCell = (s) => s.replace(/(\[data-cell="[^"]*"\]) > ((?:\[data-part="[^"]*"\]|\.[\w-]+)):nth-child\((\d+) of [^)]*\)/g, '$1:nth-child($3 of $1) > $2');
-const cellSel = (c, s) => `[data-cell="${partSeg(c, copyOfOnce(c, s) || s)}"]`, cellStep = (c, s, n, mains) => `${scrollStep(c, s)}${rowGroupsOf(c, n, mains).has(s) ? '[data-rows] > ' : ''}${cellOf(c, s, mains) || hostCellOf(c, s, n, mains) ? `${cellSel(c, s)} > ` : ''}`;
+export const countedByCell = (s) => s.replace(/(\[data-part-cell="[^"]*"\]) > ((?:\[data-part="[^"]*"\]|\.[\w-]+)):nth-child\((\d+) of [^)]*\)/g, '$1:nth-child($3 of $1) > $2');
+const cellSel = (c, s) => `[data-part-cell="${partSeg(c, copyOfOnce(c, s) || s)}"]`, cellStep = (c, s, n, mains) => `${scrollStep(c, s)}${rowGroupsOf(c, n, mains).has(s) ? '[data-part-rows] > ' : ''}${cellOf(c, s, mains) || hostCellOf(c, s, n, mains) ? `${cellSel(c, s)} > ` : ''}`;
 /* A part's selector: the root, then each part on its way down, by child combinators (code-standard rule 5). */
 // (copyOf once per placed component and part: chain names every nested part through it, and a contract does not change)
 const COPIES = new WeakMap();
@@ -3448,6 +3463,8 @@ const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[
    (border-image-outset, CSS Backgrounds 3 §5.4, https://drafts.csswg.org/css-backgrounds-3/#border-image-outset): forced
    colours paint a plate behind each line, over what the box draws (CSS Color Adjustment 1 §3.1), which hides one inside. */
 export const FORCED_FRAME = 'linear-gradient(Highlight, Highlight) 1 / 3px';
+/* Its rule with why its width is no token, where the rule draws one (code-standard rule 22). */
+const framed = (rule) => (rule.includes(FORCED_FRAME) ? `${rule} /* as wide as a medium border, which has no token: forced colours paint no fill */` : rule);
 const checkedFrames = (c, t) => framesOf(c).map((r) => ({ ...r, parts: hooked({ ...r.parts }, expand(c, { ...variantDefaults(c), ...r.when }), t) })).filter((r) => Object.keys(r.parts).length);
 /* What a glyph drawn as a box cut to its shape (a mask, a clip-path) takes in forced colours, where every fill is the
    canvas's colour and a gradient is dropped, so it would vanish (knowledge/code/accessibility.md, *Forced colours: what
@@ -3644,7 +3661,7 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
   }
   // (a cell and a row group written round what is no part of theirs, hostCellOf and rowGroupsOf: no box, and none of the look
   // the browser gives them passed down)
-  const bare = [...Object.keys(everyLayer(c)).map((id) => [hostCellOf(c, id, n, mains), `${n.root} ${cellSel(c, id)}`]), ...[...new Map([...rowGroupsOf(c, n, mains)].map(([id, el]) => [`${n.root}${through(n, c)} > ${scrollStep(c, id)}${el}[data-rows]`, el]))].map(([q, el]) => [el, q])].filter(([el]) => el);
+  const bare = [...Object.keys(everyLayer(c)).map((id) => [hostCellOf(c, id, n, mains), `${n.root} ${cellSel(c, id)}`]), ...[...new Map([...rowGroupsOf(c, n, mains)].map(([id, el]) => [`${n.root}${through(n, c)} > ${scrollStep(c, id)}${el}[data-part-rows]`, el]))].map(([q, el]) => [el, q])].filter(([el]) => el);
   for (const [el, q] of bare) if (browserLook(el).length) lines.push('', '@layer base {', `  ${q} { ${browserLook(el).map((p) => `${p}: unset;`).join(' ')} }`, '}');
   lines.push('', `@layer ${layer} {`, ...bare.map(([, q]) => `  ${q} { display: contents; }`));
   // (a cell whose component its holder takes away, dom.js `hidden`, is no cell of the row)
@@ -3843,14 +3860,14 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
       if (glyph === 'picture') lines.push('  @media (forced-colors: active) {', `    ${selector} { forced-color-adjust: none; }`, '  }');
       if (glyph === 'text') lines.push('  @media (forced-colors: active) {', ...GLYPH_INK.map(([within, ink]) => `    ${within && selector.includes(',') ? `:is(${selector})` : selector}${within} { background: ${ink}; }`), '  }');
       const marks = forcedMarks(c, r, id, decls);
-      if (marks.length) lines.push('  @media (forced-colors: active) {', `    ${selector} { ${marks.map(([p, v]) => `${p}: ${v};`).join(' ')} }`, '  }');
+      if (marks.length) lines.push('  @media (forced-colors: active) {', framed(`    ${selector} { ${marks.map(([p, v]) => `${p}: ${v};`).join(' ')} }`), '  }');
       // and sets it on what it holds, so a dimmed component inside does not dim again (to a quarter)
       // and takes it back where a later rule undoes the dim (initial: the knob unset, so the token stands)
       if (dimmed || undimmed) lines.push(`  ${n.root + rootCond + through(n, c)} > * { --${(naming && naming.prefix) || ''}dim: ${dimmed ? '1' : 'initial'}; }`);
     }
     for (const [sel, { own, forced }] of edges) {
       if (own.length) lines.push(`  ${sel} {`, ...own, '  }');
-      if (forced.length) lines.push('  @media (forced-colors: active) {', `    ${sel} { ${forced.join(' ')} }`, '  }');
+      if (forced.length) lines.push('  @media (forced-colors: active) {', framed(`    ${sel} { ${forced.join(' ')} }`), '  }');
     }
     // (the hooks no rule of the base writes, after it)
     // (falling back to revert-layer, a CSS-wide keyword a var()'s fallback may give, CSS Values 5,

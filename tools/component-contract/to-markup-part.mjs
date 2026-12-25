@@ -1,10 +1,10 @@
 /* One part of a component's tree, in every framework: a placed component, a slot, a text, an icon or a box, with its
    attributes and what it holds. Called by to-markup-build.mjs `build` alone, which gives it what it holds. */
 import { isDeepStrictEqual } from 'node:util';
-import { entryOf, controlOf, partSeg, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, layerElement } from './to-code.mjs';
+import { entryOf, controlOf, partSeg, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, layerElement, drawsEmpty } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, swapIn, isProp, figmaNames } from './layers.mjs';
-import { opened, propsOf, argsOf, callerNamesOf, pointerWords, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, lackOf, codeValueOf, callerLinksOf, namesTaken, iconsUnset } from './to-markup-props.mjs';
+import { opened, propsOf, argsOf, callerNamesOf, pointerWords, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, lackOf, codeValueOf, linkNamesOf, iconsUnset } from './to-markup-props.mjs';
 import { markOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, raw, not, all, any, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -105,10 +105,11 @@ export const drawnThereOf = (b) => {
       // <slot>'s own content is (a card's header and subhead, a rail's items), each part as the design draws it there
       const none = `${given} == null`, fallback = (e.kind === 'slot' ? kids.get(id) || [] : []).flatMap((k) => node(k, true)).filter(Boolean)
         .map((x) => (x.comment ? x : x.when ? { when: `${none} && (${x.when})`, node: x.node } : { when: none, node: x }));
-      // (given nothing, no box round nothing, which would still take its frame's gap; one with a sample draws that)
+      // (given nothing, no box round nothing, which would still take its frame's gap; one with a sample draws that, and one
+      // the design sizes or paints is drawn empty: drawsEmpty)
       // (a list of nothing is nothing, at any depth, as React and the element's own h draw it)
       const some = lang.php ? `(string) ${given} !== ''` : `[${given}].flat(Infinity).some((x) => x != null && x !== true && x !== false && x !== "")`;
-      if (!fallback.length && e.kind === 'slot') shown = some;
+      if (!fallback.length && e.kind === 'slot' && !drawsEmpty(c, id)) shown = some;
       out = { tag, attrs: [...hook(id), ...((slot.slots || [slot.slot]).includes(id) ? [['data-slot', { lit: slot.key }]] : [])], children: [lang.php ? { code: given, raw: true } : { code: given }, ...fallback] };
       // a swapped component of the library's: what the caller passes, else the design's own instance, as Figma draws
       // the swap at its default (a snippet takes no markup from its caller: there the slot stays)
@@ -311,7 +312,7 @@ export const drawnThereOf = (b) => {
       // (only where the one placed here requires it: a variant that swaps in another component, a worded link, is passed none)
       const takes = new Set(names.some((y) => y.part === id) ? callerNamesOf(opened(placed, library), library).map((y) => y.name) : []);
       for (const x of names.filter((y) => y.part === id && takes.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
-      const at0 = opened(placed, library), hrefs = new Set(links.some((y) => y.part === id) ? [...(controlOf(at0) === 'a' ? ['href'] : []), ...callerLinksOf(at0, library, namesTaken(at0, library)).map((y) => y.name)] : []);
+      const hrefs = new Set(links.some((y) => y.part === id) ? linkNamesOf(opened(placed, library), library) : []);
       for (const x of links.filter((y) => y.part === id && hrefs.has(y.passes))) given.push([x.passes, { code: ref(x.name) }]);
       // (content given for a prop, over whatever it was given before)
       const giveContent = (name, items) => {

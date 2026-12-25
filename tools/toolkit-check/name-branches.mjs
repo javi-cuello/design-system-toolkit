@@ -14,6 +14,7 @@
  * side) is data against data and is none, nor is a mark: a word with no letter (`_`, `/`), one of ours (`$root`), true and
  * false, which Figma itself reads as a switch, and a value's own syntax (`rgb(`), nor a whole name the same file gives to a
  * node it makes (figma.create…), which it then looks for: ours, not the library's.
+ * counts less (2026-12-25, D2): it asks each value once, so it ends where the older count, asking by every path, ran past its 300 s on to-figma.mjs
  * Not seen: a name handed to another file under a word that says nothing (`x`, `k`), one kept in a Map or taken apart by
  * position, and one asked through a function of its own. A page's names (NOT_DESIGN) are code's, not the design's.
  */

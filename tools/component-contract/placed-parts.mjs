@@ -306,7 +306,7 @@ export function ownInPlaced(library, drawn, mains, whole = new Set(), { byPlace 
       const up = M[x.parent || 'root'] || {}, um = up.kind === 'instance' && mains(up.component, up.key);
       const flow = ((um ? atProps(um, up.with).root : up) || {}).layout;
       // (under the library's own path where its parts were found by place: its parent there)
-      const f = { ...x, parent: from ? y.parent : !x.parent || x.parent === 'root' ? h : `${h}/${x.parent}` };
+      const f = { ...x, parent: from || !M[rel] ? y.parent : !x.parent || x.parent === 'root' ? h : `${h}/${x.parent}` };
       if (!(flow && flow.direction)) delete f.absolute;
       // (a glyph's scale both ways kept only below another instance inside this one, left to that one's turn: a part whose
       // nearest instance is this one has its constraints, the component's own, left out as derive's inherit leaves them;

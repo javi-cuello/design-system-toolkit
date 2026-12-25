@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { ok, passed, flag, words } from './fixtures/cases.mjs';
+import { ok, passed, flag, words, asOwn, overCallers, overElements, overSnippets, everyFileTyped } from './fixtures/cases.mjs';
 import { HOUSE } from './to-code.mjs';
 import { toReact, toElement, toSnippet } from './to-markup.mjs';
 import { siteFiles } from './site.mjs';
@@ -49,7 +49,9 @@ const KINDS = componentKinds(`## Component kinds
 | Item state | menu | item | Label | State=Blocked → aria-disabled | |
 | Region select | select | select | aria-label | Invalid=True → aria-invalid | |
 | Select field | feedback-message | none | | | control → control |
+| Entry combobox | combobox | none | | Open=True → aria-expanded on field/value | field/value → input; listbox → listbox |
 | Slider | slider | slider | Label | | |
+| Locked entry | text-input | text-input | aria-label | Locked=True → aria-disabled | |
 | Label | label | label | | | mark → required mark |
 | Inline edit | inline-edit | none | | | trigger → trigger; input → input; save → save; cancel → cancel |
 | Tick | checkbox | checkbox | aria-label | | |
@@ -86,7 +88,7 @@ const KINDS = componentKinds(`## Component kinds
 | Time picker | time-picker | none | | Open=True → aria-expanded on clock | field → field; clock → time-button; listbox → listbox |
 `);
 const SAID = { ...HOUSE, componentKinds: KINDS, checkedAxis: 'Selected', textEntry: { placeholder: 'Placeholder', value: 'Value' }, stateAxis: 'State', stateValues: Object.fromEntries(['Go state', 'Item state'].map((x) => [x, { 'State=Disabled': { pseudo: null, attribute: '[disabled]', source: 'go.ts#L1' } }])), elements: {
-  'Text area': 'textarea', 'Text input': 'input', 'Date field': 'input', 'Time field': 'input', 'Number field': 'input', 'Search field': 'input',
+  'Text area': 'textarea', 'Text input': 'input', 'Entry combobox': 'input', 'Locked entry': 'input', 'Date field': 'input', 'Time field': 'input', 'Number field': 'input', 'Search field': 'input',
   // (the switch, the slider and the file input are named by their row alone)
   Label: 'label', Link: 'a', Checkbox: 'input', Radio: 'input', 'Plain tick': 'input', 'Filter chip': 'input',
   Select: 'select', Option: 'option', 'Icon button': 'button', Segment: 'button', Tab: 'button', 'Plain tab': 'button', 'Toolbar button': 'button', 'Accordion header': 'button',
@@ -97,7 +99,8 @@ const text = (parent, order, content) => ({ kind: 'text', parent, order, content
 const place = (parent, order, component, x) => ({ kind: 'instance', parent, order, component, ...(x && { with: x }) });
 const add = (component, props, anatomy, variants = []) => { const folder = component.toLowerCase().replace(/ /g, '-'); library[component] = recordSettings({ contract: 1, component, folder, props, anatomy: { root: box(), ...anatomy }, variants }, SAID); };
 // what each framework's writer makes of a component of the library, its gaps in its first comment
-const written3 = (name) => { const c = library[name], at = (kind) => ({ naming: kind === 'class' ? { kind, prefix: 'ds-', part: '__' } : { kind, prefix: 'ds-' }, library }); return { react: toReact(c, c.folder, at('class')), wc: toElement(c, c.folder, at('element')), php: toSnippet(c, c.folder, at('class')) }; };
+const rawly = (name) => { const c = library[name], at = (kind) => ({ naming: kind === 'class' ? { kind, prefix: 'ds-', part: '__' } : { kind, prefix: 'ds-' }, library }); return ({ react: toReact(c, c.folder, at('class')), wc: toElement(c, c.folder, at('element')), php: toSnippet(c, c.folder, at('class')) }); };
+const written3 = (name) => Object.fromEntries(Object.entries(rawly(name)).map(([k, x]) => [k, asOwn(x)]));
 const dimmed = { when: { disabled: true }, set: { 'root.opacity': 0.5 } };
 // a field: its box, holding its placeholder or its value, as Has value says
 const field = (component, placeholder, value) => add(component, { placeholder: words('Placeholder', placeholder, 'field/placeholder'), value: words('Value', value, 'field/value'), hasValue: flag('Has value'), disabled: flag('Disabled') },
@@ -113,6 +116,12 @@ field('Time field', 'hh:mm', '09:30');
 field('Number field', '0', '4');
 field('Search field', 'Search', 'lamp');
 field('Text input', 'Name', 'Ada');
+field('Locked entry', 'Name', 'Ada');
+library['Locked entry'].props.locked = flag('Locked');
+// (an entry and the list it opens, in one component: the ties are written on the input its caller's attributes go on)
+add('Entry combobox', { placeholder: words('Placeholder', 'Name', 'field/placeholder'), value: words('Value', 'Ada', 'field/value'), hasValue: flag('Has value'), ...opens },
+  { field: box('root'), 'field/placeholder': text('field', 0, 'Name') },
+  [{ when: { hasValue: true }, add: { 'field/value': text('field', 0, 'Ada') }, remove: ['field/placeholder'] }, { when: { open: true }, add: { listbox: place('root', 1, 'Listbox') } }]);
 worded('Label', 'Email', { required: flag('Required') }, {}, [{ when: { required: true }, add: { mark: text('root', 2, '*') } }]);
 worded('Link', 'Read the guide', {}, { icon: drawing('root', 2) });
 for (const [x, l] of [['Checkbox', 'Email me'], ['Radio', 'Monthly'], ['Switch', 'Dark mode'], ['Filter chip', 'In stock']]) worded(x, l, picked, { mark: box('root', 0) }, round);
@@ -362,7 +371,7 @@ try {
     await apart('accordion', 'Accordion list', {}, 4); }
   // the ties in the other frameworks, each by its own way to make an id, and a page's keys said once
   { const { react, php, wc } = written3('Accordion');
-    ok('react: the ids are useId\'s, the reference there only while the panel is', /const panelId = useId\(\);/.test(react) && /aria-controls=\{open \? panelId : undefined\}/.test(react) && /aria-labelledby=\{headerId\}/.test(react) && /headingLevel: number \| string/.test(react), react);
+    ok('react: the ids are useId\'s, the reference there only while the panel is', /const panelId = useId\(\);/.test(react) && /aria-controls=\{open \? panelId : undefined\}/.test(react) && /aria-labelledby=\{headerId\}/.test(react) && /headingLevel: number;/.test(react), react);
     ok('kirby: the ids are made in the snippet, the same references', /\$panelId = 'ds-' \. bin2hex\(random_bytes\(4\)\);/.test(php) && /\$open \? \$panelId : null/.test(php) && /aria-labelledby/.test(php), php);
     ok('kirby: what a caller gives a part\'s own snippet is that one\'s variable, never an attribute of its element', /'options' => \$controlOptions(?=[^\[]*'attrs')/.test(written3('Select field').php) && !/'attrs' => \[[^\]]*'(options|label)'/.test(written3('Select field').php + written3('Combobox').php), written3('Select field').php + written3('Combobox').php);
     ok('a heading\'s level its caller gives is no gap of the page\'s', ![react, wc].some((x) => /states no aria-level/.test(x)), wc);
@@ -452,7 +461,18 @@ try {
     const placedOnes = await draw(['Bar of links', {}]);
     ok('…placed, as its holder gives it one or not', placedOnes.has('a[href="/orders"]') === 1 && placedOnes.has('button') === 1, placedOnes.html);
     const w = written3('Go button'), item3 = written3('Go item');
-    ok('…in React and a snippet the same, the button\'s disabled and type on the button alone', /if \(href\) return \(\s*<a \{\.\.\.\(rest as unknown as ComponentPropsWithRef<"a">\)\} href=\{\(disabled\) \? undefined : href\} aria-disabled=\{disabled \|\| undefined\} role=\{\(disabled\) \? "link" : undefined\}/.test(w.react) && /return \(\s*<button \{\.\.\.rest\} type=\{type\} disabled=\{disabled\}/.test(w.react) && /<\?php if \(\(string\) \$href !== ''\): \?>\s*<a<\?= !\(\$disabled\) \? ' href="'/.test(w.php) && /<button /.test(w.php) && /role="menuitem"/.test(item3.react.slice(item3.react.indexOf('<a '), item3.react.indexOf('<button '))) && !/return \(\s*<a /.test(written3('Trigger').react), w.react + w.php + item3.react); }
+    ok('…in React and a snippet the same, the button\'s disabled and type on the button alone', /if \(href\) return \(\s*<a \{\.\.\.\(rest as unknown as ComponentPropsWithRef<"a">\)\} href=\{\(disabled\) \? undefined : href\} aria-disabled=\{disabled \|\| rest\["aria-disabled"\]\} role=\{\(disabled\) \? "link" : undefined\}/.test(w.react) && /return \(\s*<button \{\.\.\.rest\} type=\{type\} disabled=\{disabled\}/.test(w.react) && /<\?php if \(\(string\) \$href !== ''\): \?>\s*<a[^\n]*<\?= !\(\$disabled\) \? ' href="'/.test(w.php) && /<button /.test(w.php) && /role="menuitem"/.test(item3.react.slice(item3.react.indexOf('<a '), item3.react.indexOf('<button '))) && !/return \(\s*<a /.test(written3('Trigger').react), w.react + w.php + item3.react); }
+
+  /* ── what a caller or a holder gives the element of its own is what the page has (2026-12-25: the element's own was written over it) ── */
+  { const given = async (name, p, host) => { await call(tab, (f, x, y) => { document.querySelector('#stage').replaceChildren(window.R[f](x, y || undefined)); return true; }, library[name].folder, p, host || null); return call(tab, () => document.querySelector('#stage').innerHTML); };
+    const link = await given('Go item', { label: 'Orders', href: '/orders', role: 'treeitem' }), off = await given('Go button', { label: 'Orders', href: '/orders', disabled: true, role: 'menuitem' });
+    ok('a role given a link is kept, in the role its kind writes and where a disabled one says it is a link', /<a [^>]*role="treeitem"/.test(link) && /<a [^>]*role="menuitem"/.test(off), link + off);
+    const none = await given('Go item', { label: 'Orders', href: '/orders', role: null }), locked = await given('Locked entry', { 'aria-disabled': 'true' }), tied = await given('Entry combobox', { open: true, 'aria-controls': null });
+    ok('one given as null leaves the element its own, and an entry its caller says is disabled is, its row saying nothing', /<a [^>]*role="menuitem"/.test(none) && /<input [^>]*aria-disabled="true"/.test(locked) && /<input [^>]*aria-controls="[^"]+"/.test(tied), none + locked + tied);
+    const ticked = await call(tab, (f) => { const e = window.R[f]({ checked: true }); return e.querySelector('input').checked || e.querySelector('input').hasAttribute('checked'); }, library.Checkbox.folder);
+    ok('a checked given a checkbox is kept', ticked === true, ticked);
+    const held = await given('Menu', { viewLabel: 'View' }, { role: 'group', 'aria-label': 'Mine' });
+    ok('…and what its holder gives a box, its role and its name', /^<[^>]*role="group"/.test(held) && /^<[^>]*aria-label="Mine"/.test(held), held); }
 
   /* ── inline edit: the reading form, and the editing form ── */
   { const shown = await draw(['Inline edit']);
@@ -461,4 +481,22 @@ try {
     // covers markup: inline-edit
     ok('inline-edit: editing, a field, a save that submits and a cancel that does not', p.of('textbox').length === 1 && named(p.of('button'), 'Save', 'Cancel') && p.has('button[type="submit"]') === 1 && p.has('button[type="button"]') === 1, p.html); }
 } finally { await browser.close(); await site.close(); }
+// (2026-12-25: a file read an argument its own prop had taken, and a heading's level was words, each an error to TypeScript)
+await everyFileTyped(library, (c) => toReact(c, c.folder, { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library }));
+// (a caller's own role, type, tab stop or state, on a control as on a box: overCallers)
+{ const over = Object.entries(library).map(([name, c]) => [name, overCallers(toReact(c, c.folder, { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library }))]).filter(([, x]) => x.length);
+  // (an option's role, and what goes with it, is the project's settings' to state, not its caller's)
+  ok('what a caller gives a control of its own is kept wherever the control writes one', over.map(([name]) => name).join() === 'Option', over);
+  const later = Object.entries(library).map(([name, c]) => [name, overElements(toElement(c, c.folder, { naming: { kind: 'element', prefix: 'ds-' }, library }))]).filter(([, x]) => x.length);
+  ok('…in a web component too', later.map(([name]) => name).join() === 'Option', later);
+  const twice = Object.entries(library).map(([name, c]) => [name, overSnippets(toSnippet(c, c.folder, { naming: { kind: 'class', prefix: 'ds-', part: '__' }, library }))]).filter(([, x]) => x.length);
+  ok('…and in a snippet, where neither its $attrs nor its $host gives it', twice.map(([name]) => name).join() === 'Option', twice);
+  // (2026-12-25: a caller's own aria-disabled, a disabled link's role and what an entry was tied to were lost, or written twice)
+  const each = (name) => Object.values(rawly(name)), [react, element, snippet] = each('Menu item');
+  ok('an item is announced as disabled wherever its Disabled or its caller says so, once', /aria-disabled=\{disabled \|\| rest\["aria-disabled"\]\}/.test(react) && /"aria-disabled": \(disabled\) \? 'true' : host\["aria-disabled"\] \?\? rest\["aria-disabled"\] \?\? null/.test(element) && /\(\$disabled\) \? \['aria-disabled' => true\]/.test(snippet), [react, element, snippet]);
+  ok('a disabled link is a link where its caller gives it no other role', each('Link').every((t) => /role=\{rest\.role \?\? \(\(disabled\) \? "link" : undefined\)\}|role: rest\.role \?\? \(\(disabled\) \? "link" : null\)|<a[^\n]*!isset\(\$attrs\['role'\]\) && \(\$disabled\) \? ' role="'/.test(t)), each('Link'));
+  ok('the list an entry opens is tied to it by its input, where its caller ties it to no other', each('Entry combobox').every((t) => /<input \{\.\.\.rest\} [^\n]*aria-controls=\{rest\["aria-controls"\] \?\? \(open \? listboxId : undefined\)\}|h\("input", \{ \.\.\.rest, [^\n]*"aria-controls": rest\["aria-controls"\] \?\? \(open \? listboxId : null\)|<input [^\n]*!isset\(\$attrs\['aria-controls'\]\) && \(\$open\)/.test(t)), each('Entry combobox'));
+  // (an entry whose row gives it a state joined with its caller's: written past the one writer of aria-disabled, it erased it)
+  const [r, e, p] = each('Locked entry');
+  ok('an entry is announced as disabled wherever its row or its caller says so, once', /<input \{\.\.\.rest\} [^\n]*aria-disabled=\{locked \|\| rest\["aria-disabled"\]\}/.test(r) && /"aria-disabled": \(locked\) \? 'true' : rest\["aria-disabled"\] \?\? null/.test(e) && /\(\$locked\) \? \['aria-disabled' => true\]/.test(p) && /<\?= \$locked \? ' aria-disabled="true"' : '' \?>/.test(p), [r, e, p]); }
 passed();

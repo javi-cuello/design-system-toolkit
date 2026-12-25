@@ -13,7 +13,7 @@ import { serveSite } from './served.mjs';
 import { a11yRead } from '../parity/ax.mjs';
 import { findChrome, launch, newPage, attach, navigate, call, waitFor } from '../shared/cdp.mjs';
 import { componentKinds } from '../shared/kb-facts.mjs';
-import { ok, passed, flag, words, within } from './fixtures/cases.mjs';
+import { ok, passed, flag, words, within, asOwn, overCallers, overElements, overSnippets, everyFileTyped } from './fixtures/cases.mjs';
 
 const PROJECTS = createRequire(import.meta.url)('../snapshot/projects.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
@@ -21,8 +21,8 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' };
 
 // what the library says of its components: the native element, where it is one (audit-settings components.elements)
 const elements = { 'Status indicator': 'span', 'Page header': 'header', 'Page footer': 'footer', 'Main navigation': 'nav', 'Menu button': 'button',
-  'Usage meter': 'meter', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
-  'Page link': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Drawn meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Price rows': 'table', 'Price groups': 'table', 'Price notes': 'table', 'Price actions': 'table', 'Price head': 'th', 'Price team': 'th', 'Price sum': 'td', 'Price row': 'tr', 'Price sorted': 'tr', 'Price columns': 'table', 'Price stock': 'table', 'Price uneven': 'table', 'Off link': 'a' };
+  'Usage meter': 'meter', 'Host button': 'button', 'Upload progress': 'progress', Divider: 'hr', 'Inline code': 'code', 'Person photo': 'img', 'List item': 'li', List: 'ul',
+  'Page link': 'a', 'Own address': 'a', 'Dialog title': 'h2', Dialog: 'dialog', 'Confirm dialog': 'dialog', 'Side drawer': 'dialog', 'Text field': 'input', 'Field label': 'label', 'Close button': 'button', 'Titled dialog': 'dialog', 'Two-text dialog': 'dialog', 'Optional title dialog': 'dialog', 'Bare dialog': 'dialog', 'Undo button': 'button', 'Saved toast': 'li', 'Toast list': 'ul', Facts: 'dl', 'Labelled meter': 'meter', 'Drawn meter': 'meter', 'Labelled progress': 'progress', 'Plain box': 'div', 'Code box': 'code', 'Picked colour': 'select', 'Turning divider': 'hr', 'Code block': 'pre', Story: 'article', Alert: 'section', 'Trail of pages': 'nav', Crumb: 'a', 'Price rows': 'table', 'Price groups': 'table', 'Price notes': 'table', 'Price actions': 'table', 'Price head': 'th', 'Price team': 'th', 'Price sum': 'td', 'Price row': 'tr', 'Price sorted': 'tr', 'Price columns': 'table', 'Price stock': 'table', 'Price uneven': 'table', 'Off link': 'a' };
 // (and the kind of each, as its context document's table says it: its part of the kind, its name, its states, its layers' parts)
 const KINDS = componentKinds(`## Component kinds
 
@@ -39,6 +39,8 @@ const KINDS = componentKinds(`## Component kinds
 | Tip | tooltip | tooltip | Label | | |
 | Feed | feed | feed | aria-label | | story → article |
 | Story | feed | article | Title | | |
+| Host button | button | | Label | | |
+| Member feed | feed | feed | aria-label | | one → article |
 | Alert | alert | alert | Title | | |
 | Live message | alert | live alert | | | |
 | Trail of pages | breadcrumbs | navigation | aria-label | | list → list; item → item; item_2 → item |
@@ -52,6 +54,8 @@ const KINDS = componentKinds(`## Component kinds
 | Popover box | popover | popover | | | |
 | Share | popover | none | | | open → trigger; panel → popover; close → close |
 | Share box | popover | none | | | open → trigger; panel → popover |
+| Id panel | popover | popover | | | |
+| Id share | popover | none | | | open → trigger; panel → popover |
 | Unnamed button | segmented-control | segment | | On=True → aria-pressed | |
 | Stateless item | tree-view | item | | | |
 | Page header | header | header | | | brand → identity link; account → utility action |
@@ -116,6 +120,9 @@ contract('Undo button', { props: { label: words('Label', 'Undo', 'label') }, par
 contract('Page link', { props: { label: words('Label', 'Home', 'label') }, parts: { label: text('{label}') } });
 contract('Toast list', { parts: { saved: placed('Saved toast') } });
 contract('Trail', { parts: { first: placed('Page link'), last: placed('Page link') } });
+contract('Own address', { props: { href: words('href', '/orders', 'label') }, parts: { label: text('{href}') } });
+library['Own address'].code = { from: 'code', story: 's' };
+contract('Address holder', { parts: { first: { ...placed('Own address'), with: { href: '/mine' } } } });
 contract('Trail bar', { parts: { trail: placed('Trail') } });
 contract('Dialog title', { props: { label: words('Label', 'Delete file', 'label') }, parts: { label: text('{label}') } });
 contract('Dialog', { parts: { note: text('It cannot be undone'), title: placed('Dialog title') } });
@@ -142,6 +149,12 @@ contract('Toast stack', { parts: { note: text('Saved') } });
 contract('Tip', { props: { label: words('Label', 'Copies the link', 'label') }, parts: { label: text('{label}') } });
 contract('Story', { props: { title: words('Title', 'A new lamp', 'title') }, parts: { title: text('{title}'), body: text('Oak') } });
 contract('Feed', { parts: { story: placed('Story') } });
+contract('Host button', { props: { label: words('Label', 'Send', 'label'), hostState: { type: 'enum', figma: 'Host state', role: 'interaction', values: ['rest', 'loading'], figmaValues: ['Rest', 'Loading'], default: 'rest' }, href: words('Href', '', 'label') }, parts: { label: text('{label}') } });
+delete library['Host button'].props.href.sets;
+// (a part whose own props code names as attributes are)
+contract('Member card', { props: { role: words('Role', 'Admin', 'role'), id: words('Id', 'M-12', 'id') }, parts: { role: text('{role}'), id: text('{id}') } });
+library['Member card'].code = { from: 'code', story: 's' };
+contract('Member feed', { parts: { one: placed('Member card') } });
 contract('Alert', { props: { title: words('Title', 'Card declined', 'title') }, parts: { icon: mark, title: text('{title}'), body: text('Use another') } });
 contract('Live message', { parts: { note: text('Saved') } });
 contract('Crumb', { props: { label: words('Label', 'Home', 'label'), current: { type: 'boolean', default: false, figma: 'Current' } }, parts: { label: text('{label}') } });
@@ -151,6 +164,9 @@ contract('Action list', { parts: { more: placed('Page link') } });
 contract('Popover box', { parts: { note: text('Share') } });
 contract('Share', { parts: { open: placed('Undo button'), panel: { kind: 'container', layout: { direction: 'column', gap: 4 } }, words: within('panel', 0, text('Copy the link')), close: within('panel', 1, placed('Close button')) } });
 contract('Share box', { parts: { open: placed('Undo button'), panel: placed('Popover box') } });
+contract('Id panel', { props: { id: words('Id', 'M-12', 'id') }, parts: { id: text('{id}') } });
+library['Id panel'].code = { from: 'code', story: 's' };
+contract('Id share', { parts: { open: placed('Undo button'), panel: placed('Id panel') } });
 contract('Unnamed button', { props: { on: { type: 'boolean', default: false, figma: 'On' } }, parts: { icon: mark } });
 contract('Stateless item', { parts: { label: text('File') } });
 contract('Person initials', { parts: { letters: text('AR') } });
@@ -187,18 +203,23 @@ contract('Price uneven', { parts: stock(90) });
 for (const x of ['Price stock', 'Price uneven']) library[x].anatomy.root.layout = { direction: 'column', gap: 6 };
 contract('Price scroll', { parts: { table: placed('Prices') } });
 // a slot with nothing drawn in it, and one the design fills
+contract('Roomy box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}', layout: { direction: 'row' }, width: 'fill', height: 'hug', padding: { top: 0, end: 8, bottom: 0, start: 8 } } } });
+// (padded as derive writes a frame's padding, in its layout; filling a column only a variant makes of its parent)
+contract('Padded box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}', layout: { direction: 'column', padding: { top: 16, end: 0, bottom: 16, start: 0 } }, width: 'hug', height: 'hug' } } });
+contract('Turned box', { props: { extra: { type: 'slot', figma: 'Extra' }, tall: { type: 'boolean', figma: 'Tall', default: false } }, parts: { extra: { kind: 'slot', content: '{extra}', height: 'fill', width: 'hug' } } });
+Object.assign(library['Turned box'], { variants: [{ when: { tall: true }, set: { 'root.layout.direction': 'column' } }] }); library['Turned box'].anatomy.root.layout = { direction: 'row' };
 contract('Open box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' } } });
 contract('Filled box', { props: { extra: { type: 'slot', figma: 'Extra' } }, parts: { extra: { kind: 'slot', content: '{extra}' }, 'extra/sample': within('extra', 0, text('Sample')) } });
 for (const x of ['Plain box', 'Code box']) contract(x, { parts: { icon: mark } });
 
 // what a component's React file returns: the drawing, never the types or the notes over it
 const reactFile = (name) => toReact(library[name], folderOf(name), { naming: CLASS, library });
-const inReact = (name) => { const r = reactFile(name); return r.slice(r.indexOf('  return (')).replace(/\s+/g, ' '); };
+const inReact = (name) => { const r = asOwn(reactFile(name)); return r.slice(r.indexOf('  return (')).replace(/\s+/g, ' '); };
 const phpFile = (name) => toSnippet(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library });
-const phpOf = (name) => phpFile(name).replace(/\/\*[\s\S]*?\*\//g, '');
+const phpOf = (name) => asOwn(phpFile(name)).replace(/\/\*[\s\S]*?\*\//g, '');
 
 /* ── what the kind the project states asks, as each framework writes it ── */
-const element = (name) => toElement(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library });
+const elementFile = (name) => toElement(library[name], folderOf(name), { naming: { kind: 'element', prefix: 'ds-' }, library }), element = (name) => asOwn(elementFile(name));
 const everywhere = (name, react, wc, php) => react.test(inReact(name)) && wc.test(element(name)) && php.test(phpOf(name));
 ok('a divider\'s orientation is its aria-orientation where the row\'s States give it, and none where they do not hold',
   everywhere('Turning divider', /<hr [^>]*aria-orientation=\{orientation === "vertical" \? "vertical" : undefined\}/, /"aria-orientation": orientation === "vertical" \? "vertical" : null/, /\$orientation === 'vertical' \? ' aria-orientation=/), inReact('Turning divider') + element('Turning divider') + phpOf('Turning divider'));
@@ -240,21 +261,42 @@ ok('…what stands in a row is read as part of it: a row, and a header named by 
 ok('…a layer its row names a header or a cell is a <th> or <td> of its <tr>, at any depth, its role written as the sheet lays it out', everywhere('Price rows', /<tr [^>]*role="row"[^>]*> <th [^>]*role="columnheader" scope="col"/, /h\("tr", \{[^}]*role: "row"[^}]*\},\s*h\("th", \{[^}]*role: "columnheader", scope: "col"/, /<tr [^>]*role="row"[^>]*>\s*<th [^>]*role="columnheader" scope="col"/)
   && everywhere('Price groups', /<caption .*<thead [^>]*role="rowgroup".*<tr .*<th [^>]*scope="col".*<\/thead> <tbody .*<tr .*<th [^>]*scope="row".*<td [^>]*role="cell"/, /h\("thead".*h\("tr".*h\("th".*h\("tbody".*h\("tr".*h\("th".*h\("td"/s, /<thead .*<tr .*<th .*<tbody .*<tr .*<th .*<td /s), inReact('Price rows') + inReact('Price groups') + element('Price groups') + phpOf('Price groups'));
 // covers markup: table
-ok('…a component placed as a cell that is none itself stands in one, and one that is a cell is not put in another', everywhere('Price actions', /<td data-cell="undo" role="cell"> <UndoButton .*<td data-cell="mark" role="cell"> <Badge /, /h\("td", \{ "data-cell": "undo", role: "cell" \}.*h\("td", \{ "data-cell": "mark"/s, /<td data-cell="undo" role="cell">.*<td data-cell="mark"/s) && !/data-cell/.test(inReact('Price rows') + inReact('Price row')), inReact('Price actions') + element('Price actions') + phpOf('Price actions'));
+ok('…a component placed as a cell that is none itself stands in one, and one that is a cell is not put in another', everywhere('Price actions', /<td data-part-cell="undo" role="cell"> <UndoButton .*<td data-part-cell="mark" role="cell"> <Badge /, /h\("td", \{ "data-part-cell": "undo", role: "cell" \}.*h\("td", \{ "data-part-cell": "mark"/s, /<td data-part-cell="undo" role="cell">.*<td data-part-cell="mark"/s) && !/data-part-cell/.test(inReact('Price rows') + inReact('Price row')), inReact('Price actions') + element('Price actions') + phpOf('Price actions'));
 ok('…a box that is no part in a <tr> is said', [reactFile, element, phpFile].every((f) => /Loose: drawn as a <span>, which HTML does not allow in <tr>/.test(f('Price actions')) && !/(Plan|Undo|Mark): drawn as/.test(f('Price actions') + f('Price rows'))), reactFile('Price actions'));
 // (2026-12-24: a custom element between a <tr> and its <td> is moved out of the table by a page's parser)
 ok('…a cell drawn in an element of its own stands in the <th> or <td> its row writes, in the role, scope and sort its own kind gives it, as its caller sorts it; nothing said of it', [element, phpFile].every((f) => !/its <tr> holds each component/.test(f('Price rows') + f('Price row')))
-  && /h\("th", \{ "data-cell": "team", role: "rowheader", scope: "row" \},\s*placed\(parts\["team"\], renderPriceTeam.*h\("td", \{ "data-cell": "sum", role: "cell" \},\s*placed\(parts\["sum"\]/s.test(element('Price rows')) && /<th data-cell="team" role="rowheader" scope="row">\s*<\?php snippet\('ds\/price-team'.*<td data-cell="sum" role="cell">\s*<\?php snippet\('ds\/price-sum'/s.test(phpOf('Price rows'))
-  && /"data-cell": "plan", role: "columnheader", "aria-sort": \(parts\["plan"\]\?\.props\?\.sort \?\? "none"\) === "ascending" \? "ascending"/.test(element('Price row')) && /<th data-cell="plan" role="columnheader" aria-sort="descending" scope="col">.*<th data-cell="cost" role="columnheader" aria-sort="none" scope="col">/s.test(phpOf('Price sorted')), element('Price rows') + phpOf('Price rows') + element('Price row') + phpOf('Price sorted'));
+  && /h\("th", \{ "data-part-cell": "team", role: "rowheader", scope: "row" \},\s*placed\(parts\["team"\], renderPriceTeam.*h\("td", \{ "data-part-cell": "sum", role: "cell" \},\s*placed\(parts\["sum"\]/s.test(element('Price rows')) && /<th data-part-cell="team" role="rowheader" scope="row">\s*<\?php snippet\('ds\/price-team'.*<td data-part-cell="sum" role="cell">\s*<\?php snippet\('ds\/price-sum'/s.test(phpOf('Price rows'))
+  && /"data-part-cell": "plan", role: "columnheader", "aria-sort": \(parts\["plan"\]\?\.props\?\.sort \?\? "none"\) === "ascending" \? "ascending"/.test(element('Price row')) && /<th data-part-cell="plan" role="columnheader" aria-sort="descending" scope="col">.*<th data-part-cell="cost" role="columnheader" aria-sort="none" scope="col">/s.test(phpOf('Price sorted')), element('Price rows') + phpOf('Price rows') + element('Price row') + phpOf('Price sorted'));
 // (2026-12-24: the page read had a <tbody> the file written had not)
-ok('…rows straight in a table stand in the row group a page\'s parser would put round them, written in all three: header rows in a <thead>, the rest in one <tbody>, and none round rows the design groups itself', everywhere('Price rows', /<thead data-rows role="rowgroup"> <tr .*<\/thead> <tbody data-rows role="rowgroup"> <tr /, /h\("thead", \{ "data-rows": true, role: "rowgroup" \},\s*h\("tr".*h\("tbody", \{ "data-rows": true, role: "rowgroup" \},\s*h\("tr"/s, /<thead data-rows="true" role="rowgroup">\s*<tr .*<\/thead>\s*<tbody data-rows="true" role="rowgroup">\s*<tr /s)
-  && everywhere('Price actions', /<table [^>]*> <tbody data-rows role="rowgroup"> <tr .*<\/tr> <tr .*<\/tr> <\/tbody> <\/table>/, /h\("tbody", \{ "data-rows"/, /<tbody data-rows/) && ![reactFile, element, phpFile].some((f) => /straight in the <table>/.test(f('Price rows')) || /data-rows/.test(f('Price groups'))), inReact('Price rows') + inReact('Price actions') + phpOf('Price rows'));
+ok('…rows straight in a table stand in the row group a page\'s parser would put round them, written in all three: header rows in a <thead>, the rest in one <tbody>, and none round rows the design groups itself', everywhere('Price rows', /<thead data-part-rows role="rowgroup"> <tr .*<\/thead> <tbody data-part-rows role="rowgroup"> <tr /, /h\("thead", \{ "data-part-rows": true, role: "rowgroup" \},\s*h\("tr".*h\("tbody", \{ "data-part-rows": true, role: "rowgroup" \},\s*h\("tr"/s, /<thead data-part-rows="true" role="rowgroup">\s*<tr .*<\/thead>\s*<tbody data-part-rows="true" role="rowgroup">\s*<tr /s)
+  && everywhere('Price actions', /<table [^>]*> <tbody data-part-rows role="rowgroup"> <tr .*<\/tr> <tr .*<\/tr> <\/tbody> <\/table>/, /h\("tbody", \{ "data-part-rows"/, /<tbody data-part-rows/) && ![reactFile, element, phpFile].some((f) => /straight in the <table>/.test(f('Price rows')) || /data-part-rows/.test(f('Price groups'))), inReact('Price rows') + inReact('Price actions') + phpOf('Price rows'));
 // (2026-12-25: the track and the bar a design draws in a meter were written where no browser draws them, unsaid)
 ok('a track and a bar drawn inside a <meter>, which shows the browser\'s own, are said; one that draws nothing else says nothing', [reactFile, element, phpFile].every((f) => /Track, Bar: a browser draws a <meter> as its own bar/.test(f('Drawn meter')) && ![f('Labelled meter'), f('Usage meter')].some((x) => /as its own bar/.test(x))), reactFile('Drawn meter'));
 // (2026-12-25: a table whose rows are all drawn only sometimes was left an empty row group)
 ok('…and a row group whose every row is drawn only sometimes is written only where one of them is', everywhere('Price notes', /\{\(\(taxed\) \|\| \(shipped\)\) && \(? ?<tbody /, /\(taxed\) \|\| \(shipped\)[^]*h\("tbody"/, /if \(\(\$taxed\) \|\| \(\$shipped\)\)[^]*<tbody /), reactFile('Price notes') + element('Price notes') + phpFile('Price notes'));
+{ const { takesName } = await import('./to-markup-props.mjs');
+  ok('an element with no role of its own is named where HTML lets it be, a <summary> among them, never one it prohibits a name on', ['summary', 'iframe', 'button', 'nav'].every(takesName) && !['label', 'legend', 'figcaption', 'div', 'p', 'code'].some(takesName)); }
+await everyFileTyped(library, (c) => reactFile(c.component));
+// (2026-12-25: a prop with "host" in its name was read as the holder's attributes, which a React file has none of, and it threw)
+ok('whose attributes a file reads is said where they are spread, never read from a prop\'s name', /hostState === "loading" \? undefined : onClick \} as unknown/.test(reactFile('Host button')) && !/\bhost[.[]/.test(reactFile('Host button')), reactFile('Host button'));
+// (2026-12-25: which attributes give way was a typed list, and a cell's scope was not in it: its caller's was dropped)
+ok('any attribute HTML names gives way to the caller\'s, one of no list too', /scope=\{rest\.scope \?\? "col"\}/.test(reactFile('Price head')), reactFile('Price head'));
+// (2026-12-25: a box whose own prop is an id was still written as a popover, with no button naming it: shut for good)
+ok('a box no button can name is no popover, and stands open, said', [reactFile, elementFile, phpFile].every((f) => { const s = f('Id share'), body = s.replace(/^ \* .*$/gm, ''); return !/popover/i.test(body) && /Id panel has a prop of its own named as what ties a popover to its button/.test(s); }), reactFile('Id share') + phpFile('Id share'));
+// (2026-12-25: the role an article is given went into a card's own Role, which then read "article" for "Admin")
+ok('a part\'s role is never written into its own prop of that name, and is said', [reactFile, elementFile, phpFile].every((f) => { const s = f('Member feed'), body = s.replace(/^\/\*[^]*?\*\//, ''); return !/["'>]article["'<]/.test(body) && /role is a prop of Member card's own in code/.test(s); }), reactFile('Member feed') + phpFile('Member feed'));
+// (2026-12-25: a role, a name, a tab stop and a state the element is given of itself were written over its caller's, unsaid)
+{ const over = Object.keys(library).map((name) => [name, overCallers(reactFile(name))]).filter(([, x]) => x.length);
+  ok('what a caller gives its element of its own, a role, a name, a tab stop or a state, is kept wherever the element writes one', !over.length && overCallers('<p {...rest} role="alert">').length === 1 && overCallers('<p role="alert" {...rest}>').length === 1, over);
+  const later = Object.keys(library).map((name) => [name, overElements(elementFile(name))]).filter(([, x]) => x.length);
+  ok('…in a web component too', !later.length && overElements('h("p", { ...rest, "data-part": "x", role: "alert" })').length === 1 && overElements('h("p", { role: "alert", ...rest })').length === 1, later);
+  const twice = Object.keys(library).map((name) => [name, overSnippets(phpFile(name))]).filter(([, x]) => x.length);
+  ok('…and in a snippet it is written only where neither its $attrs nor its $host gives it, its own condition in brackets', !twice.length && overSnippets(`<p role="alert"<?= $restAttrs ?>>`).length === 1 && overSnippets(`<p<?= !isset($attrs['role']) && $a || $b ? ' role="x"' : '' ?><?= $restAttrs ?>>`).length === 1
+    && phpFile('Live message').includes("!isset($attrs['role']) && !isset($host['role'])") && phpFile('Titled dialog').includes("!isset($attrs['aria-labelledby'])") && phpFile('Titled dialog').includes("!isset($attrs['aria-label'])"), twice);
+  ok('…a title naming it only where no other name is given', /\{\.\.\.rest\} [^\n]*aria-labelledby=\{rest\["aria-labelledby"\] \?\? \(rest\["aria-label"\] == null \? titleId : undefined\)\}/.test(reactFile('Titled dialog')) && /rest\["aria-label"\] == null/.test(elementFile('Titled dialog')), reactFile('Titled dialog') + elementFile('Titled dialog')); }
 /* ── a slot given nothing ── */
 const some = /\[extra\]\.flat\(Infinity\)\.some\(\(x\) => x != null && x !== true && x !== false && x !== ""\)/;
+ok('…one the design gives room or paint is drawn empty, as the design draws it', ['Roomy box', 'Padded box', 'Turned box'].every((x) => !some.test(inReact(x) + element(x)) && !/\(string\) \$slots->extra/.test(phpOf(x))), ['Roomy box', 'Padded box', 'Turned box'].map(inReact).join('\n'));
 ok('a slot given nothing, with no sample in the design, draws no box; one with a sample draws it', everywhere('Open box', some, some, /if \(\(string\) \$slots->extra\(\) !== ''\)/) && !some.test(inReact('Filled box') + element('Filled box')) && !/\(string\) \$slots->extra/.test(phpOf('Filled box')) && /Sample/.test(inReact('Filled box')), inReact('Open box') + element('Open box') + phpOf('Open box') + inReact('Filled box'));
 
 if (!fs.existsSync(findChrome())) ok('Chrome is here to draw the web components in (none found: install Chrome, the one browser these tests use)', false);
@@ -296,7 +338,7 @@ else {
     // covers markup: table
     ok('a native table is told as one: its caption names it, its rows, headers and cells in it', groups.tree.includes('table:Plans and prices') && ['row', 'columnheader', 'rowheader', 'cell'].every((r) => groups.tree.some((x) => x.startsWith(`${r}:`))) && !groups.axe.length, groups);
     ok('…and one laid out as its frames are, a button and a badge in cells of their own', ['row', 'rowheader', 'cell', 'button'].every((r) => acts.tree.some((x) => x.startsWith(`${r}:`))), acts);
-    const cells = await call(tab, () => Object.fromEntries([...document.querySelectorAll('#drawn [data-cell]')].map((x) => [x.dataset.cell, [x.localName, Math.round(x.getBoundingClientRect().width), Math.round((x.querySelector('button') || x).getBoundingClientRect().width), Math.round(x.closest('tr').getBoundingClientRect().width)]])));
+    const cells = await call(tab, () => Object.fromEntries([...document.querySelectorAll('#drawn [data-part-cell]')].map((x) => [x.dataset.partCell, [x.localName, Math.round(x.getBoundingClientRect().width), Math.round((x.querySelector('button') || x).getBoundingClientRect().width), Math.round(x.closest('tr').getBoundingClientRect().width)]])));
     ok('…each cell the item its row lays out, the component filling it: the button takes what is left of the row', cells.undo && cells.undo[0] === "td" && cells.undo[1] > 100 && cells.undo[1] === cells.undo[2] && cells.undo[3] === 300, cells);
 
     // (2026-12-24: each row was a flex row of its own, so a column as wide as its words began and ended where each row's words did)
@@ -425,9 +467,13 @@ else {
     // (its row writes the header, so what the row's caller says of the component inside it is the header's: aria-sort)
     const sorted = []; for (const sort of ['ascending', 'descending', null]) sorted.push(await draw('Price row', {}, '', sort ? { plan: { props: { sort } } } : {}));
     // covers markup: table
-    ok('…a sorted column says which way on its header, whose button is the one tab stop', sorted.map((x) => /data-cell="plan"[^>]* aria-sort="(\w+)"/.exec(x.html)[1]).join() === 'ascending,descending,none' && sorted.every((x) => x.stops === 2 && x.tree.join() === 'row:,columnheader:Undo,button:Undo,columnheader:Undo,button:Undo'), sorted);
-    const emptied = await draw('Price rows', { label: 'Plans' }, '', { team: { hidden: true } }), cellsDrawn = await call(tab, () => [...document.querySelectorAll('#drawn [data-cell]')].map((x) => [x.dataset.cell, getComputedStyle(x).display]));
+    ok('…a sorted column says which way on its header, whose button is the one tab stop', sorted.map((x) => /data-part-cell="plan"[^>]* aria-sort="(\w+)"/.exec(x.html)[1]).join() === 'ascending,descending,none' && sorted.every((x) => x.stops === 2 && x.tree.join() === 'row:,columnheader:Undo,button:Undo,columnheader:Undo,button:Undo'), sorted);
+    const emptied = await draw('Price rows', { label: 'Plans' }, '', { team: { hidden: true } }), cellsDrawn = await call(tab, () => [...document.querySelectorAll('#drawn [data-part-cell]')].map((x) => [x.dataset.partCell, getComputedStyle(x).display]));
     ok('…a placed cell its caller takes away leaves no empty cell in its row', JSON.stringify(cellsDrawn) === '[["team","none"],["sum","contents"]]' && !emptied.tree.some((x) => x.startsWith('rowheader')), [cellsDrawn, emptied.tree]);
+    // (one left unseen in its room, as Figma keeps an emptied instance's size: 2026-12-25, a loading search field fell to no height)
+    const boxOf = () => call(tab, () => { const e = document.querySelector('#drawn [data-part="team"]'); return e && [...e.querySelectorAll('*'), e].map((x) => [x.getBoundingClientRect().height, x.checkVisibility({ visibilityProperty: true })]); });
+    await draw('Price rows', { label: 'Plans' }); const seen = await boxOf(); const unseen = await draw('Price rows', { label: 'Plans' }, '', { team: { hidden: 'room' } }), kept = await boxOf();
+    ok('…one hidden in its room keeps its size and its place among the cells, its words shown to no one and told by no screen reader', seen.some(([h]) => h > 0) && JSON.stringify(kept.map(([h]) => h)) === JSON.stringify(seen.map(([h]) => h)) && !kept.some(([, v]) => v) && !unseen.tree.includes('rowheader:Team') && unseen.tree.includes('rowheader:'), [seen, kept, unseen.tree]);
     const [open, given, filled] = [await draw('Open box'), await draw('Open box', { extra: 'More' }), await draw('Filled box')];
     ok('a slot given nothing leaves no empty box on the page, given words it holds them, and one with a sample shows that', !/data-part="extra"/.test(open.html) && given.told === 'More' && filled.told === 'Sample', [open, given, filled]);
 
@@ -470,6 +516,7 @@ else {
     /* ── a placed link's destination, which only its caller knows ── */
     ok('in React each placed link takes its href from its holder\'s caller, through a holder of the holder too',
       /<PageLink [^>]*href=\{firstHref\}[^>]*\/> <PageLink [^>]*href=\{lastHref\}/.test(inReact('Trail')) && /^  firstHref: string \| undefined;$/m.test(reactFile('Trail')) && /<Trail [^>]*firstHref=\{trailFirstHref\}[^>]*lastHref=\{trailLastHref\}/.test(inReact('Trail bar')), reactFile('Trail') + reactFile('Trail bar'));
+    ok('…and never where a prop of the link\'s own is href in code: that one is written, once', !/firstHref/.test(reactFile('Address holder')) && inReact('Address holder').match(/href=\S+/g)?.join() === 'href="/mine"', reactFile('Address holder'));
   } finally { await browser.close(); await site.close(); }
 }
 passed();

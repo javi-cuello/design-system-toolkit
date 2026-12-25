@@ -36,7 +36,7 @@ const NODE = Object.getOwnPropertyNames(globalThis), CJS = ['module', 'exports',
 const PAGE = ['figma', 'FontFace', 'Image', 'OffscreenCanvas', 'document', 'window', 'location', 'getComputedStyle', 'matchMedia', 'CSS', 'CSSNumericValue', 'CSSTransition', 'CSSStyleSheet', 'MutationObserver', 'NodeFilter', 'Node', 'DOMParser', 'DOMMatrix', 'XMLHttpRequest', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'innerWidth', 'innerHeight', 'scrollX', 'scrollY', 'devicePixelRatio', 'visualViewport', 'getSelection', 'addEventListener'];
 // what a file's own functions are given by the text they are sent to Figma or a page in
 const SENT = {
-  'tools/component-contract/to-figma.mjs': ['__bounded', '__token', '__after', 'layerPaths', 'RUNS', 'TRACKS', 'PLACE', 'FIELDS', 'sameDrawnSmoothing'],
+  'tools/component-contract/to-figma.mjs': ['__bounded', '__asked', '__pages', '__token', '__after', 'layerPaths', 'RUNS', 'TRACKS', 'PLACE', 'FIELDS', 'sameDrawnSmoothing'],
   'tools/component-contract/to-figma-tokens.mjs': ['__bounded'],
   'tools/parity/probe.mjs': ['stackingChain', 'lifts', 'gridMakes', 'gridCell'],
 };

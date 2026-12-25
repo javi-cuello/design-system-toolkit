@@ -550,8 +550,7 @@ function paintClear(A, id, t, depth) {
   const wide = b ? Math.max(...strokeWidths(b).map((v) => lengthOf(v, t))) : 0;
   const stroke = !b || (b.align || 'inside') === 'inside' ? 0 : b.align === 'center' ? wide / 2 : wide;
   // (a slot's paint is its caller's, which this contract does not hold: anywhere. A placed component is held to its box
-  // and what the contract says of it; what its own component draws past its box is not read here, which needs the
-  // library's mains: a known limit)
+  // and what the contract says of it: what it draws past its box is in the library's mains, which this is not given)
   const out = e.rotation || e.mask || e.kind === 'slot' ? Infinity : Math.max(stroke, shadowReach(e.shadow, t));
   const paints = ['text', 'instance', 'graphic', 'slot'].includes(e.kind) || (e.background != null && e.background !== CLEARED) || e.fillStyle != null || !!b || out > 0;
   const own = paints ? -out : Infinity;

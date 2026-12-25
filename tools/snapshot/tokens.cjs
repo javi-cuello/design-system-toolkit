@@ -9,7 +9,7 @@
  * two). A name several hold with none recorded is read only where they all give one value: Figma binds a variable of one
  * collection (Variable.variableCollectionId), and which is not known (toolkit-standard §D 15).
  *
- * The mode: the collection's own where it has the one asked (matched without case, else by the slug code writes it under,
+ * The mode: the collection's own where it has the one asked (of that exact name, else the one alike but for case or by the slug code writes it under,
  * tokens/modes.cjs: a run says `dark`, the file says `Dark`), else its default mode in Figma (`defaultMode`; its first where a snapshot predates it), as a primitives
  * collection with no Light or Dark is the same in both. A mode no collection has is no mode of this file: a token whose
  * modes differ is then unread. `mode` may be an object: a mode per collection by its name (a layer's recorded `modes`,
@@ -33,12 +33,13 @@ const holds = (entry, name) => Object.values(entry.values || {}).some((vals) => 
 /* A mode's slug, the token build's (required here, as below), kept: a walk asks once per value. */
 const slugs = new Map();
 const slugOf = (name) => { if (!slugs.has(name)) slugs.set(name, require('../tokens/modes.cjs').slug(name) || ''); return slugs.get(name); };
-/* A collection's own modes that a name asks for: the one of that exact name, else those of its slug. Two of one slug: neither is guessed. */
+/* A collection's own modes that a name asks for: the one of that exact name, else those alike but for case (`iOS`, `ios`,
+ * which are two slugs) or of its slug. Two alike: neither is guessed. */
 const modesNamed = (entry, asked) => {
   const modes = entry.modes || Object.keys(entry.values || {}), want = String(asked || '');
   if (!want || modes.includes(want)) return want ? [want] : [];
-  const as = slugOf(want);
-  return as ? modes.filter((m) => slugOf(m) === as) : [];
+  const as = slugOf(want), low = want.toLowerCase();
+  return modes.filter((m) => m.toLowerCase() === low || (as && slugOf(m) === as));
 };
 /** A collection's one mode of that name, or undefined where it has none, or two the name fits alike. */
 const modeOf = (entry, asked) => {

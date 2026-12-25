@@ -1755,6 +1755,9 @@ test('tokens: a mode is found by its exact name, else its slug as the token buil
   const { readToken, valueAt, modeOf } = (await import('node:module')).createRequire(import.meta.url)('./tokens.cjs');
   const t = pointing({ Part: ['Day', { Day: { label: '>Theme.ink' }, HighContrast: { label: '>Theme.ink' } }], Theme: ['day', { day: { ink: '#111' }, 'High contrast': { ink: '#eee' } }] });
   assert.deepEqual(['Day', 'HighContrast'].map((m) => valueAt(t, 'Part', m, 'label').value), ['#111', '#eee']);
+  // (iOS and ios are two slugs, i-os and ios, and one name but for case)
+  const os = pointing({ Part: ['web', { web: { label: '>Theme.ink' }, iOS: { label: '>Theme.ink' } }], Theme: ['web', { web: { ink: '#111' }, ios: { ink: '#eee' } }] });
+  assert.equal(readToken(os, 'label', 'iOS').value, '#eee', 'a mode alike but for case is the one asked for');
   const alike = { collections: { T: { modes: ['Day', 'high contrast', 'High-contrast'], defaultMode: 'Day', values: { Day: { a: 1 }, 'high contrast': { a: 2 }, 'High-contrast': { a: 3 } } } } };
   assert.deepEqual([readToken(alike, 'a', 'High-contrast').value, readToken(alike, 'a', 'DAY').value, modeOf(alike.collections.T, 'HighContrast')], [3, 1, undefined]);
   assert.match(readToken(alike, 'a', 'HighContrast').unread, /a, for which T has two modes HighContrast may be, high contrast and High-contrast/);

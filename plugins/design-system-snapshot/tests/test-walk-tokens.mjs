@@ -44,8 +44,8 @@ const src = readFileSync(fileURLToPath(new URL("../code.js", import.meta.url)), 
       vars.v2.valuesByMode = Object.fromEntries(held.map((_, i) => ["p-" + (i + 1), i + 1]));
       const [got, said] = await vm.runInContext(src + "\n;collectTokens().then((t) => [t.collections, boundUnread()])", vm.createContext({ figma: { ...ff, variables: { ...ff.variables, getLocalVariableCollectionsAsync: async () => [a, b], getVariableCollectionByIdAsync: heldIn({ Theme: a, Primitives: b }) } }, console, setTimeout, clearTimeout }));
       return [got.Theme.values[asked].Fg, got.Theme.aliasTo[asked].Fg.modeId, said.filter((x) => /mode/.test(x.name)).map((x) => [x.name, x.reason])]; };
-    const all = [await led("HighContrast", ["Day", "High contrast"]), await led("dark", ["Day", "Dark"]), await led("High-contrast", ["Day", "high contrast", "High-contrast"]), await led("Dim", ["Day", "Night"])];
-    ok("…an alias is read in the target's mode of that name whatever its case and separators, the exact name first", JSON.stringify(all) === JSON.stringify([[2, "p-2", []], [2, "p-2", []], [3, "p-3", []], [1, "p-1", []]]), JSON.stringify(all));
+    const all = [await led("HighContrast", ["Day", "High contrast"]), await led("dark", ["Day", "Dark"]), await led("High-contrast", ["Day", "high contrast", "High-contrast"]), await led("Dim", ["Day", "Night"]), await led("iOS", ["Day", "ios"])];
+    ok("…an alias is read in the target's mode of that name whatever its case and separators, the exact name first", JSON.stringify(all) === JSON.stringify([[2, "p-2", []], [2, "p-2", []], [3, "p-3", []], [1, "p-1", []], [2, "p-2", []]]), JSON.stringify(all));
     const alike = await led("HighContrast", ["Day", "high contrast", "High-contrast"]);
     ok("…and of two modes the name fits alike neither is guessed: the default one's value, and both said, once", alike[0] === 1 && alike[1] === "p-1" && alike[2].length === 1 && /Primitives's mode HighContrast/.test(alike[2][0][0]) && /high contrast and High-contrast/.test(alike[2][0][1]), JSON.stringify(alike));
     vars.v2.valuesByMode = { "p-1": 1, "p-2": 2 }; }

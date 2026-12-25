@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appliesTo, bucketFor, gatherCode, gatherTimeout, measuredOf, runStages, stageById, stagesFor, stoppedLines } from "../../../tools/figma-audit/stages.mjs";
+import { GENERATED } from "../../figma-plugin-creator/scripts/conformance.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
@@ -87,8 +88,8 @@ for (const [runner, file] of Object.entries(RUNNER_FILES)) {
   ok(`${runner}: the list gives it no stage it has no handler for`, d.missing.length === 0, d.missing.join(", "));
   // the one loop, never one of its own: a call to runStages with this runner's name and its HANDLERS, and no loop over stagesFor
   ok(`${runner}: it runs its stages through runStages, with its handlers`, new RegExp(`runStages\\([^;]*["']${runner}["'],\\s*HANDLERS\\b`).test(src));
-  // (Audit lite carries stages.mjs itself in its generated block, the loop's own home; its own code is what is read)
-  ok(`${runner}: it keeps no stage loop of its own`, !/for \(const \w+ of stagesFor\(/.test(src.replace(/\/\* [\w-]+ generated start[\s\S]*?generated end \*\//g, "")));
+  // (Audit lite carries stages.mjs itself in its generated block, the loop's own home, and blocks others write inside that one, each ended by its own name; its own code is what is read)
+  ok(`${runner}: it keeps no stage loop of its own`, !/for \(const \w+ of stagesFor\(/.test(src.replace(GENERATED, "")));
   const calls = [];
   const rows = await runStages(registry, runner, stubs(keys, calls), { facts: always, settings: set });
   ok(`${runner}: its handlers, run through runStages, give every stage the list gives it a row, in order, each run`, problems(runner, rows, calls).length === 0, problems(runner, rows, calls).join("; "));

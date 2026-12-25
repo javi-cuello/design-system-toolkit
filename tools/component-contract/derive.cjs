@@ -233,24 +233,26 @@ function twinsOf(n) {
    run out of it in the design. Read off the drawn sizes the walk records, a boolean's flipped tree among them: a layer's
    own height (its turned box's), a filling frame's contents (its own height is the room it was given, not what it
    needs), one under another with the gaps between, or the tallest side by side (in rows that wrap and in a grid, from
-   the top of the first to the foot of the last, where each is drawn), and the paddings. 1e-5: measured
+   the top of the first to the foot of the last, where each is drawn), the paddings and a stroke in layout. 1e-5: measured
    2026-12-24 over the fixed boxes with words of three libraries, a sum was over by a millionth (the sizes' own rounding)
    or by 0.001 and more (the design's, which a browser rounds up to its own unit), and nothing between. */
-const LAID = new Set(['HORIZONTAL', 'VERTICAL', 'GRID']);
+const laysOut = (n) => !!n.layout && n.layout !== 'NONE';
 const flowing = (n) => (n.children || []).filter((c) => c && !c.absolute && c.visible !== false);
-const wordsIn = (n) => LAID.has(n.layout) && flowing(n).some((c) => c.type === 'TEXT' || wordsIn(c));
+const wordsIn = (n) => laysOut(n) && flowing(n).some((c) => c.type === 'TEXT' || wordsIn(c));
 function neededHeight(n) {
   const kids = flowing(n), fills = (c) => String(c.sizing || '').split('/')[1] === 'FILL' && c.type !== 'TEXT';
   const turnedBox = (c) => { const r = ((c.rotation || 0) * Math.PI) / 180; return c.rotation ? Math.abs(c.w * Math.sin(r)) + Math.abs(c.h * Math.cos(r)) : c.h; };
-  const tall = kids.map((c) => Math.max(!fills(c) ? turnedBox(c) : LAID.has(c.layout) ? neededHeight(c) : 0, c.minHeight || 0));
-  const pad = Array.isArray(n.pad) ? n.pad[0] + n.pad[2] : 0;
+  const tall = kids.map((c) => Math.max(!fills(c) ? turnedBox(c) : laysOut(c) ? neededHeight(c) : 0, c.minHeight || 0));
+  // (its own stroke too, where Figma gives it room in the layout: spec.cjs strokeEffect)
+  const lines = strokeEffect(n, 'strokesInLayout') === true && Array.isArray(n.strokeSides) ? n.strokeSides[0] + n.strokeSides[2] : 0;
+  const pad = (Array.isArray(n.pad) ? n.pad[0] + n.pad[2] : 0) + lines;
   if (!kids.length) return pad;
   if (n.wrap || n.layout === 'GRID') return pad + Math.max(...kids.map((c, i) => c.y + tall[i])) - Math.min(...kids.map((c) => c.y));
   if (n.layout === 'HORIZONTAL') return pad + Math.max(...tall);
   // (a gap shared out of the room left is none where no room is left)
   return pad + tall.reduce((sum, h) => sum + h, 0) + (/^SPACE_BETWEEN/.test(String(n.align)) ? 0 : (n.gap || 0) * (kids.length - 1));
 }
-const outgrows = (n) => !n.clips && LAID.has(n.layout) && String(n.sizing || '').split('/')[1] === 'FIXED' && wordsIn(n) && neededHeight(n) > n.h + 1e-5;
+const outgrows = (n) => !n.clips && laysOut(n) && String(n.sizing || '').split('/')[1] === 'FIXED' && wordsIn(n) && neededHeight(n) > n.h + 1e-5;
 function element(n, parent, known, up = null, axes = [], turned = false, kinds = false) {
   const b = n.bindings || {};
   const e = { kind: KIND[n.type] || 'graphic' };

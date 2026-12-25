@@ -1160,11 +1160,12 @@ const BETWEEN_WORDS = new RegExp(String.raw`(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|[${SELE
 /** @param {string} name */
 const modeSlug = (name) => { const n = String(name).normalize('NFC').replace(/\p{Join_Control}/gu, '').trim();
   return (/^-\s*(?=[0-9])/.test(n) ? 'minus-' : '') + n.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').toLowerCase().replace(BETWEEN_WORDS, '-').replace(/^-+|-+$/g, ''); };
-/** The mode of `modes` that `name` asks for: the one of that exact name, else the one of its slug, as the token build pairs two
- *  collections' modes. Two of one slug: neither is taken, and it is said once (refusedReads, the run's `unreadable`).
+/** The mode of `modes` that `name` asks for: the one of that exact name, else the one alike but for case (`iOS`, `ios`: two slugs)
+ *  or of its slug, as the token build pairs two collections' modes. Two alike: neither is taken, and it is said once (refusedReads, the run's `unreadable`).
  *  @param {readonly { name: string }[]} modes @param {string} name @param {string} collection @returns {any} */
 const modeNamed = (modes, name, collection) => {
-  const own = modes.find((m) => m.name === name), as = own ? '' : modeSlug(name), alike = as ? modes.filter((m) => modeSlug(m.name) === as) : [], at = `${collection}'s mode ${name}`;
+  const own = modes.find((m) => m.name === name), as = modeSlug(name), low = name.toLowerCase();
+  const alike = own ? [] : modes.filter((m) => m.name.toLowerCase() === low || (!!as && modeSlug(m.name) === as)), at = `${collection}'s mode ${name}`;
   if (alike.length > 1 && !refusedReads.has(at)) refusedReads.set(at, { name: at, reason: `${alike.map((m) => m.name).join(' and ')} are one name to the token build: neither is taken for it; rename one in Figma` });
   return own || (alike.length === 1 ? alike[0] : undefined);
 };

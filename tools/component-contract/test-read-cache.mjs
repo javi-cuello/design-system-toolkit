@@ -165,6 +165,8 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'read-cache-prune-')), pool = (o) => Array.isArray(o.cssProperties);
   const keep = async (label, v) => { const rec = recorder({ key: 'p', dir: d, live: page().live, pool }); await rec.reset(label, async () => {}); await rec.step('levels', 'x', async () => ({ levels: [[{ cssProperties: [{ name: 'w', value: v }] }]] })); await rec.close(); };
   await keep('old', 'o'); await keep('read', 'r'); await keep('new', 'n');
+  // (the prune the block's first recorder started, on a fresh cache, let finish before a file is made old: on a busy machine it ran late and removed them first)
+  for (let i = 0; i < 100 && fs.existsSync(path.join(d, 'pruning')); i++) await new Promise((r) => setTimeout(r, 100));
   const gz = () => fs.readdirSync(d, { recursive: true }).filter((f) => f.endsWith('.gz'));
   const day = 864e5, past = new Date(Date.now() - 20 * day);
   for (const f of gz()) fs.utimesSync(path.join(d, f), past, past);
@@ -178,8 +180,6 @@ const run = async (p, key, fn = walker, { args = ['#a'] } = {}) => {
   ok('and a kept combination still answers whole', (await again.step('levels', 'x', async () => null)).levels[0][0].cssProperties[0].value === 'r');
   // (2026-12-03: the daily prune ran inside each reading and stamped its day only at its end; on a 10 GB cache it ran
   // past every reading's limit, so every reading began one, and none ended)
-  // (the prune the block's first recorder started, on a fresh cache, let finish)
-  for (let i = 0; i < 100 && fs.existsSync(path.join(d, 'pruning')); i++) await new Promise((r) => setTimeout(r, 100));
   for (const f of gz()) fs.utimesSync(path.join(d, f), past, past);
   fs.utimesSync(path.join(d, 'pruned'), past, past);
   const first = recorder({ key: 'p', dir: d, live: page().live, pool }), second = recorder({ key: 'p', dir: d, live: page().live, pool });

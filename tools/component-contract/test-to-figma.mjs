@@ -629,6 +629,8 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
         tokenValueAt(tokens, 'bg/surface', { root: { modes: { theme: 'dark' } }, box: { parent: 'root' } }, 'box') === '#161616' && tokenValueAt(tokens, 'bg/surface', { root: {}, box: { parent: 'root' } }, 'box') === '#ffffff'
         && tokenValueAt({ collections: { ...tokens.collections, Two: { modes: ['M'], defaultMode: 'M', values: { M: { 'space/8': 9 } } } } }, 'space/8', { root: {} }, 'root') === undefined
         && tokenValueAt({ collections: { ...tokens.collections, Two: { modes: ['M'], defaultMode: 'M', values: { M: { 'space/8': 9 } } } } }, 'space/8', { root: { collections: { 'space/8': 'Two' } } }, 'root') === 9
+        && tokenValueAt({ collections: { ...tokens.collections, Two: { modes: ['M'], defaultMode: 'M', values: { M: { 'space/8': 9 } } } } }, 'space/8', { root: { collections: { 'space/8': ['Two'] } } }, 'root') === 9
+        && ['Gone', ['Gone']].every((gone) => tokenValueAt(tokens, 'space/8', { root: { collections: { 'space/8': gone } } }, 'root') === 8)
         && tokenValueAt(tokens, 'nope', { root: {} }, 'root') === undefined);
       const led = { collections: { Theme: { id: 'C:T', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#111111' }, Dark: { ink: '#eeeeee' } } }, Part: { modes: ['Value'], defaultMode: 'Value', values: { Value: { label: '#111111' } }, alias: { Value: { label: 'ink' } }, aliasTo: { Value: { label: { id: 'v', collection: 'Theme', collectionId: 'C:T', modes: 2, further: [] } } } } } };
       ok('…and a token that aliases another collection\'s is held to its value in the mode in force there',

@@ -76,6 +76,11 @@ export function unplacedIn(raw, e, layoutOf = (u) => u.layout, mainOf = null) {
    (passed as source, `unturnSrc` and `turnSrc` unturn's and turnOf's); tested by test-from-code.mjs. */
 /* The CSS properties a minimum or maximum is written in, each with the contract field it says (rules.mjs's sizes). */
 export const BOUND_CSS = [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']];
+/* Every size a part may state, with the properties that write it, the logical one first: each side alone, least and most. */
+export const SIZE_CSS = Object.fromEntries(['', 'min', 'max'].flatMap((m) => [['width', 'inline-size'], ['height', 'block-size']].map(([side, logical]) =>
+  [m ? m + side[0].toUpperCase() + side.slice(1) : side, [logical, side].map((p) => (m ? `${m}-${p}` : p))])));
+/* A size's field on the other axis: what the wrapper of a part turned a quarter has as its height is the part's width. */
+export const otherAxis = (field) => field.replace(/width|height/i, (w) => ({ width: 'height', height: 'width', Width: 'Height', Height: 'Width' })[w]);
 
 /* The selector endings that size a box only while it holds no element: to-code's EMPTY_ONLY, its child-only spelling,
    and :empty (no text either, which a box a boolean empties holds none of). */

@@ -7,7 +7,7 @@
   ],
   "recount": {
    "from": 73,
-   "to": 77,
+   "to": 78,
    "was": {
     "atlassian": 96.6,
     "carbon": 100,
@@ -21,7 +21,8 @@
     "material3": 96.6,
     "p-e812d57e": 100,
     "p-e8ec34ce": 96.2
-   }
+   },
+   "readWith": "p-e812d57e (31 of 31) and p-e8ec34ce (51 of 53), over the components each has accepted: read on copies, their contracts and tokens built again by the code counted and the audit settings of report 66bddea2 on; neither is live in the projects, whose own folders read less until they are"
   },
   "criteria": [
    {
@@ -303,7 +304,7 @@
   ],
   "recount": {
    "from": 73,
-   "to": 77,
+   "to": 78,
    "was": {
     "atlassian": 96.6,
     "carbon": 100,
@@ -317,7 +318,8 @@
     "material3": 96.6,
     "p-e812d57e": 100,
     "p-e8ec34ce": 96.2
-   }
+   },
+   "readWith": "p-e812d57e (31 of 31) and p-e8ec34ce (51 of 53), over the components each has accepted: read on copies, their contracts and tokens built again by the code counted and the audit settings of report 66bddea2 on; neither is live in the projects, whose own folders read less until they are"
   },
   "criteria": [
    {

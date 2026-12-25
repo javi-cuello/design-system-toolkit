@@ -1,5 +1,6 @@
 /* What from-code.mjs reads of a mark, the instance of a drawing the library holds: the one graphic inside it, the lengths,
    colour and modes the reading puts on that graphic, and which colour is the code's own. Reached through from-code.mjs only. */
+import { perCollection, tokenProperty } from '../tokens/names.mjs';
 import { drawLayers } from './layers.mjs';
 import { isDrawing } from './to-code.mjs';
 import { inheritsColour } from './from-code-boxes.mjs';
@@ -366,3 +367,25 @@ export const boxFillKept = (mark, box, now, token = null) => !!mark && box != nu
    kept at one combination and replaced at another keeps no colour as its own, as one id holds every render. Tested by
    test-from-code.mjs. */
 export const ownColourIds = (ownIcon, kept = new Set(), gone = new Set()) => new Set([...ownIcon, ...[...kept].filter((id) => !gone.has(id))]);
+
+/* The collection a token was read from, where the build writes its name per collection (`kept`, the settings'
+   prefixedTokens) and a var the code wrote (`vars`) is that collection's custom property (names.mjs tokenProperty, as
+   to-code names it): what the reading records as the layer's `collections` for it, as the walk records a binding's;
+   null where the name is one token, or no var names one collection's. */
+export function heldBy(token, vars, table, kept, slugs = null) {
+  if (!kept || !kept.size || !perCollection(token, kept)) return null;
+  const cols = [...new Set(table.filter((t) => t[0] === token).map((t) => t[3]).filter(Boolean))];
+  return cols.find((c) => { const r = tokenProperty(token, c, kept, slugs); return !!r.css && (vars || []).includes(r.css); }) || null;
+}
+
+/* What tok keeps of a token read for a part's field (`field`, `<id>.<field>`, as tok is asked for it): [field, token,
+   collection] where heldBy names one, else null; and heldOn, which gives part `id` (its reading `x`) the collections
+   read for its own fields, of the tokens it still says, as its `collections`. */
+export const heldRead = (field, token, vars, table, kept, slugs = null) => { const c = heldBy(token, vars, table, kept, slugs); return c ? [field, token, c] : null; };
+// (`x`, a field's value read, for each token it says that is one of `table`'s, as heldRead)
+export const heldIn = (field, x, vars, table, { kept = null, slugs = null } = {}) => (x && typeof x === 'object' ? Object.values(x) : [x]).flatMap((t) => { const h = typeof t === 'string' && heldRead(field, t, vars, table, kept, slugs); return h ? [h] : []; });
+export function heldOn(id, x, heldAt) {
+  const held = heldAt.filter(([at, t]) => at.startsWith(`${id}.`) && Object.entries(x).some(([k, v]) => k !== 'collections' && JSON.stringify(v).includes(JSON.stringify(t))));
+  if (held.length) x.collections = { ...(x.collections || {}), ...Object.fromEntries(held.map(([, t, c]) => [t, c])) };
+  return x;
+}

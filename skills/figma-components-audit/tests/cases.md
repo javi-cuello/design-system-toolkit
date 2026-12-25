@@ -2168,10 +2168,10 @@ Runs: node tests/test-audit.mjs — "an icon at 38% layer opacity…", "a ring o
 
 ## A152 · A set's kind is the project's Component kinds row, as the descriptions give it — WALKED 2026-12-07
 Fixture: A150's hand-built sets, plus a `Toggle` set with a faint border, run with `componentKinds` { Toggle → checkbox }, then with none; a context document with a `Component kinds` table (Toggle | Checkbox); the same document read by Audit lite's `settingsFor`.
-Assert: Toggle as checkbox has its border raised, unnamed it has none; the scanner's slugOf, kindRow and kindOf are `tools/shared/kb-facts.mjs`'s, character for character, unconditionally; `auditContext` puts the rows in `componentKinds`; Audit lite's settings equal the full audit's, a11yTarget included.
+Assert: Toggle as checkbox has its border raised, unnamed it has none; the scanner's slugOf, kindRow, kindOf and kindPart are `tools/shared/kb-facts.mjs`'s, character for character, unconditionally; `auditContext` puts the rows in `componentKinds`; Audit lite's settings equal the full audit's, a11yTarget included.
 Negative: on 4d9cec458's scanner the two scanner assertions fail; on its projects.cjs the router test fails; on its Audit lite the settings test fails (the target and the rows never reached them).
 Traced: the coordinator's review item 3, once figma-component-descriptions 1.26.1 moved the kind rule to kb-facts.mjs.
-Runs: node tests/test-audit.mjs — "the scanner's slugOf, kindRow and kindOf…", "a Component kinds row gives a set its kind…"; node --test tools/snapshot/test-router.mjs; node plugins/audit-lite/tests/test-audit-lite.mjs.
+Runs: node tests/test-audit.mjs — "the scanner's slugOf, kindRow, kindOf and kindPart…", "a Component kinds row gives a set its kind…"; node --test tools/snapshot/test-router.mjs; node plugins/audit-lite/tests/test-audit-lite.mjs.
 
 ## A153 · A Name line naming a nested part the set no longer has is raised — WALKED 2026-12-08
 Fixture: `Text input` whose Accessibility section's Name line is "a `label` holding the `_Label / Default` part's text", drawn with that part as a nested instance, with `_Caption / Default` instead, and with no instance.

@@ -8,12 +8,13 @@ import { inModes, modesAt, valueOn, shareOf, autoResizeOf, UNCLIPPED, angularRin
 import { textStyleFields } from '../tokens/build-tokens.mjs';
 import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
-import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, outlineRules, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, sharedOnce, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, heldOn, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint, heldIn } from './from-code-looks.mjs';
+import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, outlineRules, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, sharedOnce, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint } from './from-code-looks.mjs';
 import { axesUnsaid, typeBound, sharesStated, TYPE_VARS } from './from-code-type.mjs';
 import { INSTANCE_CSS, outlineIsRing, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, propNames, joinedNames } from './from-code-props.mjs';
-import { boxFillKept, ownColourIds, ownGlyphColour, markColourInside, modesInside } from './from-code-marks.mjs';
+import { boxFillKept, ownColourIds, ownGlyphColour, markColourInside, modesInside, heldIn, heldOn } from './from-code-marks.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
+import { SIZE_CSS, otherAxis } from './from-code-places.mjs';
 const req = createRequire(import.meta.url);
 
 /* Each walked part's values as the anatomy's fields, a token where the code names one (main's read): fills `anatomy`,
@@ -22,7 +23,7 @@ export async function readPaint({
   self, name, authoredWidth, authoredVars, layerVars, authoredValue, authoredOwn, authoredStated, authoredSide, authoredSelector,
   authoredCurrentColor, authoredPaintKeyword, cssShadows, shadowKey, call, official, settings, figmaContract,
   table, props, joinedProps, mainOf, C, L, notes, ties, A, declared, layered, ownIcon, boxKept, boxGone,
-  inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizedAt, viaVar, boxMark, svgWrap, mark,
+  inherited, args, focused, drawnHere, raw, styles, styledAt, layoutAt, ruledAt, flowAt, sizeBoxes, viaVar, boxMark, svgWrap, mark,
   pulledBy, insetBy, shown, placedProps, anatomy, drawn, ring, heldAt, tok, tokenNames, partsRead, combo }) {
       for (const e of raw) {
         const { id, under: u, nameBorrowed: borrowed, nameMapped, unspoken, ellipse, wordsOf: wordsSaid, scrollBox, entryNamed, ...x } = e, laidBy = scrollBox ? layoutAt(id) : null;
@@ -231,10 +232,12 @@ export async function readPaint({
           if (runs.length > 1) x.colorRanges = runs; else delete x.colorRanges;
         }
         delete x.placeheld;
-        // a size the code wrote as a token (a column span, the screen's width): that token
-        for (const [axis, css] of [['width', ['inline-size', 'width']], ['height', ['block-size', 'height']]]) if (typeof x[axis] === 'number') x[axis] = await tok('size', x[axis], `${id}.${axis}`, css, x.kind === 'instance' ? sizedAt(id) : null);
-        // and a minimum or maximum written as a token (a container's max width, the screen's height)
-        for (const [f, css] of [['minWidth', ['min-inline-size', 'min-width']], ['minHeight', ['min-block-size', 'min-height']], ['maxWidth', ['max-inline-size', 'max-width']], ['maxHeight', ['max-block-size', 'max-height']]]) if (typeof x[f] === 'number') { x[f] = await tok('size', x[f], `${id}.${f}`, css, x.kind === 'instance' ? sizedAt(id) : null); if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f]; }
+        // a size the code wrote as a token (a column span, the screen's width), and a minimum or maximum (a container's max
+        // width, the screen's height): that token, sought on each box the size may be written on (sizeBoxes)
+        for (const f of Object.keys(SIZE_CSS)) if (typeof x[f] === 'number') {
+          for (const [at, turned] of sizeBoxes(id, x.kind === 'instance' ? flowAt(id) : null)) if (typeof x[f] === 'number') x[f] = await tok('size', x[f], `${id}.${f}`, SIZE_CSS[turned ? otherAxis(f) : f], at);
+          if (typeof x[f] !== 'string' && viaVar.has(`${id}.${f}`)) delete x[f];
+        }
         // (a corner, fully round or not, is a token only where the var the code wrote names it, tok: never the library's
         // fullest radius, nor a token found by its number)
         for (const w of x.unsaid || []) once(notes, `${id}: ${w}`);

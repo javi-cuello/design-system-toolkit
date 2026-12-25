@@ -184,7 +184,7 @@ export function fixedIn(n, frame, style) {
    source); tested by test-from-code.mjs. */
 export function cssOrderOf(n, parent, style, laid) {
   // (a part in a turn's wrapper or a cell, turnOf: laid out by the wrapper where it is a box, else as if it were not there)
-  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-part-cell')) ? n.parentElement : null;
   const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), flow = w && style(w).display !== 'contents' ? w : n;
   let up = w ? w.parentElement : n.parentElement, frame = up; while (marked(up) && style(up).display === 'contents') up = up.parentElement; while (marked(frame)) frame = frame.parentElement;
   const bs = laid(flow, style);
@@ -200,7 +200,7 @@ export function cssOrderOf(n, parent, style, laid) {
    it stands, by its own box where it is one (a popover's caret a turn wraps, which the sheet orders before its content). Null where the part's
    parent is not the placed component's host. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function keptPlace(n, inside, order, style, laid, orderOf) {
-  const wraps = (c) => !!(c && c.hasAttribute && (c.hasAttribute('data-turn') || c.hasAttribute('data-cell'))), seen = (c) => wraps(c) && style(c).display === 'contents';
+  const wraps = (c) => !!(c && c.hasAttribute && (c.hasAttribute('data-turn') || c.hasAttribute('data-part-cell'))), seen = (c) => wraps(c) && style(c).display === 'contents';
   const scroll = (c) => !!(c && c.hasAttribute && c.hasAttribute('data-contract-scroll'));
   const at = wraps(n.parentElement) ? n.parentElement : n, held = (c) => (scroll(c) ? [...c.children].flatMap(held) : [c]);
   let host = at.parentElement; while (scroll(host)) host = host.parentElement;
@@ -220,7 +220,7 @@ export function keptPlace(n, inside, order, style, laid, orderOf) {
    Null where the parent box (`parent`: its contract id) is no grid; { unplaced: why } where a line cannot be read.
    `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function cellOf(n, parent, style, laid, cell) {
-  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-part-cell')) ? n.parentElement : null;
   const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), flow = w && style(w).display !== 'contents' ? w : n;
   let up = w ? w.parentElement : n.parentElement, frame = up; while (marked(up) && style(up).display === 'contents') up = up.parentElement; while (marked(frame)) frame = frame.parentElement;
   if (parent == null || !up || !frame || frame.getAttribute('data-contract-id') !== parent || !/grid/.test(style(up).display)) return null;
@@ -291,6 +291,18 @@ export function laidOutOf(n, style) {
   if (style(n).display !== 'contents') return [n];
   return [...n.children].flatMap((c) => (style(c).display === 'contents' ? laidOutOf(c, style) : c.getClientRects().length ? [c] : []));
 }
+/* What a grid that shares its columns is, as to-code columnsOf writes a table: 'column' where every box in its flow (`held`) lies
+   across all of them, one or more taking its columns from it; 'row' where it is such a box of such a column, its own on one
+   line; else null, and it is read as the grid it is: cards side by side on a shared grid are no rows, nor is a header across a
+   grid of cards its table. `style` and `laid` the page's getComputedStyle and laidOut. */
+export function sharesColumns(n, held, style, laid) {
+  const takes = (x) => /grid/.test(style(x).display) && /^subgrid/.test(style(x).gridTemplateColumns), across = (x) => style(x).gridColumnStart === '1' && style(x).gridColumnEnd === '-1';
+  const column = (xs) => { const flow = xs.flatMap((x) => laid(x, style)).filter((x) => style(x).display !== 'none' && !/absolute|fixed/.test(style(x).position)); return flow.some(takes) && flow.every(across); };
+  if (column(held)) return 'column';
+  if (!takes(n) || !across(n) || style(n).gridTemplateRows.replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).length > 1) return null;
+  let up = n.parentElement; while (up && style(up).display === 'contents') up = up.parentElement;
+  return up && column([...up.children]) ? 'row' : null;
+}
 /* How a block container stacks what it holds, null where it is none or holds words alone or nothing: { gap } where its
    boxes in the flow are all block-level, one under the other (CSS 2 §9.4.1) from its top and its start edge, as far apart
    each, by the boxes drawn (their margins collapse, §8.3.1); else { why }, what keeps it from being such a column. `s` its
@@ -332,10 +344,10 @@ export function laidOutRect(n, style, laid) {
    the parent's axes), the part placed inside it at its own size; where the wrapper is none (display: contents) the part
    is laid out itself. A part in its frame's box for what scrolls (scrollBoxOf, marked data-contract-scroll by the walk):
    that box is its `up` where it is one, else the frame, which is its `frame` either way, the one Figma measures its
-   place from. A placed component in the cell its row's markup writes round it (to-code cellOf, `[data-cell]`) is laid out by
+   place from. A placed component in the cell its row's markup writes round it (to-code cellOf, `[data-part-cell]`) is laid out by
    that cell the same way, and is not turned. `style` is getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
 export function turnOf(n, style) {
-  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-part-cell')) ? n.parentElement : null;
   const boxed = !!w && style(w).display !== 'contents', turned = boxed && w.hasAttribute('data-turn');
   // (up past a row group written round its rows too, which may stand in the box for what scrolls: marked alike)
   const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll'));
@@ -404,7 +416,7 @@ export function wordsRect(n, range, nodes = wordNodes) {
    test-from-code.mjs. */
 export function stackOf(n, style, liftsAlone, boxes, paint = null) {
   // (a part turned in a wrapper that is a box, as turnOf reads it: the wrapper is what its parent lays out and stacks)
-  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-cell')) ? n.parentElement : null;
+  const w = n.parentElement && n.parentElement.hasAttribute && (n.parentElement.hasAttribute('data-turn') || n.parentElement.hasAttribute('data-part-cell')) ? n.parentElement : null;
   const marked = (x) => !!(x && x.hasAttribute && x.hasAttribute('data-contract-scroll')), turned = !!w && style(w).display !== 'contents';
   let up = w ? w.parentElement : n.parentElement; while (marked(up) && style(up).display === 'contents') up = up.parentElement;
   const els = turned ? [w] : boxes(n, style), bs = els.map((x) => style(x));

@@ -396,6 +396,9 @@ export function phaseGaps(text, goal, plan, exits = loggedExits(), blocks = repo
   if (!piece) gaps.push(`a "Stage: ${now}" line under Goal: the stage this piece serves (the plan's current stage is ${now})`);
   else if (piece !== now && !deviation) gaps.push(`this piece is ${piece}, the current stage is ${now}: work the current stage, or add "Deviation (<date>): <why>" under Goal`);
   const rows = stageRows(text), at = rows.findIndex((r) => r.id === now);
+  // (one a fence or a comment holds, and no other, is no plan without stages)
+  const unseen = !rows.length && shownLines(text).find((l) => l.hid && l.raw.trim().startsWith('|') && /^stage$/i.test(cellsOf(l.raw)[0] || ''));
+  if (unseen) gaps.push(`its stage table to be shown: ${unseen.hid} holds it (line ${unseen.n})`);
   if (rows.length && at < 0) gaps.push(`a row for ${now} in the stage table`);
   // top-down: every stage says what it is for and how that is measured, so each piece can say which goal it moves (§D 28)
   const cols = ['goal', 'measure'].filter((c) => rows.length && cellOf(rows[0], c) === null);

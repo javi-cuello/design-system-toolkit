@@ -7,6 +7,7 @@ import { slotMark, atProps } from './from-code-boxes.mjs';
 import { carries, attrOf, once } from './from-code-looks.mjs';
 import { eachRule, eachRuleSource } from './from-code-type.mjs';
 import { sameWhen } from './from-code-parts.mjs';
+import { shorthandOf } from '../parity/values.mjs';
 
 /* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that
    Figma name, its default by its figmaValues word, else the option said alike; null where the contract says none
@@ -814,7 +815,8 @@ export const figmaNameIn = (contracts) => {
    found them (`inLayers`, glyphsDrawn's, as the page orders them; one holding none keeps its default: a select's menu slot is not given the
    caret drawn in its field), else the first the instance draws; by the name a swap's value spells it (`figmaName`,
    figmaNameIn's), none where that says none. Where several different ones are drawn there the page does not state which is
-   the swap's: `say(prop, names, lost)`, the first of them the one read, or none where the design has no name for that one (`lost`).
+   the swap's: `say(prop, names, lost)`, the first of them the one read, or none where the design has no name for that one (`lost`);
+   of a swap none of whose layers is drawn at these props nothing is said, as it shows none of them.
    Tested by test-from-code-props.mjs. */
 export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null, say = () => {}) {
   const M = atProps(fc, w), out = [];
@@ -825,11 +827,12 @@ export function glyphSwaps(fc, w, glyphs = [], inLayers = [], figmaName = null, 
     // (spelt as the design spells a swap's value (figmaName): one of the library's components by its own Figma name,
     // "Horizontal/Middle-inset" for Dividers/Horizontal/Middle-inset; another by the key the snapshot records for it, a
     // self markup's data-icon "Icons/menu" as "menu"; none said, nothing read, never its last part guessed)
-    const v = (driven.length || !(p.swaps || []).length) && g != null && figmaName ? figmaName(String(g)) : null;
+    const layers = p.swaps || [], asked = driven.length > 0 || !layers.length, shows = !layers.length || layers.some((l) => M[l]);
+    const v = asked && g != null && figmaName ? figmaName(String(g)) : null;
     // (told apart as the design spells them: one glyph marked icons/menu in one place and menu in another is one)
     const spelt = v == null ? [] : [...new Set(fit.map((n) => figmaName(String(n)) ?? String(n)))];
     if (v != null) out.push([p.figma, v]);
-    if (spelt.length > 1 || (v == null && figmaName && fit.length > 1)) say(p.figma, v == null ? fit : spelt, v == null);
+    if (spelt.length > 1 || (shows && v == null && figmaName && fit.length > 1)) say(p.figma, v == null ? fit : spelt, v == null);
   }
   return out;
 }
@@ -950,13 +953,20 @@ export function stateModes(keys, doc = document, style = getComputedStyle, each 
 }
 
 /* The CSS each field of a placed instance's own styling is read from (from-code's walk, boxStyling), for asking whose
-   rule wrote it. */
+   rule wrote it: a field with sides by every name its sides can be written under (`written`, values.mjs shorthandOf: each
+   longhand, its shorthand, and the flow-relative ones of either direction). */
+const written = (...longhands) => [...new Set(longhands.flatMap((l) => [{ longhand: l }, shorthandOf(l), ...[false, true].map((rtl) => shorthandOf(l, { logical: true, rtl }))].flatMap((x) => (x ? [x.longhand, x.prop] : []))).filter(Boolean))];
+const eachSide = (of) => ['top', 'right', 'bottom', 'left'].map(of), PADDINGS = written(...eachSide((x) => `padding-${x}`)), GAPS = written('row-gap', 'column-gap');
+const RADII = written(...['top', 'bottom'].flatMap((y) => ['left', 'right'].map((x) => `border-${y}-${x}-radius`)));
+const BORDERS = written(...eachSide((x) => `border-${x}-width`)).flatMap((p) => ['-width', '-color', '-style', ''].map((end) => p.replace(/-width$/, end)));
 export const INSTANCE_CSS = {
   background: ['background-color', 'background-image', 'background'], paint: ['background-image', 'background'],
-  layout: ['justify-content', 'align-items', 'flex-direction', 'gap', 'row-gap', 'column-gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
-  padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding', 'padding-block', 'padding-inline', 'padding-block-start', 'padding-block-end', 'padding-inline-start', 'padding-inline-end'],
-  radius: ['border-top-left-radius', 'border-radius'], full: ['border-top-left-radius', 'border-radius'],
-  border: ['border-top-width', 'border-top-color', 'border-top', 'border', 'border-width', 'border-color', 'box-shadow'],
+  // (which way it runs and how it aligns, each beside its shorthand: https://www.w3.org/TR/css-flexbox-1/#flex-flow-property,
+  // https://www.w3.org/TR/css-align-3/#place-content)
+  layout: ['justify-content', 'align-items', 'flex-direction', 'flex-flow', 'place-content', 'place-items', ...GAPS, ...PADDINGS],
+  padding: PADDINGS,
+  radius: RADII, full: RADII,
+  border: [...BORDERS, 'box-shadow'],
   shadow: ['box-shadow'], shadowAt: ['box-shadow'], shadowAll: ['box-shadow'], ringsUsed: ['box-shadow'], overflow: ['overflow'], opacity: ['opacity'], mixBlend: ['mix-blend-mode'],
   ownOutline: ['outline-color', 'outline-width', 'outline-style', 'outline'],
 };

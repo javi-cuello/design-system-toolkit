@@ -341,7 +341,7 @@ if (process.env.MEASURE_MS && path.basename(process.argv[1] || '') === 'measure.
 if (process.env.KILL_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head') && !fs.existsSync(process.env.KILL_MEASURE)) { fs.writeFileSync(process.env.KILL_MEASURE, ''); process.kill(process.pid, 'SIGKILL'); }
 if (process.env.HANG_MEASURE && path.basename(process.argv[1] || '') === 'measure.mjs' && (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith(path.sep + 'head')) await new Promise(() => setInterval(() => {}, 1000));
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
-  // (SLOW: a reading that starts a child writing later, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
+  // (SLOW: a reading that starts a child writing every 3 s, ten times at most, then hangs: the gate must stop both; SLOW_ONLY: one library's alone)
   if (process.env.DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.DELAY_MS)));
   // (STARTS: each reading started, one line, the side by the folder it reads from)
   if (process.env.STARTS) fs.appendFileSync(process.env.STARTS, \`\${process.env.TOOLKIT_PROJECTS_ROOT}\\n\`);
@@ -360,7 +360,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (outLost && process.argv.includes('--self')) { console.log(outLost + ': not read — Error: ECHROMEGONE: the browser closed the DevTools connection mid-run'); process.exitCode = 1; }
   // (SLOW_ONCE: the first reading started alone hangs, as one under load; the file says it did)
   if (process.env.SLOW_ONCE && !fs.existsSync(process.env.SLOW_ONCE)) { fs.writeFileSync(process.env.SLOW_ONCE, ''); await new Promise(() => setInterval(() => {}, 1000)); }
-  if (process.env.SLOW && (!process.env.SLOW_ONLY || process.argv.includes(process.env.SLOW_ONLY))) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`setTimeout(() => require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'), 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
+  if (process.env.SLOW && (!process.env.SLOW_ONLY || process.argv.includes(process.env.SLOW_ONLY))) { process.on('SIGTERM', () => {}); (await import('node:child_process')).spawn(process.execPath, ['-e', \`let n = 0; const t = setInterval(() => { require('fs').writeFileSync(\${JSON.stringify(process.env.SLOW)}, 'late'); if (++n > 9) clearInterval(t); }, 3000)\`], { stdio: 'ignore' }); await new Promise(() => setInterval(() => {}, 1000)); }
   const a = process.argv.slice(2), leg = a.includes('--self') ? 'self' : a.includes('--browser') ? 'browser' : 'second', where = req('../snapshot/projects.cjs').layout(null, a[a.indexOf('--project') + 1]);
   // (a store its contracts are not what its specs derive now is refused, as eval.mjs refuses it: its own staleContracts)
   const old = (await import('./eval-real.mjs')).staleContracts(where.paths.components);
@@ -639,6 +639,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     for (let i = 0; i < 1200 && !outsideReads(st); i++) await new Promise((r) => setTimeout(r, 100));
     const began = outsideReads(st) > 0, leftBefore = fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length;
     process.kill(-w.pid, 'SIGTERM'); await exited;
+    // (a write from before it ended is no reading left alive: a loaded machine can hold the stop past the first one)
+    fs.rmSync(late, { force: true });
     await new Promise((r) => setTimeout(r, 3500));
     ok('a stopped warm leaves no reading alive (its late write never lands) and no temp folder', began && leftBefore === 1 && !fs.existsSync(late) && fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length === 0, [began, leftBefore, fs.existsSync(late), fs.readdirSync(tmpd)]);
   }

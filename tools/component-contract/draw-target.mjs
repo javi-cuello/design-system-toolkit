@@ -94,6 +94,8 @@ const IMPORTS = listed(`figma.importComponentSetByKeyAsync, figma.importComponen
 const PUT = 'what may be a method, put under a name worked out as it runs';
 // (the waits' own names, set on globalThis by every script that bounds what it waits for: to-figma.mjs DEADLINES)
 const WAITS = listed('globalThis.__due set, globalThis.__wake set, globalThis.__after set, globalThis.__bounded set');
+// (the question asked of a file whose read timed out, to-figma.mjs HEARD: sent under that read's own kind, it ends the waits overdue)
+const WAKE = 'globalThis.__wake: not shown to be no write';
 // (what the screens audit and repair both load: the judge that clones a screen onto a page of its own and removes it, run by an
 // audit with --go and by a dry run; and the repair's fixes, in the same script, which only a write runs)
 const SCREENS = [PUT, ...listed(`
@@ -109,8 +111,8 @@ export const KINDS = new Map(Object.entries({
   probe: ["the library parts it imports, their keys kept in the file's shared data (neither in the library's own file)", [...IMPORTS.slice(0, 3), 'figma.root.setSharedPluginData']],
   look: ['the component it imports to look at, each instance it makes removed, and the waits\' own names on globalThis', [...WAITS, ...listed('d.createInstance, i.x set, i.remove, figma.importComponentSetByKeyAsync, figma.importComponentByKeyAsync, v.createInstance')]],
   forget: ['nothing: it clears what the runs kept', ['figma.root.setSharedPluginData']],
-  wait: ["the wait's own names on globalThis (to-figma.mjs DEADLINES)", [...WAITS, 'h.name: not shown to be no write']],
-  memory: ["the waits' own names on globalThis; what else it sets it builds in memory", [...WAITS, PUT]],
+  wait: ["the wait's own names on globalThis (to-figma.mjs DEADLINES)", [...WAITS, WAKE, 'h.name: not shown to be no write']],
+  memory: ["the waits' own names on globalThis; what else it sets it builds in memory", [...WAITS, WAKE, PUT]],
   scan: ['nothing: a scan sets only what it builds in memory, and may import a library variable to read it', [PUT, ...listed('a property set by a name worked out as it runs, resolveVar: may be a method picked by a name worked out as it runs, Object.assign onto what may be a node, figma.variables.importVariableByKeyAsync, e.paints set')]],
   'screens-scan': ['a throwaway page its override check clones a screen onto (--go), removed; the fixes its script holds are run by a write alone', [...SCREENS, 'FCA.guidelines: not shown to be no write']],
   'dry-run': ['a throwaway page it tries a reset or a swap on, removed; the writes it plans it makes none of', [...SCREENS, ...listed(`
@@ -119,7 +121,7 @@ export const KINDS = new Map(Object.entries({
     figma.variables.createVariableAlias, node.swapComponent, figma.variables.importVariableByKeyAsync, p.node.setBoundVariable, node.setTextStyleIdAsync, node.setRangeBoundVariable,
     figma.importStyleByKeyAsync, p.node.setTextStyleIdAsync, step.names: not shown to be no write, step.run: not shown to be no write, r.found set, p.was set, o.j set`)], { plans: true }],
   'doc-check': ["the page as it was: the doc generator's kept helpers, run from the file, read it back", listed('?: not shown to be no write, eval: not followed, DOCGEN.verifyDoc: not shown to be no write, result.expectation set, globalThis.readDocPage set, globalThis.verifyPage set')],
-  snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, PUT, ...listed(`
+  snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, WAKE, PUT, ...listed(`
     figma.root.setSharedPluginData, globalThis.__RUN set, Object.assign onto what may be a node, figma.createPage, __page.setSharedPluginData, unread.length set,
     r: not shown to be no write, a property set by a name worked out as it runs, globalThis.__step set, f.remove, figma.createFrame, f.name set, s.appendChild, f.setSharedPluginData,
     __holder.name set, __holder.setSharedPluginData, __box.name set, __holder.appendChild, __box.setSharedPluginData, ?.constructor: not shown to be no write,

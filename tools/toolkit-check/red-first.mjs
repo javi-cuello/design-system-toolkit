@@ -24,6 +24,7 @@
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
  * counts less (2026-12-25, E2): a fix whose case a later commit turned round is held by that commit's own case, which the older count cannot read
+ * counts less (2026-12-25, E2): a case is found where its quotes are escaped in the test's string, as a run prints it without them
  */
 import fs from 'node:fs';
 import os from 'node:os';

@@ -63,7 +63,7 @@ const scripts = () => (built ??= (async () => {
   const settings = { iconPages: '^Icons', pages: { iconPages: ['Icons'], componentPages: 'x' }, tokens: { groupSeparator: '/' }, sectionHeader: 'S', exclude: ['a'] };
   const plan = [{ index: 1, name: 'P', sets: [{ id: '1:2', walks: 3, nodes: 3 }], icons: 0 }], inRun = (c) => `${M.HOLDS('t')}globalThis.__RUN = 'x';\ntry {\n${c}\n} finally { delete globalThis.__RUN; ${M.STAMP('t')} }`;
   const doc = read('skills/figma-doc-generator/scripts/verify.js'), boot = /```js\n(\['dg\.[\s\S]*?)```/.exec(read('skills/figma-doc-generator/references/helpers.md'))[1];
-  return {
+  const kinds = {
     import: { lend: L.lendCode([{ key: 'k' }]), name: L.nameCode(['k']), elsewhere: `const KEYS = [['k', {}]];\n${P.ELSEWHERE}` },
     probe: { inFile: P.IN_FILE, own: `const OWN = true;\n${P.IN_FILE}` },
     look: { drawn: DRAWN(F.DRAWN_SET('P')), library: FROM_LIBRARY('1:2'), imported: IMPORTED('k') },
@@ -76,6 +76,9 @@ const scripts = () => (built ??= (async () => {
     'doc-check': { verify: `${boot}${doc}\nreturn await verifyPage(figma.root.children.find((p) => p.name === 'Semantic'));` },
     snapshot: all({ modes: `${F.modeCopiesCode('P')}\nreturn 1;`, ...Object.fromEntries([{}, settings].flatMap((s) => [...M.scriptCalls(s), ...M.calls(plan, s)]).map((c, i) => [`${i} ${c.call}`, inRun(c.code)])), plan: M.planCode(), bound: M.boundCode(), part: M.partCode({ pages: [1], scope: null }), holders: M.holdersCode('t'), screens: M.screensCode({}, ['1:2']), 'screens, set': M.screensCode(settings), names: M.screensCode({}, 'names'), cleanup: M.CLEANUP, claim: M.CLAIM('t'), beat: M.BEAT('t'), release: M.RELEASE('t'), forget: M.FORGET, rows: `const PAGES = 'x';\n${read('plugins/design-system-snapshot/code.js')}\nreturn __headless();\n`, ...gather(true) }),
   };
+  // (what a read that timed out is followed by, sent as the kind that read is: LEAVES)
+  for (const leaves of new Set(Object.values(F.LEAVES))) kinds[leaves].heard = F.HEARD;
+  return kinds;
 })());
 
 // what any call into Figma says of itself (sendRefusal), asked by the two doors: server.mjs exec and cloud-draw.mjs cloudExec

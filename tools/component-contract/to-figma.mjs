@@ -496,9 +496,10 @@ export function tokenValueAt(tokens, name, A, id) {
     // on :root; a collection of one mode has that one as its default, Figma's every collection having one)
     return mode !== undefined ? mode : (c.modes || []).includes(c.defaultMode) ? c.defaultMode : (c.modes || []).length === 1 ? c.modes[0] : null;
   };
-  const bound = ((A && A[id] && A[id].collections) || {})[name];
-  for (const [cname, c] of cols) {
-    if (!Object.values(c.values || {}).some((m) => m && name in m) || (bound !== undefined && cname !== bound)) continue;
+  // (one it says it binds the name in counts only where that one holds the name here: another library's, or one since renamed, says nothing)
+  const holding = cols.filter(([, c]) => Object.values(c.values || {}).some((m) => m && name in m)), bound = [((A && A[id] && A[id].collections) || {})[name] ?? []].flat().filter((b) => holding.some(([cname]) => cname === b));
+  for (const [cname, c] of holding) {
+    if (bound.length && !bound.includes(cname)) continue;
     // (an alias is read where it leads, each collection in the mode in force here: tokens.cjs; a mode not stated is no
     // mode's name there, so what differs by it is unread)
     const mode = modeIn(cname, c), leads = mode != null && ((c.alias || {})[mode] || {})[name];

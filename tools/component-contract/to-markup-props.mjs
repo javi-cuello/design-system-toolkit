@@ -51,13 +51,15 @@ const titlePartsOf = (c) => [...partsOf(c).values()].filter((x) => x.e.kind === 
 export const titlePartOf = (c) => titlePartsOf(c)[0] || null;
 /* What WAI-ARIA says of naming an element: the roles HTML-AAM gives it (aria-query's elementRoles, aria-roles.json; its
    bound role where it is drawn in one), those WAI-ARIA prohibits a name on left out (its nameFrom,
-   https://www.w3.org/TR/wai-aria-1.2/#namefromprohibited): a <div>, a <p> or a <code> has none. An element HTML-AAM gives
-   no role (a <label>, an <iframe>) has none either. Read once, and only where asked. */
+   https://www.w3.org/TR/wai-aria-1.2/#namefromprohibited): a <div>, a <p> or a <code> has none. Read once, and only where asked. */
 const nameableRoles = (el) => {
   const { roles, elements } = rolesOf(), of = boundRoleOf(el) ? [boundRoleOf(el)] : elements.filter(([e]) => e.name === el).flatMap(([, r]) => r);
   return [...new Set(of)].filter((r) => roles[r] && !roles[r].nameFrom.includes('prohibited')).map((r) => ({ role: r, ...roles[r] }));
 };
-export const takesName = (el) => nameableRoles(el).length > 0;
+/* Whether an element can be given a name: one with no role of its own can (a <summary>, an <iframe>), but for those
+   HTML-ARIA prohibits a name on (https://www.w3.org/TR/html-aria/#docconformance, "Naming Prohibited"). */
+const UNNAMED = new Set(['label', 'legend', 'figcaption']);
+export const takesName = (el) => !UNNAMED.has(el) && (nameableRoles(el).length > 0 || (!boundRoleOf(el) && !rolesOf().elements.some(([e]) => e.name === el)));
 /* Whether a reader is told nothing of what an element holds: ARIA's children presentational, of its one role. */
 export const hidesInside = (el) => { const xs = nameableRoles(el); return xs.length > 0 && xs.every((r) => r.childrenPresentational); };
 /* Whether HTML names an element by its alt: one it embeds that takes it, an <img>
@@ -196,10 +198,16 @@ export function callerLinksOf(c, library = {}, taken = new Set(), seen = new Set
   for (const [id, e] of Object.entries(all)) {
     const m = e && e.kind === 'instance' && !insidePlaced(all, id, library) ? placedOf(library, e) : null;
     if (!m || isSelf(m, c)) continue;
-    const within = opened(m, library), theirs = [...(controlOf(within) === 'a' ? ['href'] : []), ...callerLinksOf(within, library, namesTaken(within, library), deeper).map((x) => x.name)];
+    const within = opened(m, library), theirs = linkNamesOf(within, library, deeper);
     for (const passes of theirs) { const plain = partArg(id) + cap(passes), name = taken.has(plain) ? optionName(plain, taken) : plain; out.push({ name, part: id, passes, link: true }); }
   }
   return out;
+}
+/* The names a component takes its links' destinations by: its own `href`, where no prop of its own has that name in code, and
+   each link's it places. */
+export function linkNamesOf(c, library = {}, seen = new Set()) {
+  const taken = namesTaken(c, library);
+  return [...(controlOf(c) === 'a' && !taken.has('href') ? ['href'] : []), ...callerLinksOf(c, library, taken, seen).map((x) => x.name)];
 }
 export const namesTaken = (c, library) => new Set([...argsOf(c, library, JS, settingsOfContract(c)).props, ...callerNamesOf(c, library)].map((x) => x.name));
 /* What eval lists as required from the caller beside a reading's `unsaid` (to-markup callerNamesOf): each name, at the part
@@ -489,10 +497,10 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
     if (on.length && on.every(([, by]) => by.size && !by.has(key))) out.push({ at: `props.${key}`, kind: 'ambiguous', why: `${p.figma || key}: linked to ${on.map(([id]) => partName(id)).join(' and ')}, which another swap drives at every combination: its argument draws nothing, and what it swaps is frontend-build's to say` });
   }
   // (names the design tells apart that code spells alike, a space for a dash, or two properties of one name: propIds numbers
-  // one of them, so both are said; a name code gave stands)
+  // one of them, so both are said; a name code gave stands. Both are written, so nothing is left out: unsaidIn's WRITTEN)
   const alike = new Map();
   for (const [key, p] of Object.entries(c.props || {})) if (p.figma && !codeWord(c, p)) { const word = camel(bareProp(p.figma)); alike.set(word, [...(alike.get(word) || []), [key, p]]); }
-  for (const [word, xs] of alike) if (xs.length > 1) out.push({ at: `props.${xs[0][0]}`, kind: 'one-name', why: `${xs.map(([, p]) => str(p.figma)).join(' and ')}: ${xs.length} properties in the design and one name in code, ${word}, so they are ${xs.map(([k, p]) => `${k} (${str(p.figma)}${p.type === 'boolean' ? ', a boolean' : ''})`).join(' and ')} here: rename either in the design` });
+  for (const [word, xs] of alike) if (xs.length > 1) out.push({ at: `props.${xs[0][0]}`, kind: 'numbered-name', why: `${xs.map(([, p]) => str(p.figma)).join(' and ')}: ${xs.length} properties in the design and one name in code, ${word}, so they are ${xs.map(([k, p]) => `${k} (${str(p.figma)}${p.type === 'boolean' ? ', a boolean' : ''})`).join(' and ')} here: rename either in the design` });
   if (iconOnlyOf(c, library) && codeWords(c).has('label')) out.push({ at: 'root', kind: 'one-name', why: 'its accessible name: label is a prop of its own in code, so its caller is not asked for a second one: whether that prop is the name, frontend-build\'s to say' });
   // (an element the settings name that HTML does not have: its props are named as any element's)
   for (const el of elementsOf(c)) if (!isElement(el) && !el.includes('-')) out.push({ at: 'root', kind: 'no-element', why: `its element: audit-settings components.elements says <${el}>, which HTML does not have: correct it there` });
@@ -935,7 +943,7 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 /* A component's parts as its holder sets them (its render function's third argument, \`parts\`, by data-part name), on
-   the element it built: each part taken away (hidden), another component drawn in its place (render, given props and
+   the element it built: each part taken away (hidden; 'room': unseen, its room kept), another component drawn in its place (render, given props and
    parts), its words (content), attributes added (attrs), layers it has no part for added (add: each at its place). Not inside a placed component (an element of its own, ds-x),
    which takes its entry where it is placed (placed), nor a slot's content, the caller's. */
 export function dressed(parts, root) {
@@ -946,7 +954,7 @@ export function dressed(parts, root) {
     for (const k of [...e.children]) {
       const p = parts[k.getAttribute('data-part')];
       if (k.tagName.includes('-')) continue;
-      if (p && p.hidden) { k.remove(); continue; }
+      if (p && p.hidden) { if (p.hidden === 'room') k.style.visibility = 'hidden'; else k.remove(); continue; }
       // (given the part's own names, its data-part and Figma name; never the mark's icon, modes or aria-hidden, the old drawing's; the design's own modes, p.host)
       if (p && p.render) { k.replaceWith(p.render(p.props || {}, { ...Object.fromEntries(['data-part', 'data-figma-name'].filter((a) => k.hasAttribute(a)).map((a) => [a, k.getAttribute(a)])), ...p.host }, p.parts || {})); continue; }
       if (p) dress(p, k);
@@ -959,6 +967,7 @@ export function dressed(parts, root) {
 /* A placed component's part the same, its own props and parts given to it over what this one gives (own). */
 export function placed(p, render, props, host, own = {}) {
   if (!p) return render(props, host, own);
+  if (p.hidden === 'room') { const e = render(props, host, own); e.style.visibility = 'hidden'; return e; }
   if (p.hidden) return null;
   if (p.render) return p.render(p.props || {}, { ...host, ...p.host }, p.parts || {});
   return dress(p, render({ ...props, ...p.props }, host, merge(own, p.parts)));
@@ -971,7 +980,7 @@ function dress(p, e) {
   }
   // (at its place among the parts the design counts: a table's rows, not the groups they are written in)
   for (const { at, node } of p.add || []) {
-    const kids = [...e.children].flatMap((x) => (x.hasAttribute('data-rows') ? [...x.children] : [x])), next = kids[at];
+    const kids = [...e.children].flatMap((x) => (x.hasAttribute('data-part-rows') ? [...x.children] : [x])), next = kids[at];
     ((next || kids.at(-1))?.parentNode || e).insertBefore(node, next || null);
   }
   for (const [k, v] of Object.entries(p.attrs || {})) if (v == null || v === false) e.removeAttribute(k); else e.setAttribute(k, v === true ? '' : String(v));

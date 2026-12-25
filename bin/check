@@ -882,7 +882,7 @@ tools/component-contract/test-ships.mjs                          chrome
 tools/component-contract/test-static-gates.mjs                   -
 tools/component-contract/test-to-code.mjs                        chrome
 tools/component-contract/test-to-code-facts.mjs                  -
-tools/component-contract/test-to-code-states.mjs                 -
+tools/component-contract/test-to-code-states.mjs                 chrome
 tools/component-contract/test-to-figma.mjs                       -
 tools/component-contract/test-to-figma-features.mjs              -
 tools/component-contract/test-to-figma-tokens.mjs                -

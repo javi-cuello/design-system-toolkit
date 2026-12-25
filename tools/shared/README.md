@@ -31,6 +31,7 @@ node tools/shared/kb-quotes.mjs <page.md> --no-render              # the same, r
 node tools/shared/kb-quotes.mjs <page.md> --fresh                  # fetch again instead of using the week-old cache
 node tools/shared/kb-facts.mjs                                     # check the component pages' facts blocks and the accessibility ids
 node tools/shared/facts.mjs --count [--root <dir>]                 # how many recorded facts no run has checked
+node tools/shared/sync-kind-rule.mjs                               # write the kind rule into the components scanner, which runs in Figma; --check: exit 1 when it differs
 node tools/shared/kb-restated.mjs --check                         # every [required] knowledge line points at an owner; --count: those with none
 node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatement candidates on knowledge lines changed since <rev> (review.md point 7)
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources

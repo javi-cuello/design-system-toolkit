@@ -1,6 +1,6 @@
 # Snapshot standard — how a design file reaches a project's snapshot, and how readers find it
 
-**Version 2.30.3** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
+**Version 2.30.4** — history in [`changelog/snapshot-standard.md`](changelog/snapshot-standard.md).
 
 Governs the chain from a Figma file to a project's stored snapshot: the
 **plugin** (`plugins/design-system-snapshot`), the **router**
@@ -405,7 +405,7 @@ deleting a property, re-pointing a nested instance, deleting a slot and
 deleting a mode lost consumers' work, and the grade called the first three
 nothing it could see. Replayed over one project's git history, the first
 version logged twelve renamed collections as twelve removals.
-*Checked:* `tools/snapshot/test-router.mjs` "a change is graded per audience", its per-rule grading cases.
+*Checked:* `tools/snapshot/test-change-grades.mjs` "a change is graded per audience", its per-rule grading cases.
 
 **21 · A change major for either audience is filed once, as a row to decide.**
 The service that writes the audit record files each change that is major for
@@ -454,7 +454,7 @@ registered in `tools/toolkit-check/owned.json`, so a second detector fails
 *Why:* two detectors disagree. *Evidence:* the first version found changes
 twice, once for the log's notes and once for the grade, and on a renamed layer
 the page read "Layers" beside a grade of "renamed".
-*Checked:* `tools/toolkit-check/owned.json` "tokenFacts"; `tools/snapshot/test-router.mjs` "one detector: the change log and the grade name the same change the same way".
+*Checked:* `tools/toolkit-check/owned.json` "tokenFacts"; `tools/snapshot/test-change-grades.mjs` "one detector: the change log and the grade name the same change the same way".
 
 **24 · A screen is named by a taxonomy, and addressed by where it sits.**
 A frame marked ready in a screens file is named `<Section> <flow>-<step> -

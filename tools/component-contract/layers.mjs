@@ -262,13 +262,16 @@ export function asGlyphOf(e, x, reading) {
    pair can: an instance drawn open or detached is a frame, and a reading takes a text with no words of its own for a box. */
 export const canBe = (e, x) => !(e.kind === 'text' && x.kind === 'instance') && !(e.kind === 'instance' && x.kind === 'text');
 /* Which of an instance's layers of one name (`there`, each { kind }, in their order) each of the layers asked for by that name
-   is (`asked`, each { kind, nth }, its number among them all): one of its own kind, the only one or by its number among that kind,
+   is (`asked`, each { kind, nth }, its number among them all): where as many are asked for as there are, one of them of no kind left
+   for it and each what the layer at its number can be, the one at its number; else one of its own kind, the only one or by its number among that kind,
    else the first it can be (canBe) of those no such one takes. A contract records only the layers an instance changes: where one
    before it is not asked for, its number among its kind is not known, so the one at its own number is it, where it can be. For each asked, { at, of, by }: its index in `there` or -1, the
    indexes it was told among, and how many asked for those. Written into the plugin code with canBe (to-figma.mjs), so it uses
    nothing else. Tested by test-screens.mjs. */
 export function namedAmong(asked, there) {
-  const gap = (a) => asked.filter((b) => b.nth < a.nth).length < a.nth;
+  const gap = (a) => asked.filter((b) => b.nth < a.nth).length < a.nth, among = (xs, k) => xs.filter((x) => x.kind === k).length;
+  if (asked.length === there.length && asked.some((a) => among(asked, a.kind) > among(there, a.kind)) && asked.every((a) => there[a.nth] && there[a.nth].kind && canBe(a, there[a.nth])))
+    return asked.map((a) => ({ at: a.nth, of: there[a.nth].kind === a.kind && among(asked, a.kind) === 1 && among(there, a.kind) === 1 ? [a.nth] : there.flatMap((x, i) => (canBe(a, x) ? [i] : [])), by: 1 }));
   const out = asked.map((a) => {
     const of = there.flatMap((x, i) => (x.kind === a.kind ? [i] : [])), by = asked.filter((b) => b.kind === a.kind).length;
     return { at: of.length === 1 && by === 1 ? of[0] : gap(a) && of.includes(a.nth) ? a.nth : of[a.nth - asked.filter((b) => b.kind !== a.kind && b.nth < a.nth).length] ?? -1, of, by };

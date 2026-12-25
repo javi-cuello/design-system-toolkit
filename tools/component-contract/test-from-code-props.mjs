@@ -626,6 +626,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
 
   const lost = (...glyphs) => { const said = []; const r = swapsRead(btn, {}, { glyphs, layerGlyphs: [['icon', glyphs]] }, {}, (n) => (n === 'Star' ? n : null), new Map(), (...x) => said.push(x)); return JSON.stringify([r.w, said]); };
   ok('…and where the first of several has no name in the design the swap is not read, and that is said', lost('Mark', 'Star') === '[{},[["Icon",["Mark","Star"],true]]]' && lost('Star', 'Mark') === '[{"Icon":"Star"},[["Icon",["Star","Mark"]]]]', lost('Mark', 'Star') + lost('Star', 'Mark'));
+  // (2026-12-25, a top bar: its picture, drawn at one size alone, was said to be lost among the icons it draws at another)
+  const off = { ...btn, anatomy: Object.fromEntries(Object.entries(btn.anatomy).filter(([k]) => k !== 'icon')) }, heard = []; swapsRead(off, {}, { glyphs: ['Mark', 'Star'], layerGlyphs: [] }, {}, (n) => (n === 'Star' ? n : null), new Map(), (...x) => heard.push(x));
+  ok('…and of a swap none of whose layers is drawn there, nothing is said to be lost', !heard.length, heard);
+  // (one drawn that two swaps name, with no word of which drives it, shows a glyph whose swap no one can tell: said)
+  swapsRead({ ...btn, props: { icon: btn.props.icon, mark: { type: 'instance', figma: 'Mark', swaps: ['icon'] } } }, {}, { glyphs: ['Mark', 'Star'], layerGlyphs: [] }, {}, (n) => n, new Map(), (...x) => heard.push(x[0]));
+  ok('…but of a drawn layer two swaps name, each is said, as neither is known to drive it', heard.join() === 'Icon,Mark', heard);
 
   // what is read as the first of several alike is tagged where it stands (from-code-run placedProps)
   { const tagged = (stated) => { const A = assistsOf(); (propsRead.firstsStanding || (() => {}))(A, 'btn', [['Icon', 'first-glyph'], ['Size', 'first-value']], stated); return JSON.stringify(A.out()); };
@@ -664,5 +670,12 @@ ok('a name its id spells back is no name of its own; one it does not (a slash, o
     return m({ kind: 'instance', component: 'Row' }, { kind: 'text' }) === '{}' && m({ kind: 'text' }, { kind: 'instance', component: 'Row' }) === '{}' && m({ kind: 'text' }, { kind: 'text' }) === '{"row":"row"}' && m({ kind: 'instance', component: 'Row' }, { kind: 'container', foreign: true }) === '{"row":"row"}'; })());
   const star = (order) => ({ ...box(order), kind: 'instance', component: 'Star' });
   ok('…nor one the only part of its component there; of two of that component, it is', !placed({ icon: star(0) }, { star: star(0) }).length && placed({ lead: star(0), trail: star(1) }, { star: star(0) }).join() === 'b/star');
+}
+{ // (2026-12-25: a split button's half squares two corners of the button it places, each written alone, and only the top left was asked)
+  const { INSTANCE_CSS: I } = propsRead, one = ['top', 'right', 'bottom', 'left', 'block-start', 'block-end', 'inline-start', 'inline-end'];
+  const all = { padding: one.map((x) => `padding-${x}`), layout: [...one.map((x) => `padding-${x}`), 'gap', 'row-gap', 'column-gap', 'flex-direction', 'flex-flow', 'justify-content', 'place-content', 'align-items', 'place-items'], border: one.flatMap((x) => [`border-${x}`, `border-${x}-width`, `border-${x}-color`, `border-${x}-style`]),
+    radius: ['top-left', 'top-right', 'bottom-right', 'bottom-left', 'start-start', 'start-end', 'end-end', 'end-start'].map((x) => `border-${x}-radius`) };
+  const lost = Object.entries(all).flatMap(([f, css]) => css.filter((p) => !I[f].includes(p)).map((p) => `${f}: ${p}`));
+  ok('a placed part\'s layout, border and corners are its holder\'s whichever one side, corner or shorthand the holder writes', !lost.length, lost);
 }
 passed();

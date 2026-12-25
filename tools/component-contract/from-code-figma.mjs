@@ -485,10 +485,20 @@ export function delta(base, other, def = base) {
 const nearestInstance = (all, id) => { for (let up = (all[id] || {}).parent; up; up = (all[up] || {}).parent) if ((all[up] || {}).kind === 'instance') return up; return null; };
 
 /* The layers of a reading inside a placed instance that its component does not have (statedIn): the design's own,
-   added there, whose place asFigma keeps (`added`); `say(id)`, one taken for a part of it by its place alone. Tested by test-from-code.mjs. */
+   added there, whose place asFigma keeps (`added`); `say(id)`, one taken for a part of it by its place alone. Asked at each
+   combination read, never of all their layers in one: the icons a status swaps are never drawn together, and side by side
+   each looked like one of several (2026-12-25). Tested by test-from-code-layers.mjs. */
 export function addedIn(c, mainOf, say) {
-  const all = everyLayer(c), out = new Set();
-  for (const id of Object.keys(all)) { const q = nearestInstance(all, id), m = q && mainOf(all[q].component, all[q].key); if (m && !statedIn(all, q, id, m, mainOf, say)) out.add(id); }
+  const all = everyLayer(c), out = new Set(), hosts = Object.groupBy(Object.keys(all).filter((id) => nearestInstance(all, id)), (id) => nearestInstance(all, id));
+  const drawn = [{}, ...(c.variants || []).map((v) => v.when || {})].map((when) => expand(c, { ...variantDefaults(c), ...when }));
+  for (const [q, ids] of Object.entries(hosts)) {
+    // (two combinations that draw the same inside it are asked once)
+    const ways = [...new Map(drawn.filter((A) => A[q]).map((A) => { const E = Object.fromEntries(Object.entries(A).filter(([k]) => k === q || k.startsWith(`${q}/`))); return [JSON.stringify(E), E]; })).values()];
+    for (const id of ids) {
+      const held = ways.filter((E) => E[id]).map((E) => { const m = mainOf(E[q].component, E[q].key); return !m || statedIn(E, q, id, m, mainOf, say); });
+      if (held.length && !held.some(Boolean)) out.add(id);
+    }
+  }
   return out;
 }
 

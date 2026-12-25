@@ -6,6 +6,7 @@ import { ok, passed, heard, flag } from './fixtures/cases.mjs';
 import { combosAt, pickedByPlace, placedSaid, sheetAndGaps } from './to-code.mjs';
 import { foreignOpened, openForeign, placedMatch } from './layers.mjs';
 import { selfDrawn } from './site.mjs';
+import { ownInPlaced } from './placed-parts.mjs';
 
 { // an icon a reading marks as a glyph is the instance placed there where it names that icon, whatever the design calls the layer; no other glyph is, nor one the library's own walk holds
   const M = { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/Information', order: 0 } };
@@ -100,4 +101,11 @@ ok('a contract already opened gives its sheet and says the same picks', twice ==
   ok('of three of one name the second renamed, no one after it is taken for certain', told(three, { icon: at('text', 0), glyph: at('text', 1), icon_2: at('text', 2) }).endsWith(' icon,icon_2'), told(three, { icon: at('text', 0), glyph: at('text', 1), icon_2: at('text', 2) }));
   ok('…and with none renamed each is its own, certain', told(three, three) === '{"icon":"icon","icon_2":"icon_2","icon_3":"icon_3"} ', told(three, three));
   ok('a layer whose parent the contract does not record is matched under the part of that address', told({ box: at('container', 0), 'box/a': { kind: 'text', parent: 'box', order: 0 } }, { 'box/a': { kind: 'text', parent: 'box', order: 0 } }) === '{"box/a":"box/a"} '); }
+{ // (2026-12-25: an icon button's swapped icon drawn and its glyph alone missing: the glyph stood under the component's own icon, a layer nothing draws)
+  const part = (parent, kind, more) => ({ kind, parent, order: 0, ...more }), at = 'next/content/arrowRight';
+  const btn = { component: 'Btn', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['content/icon'] } }, anatomy: { root: { kind: 'container' }, content: part('root', 'container'), 'content/icon': part('content', 'instance', { component: 'Icon/star', key: 'ks' }), 'content/icon/g': part('content/icon', 'graphic', { background: 'C/ink' }) }, variants: [] };
+  const drawn = { root: { kind: 'container' }, next: { kind: 'instance', parent: 'root', component: 'Btn', with: { Icon: 'arrow-right' }, withKeys: { Icon: 'ar' } }, 'next/content': part('next', 'container'), [at]: part('next/content', 'instance', { component: 'Icon/arrow-right', key: 'ar', name: 'arrow-right' }) };
+  const got = ownInPlaced({ ...drawn, [`${at}/g`]: part(at, 'graphic', { background: 'C/ink' }) }, drawn, (n) => (n === 'Btn' ? btn : null), new Set(), { byPlace: true })[`${at}/g`];
+  ok('the glyph of an icon the drawn side holds is filled under that icon, by the name the library gives it', got && got.parent === at && got.background === 'C/ink', JSON.stringify(got));
+}
 passed();

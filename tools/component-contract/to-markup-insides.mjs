@@ -198,8 +198,10 @@ export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), 
   if (whole.has(hid)) {
     // (not a part a prop of it shows that the instance says is shown: hidden, a reading takes that prop to be off,
     // where the design says it is on; the design's own contradiction, left drawn)
+    // (all of them hidden, `hidesAll`: each keeps its room, as a hugging instance then takes the size its component draws it
+    // at (figma-fact:emptied-instance-takes-main-size), where taking every part away would leave it none)
     const drawn = new Set(Object.values(match)), shown = new Set(Object.values(m.props || {}).filter((q) => q.type === 'boolean' && q.shows).flatMap((q) => q.shows));
-    for (const mk of Object.keys(M)) if (own(mk) && !shown.has(back[mk] || mk) && !drawn.has(mk) && (!M[mk].parent || M[mk].parent === 'root' || drawn.has(M[mk].parent))) put(mk, { hidden: true });
+    for (const mk of Object.keys(M)) if (own(mk) && !shown.has(back[mk] || mk) && !drawn.has(mk) && (!M[mk].parent || M[mk].parent === 'root' || drawn.has(M[mk].parent))) put(mk, { hidden: e.hidesAll ? 'room' : true });
   }
   return out;
 }

@@ -521,7 +521,11 @@ ok('…it keeps its place on the page, takes the screen\'s stored name, and lose
   check('…a layer of its own kind before one it could be', only(inOrder) && !rowsLost(inOrder).length, inOrder);
   { const { namedAmong, placedMatch } = await import('./layers.mjs'), kinds = ['text', 'instance', 'container'], node = (kind) => ({ kind, parent: 'root', order: 0 });
     const off = kinds.flatMap((a) => kinds.filter((b) => (namedAmong([{ kind: a, nth: 0 }], [{ kind: b }])[0].at === 0) !== !!placedMatch({ row: node(b) }, { row: { ...node(a), order: 1 } }).match.row).map((b) => `${a}/${b}`));
-    check('the drawing takes a name for a layer of exactly the kinds derive does', !off.length, off); }
+    check('the drawing takes a name for a layer of exactly the kinds derive does', !off.length, off);
+    // (2026-12-25: two icons over a frame and an icon were swapped, the first given the second's)
+    const two = [{ kind: 'instance', nth: 0 }, { kind: 'instance', nth: 1 }], at = (asked, there) => namedAmong(asked, there.map((kind) => ({ kind }))).map((x) => x.at), m = placedMatch({ row: node('container'), row_2: { ...node('instance'), order: 1 } }, { row: node('instance'), row_2: { ...node('instance'), order: 1 } }).match;
+    check('as many layers of a name as are asked for, one of another kind it could be: each keeps its own number', String(at(two, ['container', 'instance'])) === '0,1' && String(at(two, ['instance', 'container'])) === '0,1' && m.row === 'row' && m.row_2 === 'row_2', [at(two, ['container', 'instance']), m]);
+    check('…and where each has one of its own kind, or one could not be the layer at its number, by kind', String(at([{ kind: 'container', nth: 0 }, { kind: 'instance', nth: 1 }], ['instance', 'container'])) === '1,0' && String(at([{ kind: 'container', nth: 0 }, { kind: 'text', nth: 1 }], ['text', 'instance'])) === '1,0'); }
   const three = await draw([text('Row', 'a'), text('Row', 'b')], [I('Row', { of: 'k-x' }), T('Row', 'a'), T('Row', 'b')]);
   check('…and two texts beside an instance of their name are numbered among the texts', only(three, ...[1, 2].map((i) => `Row in Bar (several layers there have that name: number ${i} of them taken)`)) && !rowsLost(three).length, three);
   check('a part drawn is said with no empty variant name', !twins.taken.some((t) => /\(\)/.test(t.at)) && !place.taken.some((t) => /\(\)/.test(t.at)), [twins.taken, place.taken]);

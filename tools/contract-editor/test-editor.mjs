@@ -79,6 +79,7 @@ const dropPart = async (name) => {
 const json = async () => JSON.parse(await js(`document.querySelector('[data-json]').value`));
 const keys = async () => Object.keys((await json()).props);
 const { js, box, ctrlZ, mouse, key, type } = handsOn(tab);
+const fromMenu = async (item) => { await js(`document.querySelector('[data-figma-menu]').click()`); await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === ${JSON.stringify(item)}).click()`); };
 const dialogOpen = () => js(`document.querySelector('[data-dialog]').open`);
 const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
 // typed, then set exactly: a name the library completes is the completion's own case
@@ -1714,23 +1715,22 @@ try {
     await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`);
     await dropDraft();
     await js(`document.querySelector('[data-edit-draft]').click()`);
-    await js(`document.querySelector('[data-figma-menu]').click()`);
-    await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);
+    await fromMenu('Update the library component…');
     await save();
     const waits = await dialogOpen() && await js(`window.__asked.length === 1 && window.__asked[0].action === 'patch-figma'`);
     await go(); await answered('[data-dialog][open] .ce-error');
     ok('Update the library waits for the answer, and a refusal is said in its own dialog', waits && await title() === 'Update Badge in the library' && /has changed in the library/.test(await js(`document.querySelector('[data-dialog-errors]').textContent`)));
     await cancel();
     // the answer's two facts, whether Figma took the update and whether it was read back as the draft, each in the title
+    const told = async () => [await title(), await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`)];
     for (const [what, reply, said] of [
       ['read back as the draft is said updated', { ok: true, updated: true }, 'Badge updated in the library'],
       ['not confirmed by its read back is said so, never only updated', { ok: false, updated: true }, 'Badge updated in the library, not confirmed'],
       ['that failed once the draft was saved is said failed, not that nothing changed', { ok: false, updated: false, saved: true }, 'The update of Badge failed']]) {
       await hold({ ...reply, output: 'what the tools said' });
-      await js(`document.querySelector('[data-figma-menu]').click()`);
-      await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Update the library component…').click()`);
+      await fromMenu('Update the library component…');
       await save(); await go(); await answered('[data-dialog][open] [data-sync-output]');
-      const at = await title(), text = await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`);
+      const [at, text] = await told();
       ok(`an update ${what}, with all the tools said`, at === said && text === 'what the tools said');
       await cancel();
     }
@@ -1740,10 +1740,9 @@ try {
     await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`); await dropDraft(); await js(`document.querySelector('[data-edit-draft]').click()`);
     for (const [what, reply, said] of [['drawn is', { ok: true }, 'Badge drawn in Figma'], ['not drawn is', { ok: false }, 'Not drawn in Figma']]) {
       await hold({ ...reply, output: 'not drawn: a prop\nChip timed: 2 s' });
-      await js(`document.querySelector('[data-figma-menu]').click()`);
-      await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === 'Push as new component').click()`);
+      await fromMenu('Push as new component');
       await go(); await answered('[data-dialog][open] [data-sync-output]');
-      const at = await title(), text = await js(`(${inDialog('[data-sync-output]')} || {}).textContent || ''`);
+      const [at, text] = await told();
       ok(`Push as new ${what} shown with all the tool said`, at === said && text === 'not drawn: a prop\nChip timed: 2 s');
       await cancel();
     }

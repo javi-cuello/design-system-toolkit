@@ -4,7 +4,7 @@ import { said, HOUSE, pickedByPlace, heldOf, withTokenNames, missingSaid, MARKUP
 import { PARAGRAPH_BREAK } from './rules.mjs';
 import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerName, setValue, foreignOpened, camel } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
-import { VOID } from '../shared/web-names.mjs';
+import { VOID, isAttribute } from '../shared/web-names.mjs';
 import { FILE_BOUND, importNames, importSaid } from '../shared/code-names.mjs';
 import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
@@ -14,7 +14,7 @@ const str = JSON.stringify;
 
 /* ── React ───────────────────────────────────────────────────────────── */
 
-const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' || x.type === 'number | string' ? x.type : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : x.type === 'options' ? 'Array<{ value: string; label: string; disabled?: boolean }>' : 'string');
+const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? x.type : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : x.type === 'options' ? 'Array<{ value: string; label: string; disabled?: boolean }>' : 'string');
 // (a string or number with no default said: none written, unsaidOf's gap)
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
@@ -29,6 +29,27 @@ const wordsAlone = (item) => item.children.length === 1 && (item.children[0].cod
 const entryTag = (t) => t.entry.element || 'input';
 // (what the caller passes besides, spread on the input a text entry holds, wherever it sits)
 const spreadOnInput = (x, spread) => { if (x.entry) x.spread = spread; else { if (x.node) spreadOnInput(x.node, spread); (x.children || []).forEach((y) => spreadOnInput(y, spread)); } };
+
+// what a snippet is given for its element: its argument's own attributes, and its holder's
+export const PHP_GIVEN = { rest: '$attrs', host: '$host' };
+
+/* An element's own attributes beside its caller's. What it says of itself its caller may say otherwise: every
+   attribute HTML or ARIA names, but its class and one build marks `firm`, its own props' to say. That is written after the spread, as the caller's value or, where that is none (undefined, null), its
+   own: by order alone a caller's undefined would erase it. aria-disabled is true wherever anything says so, its own (build's
+   sayOff) or its caller's. The same in a snippet: phpOf's `kept`, givenPhp. */
+// (by HTML's name for it: React spells some in capitals, and starts one it leaves to the page with `default`)
+const yieldsBy = (k) => k !== 'class' && isAttribute(k.replace(/^default(?=[A-Z])/, '').toLowerCase());
+// (whose attributes an element is spread with, said where the spread is: its argument's where nothing is)
+const givenTo = (item) => item.givers || ['rest'];
+const givesWay = (item, [k, v]) => !!item.spread && !v.firm && !!(v.yields || (yieldsBy(k) && k !== 'aria-disabled'));
+const orGiven = (item, jsx) => ([k, v]) => {
+  const off = k === 'aria-disabled' && v.off && item.spread;
+  if (!off && !givesWay(item, [k, v])) return [k, v];
+  const given = [...(v.yields || givenTo(item))].reverse().map((g) => (IDENT.test(k) ? `${g}.${k}` : `${g}[${str(k)}]`)).join(' ?? ');
+  if (off) return [k, { code: jsx ? `${v.off} || ${given}` : `(${v.off}) ? 'true' : ${given} ?? null` }];
+  const own = v.lit === undefined ? v.code : typeof v.lit === 'string' ? str(v.lit) : String(v.lit);
+  return [k, { code: `${given} ?? ${/ (\?|\|\||&&|===?) /.test(own) ? `(${own})` : own}` }];
+};
 
 /* The native input a label holds (to-code's wrappedOf), last in it, with all that is said of the control. */
 const inputOf = (t, spread, more = []) => ({ tag: t.native, spread, attrs: [...t.own, ...more], children: t.options || [] });
@@ -63,7 +84,7 @@ function jsxOf(item, depth) {
     const own = item.hook.filter(([k]) => k === 'className' || k === 'data-figma-name' || (k.startsWith('data-') && k !== 'data-part'));
     return `${pad}<${item.bound}${own.map(attr).join('')}${item.attrs.map(attr).join('')} />`;
   }
-  const open = `<${item.tag}${(item.spread || '')}${item.attrs.map(attr).join('')}`;
+  const open = `<${item.tag}${(item.spread || '')}${item.attrs.map(orGiven(item, true)).map(attr).join('')}`;
   if (VOID.has(item.tag) || !item.children.length) return `${pad}${open}${VOID.has(item.tag) ? ' />' : `></${item.tag}>`}`;
   const inline = wordsAlone(item);
   if (inline) return `${pad}${open}>${jsxOf(item.children[0], 0)}</${item.tag}>`;
@@ -174,7 +195,7 @@ function hOf(item, depth) {
   // (a holder's null for one of them, a mode it sets only in some variants, leaves the component's own standing: the host
   // spread without its nulls where something leads)
   const spread = lead && item.spread ? item.spread.replace(/\.\.\.host\b/, '...Object.fromEntries(Object.entries(host).filter(([, v]) => v != null))') : item.spread;
-  const attrs = spread ? `{ ${lead}${spread}${item.attrs.length ? `, ${obj(item.attrs).slice(2, -2)}` : ''} }` : obj(item.attrs);
+  const attrs = spread ? `{ ${lead}${spread}${item.attrs.length ? `, ${obj(item.attrs.map(orGiven(item, false))).slice(2, -2)}` : ''} }` : obj(item.attrs);
   if (!item.children.length) return `${pad}h(${str(item.tag)}, ${attrs})`;
   return `${pad}h(${str(item.tag)}, ${attrs},\n${item.children.map((x) => hOf(x, depth + 1)).join(',\n')})`;
 }
@@ -186,7 +207,8 @@ function hOf(item, depth) {
 /* Everything the generated markup leaves unwritten as no source states it: unsaidOf's, and each refusal the drawing meets
    (`ambiguous`: two values and nothing saying which), as build says them in the file's gap list. One list for the file
    and for eval.mjs's count (`unsaid`), so the two never disagree. Tested by test-to-markup.mjs. */
-export const unsaidIn = (c, opts = {}) => unstatedIn(c, opts).gaps.filter((g) => g.kind !== 'token-collection');
+const WRITTEN = new Set(['token-collection', 'numbered-name']); // (said in the file, with nothing left unwritten: a token by its name, two properties each by its own)
+export const unsaidIn = (c, opts = {}) => unstatedIn(c, opts).gaps.filter((g) => !WRITTEN.has(g.kind));
 /* The same in the one shape a translator counts its gaps in (to-code's sheetAndGaps too), the tokens it could not name
    among them; `assisted`, by rule, each layer taken for a placed component's part by its place where several could be. */
 export function unstatedIn(c, { library = {}, settings = HOUSE } = {}) {
@@ -217,12 +239,12 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   // a busy control is not given its click (React's onClick guard, the same): h() adds no listener for a null
   const guard = t.control && t.busy && t.ours('onClick') ? [['onClick', { code: `(${t.busy}) ? null : onClick` }]] : [];
   const lead = t.hooks.filter(([k]) => t.modeNames.has(k)), hooks = t.hooks.filter(([k]) => !t.modeNames.has(k));
-  if (t.wrapped) host = { tag, lead, attrs: hooks, spread: '...host', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '...rest', guard)] }] };
-  else if (t.control) host = { tag, lead, attrs: hooks, spread: '...host', children: formed(t, { tag: t.control, spread: '...rest', attrs: t.own, children: t.children }, guard) };
+  if (t.wrapped) host = { tag, lead, attrs: hooks, givers: ['host'], spread: '...host', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '...rest', guard)] }] };
+  else if (t.control) host = { tag, lead, attrs: hooks, givers: ['host'], spread: '...host', children: formed(t, { tag: t.control, spread: '...rest', attrs: t.own, children: t.children }, guard) };
   else if (t.entry) {
-    host = { tag, lead, attrs: hooks, spread: '...host', children: t.children };
+    host = { tag, lead, attrs: hooks, givers: ['host'], spread: '...host', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '...rest'));
-  } else host = { tag, lead, attrs: hooks, spread: '...rest, ...host', children: t.children };
+  } else host = { tag, lead, attrs: hooks, givers: ['rest', 'host'], spread: '...rest, ...host', children: t.children };
   const attrsSaid = attrsOf(own, t.n);
   const body = `dressed(parts, ${hOf(host, 1).trimStart()})`;
   // the design prop each argument answers to, by the design's own name, as Code Connect states it: a yes-or-no, a text,
@@ -341,7 +363,10 @@ function phpOf(item, depth, base) {
     const data = [...(own.length ? [pairs(own)] : []), ...(rest.length ? [`'attrs' => [${pairs(rest)}]`] : []), `'host' => [${pairs(item.hook)}]`];
     return `${pad}<?php snippet(${phpStr(`${base}/${item.folder}`)}, [${data.join(', ')}]) ?>`;
   }
-  const attr = ([k, v]) => (v.bool === true ? `<?= ${v.code} ? ' ${k}' : '' ?>`
+  // (one its caller's own wins over: written only where neither what it is passed nor its holder gives it, so it stands once)
+  const kept = (k, v) => { const holds = v.bool ? v.code : v.when, lit = v.bool || v.lit;
+    return `<?= ${[...(v.yields || givenTo(item)).map((g) => `!isset(${PHP_GIVEN[g]}['${k}'])`), ...(holds ? [`(${holds})`] : [])].join(' && ')} ? ${v.bool === true ? `' ${k}'` : `' ${k}="' . esc(${lit === undefined ? v.code : phpStr(String(lit))}, 'attr') . '"'`} : '' ?>`; };
+  const attr = ([k, v]) => (givesWay(item, [k, v]) ? kept(k, v) : v.bool === true ? `<?= ${v.code} ? ' ${k}' : '' ?>`
     : v.bool ? `<?= ${v.code} ? ' ${k}="${v.bool}"' : '' ?>`
     : v.filled ? `<?= ${v.code} !== '' ? ' ${k}="' . esc(${v.code}, 'attr') . '"' : '' ?>`
     : v.when ? `<?= ${v.when} ? ' ${k}="' . esc(${v.code}, 'attr') . '"' : '' ?>`
@@ -356,18 +381,28 @@ function phpOf(item, depth, base) {
   return `${pad}${open}\n${item.children.map((x) => phpOf(x, depth + 1, base)).join('\n')}\n${pad}</${item.tag}>`;
 }
 
+/* What a snippet spreads: its $attrs, and on a box its $host too, without what the element writes itself (its name, by an
+   argument) or answers for them: a disabled link's href (build's `offLink`), aria-disabled where its own says it is. */
+function givenPhp(t, own) {
+  const named = own.some((x) => x.caller && !x.caller.part), box = !t.control && !t.entry, off = new Set(), entry = [];
+  (function find(list) { for (const x of list || []) { const y = x.node || x; if (y.entry) entry.push(...y.attrs); find(y.children); } })(t.children);
+  for (const [k, v] of [...(box ? t.hooks : []), ...t.own, ...((t.other || {}).attrs || []), ...entry]) if (k === 'aria-disabled') for (const x of v.on || []) off.add(x);
+  const out = [...(t.offLink ? [`(${t.offLink}) ? ['href' => true] : []`] : []), ...(off.size ? [`(${[...off].map((x) => (/ (\|\||&&|\?) /.test(x) ? `(${x})` : x)).join(' || ')}) ? ['aria-disabled' => true] : []`] : [])];
+  const less = (x, keys) => (keys.length ? `array_diff_key(${x}, ${keys.join(', ')})` : x), mine = less('$attrs ?? []', [...(named ? [`['${t.nameBy}' => true]`] : []), ...(box ? [] : out)]);
+  return box ? less(`array_merge(${mine}, $host ?? [])`, out) : mine;
+}
 export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, settingsOf = null } = {}) {
   const { out: t, missing } = withTokenNames(c, settings, () => build(c, folder, { naming, library, jsx: false, lang: PHP, settings, settingsOf }));
   const base = snippetBase(naming), tag = t.n.root;
   // a slot is Kirby's ($slots), an event no server's: the rest are the snippet's variables
   const own = t.props.filter((x) => x.type !== 'event' && x.type !== 'node');
   let host;
-  if (t.wrapped) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '$restAttrs')] }] };
-  else if (t.control) host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: formed(t, { tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }) };
+  if (t.wrapped) host = { tag, attrs: t.hooks, givers: ['host'], spread: '$hostAttrs', children: [{ tag: t.control, attrs: [], children: [...t.children, inputOf(t, '$restAttrs')] }] };
+  else if (t.control) host = { tag, attrs: t.hooks, givers: ['host'], spread: '$hostAttrs', children: formed(t, { tag: t.control, spread: '$restAttrs', attrs: t.own, children: t.children }) };
   else if (t.entry) {
-    host = { tag, attrs: t.hooks, spread: '$hostAttrs', children: t.children };
+    host = { tag, attrs: t.hooks, givers: ['host'], spread: '$hostAttrs', children: t.children };
     host.children.forEach((x) => spreadOnInput(x, '$restAttrs'));
-  } else host = { tag, attrs: t.hooks, spread: '$restAttrs', children: t.children };
+  } else host = { tag, attrs: t.hooks, givers: ['rest', 'host'], spread: '$restAttrs', children: t.children };
   const attrsSaid = attrsOf(own, t.n);
   const slots = t.props.filter((x) => x.type === 'node').map((x) => x.name);
   const takes = t.control ? `<${t.native}>` : t.entry ? `<${entryTag(t)}>` : 'host';
@@ -383,8 +418,7 @@ export function toSnippet(c, folder, { naming, library = {}, settings = HOUSE, s
     ...(t.typed ? ["$type = $type ?? 'button';"] : []),
     ...t.ids.map((x) => `$${x} = 'ds-' . bin2hex(random_bytes(4));`),
     ...(t.chosen ? [`$${t.chosen.name} = ${t.chosen.code};`] : []),
-    // (and a disabled link's href and role, build's `offLink`)
-    t.control || t.entry ? `$restAttrs = ${base}_attrs(${((given) => (t.offLink ? `${t.offLink} ? array_diff_key(${given}, ['href' => true, 'role' => true]) : ${given.startsWith('$') ? `(${given})` : given}` : given))(own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []')});` : `$restAttrs = ${base}_attrs(array_merge(${own.some((x) => x.caller && !x.caller.part) ? `array_diff_key($attrs ?? [], ['${t.nameBy}' => true])` : '$attrs ?? []'}, $host ?? []));`,
+`$restAttrs = ${base}_attrs(${givenPhp(t, own)});`,
     ...(t.control || t.entry ? [`$hostAttrs = ${base}_attrs($host ?? []);`] : []),
     '?>',
     phpOf(host, 0, base), ''].join('\n');

@@ -161,7 +161,9 @@ test('method: the terms an Aim lists, each piece\'s ticks, and the course review
   assert.deepEqual(methodGaps('## Aim\nkeep it\n## Goal\nx\n', day), [], 'a plan with no method listed is untouched');
   const plan = (goal, method, review) => `## Aim\nMethod:\n- Top-down: a\n- Agents: b\n## Goal\n${goal}\n## Method\n${method}\n## Course review\n${review}\n`;
   const ok = 'P3 (2026-11-20): z\ncourse: kept\nP2: y\ncourse: kept';
-  assert.deepEqual(methodGaps(plan(ok, '- P3 (2026-11-20): **Top-down:** eval; Agents: none, one cause\nP2: top-down: a', '2026-11-20, after 2: kept'), day), []);
+  const ticked = plan(ok, '- P3 (2026-11-20): **Top-down:** eval; Agents: none, one cause\nP2: top-down: a', '2026-11-20, after 2: kept');
+  assert.deepEqual(methodGaps(ticked, day), []);
+  for (const [said, t] of [['a comment in the Aim', ticked.replace('Method:', '### Method <!-- the person\'s -->\nMethod:')], ['line ends of Windows', ticked.replace(/Method:/, '### Method\nMethod:').replace(/\n/g, '\r\n')]]) assert.deepEqual(methodGaps(t, day), [], said);
   assert.match(methodGaps(plan(ok, 'P2: top-down: a; agents: b', '2026-11-20, after 2'), day).join(), /starting "P3 \(2026-11-20\):"/, 'the last piece\'s ticks are not this one\'s');
   assert.match(methodGaps(plan(ok, 'P3 (2026-11-20): top-down: a', '2026-11-20, after 2'), day).join(), /\("Agents:"\)/, 'every term, each named when missing');
   assert.match(methodGaps(plan(ok, 'P3 (2026-11-20): top-down and agents', '2026-11-20, after 2'), day).join(), /"Top-down:", "Agents:"/, 'a term is answered, not mentioned');
@@ -183,6 +185,10 @@ test('method: the terms an Aim lists, each piece\'s ticks, and the course review
 test('a "Current stage:" line a fence or a comment never closed hides is a gap; one shown as an example is none', () => {
   for (const open of ['```', '<!-- a note']) assert.match(phaseGaps(`# P\n${open}\n\nCurrent stage: S2\n`, '', 'p.md', []).join(), /never closed/, open);
   assert.deepEqual([phaseGaps('# P\n```\nCurrent stage: S2\n```\n', '', 'p.md', []), phaseGaps('# P\n', '', 'p.md', [])], [[], []]);
+  // (2026-12-25: a stage table in a fence or a comment gave no stages and no gap, so an exit it passed was asked of nobody)
+  const table = '| Stage | Goal | Measure | Exit |\n|---|---|---|---|\n| S0 | a | b | `true` |\n| S1 | a | b | `true` |', staged = (t) => phaseGaps(`# P\nCurrent stage: S1\n${t}\n`, 'Stage: S1', 'p.md', []).join();
+  for (const t of [`\`\`\`\n${table}\n\`\`\``, `<!--\n${table}\n-->`]) assert.match(staged(t), /its stage table to be shown/);
+  assert.doesNotMatch(staged(table) + staged('') + staged(`${table}\n\n\`\`\`\n${table}\n\`\`\``), /to be shown/);
   assert.equal(deviates('Deviation (2026-12-19):\n\nThe next paragraph.\n'), false, 'the next paragraph is no reason');
 });
 

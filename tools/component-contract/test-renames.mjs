@@ -90,7 +90,7 @@ same('a name that stays is no row', table({ rank: tones }, { rank: { ...tones, c
   try {
     put('snapshot.config.json', { paths: { components: 'src/ds' } });
     const alone = run('--calls'); same('a repo no project names is refused, in words', [alone.status, /no project/.test(alone.stderr), /TypeError/.test(alone.stderr)], [2, true, false]);
-    put('snapshot.config.json', { toolkit: '~/Projects/toolkit', project: 'made', paths: { components: 'src/ds' } });
+    put('snapshot.config.json', { toolkit: path.join(root, 'toolkit'), project: 'made', paths: { components: 'src/ds' } });
     put('figma-design-system/design-system-context.md', '# Made\n');
     put('tsconfig.json', '{"compilerOptions":{"jsx":"preserve","module":"esnext","moduleResolution":"bundler"},"include":["src"]}');
     put('src/ds/notice/contract.json', { ...contract({ rank: tones }), folder: 'notice' });
