@@ -1,6 +1,6 @@
 # Toolkit check
 
-The checks on the toolkit itself. The standards agree and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left uncommitted or unanswered at a piece's end. `bin/check` and `bin/closing` run them.
+The toolkit's own checks. The standards agree and every rule's check exists. No project writes again a job the toolkit owns, and every folder has a README. Nothing is left open at a piece's end. `bin/check` and `bin/closing` run them.
 
 ## Use
 
@@ -29,7 +29,7 @@ bin/closing                                            # what is open across the
 | `readability.mjs` + `readability.json` | Every README and skill reads plainly (§D 22, skill-standard §A clause I). |
 | `readmes.mjs` | Every folder has a README in the agreed shape (§D 22). |
 | `restated.mjs` + `restated.json` | Prose that restates what another file owns agrees with it (§D 22). |
-| `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import. No exit cuts a JSON answer. |
+| `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import; no exit cuts JSON. |
 | `project-names.sh` | The project names the toolkit may never carry, as one regex. |
 | `messages-named.sh` | The commits of a range whose messages name a project. |
 | `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |
