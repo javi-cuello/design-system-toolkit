@@ -505,10 +505,12 @@ function unlanded(kind, got, at, git) {
   else if (late.length) why.push(`its ${kind} is stale: ${late.length} commit(s) of its work came after ${got.at}; ${kind} them, then head the block with the last\n${late.slice(0, 5).map((l) => `    ${l}`).join('\n')}${late.length > 5 ? `\n    and ${late.length - 5} more` : ''}`);
   return why;
 }
+/* git in `root`: what it said, '' where it failed. */
+const gitIn = (root) => (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
 /* Why a stage's exit sweep (moves.mjs SWEEP) does not stand, '' where it does: none in the plan, one that does not cover its work, or an
    area with no reader named who found it clean. */
 function sweepRefused(text, stage, root) {
-  const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const git = gitIn(root);
   const { block: got, errors } = reviewBlock(text, stage, SWEEP), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
   const why = [...errors.map(errorLine), ...(got ? [...unlanded('sweep', got, at, git), ...sweepFaults({ ...got, since: at && git('log', '-1', '--format=%cI', at) })] : [`the plan holds no sweep of ${stage}'s work for hacks and loose ends`])];
   return why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nFresh readers go through all ${stage} put on main, area by area; what they find is fixed and landed, and the area read again until a read finds nothing. Then write in the plan, under "# Log"${got ? ', in place of the old one' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD')} (${new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}` : '';
@@ -516,7 +518,7 @@ function sweepRefused(text, stage, root) {
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
 async function principlesReview(text, plan, stage, root) {
-  const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
+  const git = gitIn(root);
   const list = principleList(root), why = [], head = git('rev-parse', '--short=9', 'HEAD');
   if (!list.length) return { said: '', refused: ` ${NO_LIST}`, held: [] };
   // the numbers, by this tree's counters, counted once: a "met" is held to them, and they are compared with the start's below

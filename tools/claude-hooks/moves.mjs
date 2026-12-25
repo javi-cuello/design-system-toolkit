@@ -297,6 +297,8 @@ const reasoned = (t) => (t.match(/\p{L}{2,}/gu) || []).length > 2 && !t.includes
 // a line that sets out to answer a letter, whatever its form: the letter it names, or ''
 const sets = (l) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Za-z])(?:\W*:|\s*[·(—–-][^:]*:|\W+(?=(?:not )?met\s*(?:[—–:(-]|$)))\W*(?:[\w-]+\W+){0,2}(?:un)?met\b/i); return m ? m[1].toUpperCase() : ''; };
 const SET_IN = /^(?: {4}|\t)/, INDENTED = 'indented as code, where nothing is an answer';
+// a report's line that starts with a principle's letter and a colon or a dash, whatever it says after: an answer in words of its own
+const opensWith = (l, list) => { const m = l.match(/^\W*(?:\d+[.)]\s+)?([A-Z])(?:\s*·[^:]*)?\W*?(?::|\s[—–-])\s/); return m && list.some((p) => p.id === m[1]) ? m[1] : ''; };
 const answersOne = (l) => !!sets(l) || SAYS.test(l) || /^\W*\d+\.\d+\W*[:.]?\W*(?:true|false|not shown)\b/i.test(l);
 function letterOf(l, list) {
   const m = l.match(/^ {0,3}(?:- )?([A-Z])(?: · ([^:]+))?: +((?:not )?met(?![\w-]).*)$/), p = m && list.find((x) => x.id === m[1]);
@@ -311,7 +313,8 @@ export function readReview(text, { list = principleList(), statements = null, fi
   for (const { n, raw, text: shown, hid } of shownLines(text, first)) {
     // (four spaces or a tab make a line a code block, as a fence does)
     if (statements && raw.trim() && SET_IN.test(raw)) { out.errors.push({ n, line: raw.trim(), why: INDENTED, id: sets(raw) }); continue; }
-    const err = (why, l = raw) => { last = null; out.errors.push({ n, line: l.trim(), why, id: sets(l) }); };
+    const letter = (l) => sets(l) || (statements ? '' : opensWith(l, list));
+    const err = (why, l = raw) => { last = null; out.errors.push({ n, line: l.trim(), why, id: letter(l) }); };
     if (!raw.trim()) { last = null; continue; }
     if (statements) {
       const l = raw.trim(), said = l.match(STATEMENT);
@@ -329,10 +332,10 @@ export function readReview(text, { list = principleList(), statements = null, fi
       } else err(/^\W*\d+\.\d+/.test(l) ? `not written "<id>: true|false|not shown — <${REASON}>"${/^(?:- )?\d+\.\d+:\S/.test(l) ? ', no space after the colon' : ''}` : `neither a letter's answer nor a statement's: ${CLOSED}`);
       continue;
     }
-    if (hid) { if (sets(raw)) err(`inside ${hid}, where nothing is an answer`); last = null; continue; }
+    if (hid) { if (letter(raw)) err(`inside ${hid}, where nothing is an answer`); last = null; continue; }
     for (const part of shown.split(/<\/?[\w-]+>/).filter((x) => x.trim())) {
       const l = part.replace(/\*\*/g, '').replace(/^(\s*)\* /, '$1- ');
-      if (!sets(l)) { if (HEADING.test(l) || answersOne(l) || new RegExp(`^${OPENS}`, 'i').test(l)) last = null; else if (last) last[last.length - 1] += `\n${part}`; continue; }
+      if (!letter(l)) { if (HEADING.test(l) || answersOne(l) || new RegExp(`^${OPENS}`, 'i').test(l)) last = null; else if (last) last[last.length - 1] += `\n${part}`; continue; }
       const got = l.includes('~~') ? { why: 'struck through' } : letterOf(l, list);
       if (got.why) err(got.why, part); else (last = out.letters[got.id] ||= []).push(got.said);
     }
@@ -344,18 +347,18 @@ export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why
    heading of its own that does not read, and an answer under the headings after it, to a higher one or another block's. */
 export function reviewBlock(text, stage, title = REVIEW) {
   const kind = title === REVIEW ? 'review' : 'sweep', answers = (l) => answersOne(l) || (title === SWEEP && AREA.test(l));
-  const lines = shownLines(text), blocks = [], errors = [], own = new RegExp(`${title.replace(' ', '\\W+')}\\b.*(?<![\\w-])${stage}(?!\\w)`, 'i');
+  const lines = shownLines(text), blocks = [], errors = [], of = new RegExp(`(?<![\\w-])${stage}(?!\\w)`, 'i'), own = (h) => blockNamed(h) === title && of.test(h);
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw) });
   lines.forEach((l, i) => {
     const h = (l.hid ? l.raw.replace(/<!--\s*/, '') : l.text).match(HEADING);
-    if (!h || !own.test(h[2])) return;
+    if (!h || !own(h[2])) return;
     const m = h[2].match(new RegExp(`^${title} of (S\\d+[a-z]?) at ([0-9a-f]{7,40}) \\((\\d{4}-\\d{2}-\\d{2})\\)\\s*$`));
     if (l.hid) return void err(l, `a ${kind} inside ${l.hid}, where nothing is an answer`);
     if (!m || Number.isNaN(Date.parse(m[3]))) return void err(l, `a ${kind}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
     const ends = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && g[1].length <= h[1].length && !answers(g[2]); };
     const to = (from, stop) => { const k = lines.findIndex((x, j) => j >= from && stop(x)); return k < 0 ? lines.length : k; }, end = to(i + 1, ends);
     // (what its notes may hold: every heading after it as deep as its own, to a higher one or another block's)
-    const over = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && (g[1].length < h[1].length || BLOCK.test(g[2])); };
+    const over = (x) => { const g = !x.hid && x.text.match(HEADING); return !!g && (g[1].length < h[1].length || blockNamed(g[2])); };
     blocks.push({ at: m[2], date: m[3], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n'), end, after: to(end, over) });
   });
   const [got, ...more] = blocks;
@@ -372,7 +375,9 @@ export function reviewBlock(text, stage, title = REVIEW) {
    `<area>: clean — read by agent <id>: <what was read, and what the reads before it found>`, in plain text, three words or more, the id
    the one its Agent call gave: an agent of a read-only kind, whose transcript is on this machine (`reader`) and began after the commit it
    read, `since`. That its words say what was read is the reader's to judge. → the reasons it does not stand, [] where it does. */
-const BLOCK = /^(?:principles\W+review|exit\W+sweep)\b/i;
+/* Which of the two blocks a heading means, however it is worded ('' for neither): the review by its two words in any order or a review
+   "at <commit>", the sweep by its one. */
+const blockNamed = (h) => (/\bsweeps?\b/i.test(h) ? SWEEP : /\breview/i.test(h) && /\bprinciple|\bat [0-9a-f]{7,40}\b/i.test(h) ? REVIEW : '');
 export const REVIEW = 'Principles review', SWEEP = 'Exit sweep', SWEPT = ['hacks', 'code', 'tests', 'docs', 'changelogs', 'commits', 'waivers'];
 const READ = 'what was read, and what the reads before it found', AREA = new RegExp(`^\\W*(?:${SWEPT.join('|')})\\b\\W*:`, 'i');
 export const SWEPT_BY = `clean — read by agent <id>: <${READ}>`;
@@ -384,11 +389,11 @@ export function readerOf(id, projects = PROJECTS()) {
   if (!at) return null;
   try { return { kind: JSON.parse(fs.readFileSync(`${at}.meta.json`, 'utf8')).agentType || '', began: JSON.parse(fs.readFileSync(`${at}.jsonl`, 'utf8').split('\n', 1)[0]).timestamp || '' }; } catch { return { kind: '', began: '' }; }
 }
-const READS = ['Explore', 'Plan']; // Claude Code's agents that can edit nothing (code.claude.com/docs/en/sub-agents)
+export const ONLY_READ = ['Explore', 'Plan']; // Claude Code's agents with no tool that edits a file, though both have a shell (code.claude.com/docs/en/sub-agents)
 function notFresh(id, since, reader) {
   const r = reader(id);
   if (!r) return `agent ${id} has no transcript on this machine: the id its Agent call gave, on the machine it ran on`;
-  if (!READS.includes(r.kind)) return `agent ${id} is ${r.kind ? `a ${r.kind} agent` : 'of no kind its record says'}: a reader is ${READS.join(' or ')}, which can write nothing`;
+  if (!ONLY_READ.includes(r.kind)) return `agent ${id} is ${r.kind ? `a ${r.kind} agent` : 'of no kind its record says'}: a reader is ${ONLY_READ.join(' or ')}, which has no tool that edits a file`;
   return since && !(Date.parse(r.began) >= Date.parse(since)) ? `agent ${id} began ${r.began || 'at no time its transcript says'}, before the commit this sweep is of (${since})` : '';
 }
 export function sweepFaults({ body, first = 1, since = '', reader = readerOf }) {

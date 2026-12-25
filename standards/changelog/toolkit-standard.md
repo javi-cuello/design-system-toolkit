@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.144.8 (2026-12-25): §D 28: a sweep's reader has no tool that edits a file, which is what its kind promises: it has a shell.
 - 2.144.7 (2026-12-24): §D 28: a sweep's reader is an agent that can write nothing, whose transcript is here and began after the commit it read; a stage that claims statements has a row in the plan; a plan is read as it is shown, a comment or a fence saying nothing.
 - 2.144.6 (2026-12-24): §D 28: the exit sweep also hunts the whole diff for hacks nobody admitted, names its readers by their agent's id, and a stage has one block of it.
 - 2.144.5 (2026-12-24): §D 28: a stage's exit sweep is fresh readers over all the stage put on main, area by area, read again until a read finds nothing, and `bin/status --exit` refuses without its block.

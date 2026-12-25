@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section, shown as shownText } from './stages.mjs';
-import { isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
+import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1614,7 +1614,7 @@ const AGENTS = new Set(['Agent', 'Task', 'Workflow']);
 const madeByHand = (c) => c.name === 'Bash' && WT_ADD.test(bareShell(c.input?.command || ''));
 const spawns = (c) => AGENTS.has(c.name) || madeByHand(c) || (c.name === 'Bash' && WORKTREE_RUN.test(bareShell(c.input?.command || '')));
 // of those, the ones that build: an agent of a kind that writes no file (Claude Code's own list) reads, reviews or looks up
-const READERS = new Set(['Explore', 'Plan', 'claude-code-guide', 'web-fetch']);
+const READERS = new Set([...ONLY_READ, 'claude-code-guide', 'web-fetch']);
 const builds = (c) => madeByHand(c) || (AGENTS.has(c.name) && !READERS.has(c.input?.subagent_type) && !isReview(c));
 /* Piece appetite (§D 28): once the Budget's appetite duration is spent, timed from the piece's start record
    (stages.mjs pieceStart), the piece starts no new run until its Goal's outcome says land or park; a run already
