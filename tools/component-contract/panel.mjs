@@ -6,9 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// (a file that cannot be read keeps the system's own error, its code with it: only what was read can fail to parse)
+const parsed = (file, mend) => { const text = fs.readFileSync(file, 'utf8'); try { return JSON.parse(text); } catch (e) { throw new Error(`${file} does not parse (${e.message}): ${mend}`); } };
 export const panelFile = (home) => path.join(home, 'round-trip', 'panel.json');
 // (a file there that does not parse is refused, never taken for no panel: a fixed panel is never silently replaced)
-export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return null; let c; try { c = JSON.parse(fs.readFileSync(panelFile(home), 'utf8')).components; } catch (e) { throw new Error(`${panelFile(home)} does not parse (${e.message}): mend it by hand`); } return Array.isArray(c) && c.length ? c : null; };
+export const readPanel = (home) => { if (!fs.existsSync(panelFile(home))) return null; const c = parsed(panelFile(home), 'mend it by hand')?.components; return Array.isArray(c) && c.length ? c : null; };
 
 /* What the offline Figma gate draws of a library: its panel, else (a project's own library, measured whole, with no
    panel) every component its Figma leg has accepted, <home>/round-trip/accepted.json's `figma`, so a land guards the
@@ -18,8 +20,7 @@ export const readDrawSet = (home) => {
   const panel = readPanel(home);
   if (panel) return panel;
   if (!fs.existsSync(acceptedFile(home))) return null;
-  let a; try { a = JSON.parse(fs.readFileSync(acceptedFile(home), 'utf8')); } catch (e) { throw new Error(`${acceptedFile(home)} does not parse (${e.message}): mend it by hand`); }
-  const c = Object.keys((a && a.figma) || {}).sort();
+  const c = Object.keys(parsed(acceptedFile(home), 'mend it by hand')?.figma || {}).sort();
   return c.length ? c : null;
 };
 
@@ -31,7 +32,7 @@ export const heldOutFile = (home) => path.join(home, 'round-trip', 'held-out.jso
 export const readHeldOut = (home, given = null) => {
   if (!fs.existsSync(heldOutFile(home))) return null;
   const panel = given ?? readPanel(home) ?? [];
-  let c; try { c = JSON.parse(fs.readFileSync(heldOutFile(home), 'utf8')).components; } catch (e) { throw new Error(`${heldOutFile(home)} does not parse (${e.message}): fix it by hand; a held-out set is fixed once made`); }
+  const c = parsed(heldOutFile(home), 'fix it by hand; a held-out set is fixed once made')?.components;
   if (!Array.isArray(c)) throw new Error(`${heldOutFile(home)} holds no components list`);
   const both = c.filter((x) => panel.includes(x));
   if (both.length) throw new Error(`${heldOutFile(home)} names panel components (${both.join(', ')}): a held-out component is never one the panel measures`);
