@@ -249,16 +249,18 @@ function baseTree(root, at) {
   let sha; try { sha = at ? git(root, 'rev-parse', '--verify', '--quiet', '--end-of-options', `${at}^{commit}`) : git(root, 'merge-base', 'refs/remotes/origin/main', 'HEAD'); } catch { return null; }
   // (each new one clears what killed runs left: its name is the pid it is for and the six characters mkdtemp adds)
   for (const f of fs.readdirSync(os.tmpdir())) { const pid = /^principles-(\d+).{6}$/.exec(f)?.[1]; if (pid && !pidAlive(+pid)) fs.rmSync(path.join(os.tmpdir(), f), { recursive: true, force: true }); }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid));
+  // (in a folder of its own: a toolkit looks for its projects in the folder beside it, and straight in the temp folder that is
+  // all that every run left there, 298,317 entries listed again at each write (report b41763a5))
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid)), dir = path.join(top, 'toolkit'), clear = () => fs.rmSync(top, { recursive: true, force: true });
   try {
     git(root, 'clone', '-q', '--shared', '--no-checkout', root, dir);
     git(dir, 'checkout', '-q', '--detach', sha);
-  } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
+  } catch (e) { clear(); throw e; }
   // (a counter that reads the repo's own address reads the same one on both sides)
   try { git(dir, 'remote', 'set-url', 'origin', git(root, 'remote', 'get-url', 'origin')); } catch { /* the repo has no origin to copy */ }
   const moved = new Map(), f = git(root, 'diff', '-M', '--diff-filter=R', '--name-status', '-z', sha).split('\0');
   for (let i = 0; i + 2 < f.length; i += 3) moved.set(f[i + 1], f[i + 2]);
-  return { sha, dir, now: (file) => moved.get(file) || file };
+  return { sha, dir, clear, now: (file) => moved.get(file) || file };
 }
 
 const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
@@ -309,7 +311,7 @@ export async function against(root, { at = null, from, list, after, tell, record
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
     if (!at && !record) settle(root, base.dir, before, after, tell); // (a stage's exit holds no lock to run a step again under)
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell, record })] };
-  } finally { fs.rmSync(base.dir, { recursive: true, force: true }); }
+  } finally { base.clear(); }
 }
 
 const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : [`${c.n} of ${c.of}`, ...(c.beside || []).filter((l) => l.startsWith('not measured: '))].join('; '));
@@ -322,7 +324,7 @@ if (isMain) {
   const at = process.argv.includes('--at') ? process.argv[process.argv.indexOf('--at') + 1] || 'nothing' : null;
   const only = process.argv.includes('--only') && process.argv.includes('--json') ? String(process.argv[process.argv.indexOf('--only') + 1]).split(',') : null;
   if (at || process.argv.includes('--base')) {
-    const base = baseTree(root, at), clear = () => { if (base) fs.rmSync(base.dir, { recursive: true, force: true }); };
+    const base = baseTree(root, at), clear = () => { if (base) base.clear(); };
     process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
     if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
     try { await answer(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS); } finally { clear(); }

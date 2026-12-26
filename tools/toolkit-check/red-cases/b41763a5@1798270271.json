@@ -1,0 +1,7 @@
+{
+ "report": "b41763a5",
+ "at": 1798270271,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "the base is read with nothing beside it, whatever the temp folder holds",
+ "red": "2026-12-26"
+}

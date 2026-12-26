@@ -289,6 +289,12 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, '--check'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp } });
     ok('a base that cannot be taken out is red and leaves no folder', r.status !== 0 && /no room/.test(r.stderr) && !readdirSync(tmp).some((f) => f.startsWith('principles-')), `${r.stderr}\n${readdirSync(tmp)}`); }
 
+  // the base stands in a folder of its own: the folder beside a toolkit is where its projects are looked for, and the machine's temp folder holds all that every run left (report b41763a5)
+  { const tmp = join(root, '.git/beside'), seen = join(root, '.git/beside.txt'), env = { ...process.env, TMPDIR: tmp }; mkdirSync(join(tmp, 'left-by-another'), { recursive: true });
+    put('tools/count.mjs', COUNT.replace("+ '/data';", `+ '/data'; if (r.includes('/beside/')) { const fs = await import('node:fs'); fs.writeFileSync('${seen}', fs.readdirSync(r + '/../..').join()); }`));
+    const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, '--check'], { encoding: 'utf8', env }), beside = existsSync(seen) ? readFileSync(seen, 'utf8') : 'not read'; back();
+    ok('the base is read with nothing beside it, whatever the temp folder holds', beside === 'toolkit' && readdirSync(tmp).join() === 'left-by-another', `${beside}\n${readdirSync(tmp)}\n${r.stdout}${r.stderr}`); }
+
   // …and what a check killed while its counters run leaves, the next one clears, never a folder whose run is alive
   { const tmp = join(root, '.git/killed'), env = { ...process.env, TMPDIR: tmp }, args = [join(HERE, 'principles.mjs'), '--root', root, '--check'], held = () => readdirSync(tmp).filter((f) => f.startsWith('principles-')), live = `principles-${process.pid}abcdef`; mkdirSync(join(tmp, live), { recursive: true });
     put('tools/count.mjs', COUNT.replace("+ '/data';", "+ '/data'; if (r.includes('/killed/')) await new Promise((d) => setTimeout(d, 5000));"));
