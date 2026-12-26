@@ -1,5 +1,6 @@
 # Changelog — figma-foundations-audit
 
+- 1.39.0 (2026-12-26): a category named outside the reference vocabulary and the project's own list is a preference; frames Figma marks as detached, outside the component pages, are one finding a page. A stored snapshot holds no such mark, so a run from it names the check not run.
 - 1.38.8 (2026-12-25): The note on contrast between tokens is in two sentences.
 - 1.38.7 (2026-12-24): The note on contrast between tokens says what the components audit measures now.
 - 1.38.6 (2026-12-24): the gaps a stored run names are listed by the toolkit's one helper; the report is unchanged.

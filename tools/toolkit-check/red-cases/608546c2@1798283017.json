@@ -1,0 +1,7 @@
+{
+ "report": "608546c2",
+ "at": 1798283017,
+ "test": "skills/figma-components-audit/tests/test-audit.mjs",
+ "case": "figma-standard rule 2: a Disabled variant drawn in Hover is a breaking states question naming it",
+ "red": "2026-12-26"
+}

@@ -395,7 +395,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const full = await checkFacts(facts, T);
   expect("a run names the page list and every component it was given",
     full.reach, ["Page list", "Card/Header", "Parent", "_Bit"]);
-  expect("and every check ran", [full.ran.sort(), full.notRun], [["page-order", "parent-name", "separator", "status-marker"], ["deprecation", "mode-pin", "page-template"]]);
+  expect("and every check ran", [full.ran.sort(), full.notRun], [["page-order", "parent-name", "separator", "status-marker"], ["deprecation", "mode-pin", "page-template", "category-name", "detached"]]);
   // a name that departs from a naming preference works; it is filed as one, never as a defect
   expect("a bare slash and a part without its parent's name are preferences",
     full.audited.flatMap((e) => e.candidates).filter((c) => /^naming\|(separator|parent-name)/.test(c.key)).map((c) => c.key.split("|")[1] + " " + c.sev).sort(),
@@ -406,7 +406,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   const { groupSeparator, ...partial } = T;
   const some = await checkFacts(facts, partial);
   expect("a check gated on a missing setting is reported, not implied",
-    [some.ran.sort(), some.notRun], [["page-order", "parent-name", "status-marker"], ["separator", "deprecation", "mode-pin", "page-template"]]);
+    [some.ran.sort(), some.notRun], [["page-order", "parent-name", "status-marker"], ["separator", "deprecation", "mode-pin", "page-template", "category-name", "detached"]]);
 
   // A project that HAS a separator but does not group with a slash has
   // nothing for this check to look at — which is not the same as not
@@ -414,7 +414,7 @@ expect("and checkFacts reads the adapter's facts unchanged",
   // carry the setting", which was false of a document that carries it.
   const dotted = await checkFacts(facts, { ...T, groupSeparator: " . " });
   expect("a check whose subject the project does not have is 'not applicable', not 'not run'",
-    [dotted.notRun, dotted.notApplicable], [["deprecation", "mode-pin", "page-template"], ["separator"]]);
+    [dotted.notRun, dotted.notApplicable], [["deprecation", "mode-pin", "page-template", "category-name", "detached"], ["separator"]]);
   expect("and it raises nothing, which is why silence had to be sayable",
     texts(some).filter((t) => t.includes("bare")), []);
 
@@ -837,6 +837,45 @@ expect("and checkFacts reads the adapter's facts unchanged",
   file(rec2, await checkFacts({ pages: pair.pages, components: [comp("Select", "01 Select"), comp("Select field", "01 Select")] }, noFamily));
   expect("a case pair carries a key, is one row with the keyless row filed before, and closes when fixed though parent-name did not run",
     [r1.unseen.includes("naming|parent-name"), sameRow, pairRows().filter((r) => !r.done).length], [true, 1, 0]);
+}
+
+// ---- figma-standard rule 12: a category's name comes from the reference vocabulary or the project's own record --
+{
+  const root = join(here, "..", "..", ".."), house = JSON.parse(readFileSync(join(root, "standards", "audit-settings.json"), "utf8"))["audit-defaults"].pages.referenceCategories;
+  const T12 = Object.assign({}, T, { referenceCategories: house, pinnedLast: ["❖ AUXILIARY", "❖ DEPRECATED"], excludeSections: ["❖ DRAFTS"] });
+  const heads = pages("❖ ACTIONS", "❖ BUTTONS", "❖ DATA & DISPLAY", "❖ DATA DISPLAY", "❖ DRAFTS", "❖ AUXILIARY", "❖ DEPRECATED");
+  const named = (T0) => cands(checkFacts({ pages: heads, components: [] }, T0)).filter((c) => /^naming\|category\|/.test(c.key)).map((c) => c.sev + " " + c.key);
+  expect("figma-standard rule 12: a category in neither the vocabulary nor the project's record is a preference; one in the list, one pinned and one left out of the audit are not",
+    named(T12), ["preference naming|category|BUTTONS", "preference naming|category|DATA DISPLAY"]);
+  expect("…and one the project records as its own is not", named(Object.assign({}, T12, { ownCategories: ["Buttons", "DATA DISPLAY"] })), []);
+  const none = checkFacts({ pages: heads, components: [] }, T);
+  expect("without the vocabulary in the settings the check is named not run, and its rows stay as they are", [none.notRun.includes("category-name"), none.unseen.includes("naming|category")], [true, true]);
+  const rule = readFileSync(join(root, "standards", "figma-standard.md"), "utf8").match(/^12\. \*\*Category-name reference vocabulary\*\*: ([^.]*)\./m)[1];
+  expect("the rule's words are the setting's", [...rule.matchAll(/`([^`]+)`/g)].map((m) => m[1]), house);
+}
+
+// ---- figma-standard rule 27: a frame Figma marks as detached, outside the component pages --
+{
+  const at = (page, name, extra) => Object.assign({ page, name, id: "0:1", within: false }, extra);
+  const T27 = Object.assign({}, T, { componentPages: "^❖" });
+  const facts = (detached) => ({ pages: pages("Cover", "❖ ACTIONS", "❖ Button", "Examples", "❖ DEPRECATED", "Old"), components: [comp("Button", "❖ Button")], detached });
+  const found = (r) => cands(r).filter((c) => c.rule === "detached").map((c) => c.key + " | " + c.text);
+  const r27 = checkFacts(facts([at("Examples", "Button"), at("Examples", "Card"), at("❖ Button", "Icon"), at("Cover", "Part", { within: true }), at("Old", "Button")]), T27);
+  expect("figma-standard rule 27: detached copies on a page that is no component page are one finding, named; one on a component page, one inside a component and one in a section left out of the audit are not",
+    found(r27), ["detached|Examples | 2 frames on Examples are detached copies of components (Button; Card), so no later change to the component reaches them"]);
+  expect("…a page that holds components is a component page where the settings name none", found(checkFacts(facts([at("❖ Button", "Icon"), at("Examples", "Card")]), Object.assign({}, T, { componentPages: undefined }))).length, 1);
+  const unread = checkFacts(facts(undefined), T27);
+  expect("a run that could not read the marks says the check did not run", [unread.notRun.includes("detached"), checkFacts(facts([]), T27).ran.includes("detached")], [true, true]);
+
+  // the live half: the marks gathered off a stand-in file
+  const node = (type, name, children = [], extra = {}) => { const n = Object.assign({ type, name, id: "0:" + name, children, loadAsync: async () => {},
+    findAllWithCriteria({ types }) { const out = []; const go = (x) => x.children.forEach((c) => { if (types.includes(c.type)) out.push(c); go(c); }); go(this); return out; } }, extra); for (const c of children) c.parent = n; return n; };
+  const gone = { detachedInfo: { type: "local", componentId: "0:2" } };
+  const root = node("DOCUMENT", "File", [node("PAGE", "Examples", [node("FRAME", "Board", [node("FRAME", "Button", [], gone), node("FRAME", "Drawn here"), node("INSTANCE", "Card", [node("FRAME", "Inner", [], gone)])])]), node("PAGE", "❖ Button", [node("COMPONENT", "Button", [node("FRAME", "Icon", [], gone)])])]);
+  const all = []; (function go(n) { all.push(n); n.children.forEach(go); })(root);
+  const figma = { root, fileKey: "K", loadAllPagesAsync: async () => {}, getNodeByIdAsync: async (id) => all.find((n) => n.id === id && n.type === "COMPONENT") || null };
+  const live = await new AsyncFunction("figma", "TOKENS", src)(figma, T27);
+  expect("live: Figma's own mark is read, never inside a placed instance or a component", found(live), ["detached|Examples | 1 frame on Examples is a detached copy of a component (Button), so no later change to the component reaches it"]);
 }
 
 // The house pageMarker is Unicode: "❖ États" sorts as États, not as "tats" (an ASCII class ate the É).

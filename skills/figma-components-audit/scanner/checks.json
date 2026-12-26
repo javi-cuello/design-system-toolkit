@@ -189,6 +189,13 @@
      "text": "Coverage against the archetype — a state missing library-wide is conformance, missing on one component is a question",
      "status": "scanner",
      "note": "audit.js states|gap|: within one set, a state drawn for some combinations of the other axes and not others, disabled variants aside; the archetype half (a state missing library-wide) is still the knowledge pages' (step 4b). From probes.js §3.5d, 2026-11-20."
+    },
+    {
+     "tier": "warning",
+     "who": "scanner",
+     "text": "No variant pairs Disabled with a state a disabled component never enters",
+     "status": "scanner",
+     "note": "audit.js states|impossible: the project's pointer states, focus aside; any other impossible pair is the reader's (figma-standard rule 2)."
     }
    ]
   },

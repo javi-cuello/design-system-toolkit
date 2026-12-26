@@ -15,6 +15,7 @@ What each file-level check asks, the settings it reads, and the rules that gover
 | Check | figma-standard rule | Reads |
 |---|---|---|
 | Categories run alphabetically, and the pinned categories come last in their recorded order | 11 | `categoryMarker`, `pinnedCategories`, `excludeCategories`, `deprecatedCategory` |
+| A category's name is in the reference vocabulary or the project's own list; the pinned, deprecated and excluded ones are not asked | 12 | `referenceCategories`, `ownCategories` |
 | Pages within a category run alphabetically | 11 | `pageMarker`, `dividerPage` |
 | The component-page template: sections in order, and a Matrix exactly when the primary component has axes | 15 | `pageSections`, `pageSectionComponent`, `matrixSection` |
 | A component on an in-progress page carries the marker, after a private part's `_`, and no other component does | 13 | `statusMarker`, `internalPrefix` |
@@ -22,6 +23,7 @@ What each file-level check asks, the settings it reads, and the rules that gover
 | A grouped name uses the recorded separator, not a bare slash | 20 | `groupSeparator` |
 | A part used inside exactly one parent carries that parent's name; a status marker is set aside first | 9 | `familySeparator`, `internalPrefix`, `familyCategories`, `statusMarker` |
 | A deprecated component carries the deprecation marker, name prefix and category together, a private part's `_` first | 14 | `deprecatedMarker`, `deprecatedCategory` |
+| No frame outside the component pages carries Figma's own mark of a detached copy | 27 | `componentPages`, `excludeCategories` |
 | Only one generation of a collection is pinned across the file, and a brand pin sits beside a theme pin | — | — |
 
 The page-order checks are fixed once the project states its category marker. The separator and deprecation checks follow the project's choice. The part check needs a reader (*The part rule*).
@@ -67,6 +69,8 @@ Whether the flagged component really is a part is the reader's call. Renaming on
 
 Written down so silence is not read as coverage:
 
+- A detached copy Figma does not mark (figma-standard rule 27). A frame only named like a component may be a page's own structure, so the components audit's detached probe lists it for a reader. A stored snapshot holds no mark at all, so a run from it says the check did not run.
+- Whether a component belongs under the category it sits in (figma-standard rule 12).
 - The rest of figma-standard rule 15: the page header (the component name and the first sentence of its description), and one Properties table per component.
 - Name case convention (figma-standard rule 18, which needs its carve-outs judged).
 - Component words matching token words (figma-standard rule 22).

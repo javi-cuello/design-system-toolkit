@@ -133,6 +133,11 @@
     {
       "literal": "error: \"Error\"",
       "reason": "the dashboard's label for a finding's severity, not the Validation axis option"
+    },
+    {
+      "literal": "|Layout collection)",
+      "date": "2026-12-26",
+      "reason": "the variable collection a file-wide finding names, not the component category"
     }
   ],
   "tools/docs-site/src/lib/facts.js": [
@@ -234,6 +239,27 @@
       "literal": "\\w*Error",
       "date": "2026-12-23",
       "reason": "JavaScript's own error classes, no feedback value"
+    }
+  ],
+  "plugins/adoption-score/code.js": [
+    {
+      "literal": "label: 'Selection'",
+      "date": "2026-12-26",
+      "reason": "Figma's word for what is selected on the canvas, not the component category"
+    }
+  ],
+  "plugins/audit-lite/ui.html": [
+    {
+      "literal": "label=\"Selection\"",
+      "date": "2026-12-26",
+      "reason": "Figma's word for what is selected on the canvas, not the component category"
+    }
+  ],
+  "tools/css-lint/components.mjs": [
+    {
+      "literal": "(?:Layout|Insertion)?Effect",
+      "date": "2026-12-26",
+      "reason": "React's own useLayoutEffect, not the component category"
     }
   ]
 }

@@ -28,8 +28,8 @@ function checkFacts(facts, T) {
   // context document does not carry is not a clean check, it is an absent one.
   const ran = [];
   // a check whose rows file under another rule, and the key prefix its rows carry
-  const CHECK_RULE = { "status-marker": "naming", separator: "naming", "parent-name": "naming" };
-  const CHECK_KEY = { "status-marker": "status-marker", separator: "naming|separator", "parent-name": "naming|parent-name" };
+  const CHECK_RULE = { "status-marker": "naming", separator: "naming", "parent-name": "naming", "category-name": "naming" };
+  const CHECK_KEY = { "status-marker": "status-marker", separator: "naming|separator", "parent-name": "naming|parent-name", "category-name": "naming|category" };
   /*
    * `text` is the state — what is true of the file. `advice` is the
    * instruction — what to do about it. They are two fields because the board
@@ -146,6 +146,35 @@ function checkFacts(facts, T) {
           "In Figma: drag the " + b + " page above " + dest + " inside " + s.name + ".",
           "page-order|page|" + s.name + "|" + b);
       }
+    }
+  }
+
+  // ---- Category names (figma-standard rule 12) ------------------------------------
+  // A category drawn from neither the reference vocabulary nor the project's own list. The vocabulary does not bind, so
+  // it is a preference; a pinned category and one left out of the audit are the project's rulings already.
+  if (T.sectionHeader && Array.isArray(T.referenceCategories)) {
+    ran.push("category-name");
+    const H = new RegExp(T.sectionHeader), ruled = new Set([...(T.pinnedLast || []), ...(T.excludeSections || [])]);
+    const known = new Set([...T.referenceCategories, ...(T.ownCategories || [])].map((c) => c.toUpperCase()));
+    for (const p of facts.pages) if (H.test(p.name) && !ruled.has(p.name) && !known.has(bare(p.name).toUpperCase()))
+      push("Page list", "", p.name, "preference", "naming", "Category " + bare(p.name) + " is in neither the reference names (" + T.referenceCategories.join(", ") + ") nor the project's own, so people who know another library look for its components under another word",
+        "Rename it to the reference name it stands for, or record it in the settings as ownCategories.", "naming|category|" + bare(p.name));
+  }
+
+  // ---- Detached copies outside the component pages (figma-standard rule 27) ------
+  // By Figma's own mark, never by a name: a frame only named like a component may be a page's own structure.
+  if (facts.detached) {
+    ran.push("detached");
+    const P = T.componentPages ? new RegExp(T.componentPages) : null, H = T.sectionHeader ? new RegExp(T.sectionHeader) : null;
+    const skip = new Set(T.excludeSections || []), holds = new Set(facts.components.map((c) => c.page));
+    let section = null;
+    for (const p of facts.pages) {
+      if (H && H.test(p.name)) section = p.name;
+      if (skip.has(section) || (P ? P.test(p.name) : holds.has(p.name))) continue;
+      const hits = facts.detached.filter((d) => d.page === p.name && !d.within), one = hits.length === 1;
+      if (hits.length) push("Page list", "", p.name, "warning", "detached",
+        (one ? "1 frame on " + p.name + " is a detached copy of a component (" : hits.length + " frames on " + p.name + " are detached copies of components (") + hits.slice(0, 8).map((d) => d.name).join("; ") + (hits.length > 8 ? "; and " + (hits.length - 8) + " more" : "") + "), so no later change to the component reaches " + (one ? "it" : "them"),
+        "Swap " + (one ? "it" : "each") + " for an instance of its component, or record why " + (one ? "it was" : "they were") + " detached.", "detached|" + p.name);
     }
   }
 
@@ -480,7 +509,7 @@ function checkFacts(facts, T) {
     rules: [...new Set(["naming"].concat(ran.map((r) => r.split(":")[0]).map((r) => CHECK_RULE[r] || r)))],
     unseen: Object.entries(CHECK_KEY).filter(([c]) => !ran.some((r) => r.split(":")[0] === c)).map(([, k]) => k),
     // Named so a reader is told rather than left to infer it from silence.
-    notRun: ["page-order", "separator", "parent-name", "deprecation", "mode-pin", "page-template", "status-marker"]
+    notRun: ["page-order", "separator", "parent-name", "deprecation", "mode-pin", "page-template", "status-marker", "category-name", "detached"]
       .filter((r) => ran.indexOf(r) === -1 && ran.indexOf(r + ":n/a") === -1),
     // Checks whose setting IS recorded but whose subject this project does
     // not have — silence here means "nothing to check", not "not checked".
@@ -538,6 +567,10 @@ for (const c of components) {
   }
 }
 
+/** Whether one of a layer's ancestors on its page is `kind`. */
+const inside = (n, kind) => { for (let q = n.parent; q && q.type !== "PAGE"; q = q.parent) if (kind(q)) return true; return false; };
+const isComponent = (n) => n.type === "COMPONENT" || n.type === "COMPONENT_SET";
+
 // ---- Component-page templates (figma-standard rule 15) ----------------
 // Per page holding in-scope components: its section cards' titles in canvas
 // order (top to bottom, then left to right), whether its primary component
@@ -547,11 +580,10 @@ for (const c of components) {
 // the text inside it that names a recorded section.
 const templates = [];
 if (TOK.pageSections && TOK.pageSectionComponent) {
-  const inComponent = (n) => { for (let q = n.parent; q && q.type !== "PAGE"; q = q.parent) if (q.type === "COMPONENT" || q.type === "COMPONENT_SET") return true; return false; };
   for (const p of figma.root.children) {
     const own = components.filter((c) => c.page === p.name && c.inScope);
     if (!own.length) continue;
-    const cards = p.findAll((n) => n.type === "INSTANCE" && n.name === TOK.pageSectionComponent && !inComponent(n))
+    const cards = p.findAll((n) => n.type === "INSTANCE" && n.name === TOK.pageSectionComponent && !inside(n, isComponent))
       .map((n) => ({ n, box: n.absoluteBoundingBox || { x: 0, y: 0 } }))
       .sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
     const sections = [];
@@ -577,6 +609,9 @@ if (TOK.pageSections && TOK.pageSectionComponent) {
 // provides variables — a remote collection carries no `variableIds` in a
 // consuming file, so counting those would call every live library dead.
 const pins = [];
+// Every frame Figma marks as detached (`detachedInfo`, figma-standard rule 27), read on the same walk; what a placed
+// instance holds is its main's.
+const detached = [];
 const colCache = new Map();
 const colOf = async (id) => {
   if (!colCache.has(id)) {
@@ -591,14 +626,13 @@ for (const p of figma.root.children) {
   const stack = [...p.children];
   while (stack.length) {
     const n = stack.pop();
+    if (n.type === "FRAME" && n.detachedInfo) detached.push({ page: p.name, id: n.id, name: n.name, within: inside(n, isComponent) || inside(n, (q) => q.type === "INSTANCE") });
     const set = n.explicitVariableModes;
     if (set) {
       for (const colId of Object.keys(set)) {
         const col = await colOf(colId);
         const modeId = set[colId];
         const mode = col ? (col.modes.find((m) => m.modeId === modeId) || null) : null;
-        let anc = n.parent, inComponent = false;
-        while (anc && anc.type !== "PAGE") { if (anc.type === "COMPONENT" || anc.type === "COMPONENT_SET") { inComponent = true; break; } anc = anc.parent; }
         // Does something inside this frame pin the same collection again? The
         // nearest pin wins, so a re-pinned descendant makes this one inert.
         let shadowed = false;
@@ -615,7 +649,7 @@ for (const p of figma.root.children) {
           }
         }
         pins.push({
-          inComponent, shadowed,
+          inComponent: inside(n, isComponent), shadowed,
           current: !!mode && col && col.modes.some((x) => /^(light|dark)$/i.test(x.name)),
           page: p.name, node: n.name, id: n.id, collectionId: colId,
           collection: col ? col.name : "(unresolved)",
@@ -630,4 +664,4 @@ for (const p of figma.root.children) {
   }
 }
 
-return Object.assign(checkFacts({ pages, components, pins, templates }, TOK), { fileKey: figma.fileKey || null, fileName: figma.root.name });
+return Object.assign(checkFacts({ pages, components, pins, templates, detached }, TOK), { fileKey: figma.fileKey || null, fileName: figma.root.name });

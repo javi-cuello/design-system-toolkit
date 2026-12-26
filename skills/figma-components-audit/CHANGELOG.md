@@ -1,5 +1,6 @@
 # Changelog — figma-components-audit
 
+- 2.77.0 (2026-12-26): a variant that pairs Disabled with a state only a working component enters (Hover, Press) is a warning naming it; Disabled with Focus is left alone, since code may keep a disabled control focusable.
 - 2.76.6 (2026-12-26): the tools table says what is sent to the service as a scan: the scanner alone, since a named kind of read now passes only the toolkit's own scripts.
 - 2.76.5 (2026-12-25): the focus ring probe says a Focus variant it had no rest sibling for, and is skipped where none had one, never read as a pass.
 - 2.76.4 (2026-12-25): The kind a set is takes its rule from the toolkit's own text, written into the scanner by a sync the check holds; what it decides is unchanged.

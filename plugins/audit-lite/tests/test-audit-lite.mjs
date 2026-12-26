@@ -364,10 +364,18 @@ const plugin = ({ fileKey, store = {} }) => {
   const chip = { type: 'COMPONENT_SET', name: 'Chip', parent: null }, chipV = { type: 'COMPONENT', name: 'State=Rest', parent: chip };
   const section = { type: 'SECTION', name: 'Inputs', parent: page, findAllWithCriteria: () => [chip, chipV, lone] };
   const frame = { type: 'FRAME', name: 'Notes', parent: page, findAllWithCriteria: () => [] };
+  // the plugin's global, as the walks set it: what each walk saw, and what it left
+  const seen = [], g = /** @type {any} */ (globalThis); g.figma = { skipInvisibleInstanceChildren: false };
+  const looks = (find) => () => { seen.push(g.figma.skipInvisibleInstanceChildren); return find(); };
+  section.findAllWithCriteria = looks(() => [chip, chipV, lone]); frame.findAllWithCriteria = looks(() => []);
   ok('a layer inside a variant selects its set', JSON.stringify(selectedSets([label])) === '["Button"]');
   ok('a variant and its set count once; a plain component is itself', JSON.stringify(selectedSets([variant, set, lone])) === '["Button","Divider"]');
   ok('a section holding components selects each, never a variant on its own', JSON.stringify(selectedSets([section])) === '["Chip","Divider"]');
   ok('nothing selected, or nothing a component, is the whole file', selectedSets([]).length === 0 && selectedSets([frame]).length === 0);
+  frame.findAllWithCriteria = looks(() => { throw new Error('the page could not be loaded'); });
+  let threw = false; try { selectedSets([frame]); } catch { threw = true; }
+  ok('the search for components skips the hidden layers of instances, and leaves the setting as it was, a search that throws too', threw && seen.length === 3 && seen.every(Boolean) && g.figma.skipInvisibleInstanceChildren === false, JSON.stringify(seen));
+  delete g.figma;
   const scoped = report(Object.assign({}, r, { scope: ['Button', 'Chip'] }), { fileName: 'X', fileKey: 'K', date: 'd' });
   ok('a selection run says its scope, and that the rest was not looked at', /- Scope: the selection only, 2 components \(Button, Chip\); every other component, and the file-level checks, were not looked at/.test(scoped));
   ok('a selected set the settings keep out is named as not scanned', /Not scanned, as the settings keep their page or section out of the audit: Chip/.test(report(Object.assign({}, r, { scope: ['Button', 'Chip'], unscanned: ['Chip'] }), { fileName: 'X', fileKey: 'K', date: 'd' })));
@@ -539,16 +547,19 @@ const plugin = ({ fileKey, store = {} }) => {
   const screens = node('PAGE', 'Screens', [node('FRAME', 'Projects', [node('RECTANGLE', 'Divider')]), node('FRAME', 'Account settings', [node('FRAME', 'Form', [alert])])]);
   const root = node('DOCUMENT', 'Sample screens', [node('PAGE', 'Cover', [node('FRAME', 'Thumbnail')]), screens]);
   root.getPluginData = () => ''; screens.selection = [alert];
+  const walks = [];
   const posted = [], store = {}, handlers = {};
   const figma = { root, currentPage: screens, fileKey: 'K', mixed: Symbol('mixed'), skipInvisibleInstanceChildren: false, showUI() {}, on(e, f) { handlers[e] = f; }, closePlugin() {},
     ui: { postMessage: (m) => posted.push(m) }, loadAllPagesAsync: () => new Promise((r) => setTimeout(r, 20)), getNodeByIdAsync: async () => null, getStyleByIdAsync: async () => null,
     getLocalTextStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [],
     clientStorage: { getAsync: async (k) => store[k], setAsync: async (k, v) => { store[k] = v; }, deleteAsync: async (k) => { delete store[k]; } },
     variables: { getLocalVariableCollectionsAsync: async () => [], getLocalVariablesAsync: async () => [], getVariableByIdAsync: async () => null, getVariableCollectionByIdAsync: async () => null } };
+  for (const n of [root, screens]) { const find = n.findAllWithCriteria; n.findAllWithCriteria = (c) => { if (c.types.includes('COMPONENT_SET')) walks.push([n.name, figma.skipInvisibleInstanceChildren]); return find(c); }; }
   new Function('module', 'figma', '__html__', fs.readFileSync(path.join(HERE, '..', 'code.js'), 'utf8'))({ exports: {} }, figma, '<ui/>');
   await figma.ui.onmessage({ type: 'hello' });
   const selMsg = posted.find((m) => m.type === 'selection'), st = posted.find((m) => m.type === 'stages' && !m.early);
   const early = posted.find((m) => m.type === 'stages' && m.early);
+  ok('opening looks for components on the open page and in the file with the hidden layers of instances skipped, and puts the setting back', ['Screens', 'Sample screens'].every((w) => walks.some(([n, on]) => n === w && on)) && figma.skipInvisibleInstanceChildren === false, JSON.stringify(walks));
   ok('the open page\'s checks are sent first, marked early, before the whole file is read', early && posted.indexOf(early) < posted.indexOf(st) && early.stages.length > 0, JSON.stringify(early));
   ok('a layer in a screen selected: the window learns one screen, so Selection can be chosen', selMsg && selMsg.screens === 1 && selMsg.selected === 0 && selMsg.any === 1, JSON.stringify(selMsg));
   ok('…and gets both lists: the whole file\'s checks, and the selection\'s, Screens alone', st && st.stages.map((s) => s.id).includes('screens') && st.stages.length > 1 && JSON.stringify(st.selection.map((s) => s.id)) === '["screens"]', JSON.stringify(st));

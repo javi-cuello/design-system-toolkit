@@ -294,6 +294,8 @@ The inverse of 3.5a. That one catches states that exist but do not render; this 
 
 > A missing state is a finding only when the baseline contains it. If no component in the file has `Hover`, its absence is conformance (a touch-first library), not a gap. Whether a component is loading-capable, and so needs the library's loading state, is a judgement call: surface it, never assume it.
 
+**The reverse, scanner.** `audit.js` raises `states|impossible` for a variant that pairs `disabledAxis` with one of `pointerStates`. A disabled component is never hovered or pressed. `focusState` is left out. Any other impossible pair is the reader's (figma-standard rule 2).
+
 ## 3.6 Metadata check — descriptions on the set and its properties
 
 **Scanner**. `audit.js` raises these; each absent setting skips its part:

@@ -417,6 +417,18 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("without disabledAxis in the settings, no order finding is raised",
     (await run(fx)).audited.flatMap((e) => e.candidates.filter((c) => /disabled-order/.test(c.key))).length, 0);
 }
+// ---- figma-standard rule 2: a disabled component takes no hover and no press --
+{
+  const fx = fresh(); const TK = Object.assign({}, fx.settings.tokens, { disabledAxis: "Disabled", focusState: "Focus", pointerStates: ["Hover", "Focus"] });
+  const pairs = async (tokens) => (await run(fx, { tokens })).audited.flatMap((e) => e.candidates.filter((c) => /^states\|impossible/.test(c.key)).map((c) => [e.set, c.key, c.text, !!c.breaking].join(" | ")));
+  expect("figma-standard rule 2: a library that pairs Disabled with Rest alone is silent", await pairs(TK), []);
+  const s = find(fx, "Password input"), of = (state) => s.children.find((v) => v.name.includes("State=" + state) && v.name.includes("Disabled=False"));
+  for (const state of ["Hover", "Focus"]) of(state).name = of(state).name.replace("Disabled=False", "Disabled=true");
+  expect("figma-standard rule 2: a Disabled variant drawn in Hover is a breaking states question naming it; one in Focus, which code may keep focusable, is not",
+    (await pairs(TK)).map((x) => x.replace(/ \u2014 e\.g\. .*?(?= \| )/, "")), ["Password input | states|impossible | 1 variant pairs Disabled with Hover, which a disabled component never enters, so the grid documents a combination nobody can reach | true"]);
+  expect("without disabledAxis or pointerStates in the settings, no pair is called impossible",
+    [await pairs(Object.assign({}, TK, { disabledAxis: undefined })), await pairs(Object.assign({}, TK, { pointerStates: undefined }))], [[], []]);
+}
 // ---- report b0d24a57: a set laid out as a grid pairs Disabled with Rest by place, not by child order --
 {
   const fx = fresh(); const TK = Object.assign({}, fx.settings.tokens, { disabledAxis: "Disabled" });

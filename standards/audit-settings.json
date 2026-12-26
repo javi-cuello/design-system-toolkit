@@ -60,6 +60,17 @@
       "pinnedCategories": [
         "AUXILIARY"
       ],
+      "referenceCategories": [
+        "Actions",
+        "Data & Display",
+        "Feedback",
+        "Inputs",
+        "Layout",
+        "Navigation",
+        "Overlays",
+        "Selection",
+        "Tables"
+      ],
       "dividerPage": "^\\s*-+\\s*$",
       "screenSectionMember": "^\\s*-",
       "pageMarker": "^[^\\p{L}\\p{N}_]+",
@@ -316,6 +327,8 @@
       "deprecatedMarker": "the mark a deprecated component's page and name carry (figma-standard rule 14)",
       "deprecatedCategory": "category that holds deprecated pages (figma-standard rule 14)",
       "pinnedCategories": "categories pinned last, in this order, before the deprecated one, which is always last (figma-standard rule 11; figma-standard rule 14)",
+      "referenceCategories": "the names a new category is drawn from before one is invented, compared in capitals (figma-standard rule 12)",
+      "ownCategories": "the categories a library names outside referenceCategories, on purpose (figma-standard rule 12, project)",
       "excludeCategories": "categories left out of the audit (project)",
       "componentPages": "regular expression for the pages an audit reads; absent, the pages carrying the finished or in-progress marker (figma-standard rule 11)",
       "familyCategories": "categories whose members drop the family word, beyond those the data pairs by plural (`TABLES` holding `Table`); figma-standard rule 9, project",

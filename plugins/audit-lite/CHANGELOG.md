@@ -1,6 +1,12 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.175] - 2026-12-26
+### Added
+- a Disabled variant drawn in Hover or Press, a category named outside the reference list and the library's own, and detached copies outside the component pages are found
+### Fixed
+- looking for components on opening and in a selection skips the hidden layers of instances, so a large file answers sooner
+
 ## [0.25.174] - 2026-12-26
 ### Fixed
 - The snapshot's temporary page is known by a mark it is made with, so a page of yours that has its name is never used or removed. One an older version left has no mark, so it is not touched and stays: delete it by hand

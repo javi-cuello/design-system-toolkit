@@ -1161,6 +1161,13 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             advice:"Add the "+miss.join(", ")+" variant"+(miss.length>1?"s":"")+" for "+g+", or record why that combination does without."});
         }
       }
+      // figma-standard rule 2: a disabled component takes no hover and no press, so a variant that pairs them is a cell
+      // for a state nobody can reach. Focus is left out: code may keep a disabled control focusable (aria-disabled).
+      if(set.type==="COMPONENT_SET"&&SAXIS&&TOK.disabledAxis&&Array.isArray(TOK.pointerStates)){
+        const dead=vs.map(v=>({v,st:variantValues(v.name)[SAXIS]})).filter(x=>x.st&&x.st!==SREST&&x.st!==TOK.focusState&&TOK.pointerStates.includes(x.st)&&axisDisabled(x.v));
+        if(dead.length) F.push({on:{v:dead[0].v,n:dead[0].v},sev:"warning",rule:"states",breaking:true,key:"states|impossible",
+          text:dead.length+" variant"+(dead.length===1?" pairs ":"s pair ")+TOK.disabledAxis+" with "+[...new Set(dead.map(x=>x.st))].join(" and ")+", which a disabled component never enters, so the grid documents a combination nobody can reach \u2014 e.g. "+dead.slice(0,3).map(x=>x.v.name).join("; "),
+          advice:"Delete "+(dead.length===1?"it":"them")+", keeping "+TOK.disabledAxis+" with "+(SREST||"the resting state")+" alone; an instance set to "+(dead.length===1?"it":"one")+" loses its variant."}); }
       // Interactive components: a set with the state axis. Three WCAG checks
       // a library can make before anything is built, each skipped without
       // its setting.

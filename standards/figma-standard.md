@@ -1,6 +1,6 @@
 # Figma standard — how a design-system library is built in Figma
 
-**Version 2.42.3** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
+**Version 2.42.4** — history in [`changelog/figma-standard.md`](changelog/figma-standard.md).
 
 **Scope.** How a component library is built inside Figma: variant axes and states, how everything in it is named (components, properties and their values, parts, layers, pages, tokens and styles, which code takes as written), page structure, and the token rules that only Figma can hold. How any rule is admitted, enforced, changed and retired is [`toolkit-standard.md`](toolkit-standard.md)'s (§C).
 
@@ -22,7 +22,7 @@ Cite a rule as `figma-standard rule N`.
 
    *Why:* a grid cell for an impossible state documents a lie.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit: which combinations are impossible is a judgement about the component.
+   *Checked:* `skills/figma-components-audit/tests/test-audit.mjs` "figma-standard rule 2: a Disabled variant drawn in Hover is a breaking states question naming it" — Disabled with a pointer state. *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit: any other impossible combination is a judgement about the component.
 
 3. **Variant order inside a set: the `Disabled=True` variant sits immediately after its `State=Rest` sibling**, before the other states — each selected/boolean group reads Rest → Disabled → Focus → Hover → Press.
 
@@ -106,7 +106,7 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* (Mechanism, not an incident.) The scan's first version read pages before loading them and saw none, and treated an unfamiliar prefix as non-component, flagging a page's own structure; both fixed in the engine.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "### Session probes" — the detached scan lists frames named like a component outside the component pages, and the reader checks each one's ancestry; it also lists an instance whose main is gone, which no scanner rule finds yet, verified by key first, since a remote main reads parentless when its file is not connected.
+   *Checked:* `skills/figma-foundations-audit/tests/test-foundations.mjs` "figma-standard rule 27: detached copies on a page that is no component page are one finding, named"; `skills/figma-components-audit/tests/test-audit.mjs` "an instance whose main cannot be resolved is an orphan" — a copy Figma itself marks as detached, and an instance whose main is gone. *Reviewed:* `skills/figma-components-audit/SKILL.md` "### Session probes" — a frame only named like a component: the detached scan lists them outside the component pages, and the reader checks each one's ancestry.
 
 30. **Every component property drives a layer, in every variant where that layer exists.** No property is declared and applied to nothing, and a layer wired to a property in some variants is wired in all of them. Variant axes and slots are not layer references and are exempt; a layer present only in some variants (a small size's icon, a loading state's spinner) is counted only where it exists.
 
@@ -390,7 +390,7 @@ Cite a rule as `figma-standard rule N`.
 
     *Evidence:* the union of two projects' live categories: six matched exactly, a seventh differed only in punctuation (`Data Display`); `Layout` from one; `Auxiliary` off the list, as rule 11 pins it.
 
-   *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit, for each page: whether a component belongs under an existing category is judgement.
+   *Checked:* `skills/figma-foundations-audit/tests/test-foundations.mjs` "figma-standard rule 12: a category in neither the vocabulary nor the project's record is a preference" — a project records its own as `ownCategories`. *Reviewed:* `skills/figma-components-audit/SKILL.md` "bin/closing --judgement figma-standard" — at each audit, for each page: whether a component belongs under an existing category is judgement.
 
 13. **`🚧` marks a page and every component on it as in progress; generated text never quotes it.** A page still in progress is named `🚧 Name`, and every component on that page carries the marker: a public component starts with it (`🚧 Time input`), and a private part puts it after the `_` that keeps it unpublished (`_🚧 Time input picker`), since Figma publishes any name that does not start with `_` (rule 8). When the page is finished, the page takes `❖` and its components drop the marker. Properties-table titles, component descriptions, page headers, code names and parity pairings read every name with the marker stripped: the table reads `Time input`, a description cites `_Time input picker`.
 
