@@ -79,7 +79,7 @@ import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, 
 import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { LINES } from '../claude-hooks/gates.mjs';
 import { TRAILER, linesOf, sessionNamed, sessionsOf, signedOf, unnamed } from './phase-checkout.mjs';
-import { listOf, counts, worse, against, oneStore } from '../toolkit-check/principles.mjs';
+import { listOf, counts, worse, against, oneStore, calledThen } from '../toolkit-check/principles.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
 import { openAmong, storeUnread, storePath, lines as reportLines } from '../claude-hooks/reports.mjs';
@@ -689,7 +689,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
   if (a.includes('--counts')) {
     const { shown, phasesIn } = await import('./land-counts.mjs'), { historyFile } = await import('./work-metrics.mjs');
-    const r = shown(phasesIn(TOOLKIT), opt('--counts'), listOf(TOOLKIT), historyFile(TOOLKIT));
+    const list = listOf(TOOLKIT), r = shown(phasesIn(TOOLKIT), opt('--counts'), list, historyFile(TOOLKIT), calledThen(TOOLKIT, list));
     console.log(r.lines.join('\n'));
     process.exit(r.code);
   }

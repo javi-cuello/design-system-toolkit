@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Whether what the round trip makes ships in a real product (toolkit-standard §D 0, principle F): one count a part, over
+ * Whether what the round trip makes ships in a real product (toolkit-standard §D 0, principles F and K): one count a part, over
  * every component of one library, generated and judged as it runs. Fewer is better.
  *
  *   node ships.mjs --count <part> [--root <dir>] [--items] [--states <n>]

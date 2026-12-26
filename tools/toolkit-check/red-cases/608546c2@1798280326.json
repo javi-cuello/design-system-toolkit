@@ -1,0 +1,7 @@
+{
+ "report": "608546c2",
+ "at": 1798280326,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "a new rule nothing checks is red, an old one now checked in the same change or not",
+ "red": "2026-12-26"
+}

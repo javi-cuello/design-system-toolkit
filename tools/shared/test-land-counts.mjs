@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { cleanTree, keep, leave, phasesIn, shown, uncounted } from './land-counts.mjs';
 import { record, historyFile } from './work-metrics.mjs';
 import { scratchRepo } from './scratch-repo.mjs';
+import { calledThen, principles } from '../toolkit-check/principles.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'land-counts-'));
@@ -65,6 +66,19 @@ test('the newest land\'s own line decides: without the number it lacks it, and a
   assert.equal(see(line(1, {}), line(2, had)).code, 0, 'a line before the first with the key was written before there were counts');
   assert.equal(see(line(1, had), line(2, { outcome: 'red' })).code, 0, 'a red is no land');
   assert.deepEqual(see(line(1, {})).lines.slice(1), ['lacks axe: no land has logged it']);
+});
+
+test('a counter that moved to another letter keeps the numbers its lands logged under the old one, and an id taken over is not another counter\'s', () => {
+  const LIST = 'standards/toolkit-standard.md', part = (id, what) => `  - \`${id}\` 0 of ${what}: \`ships.mjs --count ${what}\``, md = (l, ...parts) => `### 0 · x\n\n- **${l} · Ships.** Rules: x.\n${parts.join('\n')}\n\n### 1 · y\n`;
+  const on = (day, text) => { put(LIST, text); git('add', LIST); const env = { ...process.env, GIT_COMMITTER_DATE: `${day}T12:00:00Z` }; assert.equal(spawnSync('git', ['-C', tmp, 'commit', '-qm', day], { env }).status, 0); git('update-ref', 'refs/remotes/origin/main', 'HEAD'); };
+  on('2030-01-01', md('F', part('F1', 'axe'), part('F2', 'size'))); on('2030-01-03', md('K', part('K1', 'axe'), part('K2', 'lint')).replace('**K', '**K'));
+  const now = principles(fs.readFileSync(path.join(tmp, LIST), 'utf8')), log = path.join(tmp, 'lock', 'moved-id.jsonl'), at = (d) => Date.parse(`2030-01-${d}T12:00:00Z`) / 1000;
+  fs.writeFileSync(log, [[at('02'), { F1: [4, 11], F2: [9, 9] }], [at('04'), { K1: [2, 11] }]].map(([t, counts]) => JSON.stringify({ at: t, branch: 'b', outcome: 'landed', counts })).join('\n') + '\n');
+  const see = () => shown(phases(crit('axe', 5)), 'P', now, log, calledThen(tmp, now));
+  assert.deepEqual([see().code, see().lines], [0, ['axe: start 5; the sample 4 of 11 (2030-01-02) at the first land that logged it, 2 of 11 (2030-01-04) at the newest']]);
+  fs.writeFileSync(log, fs.readFileSync(log, 'utf8').split('\n')[0] + '\n');
+  assert.equal(see().code, 0, 'the newest land may be one from before the move');
+  assert.match(shown(phases(crit('lint', 5)), 'P', now, log, calledThen(tmp, now)).lines.join('\n'), /lacks lint: no land has logged it/, 'one that is new has none, whatever stood under a like id');
 });
 
 test('a criterion no land counts is listed with its start and the command that reads it', () => {

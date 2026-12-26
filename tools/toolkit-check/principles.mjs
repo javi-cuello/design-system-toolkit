@@ -25,8 +25,8 @@
  * own tree, so nothing leaves by being taken off a list. Where a counter's own file changed, the base's reads this tree as
  * well: what only the new one lets go is said, and red without a line `counts less (<date>, <id>): <why>` in that file, its id the counter's. Red: a part of the base's list this one dropped, unchecked or
  * counts by another script; an item newly bad, or with more faults, whatever else was fixed; an item no longer counted
- * though what it names is still here; a counter with no number on either side, unless its part is new. One trade is
- * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
+ * though what it names is still here; a counter with no number on either side, unless its part is new. A counter
+ * moved to another letter is the one it was, by its script and flags, and is compared under its new id.
  * A counter changed where its own file did, or one it imports, however far down, or a list one of these reads beside its code; the line stands in its own file either way.
  * An item gone with the text that held it is said, never red: another may have come in its place, the number the same.
  * --check is red too on a criterion an open phase holds to "none worse" that no part counts and no suite here proves, and leaves a clean tree's numbers
@@ -43,7 +43,7 @@ import { countRoot, readItems, tally, keyOf } from '../shared/count.mjs';
 import { answer } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { lockDir } from '../shared/lock.mjs';
-import { owned } from '../shared/owned-run.mjs';
+import { endsWithMe, owned } from '../shared/owned-run.mjs';
 import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
 import { storePath } from '../claude-hooks/reports.mjs';
 import { plansDir } from '../claude-hooks/state-dir.mjs';
@@ -155,9 +155,28 @@ export function wrongs(list, root) {
   return out;
 }
 
+/* The base's list with each counter that stands under another id here, by the same script and flags, under that id: so a part moved to
+   another principle is still compared, item by item. `tell` is handed each. */
+export function renumbered(old, list, now = (f) => f, tell = () => {}) {
+  const here = countersOf(list), ids = new Set(here.map((c) => c.id)), by = (script, args) => [script, ...args].join(' ');
+  return old.map((p) => ({ ...p, parts: p.parts.map((x) => {
+    const to = x.id && !ids.has(x.id) && here.find((y) => by(y.script, y.args) === by(now(x.script), x.args));
+    if (!to) return x;
+    tell(`${x.id}: counted as ${to.id} now`);
+    return { ...x, id: to.id };
+  }) }));
+}
+
+/* What each counter of `list` was called on a day: → (its id, a time in seconds) → the id main's list then gave it, or undefined where it had
+   none. The lands' lines keep the ids of their own day (land-counts.mjs). */
+export function calledThen(root, list) {
+  const lists = new Map(), at = (sha) => { if (!lists.has(sha)) { const old = principles(git(root, 'show', `${sha}:${LIST}`)), now = countersOf(renumbered(old, list)); lists.set(sha, new Map(countersOf(old).map((c, i) => [now[i].id, c.id]))); } return lists.get(sha); };
+  return (id, when) => { const sha = git(root, 'rev-list', '-1', `--before=${when}`, 'refs/remotes/origin/main', '--', LIST); return sha ? at(sha).get(id) : undefined; };
+}
+
 /* What the base's list held and this one does not. A counted part keeps its id, script and flags; one held by a test
    keeps its sentence or its case, and a check; one with no check is still there, or another part of its principle took
-   its place. `now` gives a renamed file's new path; `tell` is handed each part kept in other words or by another case,
+   its place. A principle may go where each of its parts stands under another. `now` gives a renamed file's new path; `tell` is handed each part kept in other words or by another case,
    which no script can say asks as much. */
 export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/main') {
   const out = [], free = new Set(list.flatMap((p) => p.parts));
@@ -165,7 +184,7 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
   const find = (fits) => [...free].find(fits) || list.flatMap((p) => p.parts).find(fits);
   const none = [];
   for (const p of old) {
-    if (!list.some((q) => q.id === p.id)) { out.push(`${p.id}: "${p.name}" is gone, with its ${p.parts.length} part(s)`); continue; }
+    const before = out.length, left = none.length;
     for (const x of p.parts) {
       const same = take(find((y) => (x.id ? y.id === x.id : y.text === x.text)) || (x.test && find((y) => y.test === now(x.test) && y.case === x.case)));
       const by = (y) => [y.script === x.script ? y.script : now(y.script), ...y.args].join(' ');
@@ -180,6 +199,9 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
       } else if (!same) none.push([p.id, x]);
       else if (same.none && same.none !== x.none) tell(`${p.id}: "${x.text}" has no check until ${same.none}, was ${x.none}`);
     }
+    if (list.some((q) => q.id === p.id)) continue;
+    const lostParts = out.splice(before).length + none.splice(left).length;
+    if (lostParts || !p.parts.length) out.push(`${p.id}: "${p.name}" is gone, and ${lostParts} of its ${p.parts.length} part(s) with it`); else tell(`${p.id}: "${p.name}" is gone, each of its parts under another principle`);
   }
   for (const [id, x] of none) {
     const next = list.find((q) => q.id === id).parts.find((y) => free.has(y));
@@ -188,14 +210,13 @@ export function lost(old, list, now = (f) => f, tell = () => {}, from = 'origin/
   return out;
 }
 
-const TRADED = 'G1'; // the rules nothing checks: the one counter whose new item may be paid for by an old one (§C clause D)
 export const nowhere = (c) => /^not measurable here: /.test(c?.why || ''); // nothing in that tree could give the part a number: no run would
 const SAID = 5; // of one counter's findings, those printed; the rest are counted
 /* Whether a file still holds an item's text: whole, never the end of a longer word (a folder named `c-` moved with its
    test read as still there in `static-gates`, 2026-12-25). */
 export const holds = (src, text) => { for (let i = -1; (i = src.indexOf(text, i + 1)) >= 0;) if (!/^\w/.test(text) || !/\w/.test(src[i - 1] || '')) return true; return false; };
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
-   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each trade accepted, and each part
+   holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each part
    neither tree could measure, or only this one: that is no worse, and is said. One the base had a number for is red. */
 export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {}, from = 'origin/main' } = {}) {
   const out = [];
@@ -207,11 +228,7 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
     if (!was.includes(id)) continue;
     if (!b || b.why) { out.push(`${id}: not measured on ${from}'s tree, so not compared: ${b?.why || 'no count'}`); continue; }
     const old = new Map(b.items.map((i) => [keyOf({ ...i, file: now(i.file) }), i])), here = new Map(a.items.map((i) => [keyOf(i), i])), bad = [];
-    // (still listed with nothing wrong: a rule that vanished was neither checked nor retired)
-    const come = id === TRADED ? [...here].filter(([key, i]) => i.bad && !old.has(key)).map(([key]) => key) : [], left = [...old].filter(([key, i]) => i.bad && here.get(key)?.bad === 0).map(([key]) => key);
-    const traded = come.length && come.length <= left.length ? come : [];
-    if (traded.length) tell(`${id}: ${traded.join(', ')} ${traded.length > 1 ? 'come' : 'comes'} in with nothing to check ${traded.length > 1 ? 'them' : 'it'}, for ${left.join(', ')}, now checked or retired`);
-    for (const [key, i] of here) if (!traded.includes(key) && i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
+    for (const [key, i] of here) if (i.bad > (old.get(key)?.bad || 0)) bad.push(`${id}: ${old.get(key)?.bad ? `worse, ${old.get(key).bad} → ${i.bad}` : 'newly bad'}: ${key}`);
     for (const [key, i] of old) if (!here.has(key) && has(now(i.file), i.text)) bad.push(`${id}: no longer counted, though ${now(i.file)} ${i.text ? 'still holds it' : 'is still here'}: ${key}`);
     // (one its file alone names went with that file; one with a name of its own is said wherever it was)
     const gone = [...old].filter(([key, i]) => !here.has(key) && !has(now(i.file), i.text) && (i.id || has(now(i.file)))).map(([key, i]) => (i.id ? `${key} (${now(i.file)})` : key));
@@ -263,7 +280,7 @@ function baseTree(root, at) {
   return { sha, dir, clear, now: (file) => moved.get(file) || file };
 }
 
-const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-J]\d+)\): (\S.*)/g;
+const LESS = /counts less \((20\d\d-\d\d-\d\d), ([A-Z]\d+)\): (\S.*)/g;
 /* What a counter changed since the base lets go: the base's own, where its file differs, reads this tree too, and each item
    it finds worse than the new one does is named, but for a step settle() ran again and cleared. Red without a line of the
    new file, one the base's lacks, that names the counter, one file holding several, and gives the reason in words, dated the base commit's day or later (widened.mjs asks
@@ -307,7 +324,7 @@ export async function against(root, { at = null, from, list, after, tell, record
   const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || holds(fs.readFileSync(f, 'utf8'), text)); };
   try {
     if (record) link(mainOf(root), base.dir, null); // (a reading runs the base's own tools, which a clone has no packages for)
-    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : listOf(base.dir), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
+    const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : renumbered(listOf(base.dir), list, base.now, tell), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
     if (!at && !record) settle(root, base.dir, before, after, tell); // (a stage's exit holds no lock to run a step again under)
     return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell, record })] };
@@ -325,9 +342,9 @@ if (isMain) {
   const only = process.argv.includes('--only') && process.argv.includes('--json') ? String(process.argv[process.argv.indexOf('--only') + 1]).split(',') : null;
   if (at || process.argv.includes('--base')) {
     const base = baseTree(root, at), clear = () => { if (base) base.clear(); };
-    process.once('SIGTERM', () => { clear(); process.exit(1); }); // its caller's limit
+    const letGo = endsWithMe(clear); // (its caller's limit is a signal)
     if (!base) { console.error(at ? `${root} has no commit ${at}` : 'no origin/main here to count from'); process.exit(1); }
-    try { await answer(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS); } finally { clear(); }
+    try { await answer(await counts(base.dir, { code: root, list, sha: base.sha, only }), NUMBERS); } finally { clear(); letGo(); }
     process.exit(0);
   }
   if (process.argv.includes('--check')) process.on('exit', oneStore());

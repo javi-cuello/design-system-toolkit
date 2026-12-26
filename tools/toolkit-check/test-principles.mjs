@@ -85,10 +85,16 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
   const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
   const back = () => { git('checkout', '-q', '.'); git('clean', '-fdq'); };
+  // no trade: a rule nothing checks is red whatever else was fixed beside it (report 608546c2)
+  const rule = (id, bad) => ({ file: 's.md', id, bad }), g1 = (was, now) => { const told = [], c = (items) => ({ G1: { n: 0, of: items.length, items } }); return { red: worse(c(was), c(now), { has: () => true, tell: (t) => told.push(t) }).join('\n'), told: told.join('\n') }; };
+  const swap = g1([rule('s 1', 1), rule('s 2', 1)], [rule('s 1', 0), rule('s 2', 1), rule('s 3', 1)]);
+  ok('a new rule nothing checks is red, an old one now checked in the same change or not', swap.red === 'G1: newly bad: s 3' && !swap.told, JSON.stringify(swap));
   put('data/b', 'MARK');
   red('an item newly bad is red', /A1: newly bad: data\/b/);
   put('data/a', 'clean');
   red('…and still red when an old one was fixed with it, the number the same', /A1: newly bad: data\/b/);
+  back(); { const at = 'standards/toolkit-standard.md', was = readFileSync(join(root, at), 'utf8'); put(at, was.replace('**A · ', '**B · ').replace('`A1`', '`B1`')); put('data/b', 'MARK'); }
+  red('…and one newly bad in the change that moves its counter to another letter', /A1: counted as B1 now[^]*B1: newly bad: data\/b/);
   back(); git('update-ref', '-d', 'refs/remotes/origin/main');
   red('a tree with nothing to compare with is red, never passed', /not compared: no origin\/main here/);
   git('update-ref', 'refs/remotes/origin/main', 'HEAD'); put('data/a', 'MARK MARK');
@@ -304,17 +310,6 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     const left = held(), next = spawnSync(process.execPath, args, { encoding: 'utf8', env });
     ok('a folder a killed check left is cleared by the next one, and one of a live run is kept', left.length === 2 && next.status === 0 && held().join() === live, `${left} then ${held()}\n${next.stdout}${next.stderr}`); }
 
-  // the one trade the rules allow (§C clause D): a new rule nothing checks, with an old one checked or retired in the same change
-  const rule = (id, bad) => ({ file: 's.md', id, bad }), g1 = (id, was, now, has = () => true) => { const told = []; const c = (items) => ({ [id]: { n: 0, of: items.length, items } }); return { red: worse(c(was), c(now), { has, tell: (t) => told.push(t) }).join('\n'), told: told.join('\n') }; };
-  const swap = g1('G1', [rule('s 1', 1), rule('s 2', 1)], [rule('s 1', 0), rule('s 2', 1), rule('s 3', 1)]);
-  ok('a new rule nothing checks, in with an old one checked or retired, is accepted, both named', !swap.red && /^G1: s 3 comes in with nothing to check it, for s 1, now checked or retired$/.test(swap.told), JSON.stringify(swap));
-  ok('…alone it is red', /newly bad: s 3/.test(g1('G1', [rule('s 1', 1)], [rule('s 1', 1), rule('s 3', 1)]).red));
-  const two = g1('G1', [rule('s 1', 1)], [rule('s 1', 0), rule('s 3', 1), rule('s 4', 1)]);
-  ok('…two for one are red, and nothing is said accepted', /newly bad: s 3[^]*newly bad: s 4/.test(two.red) && !two.told, JSON.stringify(two));
-  ok('…an old rule that lost its check is no new one', /newly bad: s 2/.test(g1('G1', [rule('s 1', 1), rule('s 2', 0)], [rule('s 1', 0), rule('s 2', 1)]).red));
-  ok('…one gone, with its file or without, pays for nothing', [() => true, () => false].every((has) => /newly bad: s 3/.test(g1('G1', [rule('s 1', 1)], [rule('s 3', 1)], has).red)));
-  ok('…and no other counter trades', /newly bad: s 3/.test(g1('C1', [rule('s 1', 1)], [rule('s 1', 0), rule('s 3', 1)]).red));
-
   // the parts: each of the base's is matched to one of this list's
   const was = list([COUNTER, TEST, NONE]), gone = (...parts) => lost(was, list(parts)).join('\n');
   ok('the same parts lose nothing, and one added loses nothing', !gone(COUNTER, TEST, NONE) && !gone(COUNTER, TEST, NONE, '  - no check (S4): another'));
@@ -328,7 +323,12 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   ok('a part kept in other words, by another case, or with no check and another in its place is said, both texts beside each other', /^A1: reworded, .*"marks left" → "some marks left"$/.test(told(COUNTER.replace('marks left', 'some marks left'), TEST, NONE)) && /^A: "A mark is said" is held by another case, .* → "easier"$/.test(told(COUNTER, TEST.replace(/"[^"]+"/, '"easier"'), NONE)) && /^A: with no check, .*"0 word lists" → "few lists"$/.test(told(COUNTER, TEST, '  - no check (S3): few lists')), told(COUNTER.replace('marks left', 'some marks left'), TEST.replace(/"[^"]+"/, '"easier"'), '  - no check (S3): few lists'));
   ok('…and one with no check, put off to another stage', told(COUNTER, TEST, NONE.replace('S3', 'S9')) === 'A: "0 word lists" has no check until S9, was S3', told(COUNTER, TEST, NONE.replace('S3', 'S9')));
   ok('…and the same parts say nothing', !told(COUNTER, TEST, NONE));
-  ok('a whole principle taken off is red', /A: "Derived" is gone, with its 3 part\(s\)/.test(lost(was, principles(md().replace('**A · ', '**B · ')))));
+  ok('a whole principle taken off is red', /A: "Derived" is gone, and 3 of its 3 part\(s\) with it/.test(lost(was, principles(md([]).replace('**A · ', '**B · ')))));
+  const { renumbered } = await import('./principles.mjs');
+  const re = (parts) => principles(md(parts.map((x) => x.replace('`A1`', '`B1`'))).replace('**A · ', '**B · ')), apart = (l) => { const t = []; return { red: lost(renumbered(was, l, (f) => f, (x) => t.push(x)), l, (f) => f, (x) => t.push(x)).join('\n'), told: t.join('\n') }; };
+  const whole = apart(re([COUNTER, TEST, NONE])), part = apart(re([COUNTER, NONE]));
+  ok('…one whose parts all stand under another letter is said, its counter known by its script and flags', !whole.red && /A1: counted as B1 now/.test(whole.told) && /A: "Derived" is gone, each of its parts under another principle/.test(whole.told), JSON.stringify(whole));
+  ok('…and one that leaves a part behind is red', /A: "Derived" is gone, and 1 of its 3 part\(s\) with it/.test(part.red), JSON.stringify(part));
 
   // the shape
   const said = (x) => readItems(typeof x === 'string' ? x : JSON.stringify(x));
@@ -375,19 +375,19 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     E3: () => json('tools/parity/aria-exceptions.json', (d) => { d.exceptions.push({ reason: 'planted' }); }),
     E4: () => writeFileSync(at('tools/shared/test-planted.mjs'), `import fs from 'node:fs';\nif (!/planted/.test(fs.readFileSync(new URL('./count.mjs', import.meta.url), 'utf8'))) process.exit(1);\n`),
     // (test-ships.mjs shows each of these moves its own part alone)
-    F1: () => contract('button', (d) => { d.props.label.default = ''; }),
-    F2: () => sample('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }),
-    F3: () => contract('tag', (d) => { d.props.tone.default = 'huge'; }),
-    F4: () => contract('badge', (d) => { d.props.state = { type: 'enum', values: ['enabled', 'pressed-down'], figmaValues: ['Enabled', 'Pressed down'], default: 'enabled', role: 'interaction', pointer: [], figma: 'State' }; d.variants.push({ when: { state: 'pressed-down' }, set: { 'root.radius': 'Radius/4' } }); }), // a pointer state no pseudo-class draws
-    F5: () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }),
-    F6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
-    F7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
-    F8: () => { const { state } = JSON.parse(readFileSync(at(`${SAMPLE}/components/option-row/contract.json`), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); },
+    K1: () => contract('button', (d) => { d.props.label.default = ''; }),
+    K2: () => sample('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }),
+    K3: () => contract('tag', (d) => { d.props.tone.default = 'huge'; }),
+    K4: () => contract('badge', (d) => { d.props.state = { type: 'enum', values: ['enabled', 'pressed-down'], figmaValues: ['Enabled', 'Pressed down'], default: 'enabled', role: 'interaction', pointer: [], figma: 'State' }; d.variants.push({ when: { state: 'pressed-down' }, set: { 'root.radius': 'Radius/4' } }); }), // a pointer state no pseudo-class draws
+    K5: () => contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }),
+    K6: () => { contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); sample('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); },
+    K7: () => contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }),
+    K8: () => { const { state } = JSON.parse(readFileSync(at(`${SAMPLE}/components/option-row/contract.json`), 'utf8')).props; contract('tag', (d) => { d.props.state = state; }); },
     F9: () => { const f = at('tools/component-contract/to-markup.mjs'), was = readFileSync(f, 'utf8'), write = 'fs.writeFileSync(file, body);\n    wrote++;'; // the project's command writes one file a byte off
       ok('the project command writes its files where the fault is planted', was.split(write).length === 2);
       writeFileSync(f, was.replace(write, write.replace('body)', "file.endsWith('/tag.tsx') ? `${body}\\n` : body)"))); },
     F10: () => another('Tag two'),
-    F11: () => contract('tag', (d) => { d.anatomy.root.radius = 4; }),
+    K9: () => contract('tag', (d) => { d.anatomy.root.radius = 4; }),
     F12: () => another('Tag two'),
     G1: () => writeFileSync(at('standards/toolkit-standard.md'), readFileSync(at('standards/toolkit-standard.md'), 'utf8').replace('\n### 1 · ', '\n### 99 · Planted\n\nA rule. *Reviewed:* at a review.\n\n### 1 · ')),
     G2: () => appendFileSync(STORE, report('00000002')),
@@ -399,11 +399,11 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     I1: () => writeFileSync(at('tools/planted.txt'), `/${'Users'}/planted-person/thing\n`),
     I2: () => writeFileSync(at('tools/planted-door.mjs'), "fetch(process.argv[2] + '/exec', { method: 'POST', body: '{}' });\n"),
     I3: () => writeFileSync(at('tools/shared/test-planted-left.mjs'), "import fs from 'node:fs';\nimport os from 'node:os';\nimport path from 'node:path';\nfs.mkdtempSync(path.join(os.tmpdir(), 'planted-'));\n"),
-    J1: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
-    J2: () => json(COVERAGE, (d) => { d.scenarios['contract:change'].reaches = ['code']; }),
+    C4: () => json(COVERAGE, (d) => { delete d.scenarios['figma:change']; d.waivers.push({ date: '2026-12-22', reason: 'stage S8: planted', cells: ['figma:change'] }); }),
+    C5: () => json(COVERAGE, (d) => { d.scenarios['contract:change'].reaches = ['code']; }),
   };
   const real = listOf(CODE), ids = real.flatMap((p) => p.parts).filter((x) => x.id).map((x) => x.id);
-  ok('every counter on the list has a fault planted here', ids.join() === Object.keys(PLANTS).join(), ids.join());
+  ok('every counter on the list has a fault planted here', [...ids].sort().join() === Object.keys(PLANTS).sort().join(), ids.join());
   // (planted together and counted once: each fault is one only its own counter sees)
   // (one debt and one fact not run are seeded, so the cheats below have them once the real ones are paid)
   json(TRANSLATORS, (d) => { d.translators[0].owed = { ...d.translators[0].owed, invents: 'seeded' }; });
@@ -415,7 +415,7 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   twice4();
   const before = await counts(repo, { code: CODE, list: real });
   // (the sample is read by A6 too, whole: its faults are planted after the rest are counted)
-  const ofSample = (id) => id === 'B4' || id[0] === 'F';
+  const ofSample = (id) => id === 'B4' || 'FK'.includes(id[0]);
   for (const id of ids) if (!ofSample(id)) PLANTS[id]();
   execFileSync('git', ['-C', repo, 'add', '-A']);
   const only = (keep) => real.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id && keep(x.id)) }));
@@ -437,8 +437,8 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     ok('the copy ends with the check, and the next one counts the report', !existsSync(copy) && !process.env.TOOLKIT_REPORTS_FILE && await g2() === live + 1); }
   const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
-  // a change J1's fault leaves with no test is followed nowhere either)
-  const more = (id) => ({ D2: 2, H3: 3, J2: 2 })[id] ?? 1;
+  // a change C4's fault leaves with no test is followed nowhere either)
+  const more = (id) => ({ D2: 2, H3: 3, C5: 2 })[id] ?? 1;
   // (nothing in the toolkit's tree is audited or published: test-ships.mjs plants their faults on a project made there)
   const nowhere = ['F10', 'F12'];
   for (const id of nowhere) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));

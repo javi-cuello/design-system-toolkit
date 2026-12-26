@@ -1,6 +1,6 @@
 /*
  * What a phase's gates count, kept with each land and shown beside where the phase began (phases.json's criteria whose
- * `read` is a script's `--count <part>`; toolkit-standard §D 0, principle F).
+ * `read` is a script's `--count <part>`; toolkit-standard §D 0, which lists the counters).
  *
  *   principles.mjs --check   leaves its numbers under the git tree it counted (`leave`), and is red on a gate a phase
  *                            holds to "none worse" that nothing refuses (`uncounted`)
@@ -63,21 +63,22 @@ export function landedCounts(main, commit) { try { return JSON.parse(fs.readFile
 
 /* → { lines, code } for a stage of `phases`, from the land history in `file`: every criterion above the one this command
    itself reads (all, where none is). A landed line before the first with a `counts` key is older than the counts and is
-   passed over; from that line on, each is a land that should have them, and the newest one's own line decides. */
-export function shown(phases, stage, list, file) {
+   passed over; from that line on, each is a land that should have them, and the newest one's own line decides. `then`, where given, says
+   the id a counter had when a land wrote its line (principles.mjs calledThen): one moved to another letter keeps its history. */
+export function shown(phases, stage, list, file, then) {
   const all = phases[stage]?.criteria || [], own = all.findIndex((c) => (c.read || '').includes(` --counts ${stage}`)), of = gates(own < 0 ? all : all.slice(0, own), list);
   if (!of.length) return { code: 2, lines: [`${stage}: ${phases[stage] ? 'no criterion to show' : 'no record of its criteria'}`] };
   const landed = (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : []).flatMap((l) => { try { const x = JSON.parse(l); return x.outcome === 'landed' ? [x] : []; } catch { return []; } });
   const since = landed.findIndex((x) => 'counts' in x), lands = since < 0 ? [] : landed.slice(since), newest = lands.at(-1);
-  const day = (x) => new Date(x.at * 1000).toISOString().slice(0, 10), said = (x, key) => `${x.counts[key].join(' of ')} (${day(x)})`;
+  const day = (x) => new Date(x.at * 1000).toISOString().slice(0, 10), counted = (x, key) => x?.counts?.[then?.(key, x.at) ?? key], said = (x, key) => `${counted(x, key).join(' of ')} (${day(x)})`;
   const lacks = [], lines = of.map(({ criterion, id: key }) => {
     const { id, start } = criterion, begun = `${id}: start ${start == null ? 'not read' : typeof start === 'object' ? Object.entries(start).map(([l, n]) => `${l} ${n}`).join(', ') : start}`;
     if (start == null) lacks.push(`${id}: its start is not read`);
     if (!key) return `${begun}; no land counts it, ${byWhat(criterion)}`;
-    const first = lands.find((x) => x.counts?.[key]);
+    const first = lands.find((x) => counted(x, key));
     if (!first) { lacks.push(`${id}: no land has logged it`); return `${begun}; the sample not logged`; }
-    if (!newest.counts?.[key]) lacks.push(`${id}: the newest land (${day(newest)}, ${newest.branch}) did not log it`);
-    return `${begun}; the sample ${said(first, key)} at the first land that logged it, ${newest.counts?.[key] ? said(newest, key) : 'not logged'} at the newest`;
+    if (!counted(newest, key)) lacks.push(`${id}: the newest land (${day(newest)}, ${newest.branch}) did not log it`);
+    return `${begun}; the sample ${said(first, key)} at the first land that logged it, ${counted(newest, key) ? said(newest, key) : 'not logged'} at the newest`;
   });
   return { code: lacks.length ? 1 : 0, lines: [...lines, ...lacks.map((l) => `lacks ${l}`)] };
 }
