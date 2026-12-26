@@ -30,7 +30,7 @@ export function lockProblems(now, was, { definition, namedGaps }) {
     if (!p.criteria?.length) out.push(`${id}: no criteria`);
     for (const c of p.criteria || []) {
       for (const k of ['id', 'says', 'over', 'target']) if (!c[k]) out.push(`${id} ${c.id || '(unnamed)'}: no ${k}`);
-      if (!c.read && !c.step) out.push(`${id} ${c.id}: no command reads it and no step builds one`);
+      if (!c.read && (p.opened || !c.step)) out.push(`${id} ${c.id}: no command reads it${p.opened ? ', and its phase is open: build its reader first' : ' and no step builds one'}`);
       if (c.start == null && !c.step) out.push(`${id} ${c.id}: its start is not read and no step reads it`);
     }
     if (!p.opened || p.closed) continue;
@@ -54,7 +54,6 @@ export function lockProblems(now, was, { definition, namedGaps }) {
       if (!m) { out.push(`${id} ${c.id}: removed after the phase opened`); continue; }
       if (m.over !== c.over) out.push(`${id} ${c.id}: counted over something else after the phase opened`);
       if (!asHard(m.target, c.target)) out.push(`${id} ${c.id}: its target was loosened after the phase opened`);
-      if (c.read && !m.read) out.push(`${id} ${c.id}: its command was taken away`);
       for (const [lib, l] of Object.entries(c.limits || {})) if (!((m.limits || {})[lib] <= l)) out.push(`${id} ${c.id}: ${lib}'s limit rose from ${l}`);
     }
   }

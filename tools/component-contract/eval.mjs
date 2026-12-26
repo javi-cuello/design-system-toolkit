@@ -678,12 +678,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (a round of --projects: one ledger line per leg, measured as the report above measures it)
   if (round) { const at = { commit: toolkitCommit(), date: new Date().toISOString(), unchecked: uncheckedLegs(today) };
     const lines = reportRound(where, label, mAll, at, scopeAll, held, before); fs.appendFileSync(roundsFile(where.projectDir), lines.map((l) => JSON.stringify(l) + '\n').join('')); console.log(`round: ${lines.length} line(s) appended to ${roundsFile(where.projectDir)}`);
-    // (and what it is worth beside what it was made from: accessibility and the gates that need no browser, over every
+    // (and what it is worth beside what it was made from: accessibility and the static gates, a land's parts of ships.mjs with them, over every
     // component of the round, appended after, so a drawing that throws never loses the legs' lines)
-    const { staticOfProject, staticLine, qualityRoundLines } = await import('./static-gates.mjs');
+    const { staticOfProject, staticLine, qualityRoundLines, sizeLines, sizedBefore } = await import('./static-gates.mjs');
     const { self: ax } = await judged({ self: selfDir }, scopeAll), st = await staticOfProject(where, scopeAll), after = readingKeysNow(where.projectDir).self;
     const worth = qualityRoundLines(label, at, ledgerSets(scopeAll, librarySets(where.projectDir, [...byFolder.keys()], held)), { ax, st, stale: scopeAll.filter((c) => mAll.legs.self?.[c]?.stale), before: before.self, after });
+    const kept = fs.readFileSync(roundsFile(where.projectDir), 'utf8');
     fs.appendFileSync(roundsFile(where.projectDir), worth.map((l) => JSON.stringify(l) + '\n').join(''));
+    // (each large change of size with its cause, shown and judged by nothing; a held-out component is never named)
+    for (const l of worth) for (const said of sizeLines(l.set ? `${label}: ${l.set}` : label, sizedBefore(kept, l.set), l, { named: !l.set })) console.log(said);
     console.log(staticLine(label, st)); console.log(`round: ${worth.length} accessibility line(s) appended to ${roundsFile(where.projectDir)}`); }
   // (its own process: mutate.mjs imports this module, which is still running here). Under --check a kind caught under
   // mutate.mjs's floor fails the check (rc 1); a run that died, or ended with no status, fails it as an error (rc 2)

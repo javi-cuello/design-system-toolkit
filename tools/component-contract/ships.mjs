@@ -11,6 +11,8 @@
  *   content    HTML that parses again as itself, each element where the HTML Standard's index allows it (html-content.mjs)
  *   types      TypeScript over the React file, strict, with React's own types
  *   lint       the rules of static-gates.mjs over its sheet, markup and icon files
+ *   bytes      its generated sheet and markup have a size, and a change of it is shown with its cause: bad is one whose size or
+ *              cause the lines a reading prints would not show, never one too large
  *   contrast   every combination of modes its tokens are read through, its text judged by axe on the ground the library states
  *   sideways   no sideways scroll in a page 320 CSS px wide
  *   mirrored   right to left: no physical left or right where CSS has a logical one, and every box mirrored
@@ -33,6 +35,9 @@
  * wait for one run of it. One run reads STATES states at most, whole components, those of fewest states first; each one
  * past it is bad as not read, how many were read is said, and `--states <n>` reads more. A theme is judged where the
  * component names a token its mode sets: at any other the component is the same picture.
+ *
+ * A land holds a real library's components to the parts static-gates.mjs LAND_PARTS names, through onLand below: the same
+ * `find`, over the components it asks for alone.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,7 +54,7 @@ import { holdKey, releaseKey } from '../shared/lock.mjs';
 import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, screenshot, waitFor, chromeVersion } from '../shared/cdp.mjs';
 import { axeAt, readAx, tabOrder } from '../parity/ax.mjs';
 import { settled } from '../parity/hosts.mjs';
-import { AXE_VERSION } from '../ui-check/axe.mjs';
+import { AXE_SOURCE, AXE_VERSION, axeScoped } from '../ui-check/axe.mjs';
 import { componentOf, isOpen } from '../figma-audit/audit-row.mjs';
 import { parse, blankComments } from '../css-lint/lint.mjs';
 import { htmlContent, contentFaultsSource } from './html-content.mjs';
@@ -59,6 +64,7 @@ import { readJson as json } from './coverage.mjs';
 import { plainFocus } from './fold-states.mjs';
 import { namesAt, statedIn } from './layers.mjs';
 import { CLEARED } from './rules.mjs';
+import { typescriptOf } from './static-gates.mjs';
 import { visibilityName } from './to-code.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), OWN = path.join(HERE, '..', '..');
@@ -88,7 +94,13 @@ function libraryIn(where, G) {
   const settingsOf = G.projects.librarySettingsFor(where.paths.components);
   const stored = G.layers.contractLibrary(G.official.contracts(where).map(({ folder, contract }) => [folder, contract]));
   const library = G.markup.withProjectIcons(foldedBy(G, stored), where, { framework: 'web-components' });
-  return { library, tokens: fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] }, settings: {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
+  const tokens = fs.existsSync(where.paths.tokens) ? json(where.paths.tokens) : { collections: {}, textStyles: [] };
+  // (its ground: the first of the surfaces its settings say a component is placed on (audit-settings pageSurfaces), where
+  // every folder's say the same one and its tokens hold it; else none is stated)
+  const surfaces = [...new Set(Object.values(library).map((c) => ((settingsOf(c.folder) || {}).pageSurfaces || [])[0]))], ground = surfaces.length === 1 && Object.values(tokens.collections || {}).some((c) => Object.values(c.values || {}).some((v) => Object.hasOwn(v, surfaces[0]))) ? surfaces[0] : null;
+  // (and its tokens as its own build wrote them, which the self leg serves too: styles, effects and all)
+  const built = where.paths.styles && path.join(where.paths.styles, '_tokens.scss');
+  return { library, tokens, tokensCss: built && fs.existsSync(built) ? fs.readFileSync(built, 'utf8') : '', settings: ground ? { ground } : {}, settingsOf, where, fileOf: (f) => `components/${f}/contract.json` };
 }
 /* The library `root` holds, as the generator takes it: { at, library, tokens, settings, settingsOf, where, fileOf }. */
 export async function libraryOf(root, G) {
@@ -109,11 +121,22 @@ export async function libraryOf(root, G) {
   return { library, tokens, settings, settingsOf: () => settings, where: null, at, fileOf: (f) => `${SAMPLE}/components/${f}/contract.json` };
 }
 const each = (L) => Object.values(L.library).sort((a, b) => byCodePoint(a.folder, b.folder));
+/* The components judged: those `L.only` (a Set of folders) names, each still of the whole library; with none, all. */
+const asked = (L) => each(L).filter((c) => !L.only || L.only.has(c.folder));
+/* What to draw for them: they and all they place; undefined, the whole library, where none is named. */
+const drawnFor = (L, G) => (L.only ? { only: G.site.closuresOf(L.library)([...L.only]) } : {});
+/* Their drawings, { drawn, failed } (static-gates.mjs drawnEach): those `L.drawn` holds, drawn once for every batch of a
+   land, of which only this asking's own are given: a token another batch's sheet defines is not on its page. */
+function drawingsOf(L, G) {
+  const { only } = drawnFor(L, G), of = (by) => (only ? Object.fromEntries(Object.entries(by).filter(([f]) => only.has(f))) : by);
+  if (!L.drawn) return G.gates.drawnEach(L.library, { settingsOf: L.settingsOf, ...(only && { only }) });
+  return { drawn: of(L.drawn.drawn), failed: of(L.drawn.failed) };
+}
 
 /* ── the tokens, a sheet for each theme ── */
 const isColour = (v) => typeof v === 'string' && /^(#|rgb|hsl|oklch|oklab|lab|lch|color\()/i.test(v);
-/* Every token as the sheet names it: [custom property, collection, name]. */
-export const tokensHeld = (tokens, cssName) => Object.entries(tokens.collections || {}).flatMap(([col, c]) => { const modes = Object.values(c.values || {}); return [...new Set(modes.flatMap(Object.keys))].map((name) => [modes.some((v) => typeof v[name] === 'boolean') ? visibilityName(name) : cssName('', name), col, name]); });
+/* Every token as the sheet names it, one the build leaves out apart: [custom property, collection, name]. `cssName`: (collection, name) => its custom property, namerOf's. */
+export const tokensHeld = (tokens, cssName) => Object.entries(tokens.collections || {}).flatMap(([col, c]) => { const modes = Object.values(c.values || {}); return [...new Set(modes.flatMap(Object.keys))].map((name) => [modes.some((v) => typeof v[name] === 'boolean') ? visibilityName(name) : cssName(col, name), col, name]).filter(([property]) => property); });
 /* The size and weight a text style's variables give it, as its own custom properties, where each value is a number: a mode moves them too. */
 export const stylesHeld = (tokens, cssName) => (tokens.textStyles || []).flatMap((t) => [['fontSize', 'font-size'], ['fontWeight', 'font-weight']].flatMap(([k, css]) => {
   const b = (t.bound || {})[k], got = b && (tokens.collections || {})[b.collection] ? everyValue(tokens, b.collection, b.name).values : [];
@@ -180,6 +203,13 @@ export function drawnApart(tokens, held, bare = new Map(), limit = THEMES, pins 
   const { themes, of } = themesOf(tokens, held, limit), seen = new Map(), apart = [];
   for (const t of themes) { const w = { ...writtenIn(tokens, t.modes, held, bare), pinned: {} }; for (const p of pins) { const x = writtenIn(tokens, ...under(t.modes, p)); w.pinned[JSON.stringify(p)] = x.css; for (const k of ['unread', 'unsaid']) w[k] = [...new Set([...w[k], ...x[k]])]; } const key = JSON.stringify({ ...w, unsaid: 0 }), first = seen.get(key); if (first) first.unsaid = [...new Set([...first.unsaid, ...w.unsaid])]; else { apart.push({ name: t.name, ...w }); seen.set(key, apart.at(-1)); } }
   return { apart, past: themes.length < of ? `${themes.length} of the ${of} combinations of its modes read, each collection's modes with the others in their default` : null };
+}
+/* The custom property a variable of a collection is written as, as the library's token build names it (names.mjs
+   tokenProperty, by the settings its sheets are written under): with its collection where the build keeps two apart; null
+   for one the build leaves out. A text style is of no collection, ''. */
+export function namerOf(L, G) {
+  const s = each(L).map((c) => L.settingsOf(c.folder)).find((x) => ((x || {}).prefixedTokens || []).length), kept = s && new Set(s.prefixedTokens);
+  return kept ? (col, name) => (col === '' ? G.names.cssName('', name) : G.names.tokenProperty(name, col, kept, s.collectionSlugs || null).css || null) : (col, name) => G.names.cssName('', name);
 }
 export function tokensCssOf(tokens, modes, cssName, bare = new Map()) {
   const out = [writtenIn(tokens, modes, tokensHeld(tokens, cssName), bare).css];
@@ -275,21 +305,39 @@ export async function unshownFocus(tab, paths) {
    is read in part and said so. Measured 2026-12-23, three runs each, the browser's start in it, on a machine at load 10
    to 12: a component of 48 states in 0.9 to 1.2 s, the sample's 91 in 1.3 to 1.5 s. No run of 1,000 has been timed.
    Those times predate the keyboard focus asked of each control: two pictures more per control and theme. */
-const STATES = 1000;
-/* The components one run reads: whole ones, fewest states first, until the next would pass `limit`. { states: { folder:
+export const STATES = 1000;
+/* The components one run reads, of those asked: whole ones, fewest states first, until the next would pass `limit`. { states: { folder:
    its states }, read: Set, of } */
 export function readAtOnce(L, G, limit) {
-  const states = Object.fromEntries(each(L).map((c) => [c.folder, shownOf(c, L, G)])), order = Object.keys(states).sort((a, b) => states[a].length - states[b].length || byCodePoint(a, b)), read = new Set();
+  const states = Object.fromEntries(asked(L).map((c) => [c.folder, shownOf(c, L, G)])), order = Object.keys(states).sort((a, b) => states[a].length - states[b].length || byCodePoint(a, b)), read = new Set();
   let n = 0;
   for (const f of order) { if (n + states[f].length > limit) break; n += states[f].length; read.add(f); }
   return { states, read, n, of: order.reduce((t, f) => t + states[f].length, 0) };
 }
-async function readInBrowser(L, G, limit) {
-  const held = [...tokensHeld(L.tokens, G.names.cssName), ...stylesHeld(L.tokens, G.names.cssName)], bare = bareOf(L), elements = htmlContent().elements, out = {}, ground = L.settings.ground ? G.names.cssName('', L.settings.ground) : null;
-  const { drawn, failed } = G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), once = readAtOnce(L, G, limit), closure = G.site.closuresOf(L.library);
-  for (const [f, why] of Object.entries(failed)) out[f] = { unread: `not drawn: ${why}` };
-  for (const c of each(L)) if (!out[c.folder] && !once.read.has(c.folder)) out[c.folder] = { unread: `not read: one run reads ${limit} states, and its ${once.states[c.folder].length} are past them (--states <n> reads more)` };
-  const site = await serveSite(G.site.siteFiles(L.library, { tokensCss: tokensCssOf(L.tokens, {}, G.names.cssName, bare), settingsOf: L.settingsOf, only: closure([...once.read].filter((f) => drawn[f])) }));
+/* The components asked in batches one page reads, fewest states first: whole ones, to STATES states a batch, one of more
+   alone, none left out. → [[folder]] */
+export function batchesOf(L, G) {
+  const states = readAtOnce(L, G, Infinity).states, out = [];
+  let n = Infinity;
+  for (const f of Object.keys(states).sort((a, b) => states[a].length - states[b].length || byCodePoint(a, b))) { if (n + states[f].length > STATES) { out.push([]); n = 0; } out.at(-1).push(f); n += states[f].length; }
+  return out;
+}
+/* axe's contrast rule alone on what is drawn, in axeAt's shape: all a land asks of axe, once a theme. */
+async function contrastAt(tab) {
+  if (!await tab.evaluate('!!window.axe')) await tab.evaluate(`${AXE_SOURCE}\n;true`);
+  return tab.evaluate(`(async () => { const r = await (${axeScoped})('#stage', ['no-tag'], ['color-contrast']), paths = (list) => list.map((v) => ({ id: v.id, paths: v.targets.map((t) => t.said) })); return { axe: paths(r.violations), incomplete: paths(r.incomplete), widgets: [] }; })()`);
+}
+const CUT = 'not read: the time given to read it ran out';
+async function readInBrowser(L, G, limit, until = Infinity) {
+  const named = namerOf(L, G), held = [...tokensHeld(L.tokens, named), ...stylesHeld(L.tokens, named)], bare = bareOf(L), elements = htmlContent().elements, out = {};
+  const holds = Object.entries(L.tokens.collections || {}).find(([, c]) => Object.values(c.values || {}).some((v) => L.settings.ground && Object.hasOwn(v, L.settings.ground))), ground = holds ? named(holds[0], L.settings.ground) : null;
+  const { drawn, failed } = drawingsOf(L, G), once = readAtOnce(L, G, limit), closure = G.site.closuresOf(L.library);
+  // (one that places a component that cannot be drawn has no page either: said of it alone, never of all)
+  for (const { folder } of asked(L)) { const f = [folder, ...closure([folder])].find((x) => failed[x]); if (f) out[folder] = { unread: `not drawn: ${failed[f]}` }; }
+  for (const c of asked(L)) if (!out[c.folder] && !once.read.has(c.folder)) out[c.folder] = { unread: `not read: one run reads ${limit} states, and its ${once.states[c.folder].length} are past them (--states <n> reads more)` };
+  const page = { settingsOf: L.settingsOf, drawn, only: closure([...once.read].filter((f) => !out[f])) };
+  const built = L.tokensCss, served = built || tokensCssOf(L.tokens, {}, named, bare), defined = new Set(G.site.customProperties(served).map((d) => d.name));
+  const site = await serveSite(G.site.siteFiles(L.library, { ...page, tokensCss: served }));
   const browser = await launch({});
   try {
     const tab = await attach(await newPage(browser.endpoint));
@@ -300,74 +348,95 @@ async function readInBrowser(L, G, limit) {
     // (in no layer, so it stands over what a component's sheet writes on :root, a boolean's display in its default mode)
     const theme = (css) => tab.evaluate(`document.getElementById('theme').textContent = ${JSON.stringify(`:root { ${css} }`)}; true`);
     const all = Object.values(drawn).map((d) => d.sheet).join('\n');
-    for (const c of each(L)) {
+    for (const c of asked(L)) {
       if (out[c.folder]) continue;
+      if (Date.now() >= until) { out[c.folder] = { unread: CUT, again: true }; continue; }
       // (a token nothing defines computes as nothing: what was drawn is not what the library draws)
-      const named = [...new Set([...drawn[c.folder].sheet.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]))].filter((v) => !all.includes(`${v}:`));
-      const missing = await tab.evaluate(`${JSON.stringify(named)}.filter((v) => !getComputedStyle(document.documentElement).getPropertyValue(v))`);
+      // (a hook handed on whole to a placed component's hook, `--its: var(--ours);`, may be unset, and the placed one then
+      // takes its own value: a hook is a name some sheet reads with a value to fall back on)
+      const read = drawn[c.folder].sheet.replace(/(--[\w-]+\s*:\s*)var\((--[\w-]+)\)(?=\s*[;}])/g, (m, at, v) => (all.includes(`var(${v},`) ? at : m));
+      const uses = [...new Set([...read.matchAll(/var\((--[\w-]+)\)/g)].map((m) => m[1]))].filter((v) => !all.includes(`${v}:`));
+      const missing = await tab.evaluate(`${JSON.stringify(uses)}.filter((v) => !getComputedStyle(document.documentElement).getPropertyValue(v))`);
       if (missing.length) { out[c.folder] = { unread: `its sheet names ${missing.length} token(s) this library's tokens do not define: ${missing.slice(0, 3).join(', ')}` }; continue; }
       const states = {}, roles = new Set();
+      let cut = false;
       out[c.folder] = { states, roles: [] };
       const placed = new Set(closure([c.folder])), names = new Set([ground, ...[...placed].flatMap((f) => [...((drawn[f] || {}).sheet || '').matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]);
-      const { apart, past } = drawnApart(L.tokens, held.filter(([property]) => names.has(property)), bare, THEMES, pinsOf(each(L).filter((x) => placed.has(x.folder))));
-      const open = (t) => [...t.unread, ...[doubtNote(t.unsaid)].filter(Boolean)].map((why) => `not decided, ${why}`); // (a value written but not vouched for is drawn and judged, and that it may be another is said)
-      const pin = async (t) => { if (Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)}, ${JSON.stringify(CLEARED)})`); };
+      // (over the tokens a project built, only what a mode moves is written, and only where some sheet of the page defines it: the rest is the build's own)
+      const moves = ([property, col, name]) => reachOf(L.tokens, col, name).through.some((x) => L.tokens.collections[x].modes.length > 1) && (defined.has(property) || all.includes(`${property}:`));
+      const { apart, past } = drawnApart(L.tokens, held.filter((h) => names.has(h[0]) && (!built || moves(h))), bare, THEMES, pinsOf(each(L).filter((x) => placed.has(x.folder))));
+      const asBuilt = (t) => built && t === apart[0]; // (the page as the project's own sheet draws it, pins and all: nothing is written over it, and nothing is left to doubt)
+      const open = (t) => (asBuilt(t) ? [] : [...t.unread, ...[doubtNote(t.unsaid)].filter(Boolean)].map((why) => `not decided, ${why}`)); // (a value written but not vouched for is drawn and judged, and that it may be another is said)
+      const show = async (t) => { await theme(asBuilt(t) ? '' : t.css); };
+      const pin = async (t) => { if (!asBuilt(t) && Object.keys(t.pinned).length) await tab.evaluate(`(${pinLayers})(${JSON.stringify(t.pinned)}, ${JSON.stringify(CLEARED)})`); };
       for (const s of once.states[c.folder]) {
+        if (Date.now() >= until) { cut = true; break; }
         if (s.why) { states[s.name] = { unread: s.why }; continue; }
         try {
-          await theme(apart[0].css);
+          await show(apart[0]);
           await tab.evaluate(`document.getElementById('stage').replaceChildren(window.R[${JSON.stringify(c.folder)}](${JSON.stringify(s.args)})); true`);
           await pin(apart[0]);
           if (s.pointer) await forceState(tab, [{ selector: G.markup.partSelector(c, G.code.namer(c.folder, G.site.ELEMENT), 'root'), pseudo: s.pointer, ...(s.plain && { plain: true }) }]);
           const r = await tab.evaluate(`({ content: contentFaults('#stage', ELEMENTS), wide: document.documentElement.scrollWidth, turned: unmirrored('#stage') })`);
           const text = {};
-          for (const [i, t] of apart.entries()) {
+          // (a land asks no accessibility rule but contrast, which needs a ground, and no role: accessibilityOf holds those)
+          for (const [i, t] of L.land && !ground ? [] : apart.entries()) {
             if (i && t.unread.length) { text[t.name] = t.unread.map((why) => `not decided, ${why}`); continue; } // (the page would draw it as the theme before did)
-            if (i) { await theme(t.css); await pin(t); }
-            const a = await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
+            if (i) { await show(t); await pin(t); }
+            const a = L.land ? await contrastAt(tab) : await axeAt(tab, '#stage'), of = (list, is) => list.filter((v) => (v.id === 'color-contrast') === is).flatMap((v) => v.paths.map((p) => `${v.id}: ${p}`));
             if (!i) { r.axe = of(a.axe, false); r.widgets = a.widgets; r.composite = a.composite; }
             text[t.name] = [...of(a.axe, true), ...of(a.incomplete, true).map((x) => `not decided, ${x}`), ...open(t)];
           }
           if (past) text['every combination'] = [`not decided, ${past}`];
-          const ax = await readAx(tab, '#stage');
-          if (ax.unread) throw new Error(ax.unread);
-          for (const n of ax.nodes) if (r.widgets.includes(n.role) || n.focusable) roles.add(n.role);
-          // (a pointer state is forced already; focus is asked of every other, in each theme that draws it apart)
-          const reached = s.pointer ? [] : await keyboardReached(tab, ax.nodes, r.composite);
-          if (reached.length && past) r.axe.push(`focus-visible: not decided, ${past}`);
-          if (reached.length) for (const t of apart) {
-            for (const why of open(t)) r.axe.push(`focus-visible: ${why} (${t.name})`);
-            if (t !== apart[0] && t.unread.length) continue; // (not drawn, as above)
-            await theme(t.css); await pin(t);
-            for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${t.name})`);
+          if (!L.land) {
+            const ax = await readAx(tab, '#stage');
+            if (ax.unread) throw new Error(ax.unread);
+            for (const n of ax.nodes) if (r.widgets.includes(n.role) || n.focusable) roles.add(n.role);
+            // (a pointer state is forced already; focus is asked of every other, in each theme that draws it apart)
+            const reached = s.pointer ? [] : await keyboardReached(tab, ax.nodes, r.composite);
+            if (reached.length && past) r.axe.push(`focus-visible: not decided, ${past}`);
+            if (reached.length) for (const t of apart) {
+              for (const why of open(t)) r.axe.push(`focus-visible: ${why} (${t.name})`);
+              if (t !== apart[0] && t.unread.length) continue; // (not drawn, as above)
+              await show(t); await pin(t);
+              for (const p of await unshownFocus(tab, reached)) r.axe.push(`focus-visible: ${p} shows nothing at keyboard focus (${t.name})`);
+            }
           }
           delete r.widgets; delete r.composite;
           states[s.name] = { ...r, text };
-        } catch (e) { states[s.name] = { unread: String(e.message || e).split('\n')[0] }; } finally { if (s.pointer) await releaseStates(tab); }
+        } catch (e) { states[s.name] = { unread: String(e.message || e).split('\n')[0] }; out[c.folder].again = true; } finally { if (s.pointer) await releaseStates(tab); }
       }
-      out[c.folder].roles = [...roles].sort(byCodePoint);
+      if (cut) out[c.folder] = { unread: CUT, again: true }; else out[c.folder].roles = [...roles].sort(byCodePoint);
     }
-    return { ground: !!ground, components: out, said: once.n < once.of ? `ships: ${once.read.size} of ${each(L).length} components read, ${once.n} of ${once.of} states; the rest are bad as not read (--states ${once.of} reads all)` : null };
+    return { ground: !!ground, components: out, said: once.n < once.of ? `ships: ${once.read.size} of ${asked(L).length} components read, ${once.n} of ${once.of} states; the rest are bad as not read (--states ${once.of} reads all)` : null };
   } finally { browser.close(); site.close(); }
 }
 /* In the read cache's own folder and form, so its daily prune takes a reading of two weeks ago. */
 const keptIn = () => path.join(cacheDir(), 'ships');
 const unzipped = (f) => { try { return JSON.parse(gunzipSync(fs.readFileSync(f)).toString()); } catch { return null; } }; // none kept, or one cut short: read again
 /* The reading, made once for everything it is made from: the generator's code and this file's, the library, its settings
-   and tokens, and the browser. Only a whole one is kept. */
-async function reading(L, G, limit = STATES) {
+   and tokens, what each kind asks (kindAsks: its knowledge page), the components asked, and the browser. One that may read
+   otherwise the next time is not kept: a component marked `again`, past `until` (a time in ms) or with a state that threw. */
+const made = new WeakMap(); // the code and the library, hashed once for every batch of it
+function madeOf(L, G) {
+  if (made.has(L.library)) return made.get(L.library);
   const h = createHash('sha1');
   for (const dir of [HERE, G.dir]) for (const f of [...importClosure([path.join(dir, 'ships.mjs'), path.join(dir, 'site.mjs')].filter((x) => fs.existsSync(x)))].sort(byCodePoint)) h.update(path.relative(dir, f)).update(fs.readFileSync(f));
   h.update(fs.readFileSync(path.join(HERE, 'html-content.json')));
-  h.update(JSON.stringify([limit, AXE_VERSION, chromeVersion(), L.tokens, each(L).map((c) => [c.folder, c, L.settingsOf(c.folder), G.markup.ownIconFiles(c, L.library)])]));
-  const key = h.digest('hex'), file = path.join(keptIn(), `${key}.json.gz`), kept = () => unzipped(file), turn = key[0]; // (a few locks for every reading, so their files stay few)
+  h.update(JSON.stringify([AXE_VERSION, chromeVersion(), L.tokens, L.tokensCss || null, L.settings.ground || null, each(L).map((c) => [c.folder, c, L.settingsOf(c.folder), G.code.kindAsks(c), G.markup.ownIconFiles(c, L.library)])]));
+  made.set(L.library, h.digest('hex'));
+  return made.get(L.library);
+}
+export async function reading(L, G, limit = STATES, until = Infinity) {
+  const key = createHash('sha1').update(JSON.stringify([madeOf(L, G), limit, !!L.land, L.only ? [...L.only].sort(byCodePoint) : null])).digest('hex'), file = path.join(keptIn(), `${key}.json.gz`), kept = () => unzipped(file), turn = key[0]; // (a few locks for every reading, so their files stay few)
   const was = kept();
   if (was) return was;
   await holdKey('ships', turn, 'ships.mjs reading a library', { every: 0, say: () => {} });
   try {
     const now = kept();
     if (now) return now;
-    const r = await readInBrowser(L, G, limit);
+    const r = await readInBrowser(L, G, limit, until);
+    if (Object.values(r.components).some((c) => c.again)) return r;
     fs.mkdirSync(keptIn(), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}.tmp`, gzipSync(JSON.stringify(r))); fs.renameSync(`${file}.${process.pid}.tmp`, file);
     return r;
@@ -401,16 +470,16 @@ export function unboundOf(c, L, G) {
   };
   return statedIn(c).flatMap(([k, v, at]) => { const is = named(k, v); return is.length ? [`${at} is a raw ${typeof v === 'object' ? 'text style' : v}, which ${is.join(' or ')} names`] : []; });
 }
-/* TypeScript over the React files, by the project's own where it has one, else the toolkit's (tools/tokens installs it):
+/* TypeScript over the React files, by the one typescriptOf finds:
    { folder: [error] }, or why it could not run. Its command, not its API: TypeScript 7 has no createProgram. */
-export function typesOf(L, froms = [L.where && L.where.repo, path.join(OWN, 'tools', 'tokens')]) {
-  let tsc = null, modules = null;
-  for (const from of froms.filter(Boolean)) try { const r = createRequire(path.join(from, 'package.json')), ts = r.resolve('typescript/package.json'); modules = path.join(path.dirname(r.resolve('@types/react/package.json')), '..', '..'); tsc = path.join(path.dirname(ts), json(ts).bin.tsc); break; } catch { /* the next */ }
+export function typesOf(L, froms) {
+  const { tsc, modules } = typescriptOf(L.where && L.where.repo, froms) || {};
   if (!tsc) return 'not type-checked: neither the project nor tools/tokens has typescript and @types/react installed';
   const { G } = L, at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-types-')), out = {}, files = [];
   try {
     fs.symlinkSync(modules, path.join(at, 'node_modules'));
-    for (const c of each(L)) {
+    const written = drawnFor(L, G).only;
+    for (const c of each(L).filter((x) => !written || written.has(x.folder))) {
       out[c.folder] = [];
       try {
         const body = G.markup.toReact(c, c.folder, { library: L.library, settings: L.settingsOf(c.folder), settingsOf: L.settingsOf }), file = `${c.folder}/${c.folder}.tsx`;
@@ -422,7 +491,7 @@ export function typesOf(L, froms = [L.where && L.where.repo, path.join(OWN, 'too
     const r = spawnSync(process.execPath, [tsc, '-p', at, '--pretty', 'false'], { cwd: at, encoding: 'utf8', maxBuffer: 1 << 28 });
     let found = 0;
     for (const line of String(r.stdout).split('\n')) { const m = /^([^\s/(][^/(]*)\/[^(]*\((\d+),\d+\): error (TS\d+: .*)$/.exec(line); if (m && out[m[1]]) { out[m[1]].push(`line ${m[2]}: ${m[3]}`); found++; } else if (/error TS\d+:/.test(line)) throw new Error(`ships: typescript could not run: ${line}`); }
-    if (r.error || (r.status !== 0 && !found)) throw new Error(`ships: typescript could not run: ${r.error ? r.error.message : (r.stderr || r.stdout || `exit ${r.status}`).trim()}`);
+    if (r.error || (r.status !== 0 && !found)) throw Object.assign(new Error(`ships: typescript could not run: ${r.error ? r.error.message : (r.stderr || r.stdout || `exit ${r.status}`).trim()}`), { stopped: !!(r.error || r.signal) });
     return out;
   } finally { fs.rmSync(at, { recursive: true, force: true }); }
 }
@@ -478,20 +547,45 @@ function auditsOf(L) {
   return (c) => AUDITS.flatMap((a) => (rows.some((r) => r.owner === a) ? rows.filter((r) => r.owner === a && isOpen(r) && componentOf(r.where) === ((c.figma || {}).name || c.component)).map((r) => `${a}: ${r.check}`) : [`${a} has filed nothing on this library`]));
 }
 
+/* The size part's own reading: { st, line }, st staticOf's or staticOfProject's (its sizes alone), and `line` a reading's
+   line of every component, as a round keeps it (static-gates.mjs withBytes). */
+async function sizedIn({ L, G, once }) {
+  if (!G.gates.madeOf || !G.gates.withBytes) return { st: staticIn({ L, G, once }), line: null }; // a tree from before its sizes were shown
+  const st = L.where ? await G.gates.staticOfProject(L.where, undefined, { land: false }) : { ...staticIn({ L, G, once }), ...await G.gates.madeOf(each(L).map((c) => ({ folder: c.folder, contract: c })), { settingsOf: L.settingsOf, tokens: L.tokens }) };
+  return { st, line: G.gates.withBytes([{ quality: Object.fromEntries(each(L).map((c) => [c.folder, {}])) }], st)[0] };
+}
+/* What the lines a reading prints would not show of one component's size, or null: they are asked of a reading that differs
+   from this one in its contract and its sheet's size alone, and must name it with both sizes and that cause. */
+function sizeUnshown(folder, line, G) {
+  const at = (line && line.bytes || {})[folder];
+  if (!at) return 'no size';
+  const key = G.gates.folderKey(folder), was = { ...line, bytes: { ...line.bytes, [folder]: { ...at, sheet: at.sheet + 1 } }, contracts: line.contracts && { ...line.contracts, ...(key in line.contracts && { [key]: 'another' }) } };
+  const said = G.gates.sizeLines('x', was, line).find((l) => l.startsWith(`x: size: ${folder} ${at.sheet + 1} → ${at.sheet} bytes`));
+  return !said ? 'no line shows its size when it changes' : said.endsWith(': its contract changed') ? null : `a change of it is shown with no cause: ${said.split(' of markup: ')[1]}`;
+}
+
+const staticIn = ({ L, G, once }) => once('static', () => G.gates.staticOf(G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), L.library));
+
 export const PARTS = {
   axe: { page: true, find: (c, r) => statesOf(r, (s) => s.axe) },
   content: { page: true, find: (c, r) => statesOf(r, (s) => s.content) },
   types: { find: (c, r, x) => { x.types ??= typesOf(x.L); return typeof x.types === 'string' ? [x.types] : x.types[c.folder]; } },
-  lint: { find: (c, r, { L, G, once }) => { const st = once('lint', () => G.gates.staticOf(G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }), L.library));
+  lint: { find: (c, r, x) => { const st = staticIn(x);
     if (st.notJudged[c.folder]) return [st.notJudged[c.folder]];
     // (the token gate is `bound`'s, read off the contract)
     return [...Object.entries(st.found[c.folder]).flatMap(([rule, xs]) => xs.map((x) => `${rule}: ${x}`)), ...(st.notRun[c.folder] || []).filter((n) => n !== 'css:literalTokens').map((n) => `${n} did not run`)]; } },
+  // (reported and held to nothing: the person, 2026-12-23)
+  bytes: { sized: true, find: (c, r, x) => { const { st, line } = x.sized, un = line ? sizeUnshown(c.folder, line, x.G) : 'its tree shows no size';
+    if (un) return [un === 'no size' ? `no size: ${st.notJudged[c.folder] || 'the generator gives none'}` : un];
+    // (one total and no name: a library's held-out components are among them; a reading's lines name what moved)
+    x.once('sizes said', () => { const all = Object.values(st.bytes), sum = (k) => all.reduce((n, y) => n + y[k], 0); x.say(`ships: ${all.length} component(s) sized: ${sum('sheet')} bytes of sheet, ${sum('markup')} of markup`); return true; });
+    return []; } },
   contrast: { page: true, find: (c, r, { read }) => (read.ground ? statesOf(r, (s) => Object.entries(s.text).flatMap(([t, xs]) => xs.map((x) => `${t}: ${x}`))) : ['not judged: the library states no ground its text stands on']) },
   sideways: { page: true, find: (c, r) => statesOf(r, (s) => (s.wide > 320 ? [`${s.wide}px wide in 320`] : [])) },
-  mirrored: { page: true, find: (c, r, { L, G, once }) => { const { drawn } = once('drawn', () => G.gates.drawnEach(L.library, { settingsOf: L.settingsOf }));
+  mirrored: { page: true, find: (c, r, { L, G, once }) => { const { drawn } = once('drawn', () => drawingsOf(L, G));
     const sheet = drawn[c.folder] ? parse(blankComments(drawn[c.folder].sheet)).rules.flatMap((x) => x.decls.map((d) => [x.selector, d, logicalOf(d)])).filter(([, , l]) => l).map(([sel, d, l]) => `${sel} { ${d.prop}: ${d.value} }, where CSS has ${l}`) : [];
     return [...sheet, ...statesOf(r, (s) => s.turned)]; } },
-  // (no script plays a kind's keys yet: S4 writes them, from the WAI-ARIA practices, and this part plays them then)
+  // (no script plays a kind's keys yet: S16 writes them, from the WAI-ARIA practices, and this part plays them then)
   // (one the design gives a hover, focus or press state is operated, whatever it was generated as)
   keyboard: { page: true, find: (c, r) => { const states = Object.values(c.props || {}).flatMap((p) => p.pointer || []);
     if (r.unread) return [r.unread];
@@ -501,7 +595,7 @@ export const PARTS = {
     return once('shipped', () => { say("ships: shipped is read on a project made here from this library, its files written by the project commands; a shipped file edited by hand is seen only in a project's own folder (--root)"); return shippedAsMade(L, G); })[c.folder] || ['its made project holds no such component']; } },
   audits: { find: (c, r, { L, once }) => once('audits', () => auditsOf(L))(c) },
   bound: { find: (c, r, { L, G }) => unboundOf(c, L, G) },
-  // (published.json, beside a project's contracts: { folder: the hash of the contract published }; S8 writes it. The
+  // (published.json, beside a project's contracts: { folder: the hash of the contract published }; S20 writes it. The
   // official contract as it is read, never `c`, which the library loader has added its folder and icons to)
   published: { find: (c, r, { L, G, once }) => { if (!L.where) return [`${NONE}no published.json: a person publishes the library in Figma, then its versions are recorded`];
     const p = once('published', () => { const f = path.join(L.where.projectDir, 'published.json'); return fs.existsSync(f) ? json(f) : null; }), now = () => once('official', () => Object.fromEntries(G.official.contracts(L.where).map((x) => [x.folder, G.official.hashOf(x.contract)])));
@@ -510,18 +604,68 @@ export const PARTS = {
 export async function count(part, root, { states = STATES, say = () => {} } = {}) {
   const P = PARTS[part];
   if (!P) throw new Error(`ships: --count ${Object.keys(PARTS).join('|')}`);
-  const G = await generatorOf(root), L = { ...(await libraryOf(root, G)), G }, kept = new Map();
+  const G = await generatorOf(root), L = { ...(await libraryOf(root, G)), G };
   if (!each(L).length) throw new Error(`ships: the library in ${root} holds no component`);
-  const read = P.page ? await reading(L, G, states) : null, x = { L, G, root, read, say, once: (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); } };
-  if (read && read.said) say(read.said);
+  const x = { L, G, root, read: P.page ? await reading(L, G, states) : null, say, once: onceOf() };
+  if (P.sized) x.sized = await sizedIn(x);
+  if (x.read && x.read.said) say(x.read.said);
   const lost = (P.page || part === 'bound') && unreadNote(L.tokens, { modes: atRest(L.tokens) });
   if (lost) say(`ships: ${part}: ${lost}`);
   return judged(part, x);
 }
+export const onceOf = () => { const kept = new Map(); return (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); }; };
+/* What cdp.mjs says of a browser that stopped answering: nothing of the page it was on. */
+const UNANSWERED = /got no reply in \d+s/;
+/* The states of a component whose page broke, each with what it said; '' for one read whole or cut short. */
+const tornAt = (r) => (r?.again && r.states ? Object.entries(r.states).filter(([, s]) => s.unread).map(([n, s]) => `${n}: ${s.unread}`).join('\n') : '');
+/* A real library's components held at a land and a round to the parts static-gates.mjs LAND_PARTS names: `where` a
+   project's layout, `folders` those asked. → { found: { folder: { 'ships:<part>': [fault] } },
+   notRun: { folder: [rule] }, again: { folder: [rule] }, why: { rule: [reason] } }. A part that could not judge a component is `notRun` on it, never a
+   count and never a pass: its page unread, or one state of it, or past the time given, no ground stated, no Chrome or TypeScript. `again` holds those
+   whose reason is that run's own (its time, a page that broke and not the same way twice, no Chrome, TypeScript stopped), which another run may judge.
+   Every state of every component asked is read, a batch at a time (batchesOf), each batch kept, until `until` (a time in
+   ms; TOOLKIT_PAGE_UNTIL, which reading-gate.mjs gives a run it stops). Text on a library that states several surfaces is
+   judged on the first alone. `library`: the project's as the asker draws it, and `drawn` its drawings of them and all they place
+   (drawnEach's): none, each is made here, once for every batch. `reader` gives the browser's reading (a test's stand-in for it). Two that ask at once, the same components of the same
+   library by the same code, share one reading (reading). Tested by test-ships.mjs and test-reading-gate.mjs. */
+export async function onLand(where, folders, { library = null, drawn = null, reader = reading, until = Number(process.env.TOOLKIT_PAGE_UNTIL) || Infinity } = {}) {
+  const G = await generatorOf(OWN), L = { ...libraryIn(where, G), ...(library && { library }), G }, out = { found: {}, notRun: {}, again: {}, why: {} };
+  L.only = new Set((folders || each(L).map((c) => c.folder)).filter((f) => each(L).some((c) => c.folder === f)));
+  if (!L.only.size) return out;
+  L.drawn = drawn || drawingsOf(L, G);
+  const parts = G.gates.LAND_PARTS, x = { L, G, say: () => {}, once: onceOf() };
+  x.read = { ground: false, components: {} };
+  for (const batch of batchesOf(L, G)) {
+    const all = (unread) => Object.fromEntries(batch.map((f) => [f, { unread, again: true }]));
+    if (Date.now() >= until) { Object.assign(x.read.components, all(CUT)); continue; }
+    try { const b = await reader({ ...L, land: true, only: new Set(batch) }, G, Infinity, until); x.read.ground ||= b.ground; Object.assign(x.read.components, b.components);
+      // (a page that broke is read once more: what breaks the same way twice is the component's own, for no later run to judge)
+      const torn = batch.filter((f) => tornAt(b.components[f])), more = torn.length && Date.now() < until ? await reader({ ...L, land: true, only: new Set(torn) }, G, Infinity, until).then((r) => r.components, () => ({})) : {};
+      for (const f of torn) if (more[f]?.states) x.read.components[f] = { ...more[f], again: !!more[f].again && (UNANSWERED.test(tornAt(more[f])) || tornAt(more[f]) !== tornAt(b.components[f])) };
+    } catch (e) { Object.assign(x.read.components, all(`the browser could not read it: ${String((e && e.message) || e).split('\n')[0]}`)); }
+  }
+  let typesStopped = false;
+  try { x.types = typesOf(L); } catch (e) { x.types = String((e && e.message) || e).split('\n')[0]; typesStopped = !!(e && e.stopped); }
+  const cannot = (part, r) => {
+    if (part === 'types') return typeof x.types === 'string' ? x.types : null;
+    if (!r) return 'not read';
+    if (r.unread) return r.unread;
+    if (part === 'contrast' && !x.read.ground) return 'the library states no ground its text stands on (audit-settings pageSurfaces)';
+    return Object.values(r.states).map((s) => s.unread).find(Boolean) || null;
+  };
+  for (const c of asked(L)) for (const part of parts) {
+    const rule = `ships:${part}`, r = x.read.components[c.folder], why = cannot(part, r);
+    if (why) { (out.notRun[c.folder] ||= []).push(rule); if (part === 'types' ? typesStopped : !r || r.again) (out.again[c.folder] ||= []).push(rule); if (!(out.why[rule] ||= []).includes(why)) out.why[rule].push(why); continue; }
+    const faults = PARTS[part].find(c, r, x);
+    out.found[c.folder] ||= {};
+    if (faults.length) out.found[c.folder][rule] = faults;
+  }
+  return out;
+}
 /* One part's items, from what was read. */
 export function judged(part, x) {
   const { L, read, say } = x;
-  const items = each(L).flatMap((c) => { const why = PARTS[part].find(c, read && read.components[c.folder], x); return why ? [{ file: L.fileOf(c.folder), what: part, bad: why.length, ...(why.length && { why: [...new Set(why)].slice(0, 20) }) }] : []; });
+  const items = asked(L).flatMap((c) => { const why = PARTS[part].find(c, read && read.components[c.folder], x); return why ? [{ file: L.fileOf(c.folder), what: part, bad: why.length, ...(why.length && { why: [...new Set(why)].slice(0, 20) }) }] : []; });
   if (!items.length) throw new Error(`ships: ${part} found nothing to judge`);
   const none = items.filter((i) => i.bad && i.why.every((w) => w.startsWith(NONE))), reasons = [...new Set(none.flatMap((i) => i.why.map((w) => w.slice(NONE.length))))].join('; ');
   if (none.length === items.length) throw new Error(NONE + reasons);

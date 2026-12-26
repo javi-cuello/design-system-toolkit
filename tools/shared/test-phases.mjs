@@ -19,7 +19,9 @@ ok('…a fault count too', only(lockProblems(phase({}, crit(), faults({ target: 
 ok('…one made harder is not', !lockProblems(phase({}, crit({ target: { atLeast: 98 } }), faults()), phase(), code).length);
 ok('…"none worse" may become a count of faults, never the other way', !lockProblems(phase({}, crit(), faults()), phase({}, crit(), faults({ target: { worse: 0 } })), code).length && only(lockProblems(phase({}, crit(), faults({ target: { worse: 0 } })), phase(), code), /loosened/));
 ok('a criterion removed, counted over less, or left with no command is refused', only(lockProblems(phase({}, crit()), phase(), code), /removed/)
-  && only(lockProblems(phase({}, crit({ over: 'three' }), faults()), phase(), code), /counted over/) && only(lockProblems(phase({}, crit({ read: null, step: 'x' }), faults()), phase(), code), /taken away/));
+  && only(lockProblems(phase({}, crit({ over: 'three' }), faults()), phase(), code), /counted over/) && only(lockProblems(phase({}, crit({ read: null, step: 'x' }), faults()), phase(), code), /no command reads it/));
+ok('a phase does not open with a criterion nothing reads, though a step would build it, and one not opened may', only(lockProblems(phase({}, crit(), crit({ id: 'later', read: null, step: 'x' })), null, code), /^P later: no command reads it/)
+  && !lockProblems(phase({ opened: undefined }, crit({ read: null, step: 'x' })), null, code).length);
 ok('a limit may fall and never rise', !lockProblems(phase({}, crit(), faults({ limits: { lib: 1 } })), phase(), code).length && only(lockProblems(phase({}, crit(), faults({ limits: { lib: 4 } })), phase(), code), /limit rose/));
 ok('new work is added without moving a target', !lockProblems(phase({}, crit(), faults(), crit({ id: 'new' })), phase(), code).length);
 ok('a new way of counting is refused until every library is recounted', only(lockProblems(phase(), phase(), { ...code, definition: 6 }), /recount/));

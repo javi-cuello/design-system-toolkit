@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { principles, wrongs, worse, lost, table, counts, listOf, holds } from './principles.mjs';
 import { readItems, keyOf } from '../shared/count.mjs';
 import { cleared, scratchRepo } from '../shared/scratch-repo.mjs';
+import { phasesIn, uncounted } from '../shared/land-counts.mjs';
 import { record } from '../component-contract/reads-twice.mjs';
 import { readTags } from '../component-contract/coverage.mjs';
 
@@ -23,7 +24,9 @@ const COUNTER = '  - `A1` marks left: `tools/count.mjs --count`';
 const NONE = '  - no check (S3): 0 word lists', TEST = '  - A mark is said. *Checked:* `tools/count.mjs` "of".';
 const md = (parts = [COUNTER, TEST]) => ['### 0 · Before', '', '- **A · Derived.** From the source.', ...parts, '', 'And 1. a question', '  - not a part', '', '### 1 · One', ''].join('\n');
 const list = (...a) => principles(md(...a));
-const run = (...flags) => { const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, ...flags], { encoding: 'utf8' }); return { status: r.status, out: r.stdout + r.stderr }; };
+// (a clean tree's numbers are left in the lock folder: the test's own, but where a case asks which folder is looked in)
+let env = { TOOLKIT_LOCK_DIR: join(root, '.git/numbers') };
+const run = (...flags) => { const r = spawnSync(process.execPath, [join(HERE, 'principles.mjs'), '--root', root, ...flags], { encoding: 'utf8', env: { ...process.env, ...env } }); return { status: r.status, out: r.stdout + r.stderr }; };
 
 try {
   // a counter that counts the word MARK over the tree's data files, as the real ones read their own tree
@@ -61,6 +64,24 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
     put('data/new', 'clean'); ok('…and twice with a file not committed', times() === '0 2', () => times());
     git('add', '.'); git('commit', '-qm', 'one ahead'); ok('…and twice a commit ahead', times() === '0 2', () => times());
     git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }
+  // every gate a phase holds to "none worse" is a part of this list, so a land refuses one made worse (phases.json's own targets say which)
+  { const own = join(HERE, '../..'), phases = phasesIn(own), list = listOf(own), one = (bad) => ({ n: bad, of: 1, items: [{ file: 'f', bad }] });
+    const gates = Object.values(phases).filter((p) => p.opened).flatMap((p) => p.criteria).filter((c) => / --count /.test(c.read) && c.target.worse != null);
+    ok('every gate a phase holds to "none worse" is a part of the principles\' list', gates.length > 0 && !uncounted(phases, list).red.length, uncounted(phases, list).red.join('\n'));
+    for (const c of gates) {
+      const id = list.flatMap((p) => p.parts).find((x) => x.id && c.read.startsWith(`node ${x.script} `) && c.read.endsWith(` ${x.args.join(' ')}`))?.id;
+      ok(`${c.id}: a land refuses a component made worse on it`, worse({ [id]: one(0) }, { [id]: one(1) }).join() === `${id}: newly bad: f`);
+      ok(`${c.id}: taken off the list, it is red`, uncounted(phases, list.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id !== id) }))).red.some((l) => l.includes(` ${c.id}: no principle counts`)));
+    }
+    const gate = (part, target) => ({ id: part, read: `node tools/count.mjs --root <library> --count${part}`, target }), at = git('rev-parse', 'HEAD'), PHASES = 'tools/component-contract/phases.json';
+    put(PHASES, JSON.stringify({ P: { opened: '2026-01-01', criteria: [gate('', { worse: 0 }), gate(' size', { bad: 0 })] }, Q: { criteria: [gate(' later', { worse: 0 })] } })); git('add', '.'); git('commit', '-qm', 'phases');
+    const kept = () => { const f = join(env.TOOLKIT_LOCK_DIR, 'principles', `tree-${git('rev-parse', 'HEAD^{tree}')}.json`); return existsSync(f) ? readFileSync(f, 'utf8') : 'none left'; }, first = run('--check');
+    ok('a gate whose target is not "none worse" stops nothing, and its number is left with the rest under the tree', first.status === 0 && kept() === '{"A1":[1,3],"tools/count.mjs --count size":[1,3]}', `${first.out}${kept()}`);
+    put(PHASES, JSON.stringify({ P: { opened: '2026-01-01', criteria: [gate(' new', { worse: 0 })] } }));
+    const left = readdirSync(join(env.TOOLKIT_LOCK_DIR, 'principles')).length, added = run('--check');
+    ok('a gate added to an open phase and to no principle is red at the land', added.status === 1 && /^P  new: no principle counts `tools\/count\.mjs --count new`/m.test(added.out), added.out);
+    ok('…and a tree not committed leaves no number', readdirSync(join(env.TOOLKIT_LOCK_DIR, 'principles')).length === left);
+    git('reset', '-q', '--hard', at); }
   const red = (name, why) => { const r = run('--check'); ok(name, r.status === 1 && why.test(r.out), r.out); };
   const green = (name) => { const r = run('--check'); ok(name, r.status === 0, r.out); };
   const back = () => { git('checkout', '-q', '.'); git('clean', '-fdq'); };
@@ -182,7 +203,7 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   // …what this machine keeps is in one place for both: main's counter runs from a clone, whose own .git holds none of it
   { const ran = join(root, '.git/ran'), KEEPS = `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(ran)}, (process.env.TOOLKIT_LOCK_DIR || 'its own') + '\\n');\n${COUNT}`, at = git('rev-parse', 'HEAD');
     put('tools/count.mjs', KEEPS); git('commit', '-qam', 'a counter that says where it looks'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    put('tools/count.mjs', `${KEEPS}\n// the same count`); writeFileSync(ran, ''); run('--check');
+    put('tools/count.mjs', `${KEEPS}\n// the same count`); writeFileSync(ran, ''); const own = env; env = {}; run('--check'); env = own; // (not committed: nothing is left)
     const told = readFileSync(ran, 'utf8').trim().split('\n');
     ok('main\'s own counter, run from its clone, looks for what is kept on this machine where every other does', told.length === 3 && told[0] !== 'its own' && new Set(told).size === 1, told.join(' '));
     git('reset', '-q', '--hard', at); git('update-ref', 'refs/remotes/origin/main', at); }

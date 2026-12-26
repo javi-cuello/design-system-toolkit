@@ -34,10 +34,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
+import { git } from '../shared/land-counts.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const req = createRequire(import.meta.url);
@@ -88,7 +89,6 @@ const STANDINS = {
   // its routing names a code repo that is not there
   gonerepo: { 'design-system-context.md': '# gonerepo\n\n' + routing({ repo: path.join(ROOT, 'gonerepo-code'), files: LIB }) },
 };
-const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 for (const [label, files] of Object.entries(STANDINS)) {
   const repo = path.join(ROOT, label);
   for (const [f, body] of Object.entries(files)) write(path.join(repo, 'figma-design-system', f), body);

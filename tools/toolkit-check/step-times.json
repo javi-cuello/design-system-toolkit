@@ -349,6 +349,7 @@
   "s_suite tools/shared/test-kb-restated.mjs": 649,
   "s_suite tools/shared/test-knowledge.mjs": 170,
   "s_suite tools/shared/test-land-contracts.mjs": 38174,
+  "s_suite tools/shared/test-land-counts.mjs": 1000,
   "s_suite tools/shared/test-land-order.mjs": 46470,
   "s_suite tools/shared/test-land-owed.mjs": 26102,
   "s_suite tools/shared/test-land-projects.mjs": 74478,

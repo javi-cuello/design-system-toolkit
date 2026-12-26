@@ -632,11 +632,12 @@ s_reading_gate() {
     step "the self, second and browser legs' readings, against the base's"
     held node tools/component-contract/reading-gate.mjs --check-registered
     RC=$?
-    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|own code moved|as the change says|: read times: |^owed:|^skip:|^refused:|^warn:|^outside:|^self, second and browser legs:' | sed 's/^/  /'
+    SAID=$(printf '%s\n' "$OUT" | grep -E 'as at the base|is its base|own code moved|as the change says|: read times: |: self: |^owed:|^skip:|^refused:|^warn:|^outside:|^self, second and browser legs:')
+    if [ $RC -eq 0 ]; then ok; printf '%s\n' "$SAID" | sed 's/^/  /'
     # (in CI not applicable: the projects are local, never in this public repo; bin/land runs it)
     elif [ $RC -eq 77 ] && [ -n "${CI:-}" ]; then echo "not applicable in CI: the projects are local, never in the repo; bin/land runs it"
-    # (every skip line, each naming what was not judged: the land's output says them all)
-    elif [ $RC -eq 77 ]; then skip "$(printf '%s\n' "$OUT" | grep -E '^(skip|warn):')"
+    # (every skip line, each naming what was not judged, with what was: the land's output says them all)
+    elif [ $RC -eq 77 ]; then skip "$SAID"
     else bad "$(printf '%s\n' "$OUT" | ends)"; fi
 }
 
@@ -870,7 +871,7 @@ tools/component-contract/test-oracle-figma-stated.mjs            -
 tools/component-contract/test-placed-match.mjs                   -
 tools/component-contract/test-read-cache.mjs                     chrome
 tools/component-contract/test-reading-gate-replay.mjs            -
-tools/component-contract/test-reading-gate-falls.mjs             -
+tools/component-contract/test-reading-gate-falls.mjs             chrome
 tools/component-contract/test-reading-gate.mjs                   -
 tools/component-contract/test-reads-twice.mjs                    -
 tools/component-contract/test-renames.mjs                        -
@@ -997,6 +998,7 @@ tools/shared/test-kb-quotes.mjs                                  chrome
 tools/shared/test-kb-restated.mjs                                tree
 tools/shared/test-knowledge.mjs                                  -
 tools/shared/test-land-contracts.mjs                             -
+tools/shared/test-land-counts.mjs                                -
 tools/shared/test-land-owed.mjs                                  chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-land-projects.mjs                              -
 tools/shared/test-land.mjs                                       chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub

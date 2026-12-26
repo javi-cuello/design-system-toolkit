@@ -2,7 +2,7 @@
 // the last lines is enough to know what blocked a push. Run by bin/check.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +72,12 @@ assert.deepEqual(serial, ['<label><></frozen> root=/frozen', '<><second><> root=
   assert.match(pb, /\["s_p","lbl","","\/frozen"\]/, 'project_bad passes the step\'s arguments, an empty one in its place');
   assert.match(pb, /\["s_p"\]/, '…and none where the step took none');
   rmSync(fake, { recursive: true, force: true });
+}
+// a reading gate that skipped shows what it did judge beside what it did not, as a green one does (2026-12-26: a skip hid the rest)
+{
+  const own = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'check'), 'utf8'), fn = /^s_reading_gate\(\) \{\n[\s\S]*?^\}/m.exec(own)[0];
+  const said = run(`${fn}\njudged_in() { :; }\nheld() { OUT="$SAYS"; return 77; }\ncall_step s_reading_gate ""`, { CI: '', SAYS: 'x: self: 2 grew\nskip: y: not judged\nnoise' });
+  assert.ok(/x: self: 2 grew/.test(said) && /skip: y: not judged/.test(said) && !/noise/.test(said), said);
 }
 // a gate's long red keeps its verdict, printed last: the middle is cut, never the end
 const cut = run(`seq 1 100 | ends`).trim().split('\n');

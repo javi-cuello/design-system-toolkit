@@ -20,8 +20,9 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/status [--plan <file>]` | Prints a staged plan's status tables from stored readings: its stages, fronts, legs, and each exit count's move. A stage with no stored measure says "not measured". |
 | `bin/status --exit <stage> --sweep "<counts>"` | Runs that stage's exit command, the backticked text in its Exit cell, and logs its code with the sweep's counts by kind. The plan gate takes a stage as done only on a logged 0. It refuses while a report is due, or without its principles and mission review and its exit sweep, area by area (§D 28). |
 | `bin/status --progress [--plan <file>]` | Draws the plan's `## Progress` rows as a table. |
+| `bin/status --counts <stage>` | Prints each criterion's start, and the toolkit sample's number at the first and newest lands. |
 | `bin/status --machines` | Lists project origins' `wip/*` branches holding commits main lacks. Exits 1 while any. |
-| `bin/status --due` | Lists the reports this session still has to handle before its checkout: claimed by it, or routed to its name with no one on it. Exits 1 while any is due. |
+| `bin/status --due` | Lists the reports this session must handle before its checkout: its claims, and those routed to it unclaimed. Exits 1 while any. |
 | `bin/land [<branch or folder>]` | Lands a worktree's branch on main. A quick check, its own suites and those reading its changes run first (red: not queued). Then one queue is checked and pushed as a batch. A red batch is split by which branch its failed steps cover. |
 | `bin/train ready · run --max --min --now --watch --plan · measure --stopped · stop · status · next --rank · claim · unclaim · replanned` | Lands reviewed branches together. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
@@ -34,7 +35,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/deploy <project> --public` or `--password` | Publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). |
 | `bin/set-key [name] [--again]` | macOS only. The one command that writes the toolkit's keys. |
 | `bin/relay [--on <host>] <session> <text>` | Messages a Claude Code session on the other machine or under another Claude account, which built-in messaging cannot reach. A one-shot headless session there delivers it. |
-| `bin/host-bound` | Not a command: says whether a skill works in one agent host only, from its `**Host:**` line. `install.sh` and the standards check both read it. |
+| `bin/host-bound` | Not a command: says whether a skill works in one agent host only, from its `**Host:**` line. |
 | `bin/keys.conf.example` | Not a command: the `keys.conf` `bin/set-key` starts from, with the format of a line. |
 
 [REFERENCE.md](REFERENCE.md) says what each command does in full.

@@ -59,6 +59,7 @@ import { acceptedFile, readHeldOut } from './panel.mjs';
 import { worseRows, ROW_KINDS, roundsFile, noFigmaField, statedSo } from './eval.mjs';
 import { same } from './official.mjs';
 import { libraryOf, pinnedBuild } from '../parity/project.mjs';
+import { sizeLines, typescriptOf } from './static-gates.mjs';
 import { waiversByFolder } from '../parity/waivers.mjs';
 import { CHROME_FAULTS, installedChrome } from '../shared/cdp.mjs';
 import { limiter, lockDir, slots } from '../shared/lock.mjs';
@@ -74,10 +75,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { privateRoots, archivedHome, registeredRoots, publicRoot } = req('../snapshot/projects.cjs');
 
 /* The self legs' code: what eval.mjs (its measure) and from-code.mjs (the reading) run through, and the house settings
-   selfInputs reads by path, not import. Left out: offline-figma.mjs and this gate, and the Figma bridge
+   selfInputs reads by path, not import, with the two lists ships.mjs reads by path (HTML's content rules and CSS's
+   properties), which its parts are judged by. Left out: offline-figma.mjs and this gate, and the Figma bridge
    (figma-audit's services and probe), which eval.mjs reaches only for its draw. The token build and trial.cjs stay: the
    self legs run both (staleTokens refuses a reading on stale tokens, the write guard refuses a write). */
-export const READER = { entries: ['eval.mjs', 'from-code.mjs'], skip: ['offline-figma.mjs', 'reading-gate.mjs', '../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: ['../../standards/audit-settings.json', '../../standards/naming-preferences.json'] };
+const HOUSE = ['../../standards/audit-settings.json', '../../standards/naming-preferences.json'];
+export const READER = { entries: ['eval.mjs', 'from-code.mjs'], skip: ['offline-figma.mjs', 'reading-gate.mjs', '../shared/status.mjs', '../figma-audit/services.mjs', '../figma-audit/probe.mjs'], also: [...HOUSE, 'html-content.json', 'css-properties.json'] };
 export const LEGS = ['self', 'second', 'browser'];
 /* The files under `dirs` that `keep` takes, path → blob id: at `rev`, or in the working tree with none given (its new files
    too, less the ignored). Throws where git cannot say. */
@@ -123,7 +126,7 @@ export function readerSides(repo, base, rev = null) {
 }
 /* The browser read's own code: from-code.mjs's closure (parity, shared/cdp and what they import) and the house settings, but
    not eval.mjs, which READER holds for the self legs. A browser reading is read only where this moved. */
-export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: READER.also };
+export const BROWSER_READER = { entries: ['from-code.mjs'], skip: [...READER.skip, 'eval.mjs'], also: HOUSE };
 /* The toolkit code this gate runs, by path: the self legs' code (READER, BROWSER_READER within it), the gate's own
    (this file's closure: the runner, offline-figma's helpers, eval.mjs's worseRows) and the head copy's re-derive
    (check-specs.cjs --against, write.cjs), by import, with the house settings and the files that code reads by path
@@ -299,9 +302,10 @@ for (const leg of legs.split(',')) for (const name of names) {
 // (and the self leg's accessibility findings by component and rule, as eval.mjs judges them, the parity mappings' waivers
 // taken as it takes them; of the components this leg counted alone, a stale reading's findings being no reading of this
 // side's; null where this side's eval.mjs keeps none by component)
-// (and the gates that need no browser, where this side's tools have them: their findings in with accessibility's, and
-// \`gates\`, the rules they ran and those not run on a component, so a rule one side never ran is held to nothing)
-let quality = null, gates = null;
+// (and the static gates and the parts of ships.mjs a land holds, read in Chrome (staticOfProject), where this side's tools have them: their findings in with accessibility's, and
+// \`gates\`, the rules they ran and those not run on a component, so a rule one side never ran is held to nothing; and
+// \`sizes\`, what they sized and what that was made from, said and judged by nothing)
+let quality = null, gates = null, sizes = null;
 if (legs.split(',').includes('self') && E.accessibilityOf) {
   const beside = (rel) => import(new URL(rel, pathToFileURL(evalFile)).href), byFolder = new Map((await beside('./official.mjs')).contracts(where).map(({ folder, contract }) => [folder, contract]));
   let waivers = new Map();
@@ -312,10 +316,10 @@ if (legs.split(',').includes('self') && E.accessibilityOf) {
   if (quality && Object.keys(quality).length && fs.existsSync(new URL('./static-gates.mjs', pathToFileURL(evalFile)))) {
     const S = await beside('./static-gates.mjs');
     // (a side from before the rules were named on a line says none ran: held to accessibility alone)
-    if (S.STATIC_RULES) { const st = await S.staticOfProject(where, Object.keys(quality)); quality = Object.fromEntries(Object.entries(quality).map(([n, q]) => [n, { ...q, ...st.quality[n] }])); gates = { rules: S.STATIC_RULES, notRun: { ...st.notRun, ...Object.fromEntries(Object.keys(st.notJudged).map((n) => [n, S.STATIC_RULES])) } }; }
+    if (S.STATIC_RULES) { const st = await S.staticOfProject(where, Object.keys(quality)); quality = Object.fromEntries(Object.entries(quality).map(([n, q]) => [n, { ...q, ...st.quality[n] }])); gates = { rules: S.STATIC_RULES, notRun: { ...st.notRun, ...Object.fromEntries(Object.keys(st.notJudged).map((n) => [n, S.STATIC_RULES])) }, again: st.again || {} }; sizes = { bytes: st.bytes, contracts: st.contracts, inputs: st.inputs, generator: st.generator }; }
   }
 }
-fs.writeFileSync(out, JSON.stringify({ quality, gates, counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, bars, notRead }));
+fs.writeFileSync(out, JSON.stringify({ quality, gates, sizes, counts: Object.fromEntries(Object.entries(c).filter(([k]) => legs.split(',').some((l) => k === l || k.startsWith(l + ' ')))), held, bars, notRead }));
 `;
 export const TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_TIMEOUT_S) || 900;
 /* The copy's re-derive (check-specs --against, then write.cjs) has a limit of its own, never the reading's: two steps
@@ -386,6 +390,9 @@ export function notReadIn(said) {
 }
 /* Whether a leg's output says it stopped itself (eval.mjs readSelf), as measure.mjs reads it. Pure. */
 const stoppedItself = (said) => /^three failures in a row: stopped/m.test(String(said || ''));
+/* The time a run's page reading may take (ships.mjs onLand, eval.mjs --round and RUNNER), four fifths of the run's own: what
+   it has not read by then is not run, said, and the run still ends with its lines. */
+const pageUntil = (left) => Date.now() + left * 0.8;
 export async function readSide(tools, root, label, components, { work, legs = LEGS, held = [], own = null, until = Infinity }) {
   // (`components`: one list for every leg, or { leg: [component] }, each leg read with its own; `own`: { leg: [component] },
   // a leg's accepted ones where it reads others too, runOf)
@@ -423,13 +430,13 @@ export async function readSide(tools, root, label, components, { work, legs = LE
   }
   const runner = path.join(work, 'measure.mjs'), out = path.join(work, `counts-${process.hrtime.bigint()}.json`);
   if (!fs.existsSync(runner)) fs.writeFileSync(runner, RUNNER); // not-shared: the gate's own temp folder
-  const measuring = limitNow(), r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(','), JSON.stringify(Object.fromEntries(legs.map((leg) => [leg, own ? own[leg] || [] : compsOf(leg)])))], { env, timeout: measuring });
+  const measuring = limitNow(), r = await run([runner, evalFile, label, all.join(','), legs.join(','), out, held.filter((h) => all.includes(h)).join(','), JSON.stringify(Object.fromEntries(legs.map((leg) => [leg, own ? own[leg] || [] : compsOf(leg)])))], { env: { ...env, TOOLKIT_PAGE_UNTIL: String(pageUntil(measuring)) }, timeout: measuring });
   if (r.over) return over('its measure', measuring);
   try {
     const o = JSON.parse(fs.readFileSync(out, 'utf8'));
     // (a component not read, and why, kept beside the refusals as kind NOT_READ: never unmoved)
     for (const [leg, cs] of Object.entries(o.notRead || {})) if (refusals[leg]) for (const [c, why] of Object.entries(cs)) refusals[leg][c] ||= { kind: NOT_READ, message: why };
-    return { counts: o.counts, held: o.held || {}, bars: o.bars || {}, refusals, lost, times, quality: o.quality, gates: o.gates || null };
+    return { counts: o.counts, held: o.held || {}, bars: o.bars || {}, refusals, lost, times, quality: o.quality, gates: o.gates || null, sizes: o.sizes || null };
   } catch { return { error: `it could not be measured: ${sentence(r.stderr || r.stdout)}`, again: faultIn(r) }; }
 }
 
@@ -496,7 +503,7 @@ const legComponents = (acc, leg) => [...new Set(Object.values(legAccepted(acc, l
 /* What one leg's counts are kept by, each leg apart (a land that reads the browser leg and one that does not share the
    self and second legs' counts: 2026-12-08 to 12-15, 30 of the 36 base reads that missed followed a land reading the
    other set of legs): the reader code that read them (path → blob id), the project and what it gives a reading
-   (inputsOf), the Chrome major, the leg and the components it accepted there, accepted.json's hash (it lives in
+   (inputsOf), the Chrome major, the self leg's TypeScript (typesAt), the leg and the components it accepted there, accepted.json's hash (it lives in
    round-trip/, which inputsOf leaves out), the runner that measured them (the gate's own code, which the reader's
    closure leaves out), and the held-out set, whose entries a side keeps (round-trip/ too). The base's and this change's
    alike: counts are what that code reads of those inputs, whichever land read them. The browser leg's also by `readings`
@@ -504,11 +511,14 @@ const legComponents = (acc, leg) => [...new Set(Object.values(legAccepted(acc, l
    `build`, the pinned build a compared library's code is read from (project.mjs pinnedBuild), by every file of it: one
    rebuilt under its tag can move its code or styles alone, the stories' index the same. Kept
    beside the counts, so a miss says which part moved (missSaid). */
-export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = installedChrome(), readings = null, build = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'browser' && { readings, ...(build && { build }) }) });
+export const countsParts = (code, label, inputs, acc, leg, held = [], chrome = installedChrome(), readings = null, build = null, types = null) => ({ code: Object.fromEntries(Object.entries(code).sort()), label, inputs, chrome, leg, components: legComponents(acc, leg), accepted: acc.hash, runner: sha(RUNNER), held: [...held].sort(), ...(leg === 'self' && { types }), ...(leg === 'browser' && { readings, ...(build && { build }) }) });
+/* The TypeScript a project's React files are checked by, in the copies under `root` (static-gates.mjs typescriptOf): its version. */
+const typesAt = (root, label) => underRoot(root, () => { const w = req('../snapshot/projects.cjs').layout(null, label); return (typescriptOf(w && w.repo) || {}).version || null; });
 /* A kept leg's file: its project and leg hashed as a prefix (missSaid reads only those), then its whole key. */
 const prefixOf = (label, leg) => sha(`${label}\0${leg}`).slice(0, 12);
 const KEPT_NAME = /^[0-9a-f]{12}-[0-9a-f]{40}\.json$/;
 export const countsKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, parts.leg)}-${sha(JSON.stringify(parts))}.json`);
+const some = (o) => !!o && Object.keys(o).length > 0;
 /* What reads an outside library whichever side's code it runs: this gate's own two files. A change's gate reads the base too,
    so a base reading is kept by them as they stand here, never by the base's: a change to how one is taken or recorded finds
    none kept, and leaves none for a gate without it. */
@@ -520,20 +530,20 @@ const outsideRunner = () => (ownRunner ||= sha(['reading-gate.mjs', 'opened-file
    (GATE's closure, path → blob id: the reader, the gate's own and the re-derive's, derive.cjs within it) and data
    (dataKeys), the copy as
    re-derived by that side's own write.cjs, every file of it, round-trip/ too (copyOf), the ledger's base lines it is
-   held to, the held-out set, the runner, the Chrome major and the system (the self leg reads through Chrome), node's version and the
+   held to, the held-out set, the runner, the Chrome major, the TypeScript (typesAt) and the system (the self leg reads through Chrome), node's version and the
    environment the read takes (JOBS, TOOLKIT_READ_CACHE). `reading-gate.mjs --warm` fills it before the lock; under the lock a hit is
    reused, a miss read in full. Only a whole reading is kept: every eval exit 0, every component read (readOutside's
    `whole`) and none called stale by the round just after it (its key moved as it was read, so it says nothing, and kept
    it was handed to every later land of that code), as keepLegs keeps whole legs alone. A hit is touched, so pruneKept
    ages out only what no land used. */
-export const outsideParts = ({ label, code, copy, last, held = [], runner = outsideRunner(), chrome = installedChrome(), node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: OUTSIDE_LEG, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, node, system, env });
+export const outsideParts = ({ label, code, copy, last, held = [], runner = outsideRunner(), chrome = installedChrome(), types = null, node = process.version, system = `${process.platform} ${os.release()}`, env = { jobs: JOBS(), readCache: process.env.TOOLKIT_READ_CACHE || '' } }) => ({ outside: OUTSIDE_LEG, label, code: Object.fromEntries(Object.entries(code || {}).sort()), copy, last, held: [...held].sort(), runner, chrome, types, node, system, env });
 export const outsideKey = (parts) => path.join(cacheDir(), `${prefixOf(parts.label, `outside ${parts.outside}`)}-${sha(JSON.stringify(parts))}.json`);
 export const copyOf = (dir, into) => inputsOf(dir, into, { whole: true });
 export function keptOutside(parts) {
   const file = outsideKey(parts);
   try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(JSON.stringify(k.parts) === JSON.stringify(parts) && k.now)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { now: k.now }; } catch { return null; }
 }
-export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error && !Object.values(r.now).some((l) => l && l.stale)) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
+export function keepOutside(parts, r) { if (r && r.now && r.whole && !r.error && !Object.values(r.now).some((l) => l && (l.stale || some((l.a11y || {}).again)))) try { writeWhole(outsideKey(parts), JSON.stringify({ parts, now: r.now })); } catch { /* a cache that cannot be written is a miss next time */ } }
 /* One side's reading, kept or read: `read` runs only on a miss, and is kept only where `still` says its inputs are the
    ones the key names (a file edited while it was read would be kept under the old key; one it opened and the key leaves
    out, unkeyed). */
@@ -555,10 +565,10 @@ export function placedReadings(home, acc, into = home) {
   h.update(JSON.stringify(Object.keys(taken).filter((c) => !read.has(c)).sort().map((c) => [c, taken[c]])).split(into).join('<copy>'));
   return h.digest('hex');
 }
-/* A leg as kept: { counts, refusals, held, quality }, or null; `quality` the self leg's accessibility findings, null on another. */
+/* A leg as kept: { counts, refusals, held, quality, sizes }, or null; `quality` the self leg's accessibility findings and `sizes` its sheets' sizes, null on another. */
 // (a leg read from the cache is touched, so pruneKept ages out only what no land has used for KEEP_DAYS, and a file's
 // time is its last use, read or written)
-const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {}, bars: k.bars || {}, quality: k.quality || null, gates: k.gates || null }; } catch { return null; } };
+const keptAt = (file) => { try { const k = JSON.parse(fs.readFileSync(file, 'utf8')); if (!(k.parts && k.counts)) return null; try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* read-only: kept as it is */ } return { counts: k.counts, refusals: k.refusals || {}, held: k.held || {}, bars: k.bars || {}, quality: k.quality || null, gates: k.gates || null, sizes: k.sizes || null }; } catch { return null; } };
 /* The cache is pruned as it is written: an entry no land has read or written for KEEP_DAYS, and one named in a format
    before its project and leg prefixed it (KEPT_NAME: no key names it again, the whole-side and unprefixed leg files of
    before), removed, by name and time alone. Unpruned it grew 9 MB in a week (2026-12-16). */
@@ -583,9 +593,10 @@ const wholeSide = (side, accepted) => unmeasured(side.counts, accepted).every((g
 function legOfSide(side, acc, leg) {
   const cs = new Set(legComponents(acc, leg)), cut = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([c]) => cs.has(c))) : o);
   const counts = Object.fromEntries(Object.entries(side.counts || {}).filter(([k]) => legOf(k) === leg).map(([k, v]) => [k, cut(v)]));
-  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, bars: (side.bars || {})[leg] ? { [leg]: side.bars[leg] } : {}, quality: leg === 'self' ? cut(side.quality) || null : null, gates: leg === 'self' ? side.gates || null : null };
+  return { counts, refusals: leg in (side.refusals || {}) ? { [leg]: cut(side.refusals[leg]) } : {}, held: (side.held || {})[leg] ? { [leg]: cut(side.held[leg]) } : {}, bars: (side.bars || {})[leg] ? { [leg]: side.bars[leg] } : {}, quality: leg === 'self' ? cut(side.quality) || null : null, gates: leg === 'self' ? side.gates || null : null, sizes: leg === 'self' ? side.sizes || null : null };
 }
-/* Each leg read, kept apart where it is whole, its key's parts beside it. `keys`: leg → { parts, file }. */
+/* Each leg read, kept apart where it is whole and each gate not run on a component would not run in another run either
+   (`gates.again`), its key's parts beside it. `keys`: leg → { parts, file }. */
 /** What a run reads for the legs asked. Each leg is read with its own components alone: eval.mjs ownRowsOf takes a placed
  * component's browser rows from the copy, so a browser leg read beside the self leg's components (read on it too) counted
  * otherwise than one read alone, under one key (review 2026-12-16). The self leg also reads the second's, which goes round
@@ -595,9 +606,9 @@ export function runOf(acc, read) {
   const legs = read.includes('second') && !read.includes('self') ? ['self', ...read] : read, own = Object.fromEntries(legs.map((leg) => [leg, legComponents(acc, leg)]));
   return { legs, own, components: { ...own, ...(read.includes('second') ? { self: [...new Set([...own.self, ...own.second])].sort() } : {}) } };
 }
-const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
+const keepLegs = (keys, side, acc, legs) => { for (const leg of legs) { const l = legOfSide(side, acc, leg); if (!some((l.gates || {}).again) && wholeSide(l, legAccepted(acc, leg))) writeWhole(keys[leg].file, JSON.stringify({ parts: keys[leg].parts, ...l })); } pruneKept(); };
 /* Legs kept, merged into one side. */
-const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, bars: { ...a.bars, ...s.bars }, quality: s.quality || a.quality, gates: s.gates || a.gates }), { counts: {}, refusals: {}, held: {}, bars: {}, quality: null, gates: null });
+const mergeLegs = (sides) => sides.reduce((a, s) => ({ counts: { ...a.counts, ...s.counts }, refusals: { ...a.refusals, ...s.refusals }, held: { ...a.held, ...s.held }, bars: { ...a.bars, ...s.bars }, quality: s.quality || a.quality, gates: s.gates || a.gates, sizes: s.sizes || a.sizes }), { counts: {}, refusals: {}, held: {}, bars: {}, quality: null, gates: null, sizes: null });
 /* Why a leg's counts were not kept for these parts: the part(s) the nearest kept entry of this project and leg differs in
    (the fewest, the most recently used of those), or that none is kept. Parts named, never their values: a label or a
    held-out name is never said; the code by how many files moved, the first three named. Nearest: the fewest parts, then
@@ -683,7 +694,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     // (the browser leg's placed components' readings as stored, which neither side's browser read rewrites)
     const browserParts = (at) => underRoot(at, () => { const w = req('../snapshot/projects.cjs').layout(null, label), host = w?.doc && libraryOf(label).lib?.code?.parity?.host, b = host?.dir ? pinnedBuild(host, w.doc) : null; return [w?.projectDir ? placedReadings(w.projectDir, acc, at) : null, b && { tag: b.tag, stamp: b.stamp, files: copyOf(b.dir, b.dir) }]; });
     // (every part of a key from the one copy `at`, the copy that side reads)
-    const keysOf = (code, at) => { const inputs = inputsOf(at, at), own = acc.legs.includes('browser') ? browserParts(at) : []; return Object.fromEntries(acc.legs.map((leg) => { const parts = countsParts(code, label, inputs, acc, leg, held, chrome, ...own); return [leg, { parts, file: countsKey(parts) }]; })); };
+    const keysOf = (code, at) => { const inputs = inputsOf(at, at), own = acc.legs.includes('browser') ? browserParts(at) : [null, null], types = typesAt(at, label); return Object.fromEntries(acc.legs.map((leg) => { const parts = countsParts(code, label, inputs, acc, leg, held, chrome, ...own, types); return [leg, { parts, file: countsKey(parts) }]; })); };
     const keptOf = (keys) => Object.fromEntries(acc.legs.map((leg) => [leg, keptAt(keys[leg].file)]).filter(([, k]) => k));
     // (the legs not kept; and the self leg with the second, kept or not: eval --second goes round from the copy's self
     // reading, which only a self read of this side's code makes. Review 2026-12-16: a second leg read alone found the
@@ -789,12 +800,12 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     const reused = (read) => (!read.length ? 'counts reused' : read.length === acc.legs.length ? 'read' : `${said(acc.legs.filter((l) => !read.includes(l)))} counts reused, ${said(read)} read`);
     const took = `${((Date.now() - t) / 1000).toFixed(1)}s, the base's ${reused(baseRead)}${headRead.length ? (headRead.length < acc.legs.length ? `, this change's ${reused(headRead)}` : '') : ', this change\'s counts reused'}`;
     const q = judgeQuality(name, (baseSide || {}).quality, now.quality, { counted: new Set(Object.keys(now.counts.self || {}).filter((c) => now.counts.self[c] != null)), held, excusedFor: (c) => excused.get(`${label}/${c}`), heldExcuse: heldExcused.get(name), gates: { base: (baseSide || {}).gates, now: now.gates } });
-    lines.push(...q.lines);
+    lines.push(...q.lines, ...privateSizes(name, (baseSide || {}).sizes, now.sizes, held));
     const barOf = (side, leg, set) => (((side || {}).bars || {})[leg] || {})[set];
     // (a leg with a component lost holds its share of what was read alone, so it is held to no bar)
     const bars = acc.legs.filter((leg) => !lostNow.some((g) => g.key === leg)).flatMap((leg) => ['known', 'held-out'].map((set) => shareBar(name, set, leg, barOf(now, leg, set), [barOf(baseSide, leg, set)]))), under = bars.some((x) => x.failed);
     lines.push(...bars.flatMap((x) => x.lines));
-    if (!falls.length) return { judged: true, failed: q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
+    if (!falls.length) return { judged: true, failed: q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost || q.owed, browserSkip, lines: [...lines, `${name}: every accepted ${said(acc.legs)} reading as at the base (${acc.components.length - unreadComponents} of ${acc.components.length}, ${took})`], unjudgedComponents: unjudgedComponents + q.unjudged };
     // (a held-out component's fall is judged by the kinds of the rows it moved by, never named: judgeHeld)
     const heldSet = new Set(held), named = falls.filter((f) => !heldSet.has(f.component));
     const h = judgeHeld(name, falls.filter((f) => heldSet.has(f.component)), (baseSide || {}).held, now.held, causes, named.length ? '' : took);
@@ -807,7 +818,7 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
     for (const c of new Set(unsaid.map((f) => f.component))) if (excused.has(`${label}/${c}`)) lines.push(`  the Reading trailer of ${name}/${c} ${RULES_ALONE}`);
     if (unsaid.length) lines.push(`  the trailer, where each is meant: Reading: ${[...new Set(unsaid.map((f) => `${name}/${f.component}`))].join(', ')}: <why>`);
     lines.push(...h.lines);
-    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
+    return { judged: true, failed: unsaid.length > 0 || h.unexcused > 0 || q.failed || under, skipped: skipped || q.unjudged > 0, slow: machineLost || q.owed, browserSkip, unjudgedComponents: unjudgedComponents + q.unjudged, lines };
   }
 }
 
@@ -937,8 +948,9 @@ export const OUTSIDE_LEG = 'self';
 /* One outside library's whole budget, the copy's re-derive and both its eval runs: TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S,
    and never past what is left of the step's own ceiling (stepLeftMs): the deadline judgeOutside sets. */
 export const OUTSIDE_TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S) || 1800;
-// the time kept back from an outside leg for the round that judges it (readOutside), at most a fifth of what is left
-const ROUND_RESERVE_MS = 120000;
+// 2026-12-26: the time kept back from an outside leg for the round that judges it (readOutside), its page reading with it (pageUntil), at
+// most a third of what is left
+const ROUND_RESERVE_MS = 600000;
 /* The newest line of `leg` per set in a ledger's text: { panel, 'held-out' }, each a line or absent. With `onBase`
    (commit → bool), only a line a whole, judged round wrote on the base, as eval.mjs figmaBase takes a Figma round's: a
    branch's or a trial's line, a part of the set (`partial`), one whose flips went unjudged, or one holding stale readings
@@ -952,7 +964,7 @@ export function lastBySet(text, { leg = OUTSIDE_LEG, onBase = null } = {}) {
     if (onBase && (o.partial || o.unjudged || (o.stale > 0 && !o.at) || !o.commit || !onBase(o.commit))) continue;
     last[o.set || 'panel'] = o;
   }
-  if (leg === OUTSIDE_LEG) for (const [set, l] of Object.entries(lastBySet(text, { leg: 'a11y', onBase }))) if (last[set] && l.quality) last[set] = { ...last[set], a11y: { commit: l.commit, quality: l.quality, rules: l.rules, notRun: l.notRun } };
+  if (leg === OUTSIDE_LEG) for (const [set, l] of Object.entries(lastBySet(text, { leg: 'a11y', onBase }))) if (last[set] && l.quality) last[set] = { ...last[set], a11y: { commit: l.commit, quality: l.quality, rules: l.rules, notRun: l.notRun, again: l.again, bytes: l.bytes, contracts: l.contracts, inputs: l.inputs, generator: l.generator } };
   return last;
 }
 /* What a change says of the held-out falls it means: each `Reading-held-out: <library>: <n>: <why>` trailer since the
@@ -974,11 +986,22 @@ export function heldCountExcuses(repo, base) {
    did not, there or at all, which says nothing of what main holds. An accessibility rule is in no `rules`: always held. Pure. */
 const ranOn = (side, c, r) => ((side || {}).rules || []).includes(r) && !(((side || {}).notRun || {})[c] || []).includes(r);
 const unheldRule = (base, now) => (c, r) => ((now || {}).rules || []).includes(r) && !ranOn(base, c, r);
-/* The components `cs` a gate ran on at the base and not by this change, and those the other way: [lost, fresh], each
-   { rule: n }. A finding gone because its gate stopped running is no fix. Pure. */
-const gateMoves = (base, now, cs) => [[base, now], [now, base]].map(([a, b]) => { const by = {}; for (const c of cs) for (const r of (a || {}).rules || []) if (ranOn(a, c, r) && !ranOn(b, c, r)) by[r] = (by[r] || 0) + 1; return by; });
-const gateLines = (at, base, now, cs) => { const [lost, fresh] = gateMoves(base, now, cs), said = (by) => Object.entries(by).map(([r, n]) => `${r} on ${n}`).join(', ');
-  return { lost: Object.keys(lost).length > 0, lines: [...(Object.keys(lost).length ? [`skip: ${at}: gate(s) that ran at the base and not on this change, so not judged: ${said(lost)}`] : []), ...(Object.keys(fresh).length ? [`${at}: gate(s) the base did not run: nothing to hold them to: ${said(fresh)}`] : [])] }; };
+/* The components `cs` a gate ran on at the base and not by this change, those the other way, and those either side could
+   not run on for a reason of that one run (`again`, ships.mjs onLand), where the base would else hold them to it: [lost, fresh, open:
+   this change's, dark: the base's, neither: run on neither side], each { rule: n }. A finding gone because its gate stopped running is no fix, and one new where the base's page broke is not
+   known to be new. What is `open` is owed: the next land judges it, from this base. So is what is `dark` where that land reads the base anew;
+   a base read from a ledger's line (`kept`) stays as it is until that line is read again. Pure. */
+const gateMoves = (base, now, cs) => {
+  const [lost, fresh, open, dark, neither] = [{}, {}, {}, {}, {}], add = (by, r) => { by[r] = (by[r] || 0) + 1; }, broke = (side, c, r) => (((side || {}).again || {})[c] || []).includes(r);
+  for (const c of cs) for (const r of new Set([...((base || {}).rules || []), ...((now || {}).rules || [])])) {
+    const was = ranOn(base, c, r), is = ranOn(now, c, r);
+    if (was && is) continue;
+    if (!is && broke(now, c, r) && ((base || {}).rules || []).includes(r)) add(open, r); else if (!was && broke(base, c, r)) add(dark, r); else if (was) add(lost, r); else if (is) add(fresh, r); else add(neither, r);
+  }
+  return [lost, fresh, open, dark, neither];
+};
+const gateLines = (at, base, now, cs, kept = false) => { const [lost, fresh, open, dark, neither] = gateMoves(base, now, cs), said = (by) => Object.entries(by).map(([r, n]) => `${r} on ${n}`).join(', ');
+  return { unjudged: some(lost) || some(open) || some(dark), owed: some(open) || (!kept && some(dark)), lines: [...(some(lost) ? [`skip: ${at}: gate(s) that ran at the base and not on this change, so not judged: ${said(lost)}`] : []), ...(some(open) ? [`skip: ${at}: gate(s) a reading could not run that once (its time, or a page that broke), so not judged, and owed: ${said(open)}`] : []), ...(some(dark) ? [`skip: ${at}: gate(s) the base's reading could not run that once (its time, or a page that broke), so not judged, ${kept ? "main's, re-read owed (eval.mjs --refresh, then --diff --round)" : 'and owed'}: ${said(dark)}`] : []), ...(some(fresh) ? [`${at}: gate(s) the base did not run: nothing to hold them to: ${said(fresh)}`] : []), ...(some(neither) ? [`${at}: gate(s) run on neither side, so not judged: ${said(neither)}`] : [])] }; };
 /* What an accessibility line's `quality` ({ component: { rule: count } }, eval-report.mjs qualityLines) reads worse than
    the base's: a rule the base has none of, or more of one. A component only one side read is told apart, neither better nor
    worse. `unheld(component, rule)` leaves out a rule the base never ran there (unheldRule). → { worse: { component: { rule: [was, now] } }, onlyBase: [component], onlyNow: [component] }. Pure. */
@@ -1009,20 +1032,27 @@ function rulesMeant(said, rules) {
 const rowMeant = (said) => String(said || '').split('\n').map((x) => x.trim()).filter((x) => x && !/^[^\s,]+(?:,\s*[^\s,]+)*\s*(?::|$)/.test(x)).join('; ') || null;
 const RULES_ALONE = 'names accessibility rules alone (<rule>[, …]: <why>), which excuses no reading that moved: write a why that is of the reading, in words, with no "<word>: " before it';
 const rulesOf = (worse, cs) => [...new Set(cs.flatMap((c) => Object.keys(worse[c])))].sort();
+/* A private project's sizes, this change beside its base (static-gates.mjs sizeLines): the components it was tuned on by
+   name, then the held-out ones with none. Where this change read no size at all, that is said. Pure; no part of what fails. */
+export function privateSizes(name, base, now, held = []) {
+  if (!now) return [`${name}: self: size: no size was read on this change, so none is shown`];
+  const out = new Set(held), cut = (o, on) => o && Object.fromEntries(Object.entries(o).filter(([c]) => out.has(c) === on)), side = (x, on) => x && { ...x, bytes: cut(x.bytes, on) }; // (the contracts whole: one of the other set may be the cause)
+  return [false, ...(held.length ? [true] : [])].flatMap((on) => sizeLines(`${name}: self${on ? ': held-out' : ''}`, side(base, on), side(now, on), { named: !on }));
+}
 /* A private project's accessibility on its self leg, held to its base's by component and rule (qualityWorse), as an
    outside library's is: the counts say nothing of it. `base`, `now`: { component: { rule: n } }, none where that side judged
    none. A base that judged none holds this change to nothing, said. `counted`: the components this change's self leg
    counted; one it did not is the counts' own to judge (a fall, a gap, stale), never said twice; one it did and neither side judged is said. `excusedFor(component)`:
    its Reading trailer's why, which excuses it only where it names each rule worse (rulesMeant). A held-out one is counted,
    never named, and excused where the project's Reading-held-out trailer (`heldExcuse`, { n, why }) states that count and
-   names the rules. { failed, unjudged, lines }. Pure. Tested by test-reading-gate.mjs. */
+   names the rules. { failed, unjudged, owed: whether a gate could not run that once, lines }. Pure. Tested by test-reading-gate.mjs. */
 export function judgeQuality(name, base, now, { counted, held = [], excusedFor = () => undefined, heldExcuse, gates = {} } = {}) {
-  const some = (o) => !!o && Object.keys(o).length > 0, lines = [], hs = new Set(held);
+  const lines = [], hs = new Set(held);
   const saidOf = (cs) => [...cs.filter((c) => !hs.has(c)), ...(cs.some((c) => hs.has(c)) ? [`${cs.filter((c) => hs.has(c)).length} held-out`] : [])].join(', ');
   // (counted on this change and judged on neither side, as a reading with no accessibility part: said, never a pass)
   const neither = [...(counted || [])].filter((c) => !Object.hasOwn(base || {}, c) && !Object.hasOwn(now || {}, c)).sort();
   if (neither.length) lines.push(`${name}: self: ${neither.length} component(s) not judged on accessibility on either side: ${saidOf(neither)}`);
-  if (!some(base)) { if (some(now)) lines.push(`${name}: self: accessibility judged on this change alone, the base judged none: nothing to hold it to`); return { failed: false, unjudged: 0, lines }; }
+  if (!some(base)) { if (some(now)) lines.push(`${name}: self: accessibility judged on this change alone, the base judged none: nothing to hold it to`); return { failed: false, unjudged: 0, owed: false, lines }; }
   const { worse, onlyBase, onlyNow } = qualityWorse(base, now || {}, unheldRule(gates.base, gates.now)), moved = gateLines(`${name}: self`, gates.base, gates.now, Object.keys(now || {}).filter((c) => Object.hasOwn(base, c))), lost = onlyBase.filter((c) => !counted || counted.has(c));
   lines.push(...moved.lines);
   if (lost.length) lines.push(`skip: ${name}: self: ${lost.length} component(s) judged on accessibility at the base and not judged on accessibility by this change: ${saidOf(lost)}`);
@@ -1034,34 +1064,38 @@ export function judgeQuality(name, base, now, { counted, held = [], excusedFor =
   if (hidden) lines.push(`${name}: self: ${hidden} held-out component(s) worse on accessibility${hiddenMeant ? `, as the change says: ${hiddenMeant}` : `; the trailer, where it is meant: Reading-held-out: ${name}: ${hidden}: ${rules.join(', ')}: <why>`}`);
   const both = Object.keys(base).length - onlyBase.length;
   if (!all.length && both) lines.push(`${name}: self: no component worse on accessibility than at the base (${both} held to it)`);
-  return { failed: unsaid.length > 0 || (hidden > 0 && !hiddenMeant), unjudged: lost.length + (moved.lost ? 1 : 0), lines };
+  return { failed: unsaid.length > 0 || (hidden > 0 && !hiddenMeant), unjudged: lost.length + (moved.unjudged ? 1 : 0), owed: moved.owed, lines };
 }
 /* A set's accessibility, held to its base line's and, where the base was read again (`again`), to the higher of the two
    counts, so a finding main already holds is main's. A component the change's side could not read is left out (`broke`),
    as a stale one is from its line. A component read on the change's side and judged on neither is said, never a pass.
    → { worse: { component: "rule was → now, …" }, rules: { component: { rule: [was, now] } }, told: whether the base read again
-   judged that component, lines, skipped }. Pure. */
+   ran a rule that component is worse on, lines, skipped, owed }. Pure. */
 function qualityFalls(name, set, was, now, again) {
-  const out = { worse: {}, rules: {}, told: () => false, lines: [], skipped: false }, base = was.a11y?.quality, mine = now.a11y?.quality;
+  const out = { worse: {}, rules: {}, told: () => false, lines: [], skipped: false, owed: false }, base = was.a11y?.quality, mine = now.a11y?.quality;
   const names = (cs) => (set === 'panel' ? `: ${cs.join(', ')}` : '');
   if (!base && !mine) { out.lines.push(`outside: ${name}: ${set}: not judged on accessibility: no accessibility line on the base nor on the copy`); return out; }
+  // (each large change of size with its cause: said, and no part of what fails or skips)
+  if (mine) out.lines.push(...sizeLines(`outside: ${name}: ${set}`, was.a11y, now.a11y, { named: set === 'panel' }));
   if (!base) { out.lines.push(`outside: ${name}: ${set}: an accessibility line on the change's side alone, none on the base: nothing to hold it to`); return out; }
   if (!mine) { out.skipped = true; out.lines.push(`skip: outside: ${name}: its ${set} set's accessibility line was not written on the copy: not judged`); return out; }
   const read = Object.fromEntries(Object.entries(mine).filter(([c]) => !(now.broke || []).includes(c))), first = qualityWorse(base, read, unheldRule(was.a11y, now.a11y)), more = again?.a11y?.quality;
   const since = String(was.a11y.commit || '').slice(0, 9) || 'no commit';
-  out.told = (c) => !!more && Object.hasOwn(more, c);
+  const both = (c) => !!more && Object.hasOwn(more, c);
   if (again && !more && Object.keys(first.worse).length) out.lines.push(`outside: ${name}: ${set}: no accessibility line on the base read again: held to the ledger's, ${since}, alone`);
-  const high = (c) => (out.told(c) ? Object.fromEntries([...new Set([...Object.keys(base[c]), ...Object.keys(more[c])])].map((r) => [r, Math.max(base[c][r] || 0, more[c][r] || 0)])) : base[c]);
+  const high = (c) => (both(c) ? Object.fromEntries([...new Set([...Object.keys(base[c]), ...Object.keys(more[c])])].map((r) => [r, Math.max(base[c][r] || 0, more[c][r] || 0)])) : base[c]);
   const { worse } = qualityWorse(Object.fromEntries(Object.keys(base).map((c) => [c, high(c)])), read, unheldRule(was.a11y, now.a11y));
-  const moved = gateLines(`outside: ${name}: ${set}`, was.a11y, now.a11y, Object.keys(read).filter((c) => Object.hasOwn(base, c)));
-  out.lines.push(...moved.lines); if (moved.lost) out.skipped = true;
+  const moved = gateLines(`outside: ${name}: ${set}`, was.a11y, now.a11y, Object.keys(read).filter((c) => Object.hasOwn(base, c)), true);
+  out.lines.push(...moved.lines); if (moved.unjudged) out.skipped = true; out.owed = moved.owed;
   const mains = Object.keys(first.worse).filter((c) => !worse[c]);
-  if (mains.length) out.lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already worse on main on accessibility since ${since}: main's, re-read owed (eval.mjs --refresh)${names(mains)}`);
+  if (mains.length) out.lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already worse on main on accessibility since ${since}: main's, re-read owed (eval.mjs --refresh, then --diff --round)${names(mains)}`);
   if (first.onlyBase.length) { out.skipped = true; out.lines.push(`skip: outside: ${name}: ${first.onlyBase.length} ${set} component(s) read for accessibility at ${since} and not on the copy: not judged${names(first.onlyBase)}`); }
   if (first.onlyNow.length) out.lines.push(`outside: ${name}: ${first.onlyNow.length} ${set} component(s) read for accessibility on the copy and not at ${since}: nothing to hold them to${names(first.onlyNow)}`);
   const neither = [...new Set([...(now.sameSet || []), ...Object.keys(now.read || {})])].filter((c) => !Object.hasOwn(base, c) && !Object.hasOwn(mine, c)).sort(), compared = Object.keys(read).filter((c) => Object.hasOwn(base, c)).length;
   if (neither.length) out.lines.push(`outside: ${name}: ${neither.length} ${set} component(s) not judged on accessibility on either side${names(neither)}`);
   out.rules = worse;
+  // (a rule the base read again did not run is not told by it, whatever else it ran)
+  out.told = (c) => both(c) && Object.keys(worse[c] || {}).some((r) => !unheldRule(again.a11y, now.a11y)(c, r));
   for (const [c, rules] of Object.entries(worse)) out.worse[c] = Object.entries(rules).map(([r, [a, b]]) => `${r} ${a} → ${b}`).join(', ');
   if (!Object.keys(worse).length && compared) out.lines.push(`outside: ${name}: ${set}: no component worse on accessibility than at ${since} (${compared} held to it)`);
   out.at = `the ledger's last accessibility line on the base, ${since}${more ? ', and the base read again' : ''}`;
@@ -1075,21 +1109,21 @@ function qualityFalls(name, set, was, now, again) {
    already moved on main, whatever moved it (a reader commit since that line, the library's data retaken), said as
    main's and never the change's; one the base could not read (its line's `broke`) tells nothing, a timeout there as
    likely as a break: said, and held to the ledger's line, never excused; the change is held to what is the same in both (report 71729e4e: carbon's four falls
-   halved two batches, the move main's own). `onBase` is taken only as baseUsable passes it. { lines, failed, skipped,
+   halved two batches, the move main's own). `onBase` is taken only as baseUsable passes it. { lines, failed, skipped, owed: whether a gate could not run on the change's side that once,
    open: the falls no trailer excuses, said, broken: whether one of them could not be read at all, or was left by a leg that stopped itself,
    whole: whether a fall there is told, not left open by a leg cut for its time,
    falls: how many fell, excused or not, so a held-out trailer's count is held to the count that fell against the base
    read again, never the ledger's }. Pure. */
 export function outsideFalls(name, last, now, excused = new Map(), heldExcused = new Map(), onBase = null) {
   const lines = [];
-  let failed = false, skipped = false, falls = 0, broken = false, whole = false;
+  let failed = false, skipped = false, owed = false, falls = 0, broken = false, whole = false;
   const open = [];
   for (const set of ['panel', 'held-out']) {
     if (!last[set]) { if (now[set]?.late) skipped = true; if (now[set]) lines.push(`outside: ${name}: ${set}: not judged: ${now[set].sameSet?.length || 0} the same on the copy, no ${OUTSIDE_LEG} line on the base: nothing to hold it to`); continue; }
     if (!now[set]) { lines.push(`skip: outside: ${name}: its ${set} set's ${OUTSIDE_LEG} line was not written on the copy: not judged`); skipped = true; continue; }
     const since = String(last[set].commit || '').slice(0, 9) || 'no commit';
     const b = onBase && onBase[set] ? new Set([...onBase[set].sameSet, ...(onBase[set].broke || [])]) : null, ref = b ? last[set].sameSet.filter((c) => b.has(c)) : last[set].sameSet;
-    if (b) { const mains = last[set].sameSet.filter((c) => !b.has(c)); if (mains.length) lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already moved on main since ${since}: main's, re-read owed (eval.mjs --refresh)${set === 'panel' ? `: ${mains.join(', ')}` : ''}`); }
+    if (b) { const mains = last[set].sameSet.filter((c) => !b.has(c)); if (mains.length) lines.push(`outside: ${name}: ${mains.length} ${set} component(s) already moved on main since ${since}: main's, re-read owed (eval.mjs --refresh, then --diff --round)${set === 'panel' ? `: ${mains.join(', ')}` : ''}`); }
     const dark = b ? last[set].sameSet.filter((c) => (onBase[set].broke || []).includes(c)) : [];
     if (dark.length) lines.push(`outside: ${name}: ${dark.length} ${set} component(s) not read on the base${set === 'panel' ? `: ${dark.join(', ')}` : ''}`);
     // (a reading stopped for its time, `cut`: a component it did not get to, its reading an older one's or none, is
@@ -1100,7 +1134,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     else if (unread.length) { skipped = true; lines.push(`skip: outside: ${name}: ${unread.length} ${set} component(s) not read in its ${now[set].cut}: not judged${set === 'panel' ? `: ${unread.join(', ')}` : ''}`); }
     const fell = ref.filter((c) => (!has.has(c) || (now[set].broke || []).includes(c)) && !unread.includes(c));
     const q = qualityFalls(name, set, last[set], now[set], onBase && onBase[set]), worse = Object.keys(q.worse), lost = [...new Set([...fell, ...worse])];
-    lines.push(...q.lines); if (q.skipped) skipped = true;
+    lines.push(...q.lines); if (q.skipped) skipped = true; if (q.owed) owed = true;
     falls += lost.length;
     // (a fall no trailer excuses: said for judgeFalls, the panel's named; `broken` where one could not be read at all, `whole` where
     // the set it fell in was read whole, by a leg that stopped itself, or where the base read one of them)
@@ -1133,7 +1167,7 @@ export function outsideFalls(name, last, now, excused = new Map(), heldExcused =
     if (under.failed) { failed = whole = true; open.push(`its ${kept} share, under the bar`); }
     if (!fell.length) lines.push(`outside: ${name}: ${set}: ${ref.length - unread.length} the same, as at ${at}`);
   }
-  return { lines, failed, skipped, falls, open, broken, whole };
+  return { lines, failed, skipped, owed, falls, open, broken, whole };
 }
 /* Why a base reading's lines (`b`, the base's own eval.mjs on a copy) cannot excuse a fall against the ledger's lines
    (`last`), or null: each set the ledger holds must have a line that is whole and judged, as lastBySet takes a base line
@@ -1189,6 +1223,9 @@ export function takeBase(repo, base, to) {
   execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' }); // not-shared: into `to`, the caller's temp folder
   fs.mkdirSync(to); // not-shared: the caller's temp folder
   execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
+  // (TypeScript is installed there, in no commit: with none the base's types would never be checked, and nothing held to them)
+  const packages = path.join(repo, 'tools', 'tokens', 'node_modules'), at = path.join(to, 'tools', 'tokens');
+  if (fs.existsSync(packages) && fs.existsSync(at)) fs.symlinkSync(fs.realpathSync(packages), path.join(at, 'node_modules')); // not-shared: the caller's temp folder
   return path.join(to, 'tools');
 }
 /* The data files a reading can open by path, which no import names: under every tool folder `code` runs from and the
@@ -1271,7 +1308,7 @@ async function readOutsideAs(env, text, evalFile, label, ledger, { left, budget,
   let read = true, cut = false, broke = [], lost = {}, stopped = false, again = null, slow = false;
   const leg = [`--${OUTSIDE_LEG}`, '--panel', '--held-out', '--jobs', String(JOBS())];
   for (const args of [leg, ['--panel', '--held-out', '--diff', '--round']]) {
-    const r = await run([evalFile, '--project', label, ...args], { env, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 5)) : left() });
+    const r = await run([evalFile, '--project', label, ...args], { env: { ...env, TOOLKIT_PAGE_UNTIL: String(pageUntil(left())) }, timeout: args === leg && !whole ? Math.max(1, left() - Math.min(ROUND_RESERVE_MS, left() / 3)) : left() });
     slow ||= r.over;
     if (args === leg) { const said = r.over ? r.before : r.stdout; const n = notReadIn(said); lost = n.lost; broke = [...n.broke, ...Object.keys(lost)]; again = unopened(Object.values(lost)[0]); stopped = stoppedItself(said); if (stopped) cut = 'reading, which stopped itself after three failures in a row'; }
     if (r.over && args === leg && !whole) { read = false; cut ||= budget; continue; }
@@ -1328,7 +1365,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     if (d.error) return skip(`its copy could not be re-derived as the land will: ${d.error}${d.again === 'slow' ? ` (${NOT_COMPARED})` : ''}`, unfinished(d));
     if (d.folders.length) { const hs = new Set(held), n = d.folders.filter((f) => hs.has(f)).length; say(`outside: ${h.name}: re-derived on its copy: ${[...d.folders.filter((f) => !hs.has(f)), ...(n ? [`${n} held-out`] : [])].join(', ')}`); }
     // (kept by every input, byte for byte: outsideParts; a miss reads in full)
-    const keyOf = (code, copy) => outsideParts({ label: h.name, code, copy, last, held });
+    const types = typesAt(c.root, h.name), keyOf = (code, copy) => outsideParts({ label: h.name, code, copy, last, held, types });
     // (a reading that opened a file its key leaves out is not kept, and says so: that key would hide the file's next move)
     const covered = (side, code) => (r) => {
       const more = r.whole && !r.error ? unkeyed(r.opened, code) : [];
@@ -1376,7 +1413,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
     const r = await judgeFalls(h.name, without(last, (l) => ({ ...l, sameSet: l.sameSet.filter((c) => !lostOf.has(c)) })), without(head.now, (l) => ({ ...l, lost: true })), { excused: excusedOf(root), heldExcused, readBase: base_ });
     for (const l of r.lines) say(l);
     say(`outside: ${h.name}: read in ${((Date.now() - t) / 1000).toFixed(0)}s`);
-    out.failed = r.failed; out.read = true; out.slow = gone.length > 0 || !!(r.skipped && (head.slow || r.slow));
+    out.failed = r.failed; out.read = true; out.slow = gone.length > 0 || r.owed || !!(r.skipped && (head.slow || r.slow));
     if (r.skipped || gone.length) out.skipped = 1; else out.judged = 1;
     return out;
   } catch (e) { return skip(`it could not be copied or read (${sentence(e.message)})`, !!faultIn(e)); } finally { fs.rmSync(into, { recursive: true, force: true }); }

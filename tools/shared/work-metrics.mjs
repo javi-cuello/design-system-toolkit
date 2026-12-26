@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 import { GAP, groupLands } from './land-gap.mjs';
 import { answer } from './output.mjs';
+import { landedCounts } from './land-counts.mjs';
 export { GAP };
 const git = (dir, ...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 5000 }).stdout || '';
 export const historyFile = (main) => path.join(git(main, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(), 'land-history.jsonl');
@@ -32,7 +33,8 @@ export const REVIEW = /\breview\b/i;
 
 /* One line per queue outcome (landed, red, refused), with what git says of the branch at that moment, the session that
    asked and, for a red, the checks that failed (S78: 130 of 650 lands were red and nothing said on what). A red of the
-   quick check before the queue is `quick`: no attempt and no red land, but its checks are counted with the others. */
+   quick check before the queue is `quick`: no attempt and no red land, but its checks are counted with the others.
+   `b.landed`: of one landed, the commit its land checked and pushed. */
 export function record(main, b, outcome, file = historyFile(main), times = {}) {
   const base = git(main, 'merge-base', 'origin/main', b.sha).trim();
   const log = base ? git(main, 'log', '--format=%at%x09%s', `${base}..${b.sha}`).split('\n').filter(Boolean) : [];
@@ -44,7 +46,8 @@ export function record(main, b, outcome, file = historyFile(main), times = {}) {
     // when it was queued and how long the step deciding it held the lock, in seconds (lines before 2026-12-05 lack both)
     queued: times.queued ?? null, held: times.held ?? null, step: times.step ?? null, checked: times.checked ?? null,
     session: (b.session === undefined ? process.env.CLAUDE_CODE_SESSION_ID : b.session) || null, // (the one that queued it, none where a person's shell did: another session's land may decide it)
-    ...(times.failed?.length && { failed: times.failed }) };
+    ...(times.failed?.length && { failed: times.failed }),
+    ...(outcome === 'landed' && { counts: landedCounts(main, b.landed) }) };
   fs.appendFileSync(file, JSON.stringify(entry) + '\n');
   return entry;
 }

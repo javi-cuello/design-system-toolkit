@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { PARTS, THEMES, bareOf, count, drawnApart, judged, libraryOf, logicalOf, readAtOnce, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
+import { PARTS, THEMES, bareOf, count, drawnApart, judged, libraryOf, logicalOf, namerOf, readAtOnce, reading, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
 import * as ships from './ships.mjs';
 import { INDEX, contentFrom, contentJson, htmlContent, indexCut } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
@@ -16,11 +16,14 @@ import * as markup from './to-markup.mjs';
 import * as code from './to-code.mjs';
 import * as layers from './layers.mjs';
 import * as official from './official.mjs';
-import { cssName } from '../tokens/names.mjs';
 import { attach, findChrome, launch, navigate, newPage, viewport } from '../shared/cdp.mjs';
 import { readAx } from '../parity/ax.mjs';
 import { ok, same, passed } from '../shared/fixtures/checks.mjs';
 import { heard } from './fixtures/cases.mjs';
+import * as gates from './static-gates.mjs';
+import * as site from './site.mjs';
+import * as names from '../tokens/names.mjs';
+const cssName = (_, name) => names.cssName('', name);
 
 console.error = () => {};
 const OWN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), SAMPLE = 'tools/contract-editor/sample';
@@ -53,6 +56,17 @@ for (const part of ['audits', 'published']) {
   ok('…and that one is said beside it as not measured, by name, with its reason', said.length === 1 && /^not measured: 1 of 3 for keyboard \(button\): no keyboard and focus script for button: /.test(said[0]), said);
   let none = ''; try { judged('keyboard', { L, read: read({ 'option-row': ['option'], 'search-input': ['searchbox'] }), say: () => {} }); } catch (e) { none = e.message; }
   ok('…and with nothing else to judge there is no number', /^not measurable here: no keyboard and focus script for button: /.test(none), none);
+}
+{ // a size is shown for every component and held to nothing: bad is one with none
+  const c = (folder) => ({ component: folder, folder, props: {}, anatomy: {} }), L = { library: { card: c('card'), chip: c('chip') }, fileOf: (f) => `/${f}/contract.json` }, said = [];
+  const made = { contracts: Object.fromEntries(['card', 'chip'].map((f) => [gates.folderKey(f), 'k'])), inputs: 'i', generator: 'g' }, faults = (st, more = made) => judged('bytes', { L, G: { gates }, sized: { st, line: { bytes: st.bytes, ...more } }, say: said.push.bind(said), once: ships.onceOf() });
+  const sized = (st, more) => faults(st, more).map((i) => i.bad), both = { bytes: { card: { sheet: 7, markup: 1 }, chip: { sheet: 5, markup: 2 } }, notJudged: {} };
+  same('bytes: one with no size is bad, however large the others are', sized({ bytes: { card: { sheet: 1e9, markup: 1 } }, notJudged: { chip: 'no such part' } }), [0, 1]);
+  // (2026-12-24: the part counted a component whose size exists, where a reading's lines would show its change with no cause)
+  same('bytes: one whose change would be shown with no cause is bad: nothing kept to tell it by, its own contract, or the generator', [sized(both, { contracts: undefined }), sized(both, { ...made, contracts: { [gates.folderKey('card')]: 'k' } }), sized(both, { ...made, generator: null })], [[1, 1], [0, 1], [1, 1]]);
+  ok('…with what the line would say', /no cause: its cause is not known/.test(faults(both, { ...made, generator: null })[0].why[0]), faults(both, { ...made, generator: null }));
+  said.length = 0; sized(both);
+  ok('…and it says one total, naming no component: a held-out one is among them', said.length > 0 && said.every((l) => l === 'ships: 2 component(s) sized: 12 bytes of sheet, 3 of markup'), said);
 }
 { // the sample shipped by the project commands of the tree judged, then by one whose command writes one file a byte off
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-tree-')), said = [], bad = async (say) => (await count('shipped', root, { say })).filter((i) => i.bad).map((i) => i.why);
@@ -353,5 +367,71 @@ else {
   ok('a theme writes a token that points into it at its own value, and moves it', at('Dark').includes(`${p}: #000000;`) && at('Light').includes(`${p}: #ffffff;`) && apartOf(t, 'Part/x').map((x) => x.name).join() === 'Dark,Light', at('Dark'));
   const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { fill: 'Part/x' } } } } };
   ok('a raw colour equal to what a pointed token is in any mode is one it names', unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G).some((x) => JSON.stringify(x).includes('Part/x')), JSON.stringify(unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G))); }
+/* ── the parts a land holds, read in Chrome on a project of this library's own (onLand): each fault is counted on its
+   component under its own rule, and what cannot be read is not run, never a pass ── */
+if (fs.existsSync(findChrome())) {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-land-')), own = path.join(root, 'made'), KEY = 'MadeLibraryKey0000001', projects = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const { jsonBlock: block } = createRequire(import.meta.url)('../snapshot/projects.cjs'), asked = ['graphic-bubble', 'tag'], kept = () => fs.readdirSync(path.join(locks, 'read-cache/ships')).length;
+  process.env.TOOLKIT_PROJECTS_ROOT = root;
+  const fresh = (components = {}) => {
+    fs.rmSync(own, { recursive: true, force: true }); fs.mkdirSync(path.join(own, 'figma-design-system'), { recursive: true });
+    for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(OWN, SAMPLE, f), path.join(own, f), { recursive: true });
+    fs.writeFileSync(path.join(own, 'snapshot.config.json'), JSON.stringify({ toolkit: OWN, project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(own, 'figma-design-system/design-system-context.md'), `# made\n\n${block('snapshot-routing', { repo: own, files: { library: [{ key: KEY, id: KEY, roles: ['components', 'tokens'] }] } })}\n${block('audit-settings', { libraries: { [KEY]: { components: { pageSurfaces: ['Color/Background/surface'], ...components } } } })}`);
+  };
+  const json = (f, change) => { const at = path.join(own, f), d = JSON.parse(fs.readFileSync(at, 'utf8')); change(d); fs.writeFileSync(at, JSON.stringify(d)); }, contract = (f, change) => json(`components/${f}/contract.json`, change);
+  const land = async (more) => { const { staticOfProject } = gates, st = await staticOfProject(projects.layout(null, 'made'), asked, more); return { ships: Object.fromEntries(asked.map((f) => [f, Object.fromEntries(Object.entries(st.quality[f] || {}).filter(([r]) => r.startsWith('ships:')))])), notRun: Object.fromEntries(asked.map((f) => [f, (st.notRun[f] || []).filter((r) => r.startsWith('ships:'))])), why: st.why }; };
+  try {
+    fresh(); const clean = await land();
+    same('a land: each part runs on every component asked, the ground its library states under it', clean.notRun, { 'graphic-bubble': [], tag: [] });
+    for (const [part, on, plant] of [
+      ['content', 'graphic-bubble', () => fresh({ elements: { 'Graphic/bubble': 'summary' } })],
+      ['types', 'tag', () => { fresh(); contract('tag', (d) => { d.props.tone.default = 'huge'; }); }],
+      ['contrast', 'tag', () => { fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Border/default'; }); }],
+      ['sideways', 'graphic-bubble', () => { fresh(); contract('graphic-bubble', (d) => { d.anatomy.root.width = 'Size/wide'; }); json('tokens.json', (d) => { d.collections.Dimension.values.Default['Size/wide'] = 400; }); }],
+      ['mirrored', 'tag', () => { fresh(); contract('tag', (d) => { d.anatomy.label.textAlign = 'left'; }); }],
+    ]) {
+      plant(); const now = await land(), more = asked.filter((f) => (now.ships[f][`ships:${part}`] || 0) > (clean.ships[f][`ships:${part}`] || 0));
+      same(`a land: ${part} is counted worse on the component made worse, and on it alone`, [more, now.notRun], [[on], clean.notRun]);
+    }
+    fresh({ pageSurfaces: undefined }); const bare = await land();
+    ok('a land: with no ground stated contrast is not run, with its reason, and nothing else is lost', asked.every((f) => bare.notRun[f].join() === 'ships:contrast') && /states no ground/.test(bare.why['ships:contrast'][0]), bare);
+    fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; }); const dark = await land();
+    ok('a land: a component not read is not run on it, never counted nor passed', dark.notRun.tag.join() === 'ships:content,ships:contrast,ships:sideways,ships:mirrored' && !Object.keys(dark.ships.tag).length && !dark.notRun['graphic-bubble'].length, dark);
+    fresh(); contract('tag', (d) => { d.anatomy.label.fontSize = 13; }); const was = kept(), twice = await Promise.all([0, 1].map(() => new Promise((done) => { const c = spawn(process.execPath, [path.join(OWN, 'tools/component-contract/static-gates.mjs'), '--project', 'made', ...asked], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.on('close', (code) => done([code, out])); })));
+    ok('two that ask the same at once say the same and make one reading', twice.every(([code]) => code === 0) && twice[0][1] === twice[1][1] && kept() === was + 1, [twice, was, kept()]);
+    { // (a reading cut for its time is said and never kept, so the next one reads it whole)
+      const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }, L = { ...(await libraryOf(OWN, K)), G: K, only: new Set(['tag']) }, had = kept(), cut = await reading(L, K, Infinity, Date.now() - 1), after = kept(), whole = await reading(L, K, Infinity);
+      ok('a reading cut for its time is said as not read, and not kept: the next reads it whole and keeps that', /ran out/.test(cut.components.tag.unread) && after === had && !whole.components.tag.unread && Object.keys(whole.components.tag.states).length > 0 && kept() === had + 1, [cut.components, had, after, kept()]);
+    }
+    { // (2026-12-26: a page that broke once was kept, so every land after was told its component could not be judged; and a
+      // knowledge page edited, which the markup is written from, left the reading of before in use)
+      const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }, L = { ...(await libraryOf(OWN, K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }), had = kept();
+      const broke = await reading({ ...L, library: { ...L.library }, drawn: { ...drawn, drawn: { ...drawn.drawn, tag: { ...drawn.drawn.tag, sheet: `${drawn.drawn.tag.sheet} ` } } } }, { ...K, markup: { ...markup, partSelector: () => 'no-such' }, site: { ...site, siteFiles: (...a) => Object.fromEntries(Object.entries(site.siteFiles(...a)).map(([f, x]) => [f, f === 'index.html' ? String(x).replace('</body>', '<script>addEventListener("load", () => setTimeout(() => { window.R = new Proxy({}, { get: () => () => { throw new Error("broke once"); } }); }))</script></body>') : x])) } }, 40);
+      ok('a reading with a state whose page broke is not kept, and says another may judge it', broke.components.tag.again === true && Object.values(broke.components.tag.states).some((s) => /broke once/.test(s.unread || '')) && kept() === had, [broke.components.tag, had, kept()]);
+      const asks = (n) => ({ ...K, code: { ...code, kindAsks: (c) => [code.kindAsks(c), n] } }), at = async (n) => { await reading({ ...L, library: { ...L.library } }, asks(n), 40); return kept(); };
+      same('…and one is kept apart for what each kind asks: a knowledge page edited is read again, and the same page is not', [await at(1), await at(2), await at(2)], [had + 1, had + 2, had + 2]);
+    }
+    { // (2026-12-24: a land drew the same components again for every reader of a batch, each time the whole library's keys worked out)
+      let draws = 0, handed = 0; const K = { markup, code, layers, official, names, projects, dir: path.join(OWN, 'tools/component-contract'), gates: { ...gates, drawnEach: (...a) => { draws++; return gates.drawnEach(...a); } }, site: { ...site, siteFiles: (l, o) => { handed += !!o.drawn; return site.siteFiles(l, o); } } };
+      fresh(); contract('tag', (d) => { d.anatomy.label.color = 'Color/Text/nowhere'; });
+      const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }), token = /var\((--[\w-]*nowhere)\)/.exec(drawn.drawn.tag.sheet)[1];
+      drawn.drawn['graphic-bubble'].sheet += `:root { ${token}: red; }`;
+      const r = await reading({ ...L, drawn }, K, Infinity);
+      same('a reading handed the drawings draws none again', [draws, handed], [0, 1]);
+      ok('…and a token only another batch\'s sheet defines is not defined on this one\'s page', /do not define/.test(r.components.tag.unread), r.components);
+    }
+    { // (a component handing its own hook on to one it places, `--its: var(--ours);`, left it unread: atlassian's checkbox)
+      const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') }; // (one contract a sheet: a reading is kept by its contract, whose sheet it is)
+      let nth = 0; const unread = async (css) => { fresh(); contract('tag', (d) => { d.anatomy.root.radius = 40 + nth++; }); const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, drawn = gates.drawnEach(L.library, { settingsOf: L.settingsOf }); drawn.drawn.tag.sheet += css; return (await reading({ ...L, drawn }, K, Infinity)).components.tag.unread || ''; };
+      ok('a hook read outright, or that nothing reads with a value to fall back on, is a token nothing defines', /do not define: --ours$/.test(await unread('.x { color: var(--ours); } .y { color: var(--ours, red); }')) && /do not define: --ours$/.test(await unread('.x { --its: var(--ours); }')));
+      same('…while one handed on whole to a placed component\'s may be unset: the placed one takes its own value', await unread('.x { --its: var(--ours); } .y { color: var(--ours, red); }'), '');
+    }
+    // (a library whose build keeps two collections' names apart: 2026-12-24, no component of one could be read, its
+    // tokens written by their bare names)
+    const named = namerOf({ library: { t: { folder: 't' } }, settingsOf: () => ({ prefixedTokens: ['look\0a.b', 'old\0a.b'] }) }, { names });
+    same('a token is written as the token build names it, with its collection where two hold its name apart, and one the build leaves out not at all', [named('Look', 'A/b'), named('Old', 'A/b'), named('Other', 'A/b'), named('Look', 'C/d')], [names.cssName('look', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), names.cssName('old', 'A/b', new Set(['look\0a.b', 'old\0a.b'])), null, names.cssName('', 'C/d')]);
+  } finally { delete process.env.TOOLKIT_PROJECTS_ROOT; fs.rmSync(root, { recursive: true, force: true }); }
+}
 passed();
 process.exit();

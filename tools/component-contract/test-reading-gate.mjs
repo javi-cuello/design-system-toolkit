@@ -97,7 +97,7 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const second = await readKept(outsideParts(base), read);
   ok('outside cache: a hit, every input the same, is reused unread', reads === 1 && second.kept && JSON.stringify(second.now) === JSON.stringify(first.now), [reads, second]);
   await readKept(outsideParts(base), async () => { reads++; return { error: 'broke' }; });
-  const moved = { label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, node: 'v0', system: 'other 1', env: { jobs: 1, readCache: '' } };
+  const moved = { label: 'other', code: { ...base.code, 'tools/component-contract/eval.mjs': 'a2' }, copy: 'c2', last: { panel: { sameSet: ['z'] } }, held: ['h', 'i'], runner: 'r2', chrome: 1, types: '1.0.0 1.0.0', node: 'v0', system: 'other 1', env: { jobs: 1, readCache: '' } };
   for (const [k, v] of Object.entries(moved)) ok(`outside cache: a moved ${k} moves the key`, outsideKey(outsideParts({ ...base, [k]: v })) !== outsideKey(outsideParts(base)));
   ok('outside cache: a failed reading is never kept', reads === 1);
   await readKept(outsideParts({ ...base, copy: 'part' }), async () => { reads++; return { now: { panel: { sameSet: [] } }, whole: false }; });
@@ -108,6 +108,12 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
     const stale = async () => { taken++; return { now: { panel: { sameSet: [], stale: 1, staleSet: ['x'] } }, whole: true }; };
     for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'stale' }), stale);
     ok('outside cache: a reading its round calls stale is never kept', taken === 2, [taken]);
+  }
+  { // (2026-12-26: its page broke that once: kept, every later land was told the same component could not be judged)
+    let taken = 0;
+    const broke = async () => { taken++; return { now: { panel: { sameSet: ['x'], a11y: { quality: { x: {} }, again: { x: ['ships:content'] } } } }, whole: true }; };
+    for (let i = 0; i < 2; i++) await readKept(outsideParts({ ...base, copy: 'broke' }), broke);
+    ok('outside cache: a reading another run may judge further is never kept', taken === 2, [taken]);
   }
   ok('outside cache: the Chrome major is in the key, as the counts\' is', outsideParts(base).chrome === chrome && outsideKey(outsideParts({ ...base, chrome: chrome + 1 })) !== outsideKey(outsideParts(base)));
   { // (a stand-in Chrome that fails its first call and gives its version at the second)
@@ -312,9 +318,11 @@ export const counts = () => ({});
   // (the rule of a fall stays eval.mjs's own: the stub hands on the real one's worseRows, kept beside it)
   fs.copyFileSync(evalFile, path.join(repo, 'tools', 'component-contract', 'eval-real.mjs'));
   // (the static gates stood in as accessibilityOf is: STATIC_BASE, STATIC_HEAD { component: { rule: n } }; a side given none ran none)
-  fs.writeFileSync(path.join(repo, 'tools', 'component-contract', 'static-gates.mjs'), `const got = process.env.TOOLKIT_PROJECTS_ROOT.endsWith('/head') ? process.env.STATIC_HEAD : process.env.STATIC_BASE;
+  fs.copyFileSync(path.join(repo, 'tools', 'component-contract', 'static-gates.mjs'), path.join(repo, 'tools', 'component-contract', 'static-gates-real.mjs')); // (what the gate says of sizes stays its own)
+  fs.writeFileSync(path.join(repo, 'tools', 'component-contract', 'static-gates.mjs'), `export { sizeLines, typescriptOf } from './static-gates-real.mjs';
+const got = (process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith('/head') ? process.env.STATIC_HEAD : process.env.STATIC_BASE;
 export const STATIC_RULES = got ? ['css:x'] : [];
-export async function staticOfProject(where, folders) { return { quality: Object.fromEntries(Object.entries(JSON.parse(got || '{}')).filter(([c]) => folders.includes(c))), notRun: {}, notJudged: {} }; }
+export async function staticOfProject(where, folders) { return { quality: Object.fromEntries(Object.entries(JSON.parse(got || '{}')).filter(([c]) => folders.includes(c))), notRun: {}, notJudged: {}, ...JSON.parse(((process.env.TOOLKIT_PROJECTS_ROOT || '').endsWith('/head') ? process.env.SIZES_HEAD : process.env.SIZES_BASE) || '{}') }; }
 `);
   const stub = (bias) => `import fs from 'node:fs';
 import path from 'node:path';
@@ -547,10 +555,28 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('private accessibility: the findings the base has pass, said', same.status === 0 && same.stdout.includes(`${p}: self: no component worse on accessibility than at the base (2 held to it)`), said(same));
     const gated = qg({ box: {} }, { box: {} }, { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: { 'css:x': 1 } }) }), first = qg({ box: {} }, { box: {} }, { STATIC_HEAD: q({ box: { 'css:x': 1 } }) });
     ok('private static gates: a finding the base has not is refused where the base ran the gate, and held to nothing, said, where it did not', gated.status === 1 && gated.stdout.includes('box: worse on accessibility (css:x 0 → 1)') && first.status === 0 && first.stdout.includes('gate(s) the base did not run: nothing to hold them to: css:x on 1'), said(gated) + said(first));
+    { // (S3's criterion bytes, in a private project's land too: judgeQuality said none, 2026-12-24)
+      const { folderKey: keyed } = await import('./static-gates.mjs'), made = (n, hash) => q({ bytes: { box: { sheet: n, markup: 1 } }, contracts: { [keyed('box')]: hash }, inputs: 'i', generator: 'g' }), clean = { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: {} }) };
+      const grown = qg({ box: {} }, { box: {} }, { ...clean, SIZES_BASE: made(10, 'k'), SIZES_HEAD: made(9999, 'k2') });
+      ok('private sizes: a sheet that grew is named with its cause and refuses nothing', grown.status === 0 && grown.stdout.includes(`${p}: self: size: box 10 → 9999 bytes of sheet, 1 → 1 of markup: its contract changed`), said(grown));
+      const kept = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}), ...clean });
+      ok('…and is said again from the counts kept', kept.status === 0 && /the base's counts reused, this change's counts reused/.test(kept.stdout) && kept.stdout.includes('size: box 10 → 9999'), said(kept));
+      const { privateSizes } = await import('./reading-gate.mjs'), { folderKey } = await import('./static-gates.mjs'), of = (n, h = 'k') => ({ bytes: { a: { sheet: n, markup: 1 }, h: { sheet: n, markup: 2 } }, contracts: { [folderKey('a')]: 'k', [folderKey('h')]: h }, inputs: 'i', generator: 'g' }), both = privateSizes('x', of(1), of(5, 'k2'), ['h']);
+      ok('private sizes: a held-out one is said and never named', both.length === 2 && both[0].startsWith('x: self: size: a 1 → 5') && both[1].startsWith('x: self: held-out: size: a held-out component 1 → 5'), both.join('\n'));
+      ok('private sizes: with no size read on this change, that is said', /^x: self: size: no size was read on this change/.test(privateSizes('x', of(1), null).join('\n')), privateSizes('x', of(1), null));
+      ok('…and its contract is told as a cause of the other set\'s, never the generator', both[0].endsWith(': another contract of its library changed') && both[1].endsWith(': its contract changed'), both.join('\n'));
+    }
     const swap = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
     ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: b: <why>`), said(swap));
     const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}) });
     ok('…and is refused again from the counts kept: the findings are kept with them', again.status === 1 && /the base's counts reused, this change's counts reused/.test(again.stdout) && again.stdout.includes('b 0 → 1'), said(again));
+    // (2026-12-26: a page that broke that once was kept, and its component made worse then landed as new)
+    const side = (r) => ({ STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: r }) }), once = q({ notRun: { box: ['css:x'] }, again: { box: ['css:x'] } }), brokeOn = (k, more) => qg({ box: {} }, { box: {} }, { ...side(k === 'BASE' ? { 'css:x': 1 } : {}), [`SIZES_${k}`]: once, ...wordsTo(`broke-${k}`), ...more }), onBase = brokeOn('BASE');
+    ok('private static gates: a base whose page broke that once is a skip and owed, never "the base did not run it"', onBase.status === 77 && /^skip: .*self: gate\(s\) the base's reading could not run that once .*and owed: css:x on 1$/m.test(onBase.stdout) && !/nothing to hold them to/.test(onBase.stdout) && owedIn('broke-BASE') === 'true', [said(onBase), owedIn('broke-BASE')]);
+    const next = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({ box: {} }), QUALITY_HEAD: q({ box: {} }), ...side({ 'css:x': 1 }) });
+    ok('…and is read again, not kept: the next land refuses what that one could not judge', next.status === 1 && next.stdout.includes('box: worse on accessibility (css:x 0 → 1)'), said(next));
+    const onHead = brokeOn('HEAD');
+    ok('…one that broke on this change is owed the same', onHead.status === 77 && owedIn('broke-HEAD') === 'true', [said(onHead), owedIn('broke-HEAD')]);
     const fewer = qg({ box: { a: 2 }, rule: { c: 1 } }, { box: { a: 1 }, rule: {} });
     ok('private accessibility: fewer findings pass', fewer.status === 0, said(fewer));
     const old = qg(null, { box: { a: 1 }, rule: {} });
@@ -718,7 +744,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const workWas = git('rev-parse', 'HEAD').stdout.trim(), dropsBy = (d) => fs.writeFileSync(evalFile, fs.readFileSync(evalFile, 'utf8').replace(/: process\.env\.OUTSIDE_FALL\) \|\| '[^']*'\)/, `: process.env.OUTSIDE_FALL) || '${d}')`));
   git('checkout', '-q', 'main'); dropsBy('rule'); git('commit', '-qam', 'main moves rule'); git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main');
   const mainMove = og();
-  ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
+  ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh, then --diff --round\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
   // (review of 905f4b0ca: a base reading that is a part of the set, holds nothing the same, or did not read a component
   // never excuses: the red stays, held to the ledger's line, said with why)
   const basePartial = og({ BASE_ROUND: '{"partial":true}' });
@@ -1219,14 +1245,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'take-base-')), git = (...a) => spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' });
   git('init', '-q');
-  for (const f of ['tools/a.mjs', 'standards/s.md']) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), 'x'); }
+  for (const f of ['tools/a.mjs', 'tools/tokens/package.json', 'standards/s.md']) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), 'x'); }
   git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'a');
   const bare = git('rev-parse', 'HEAD').stdout.trim();
   fs.mkdirSync(path.join(d, 'knowledge/ui/components'), { recursive: true }); fs.writeFileSync(path.join(d, 'knowledge/ui/components/button.md'), 'x');
   git('add', '.'); git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'b');
   const withK = git('rev-parse', 'HEAD').stdout.trim();
+  fs.mkdirSync(path.join(d, 'tools/tokens/node_modules/typescript'), { recursive: true }); fs.writeFileSync(path.join(d, 'tools/tokens/node_modules/typescript/package.json'), '{}'); // (installed, in no commit)
   const t1 = takeBase(d, withK, path.join(d, 'out1')), t2 = takeBase(d, bare, path.join(d, 'out2'));
   ok('takeBase: a base with knowledge/ gives its pages beside tools', fs.existsSync(path.join(t1, '..', 'knowledge/ui/components/button.md')) && fs.existsSync(path.join(t1, 'a.mjs')));
+  ok('takeBase: the packages installed beside the token build, in no commit, are the base\'s too: its types are checked', [t1, t2].every((t) => fs.existsSync(path.join(t, 'tokens/node_modules/typescript/package.json'))));
   ok('takeBase: a base without knowledge/ is taken out all the same', fs.existsSync(path.join(t2, 'a.mjs')) && !fs.existsSync(path.join(t2, '..', 'knowledge')));
   fs.rmSync(d, { recursive: true, force: true });
 }

@@ -6,9 +6,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { lastBySet, notReadIn, outsideFalls, heldCountExcuses, judgeFalls, baseUsable } from './reading-gate.mjs';
 import { ok, passed } from './fixtures/cases.mjs';
 import { gives } from '../shared/fixtures/answers.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-falls-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(R, 'lock');
@@ -95,6 +99,11 @@ try {
     ok('…that count each component once, whether it is no longer the same, worse, or both', !outsideFalls('lib', read(clean, hs), both, new Map(), n(1)).failed && !outsideFalls('lib', read(clean, hs), two, new Map(), n(2)).failed && outsideFalls('lib', read(clean, hs), two, new Map(), n(1)).failed);
     const none = outsideFalls('lib', read(), read()), onlyNow = outsideFalls('lib', read(), read(bad, hs)), onlyWas = outsideFalls('lib', read(clean, hs), read());
     ok('no accessibility line on either side is said as not judged, and refuses nothing; the change\'s alone is said and holds nothing; the base\'s alone is a skip, never a pass', ['panel', 'held-out'].every((set) => none.lines.includes(`outside: lib: ${set}: not judged on accessibility: no accessibility line on the base nor on the copy`)) && !none.skipped && !none.failed && !onlyNow.failed && !onlyNow.skipped && /panel: an accessibility line on the change's side alone/.test(text(onlyNow)) && !onlyWas.failed && onlyWas.skipped && /^skip: outside: lib: its panel set's accessibility line was not written/m.test(text(onlyWas)), [none, onlyNow, onlyWas].map(text).join('\n--\n'));
+    { // (S3's criterion bytes: size is said with its cause and stops nothing; lastBySet carries it)
+      const { folderKey: k } = await import('./static-gates.mjs'), sized = (n, hash, generator = 'g') => lastBySet([...self, ax(clean, { bytes: { a: { sheet: n, markup: 1 }, b: { sheet: 5, markup: 1 } }, contracts: { [k('a')]: hash, [k('b')]: 'b' }, inputs: 'i', generator }), ax(hs, { set: 'held-out', bytes: { h1: { sheet: n, markup: 1 }, h2: { sheet: 5, markup: 1 } }, contracts: { [k('h1')]: hash, [k('h2')]: 'h' }, inputs: 'i', generator })].join('\n'));
+      const grown = outsideFalls('lib', sized(10, 'k'), sized(9999, 'k2')), generator = outsideFalls('lib', sized(10, 'k'), sized(9999, 'k', 'g2')), first = outsideFalls('lib', read(clean, hs), sized(9999, 'k'));
+      ok('a sheet that grew is named with its cause and refuses nothing, a held-out one never named', [grown, generator, first].every((r) => !r.failed && !r.skipped && !r.falls && !/h1|h2/.test(text(r))) && /panel: size: a 10 → 9999 bytes of sheet, 1 → 1 of markup: its contract changed$/m.test(text(grown)) && /panel: size: a 10 → 9999 .*: the generator changed$/m.test(text(generator)) && /held-out: size: a held-out component 10 → 9999/.test(text(grown)) && /panel: size: no size kept from before for 2 component/.test(text(first)), [grown, generator, first].map(text).join('\n--\n'));
+    }
     const lost = outsideFalls('lib', read(clean, hs), read({ b: { x: 1 } }, { h1: {} }));
     ok('…a component the change\'s side did not read for it is a skip, the panel\'s named, a held-out one counted', !lost.failed && lost.skipped && /^skip: .*1 panel component\(s\) .*: a$/m.test(text(lost)) && /^skip: .*1 held-out component\(s\)/m.test(text(lost)) && !/h2/.test(text(lost)), text(lost));
     const base = (panel) => judgeFalls('lib', read(clean, hs), read(bad, hs), { readBase: async () => ({ now: read(panel, panel && hs) }) });
@@ -227,7 +236,7 @@ try {
   // (report 71729e4e: the ledger's line older than main's own move, a reader commit since or the library's data retaken:
   // the base read again holds what is main's apart, said, and the change is held to what is the same in both)
   const mainMoved = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } }, new Map(), new Map(), { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1'] } });
-  ok('outsideFalls onBase: a fall the base\'s own reading shows too is main\'s, said with a re-read owed, never the change\'s red; a held-out one counted, never named', !mainMoved.failed && mainMoved.lines.includes("outside: lib: 2 panel component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh): b, c") && mainMoved.lines.includes("outside: lib: 1 held-out component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh)") && !mainMoved.lines.join().includes('h2'), mainMoved.lines.join('\n'));
+  ok('outsideFalls onBase: a fall the base\'s own reading shows too is main\'s, said with a re-read owed, never the change\'s red; a held-out one counted, never named', !mainMoved.failed && mainMoved.lines.includes("outside: lib: 2 panel component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh, then --diff --round): b, c") && mainMoved.lines.includes("outside: lib: 1 held-out component(s) already moved on main since abc123456: main's, re-read owed (eval.mjs --refresh, then --diff --round)") && !mainMoved.lines.join().includes('h2'), mainMoved.lines.join('\n'));
   const both = outsideFalls('lib', last, { panel: { sameSet: ['a'] }, 'held-out': { sameSet: ['h1', 'h2'] } }, new Map(), new Map(), { panel: { sameSet: ['a', 'b'] }, 'held-out': { sameSet: ['h1', 'h2'] } });
   ok('…and a component the same on the base that the change leaves out stays red, named, beside main\'s', both.failed && both.lines.some((l) => /^outside: lib: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: b$/.test(l)) && both.lines.some((l) => /already moved on main since abc123456: .*: c$/.test(l)), both.lines.join('\n'));
   // (review of 905f4b0ca: the base read only where something fell; a Reading-held-out count held to what fell against both)
@@ -247,4 +256,76 @@ try {
   ok('heldCountExcuses: <library>: <n>: <why> read, the newest commit\'s count for a library; a count not a number or a why that is a placeholder refused, said', h.named.get('lib').n === 2 && h.named.size === 1 && h.refused.length === 2, JSON.stringify([...h.named, h.refused]));
 }
 } finally { fs.rmSync(R, { recursive: true, force: true }); }
+// a real library's component made worse on a part of ships.mjs is refused at a land, on each part S3 holds: a project made
+// here of the sample's components, judged by staticOfProject as a round judges it, its line written, read back and held
+// (2026-12-24: these five were counted on the toolkit's sample alone, and a library's component made worse landed). The
+// browser's reading is stood in for, the parts' own `find` over it; test-ships.mjs reads the same five in Chrome.
+{
+  const { staticOfProject, qualityRoundLines, LAND_PARTS = [] } = await import('./static-gates.mjs'), P = createRequire(import.meta.url)('../snapshot/projects.cjs');
+  const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'gate-library-')), KEY = 'MadeLibraryKey0000001', was = process.env.TOOLKIT_PROJECTS_ROOT, own = path.join(at, 'made'), sample = path.join(HERE, '..', 'contract-editor', 'sample');
+  const { jsonBlock: block } = createRequire(import.meta.url)('../snapshot/projects.cjs'), KNOWN = 'tag', HELD = 'button';
+  try {
+    process.env.TOOLKIT_PROJECTS_ROOT = at;
+    fs.mkdirSync(path.join(own, 'figma-design-system'), { recursive: true });
+    for (const f of ['components', 'icons', 'tokens.json']) fs.cpSync(path.join(sample, f), path.join(own, f), { recursive: true });
+    fs.writeFileSync(path.join(own, 'snapshot.config.json'), JSON.stringify({ toolkit: path.join(HERE, '..', '..'), project: 'made', framework: 'react', paths: { tokens: 'tokens.json', components: 'components', componentStyles: 'styles', icons: 'icons' }, styles: { naming: { kind: 'class', prefix: 'ds-', part: '__' } } }));
+    fs.writeFileSync(path.join(own, 'figma-design-system', 'design-system-context.md'), `# made\n\n${block('snapshot-routing', { repo: own, files: { library: [{ key: KEY, id: KEY, roles: ['components', 'tokens'] }] } })}\n${block('audit-settings', { libraries: { [KEY]: {} } })}`);
+    const where = P.layout(null, 'made'), clean = () => ({ axe: [], content: [], wide: 320, turned: [], text: { Light: [] } });
+    // (what the browser finds of one component, by part: `n` faults of it; the types are checked for real)
+    const page = { content: (n) => ({ content: Array(n).fill('a summary outside details') }), contrast: (n) => ({ text: { Light: Array(n).fill('color-contrast: label') } }), sideways: (n) => (n ? { wide: 400 } : {}), mirrored: (n) => ({ turned: Array(n).fill('span: 0px from the start') }) };
+    const contract = (f) => path.join(own, 'components', f, 'contract.json'), stored = Object.fromEntries([KNOWN, HELD].map((f) => [f, fs.readFileSync(contract(f), 'utf8')]));
+    const line = async (part, worse, n, { states, components } = {}) => {
+      const tone = (f) => { const d = JSON.parse(stored[f]), k = Object.keys(d.props).find((x) => d.props[x].type === 'enum'); if (part === 'types' && f === worse && n) d.props[k].default = 'huge'; fs.writeFileSync(contract(f), JSON.stringify(d)); };
+      [KNOWN, HELD].forEach(tone);
+      const reader = async (L) => ({ ground: true, components: Object.fromEntries([...L.only].map((f) => [f, [{ roles: [], states: [{ 'at rest': { ...clean(), ...(f === worse && page[part] && page[part](n)) } }].map((s) => (states ? states(s, f) : s))[0] }].map((c) => (components ? components(c, f) : c))[0]])) });
+      const st = await staticOfProject(where, [KNOWN, HELD], { reader }), ax = { met: 2, judged: 2, rows: {}, failing: [], quality: { [KNOWN]: {}, [HELD]: {} }, unread: 0 }, stamp = { commit: 'abc123456789', date: 'd' };
+      const sets = [{ set: null, names: [KNOWN], whole: true }, { set: 'held-out', names: [HELD], whole: true }];
+      return lastBySet([...sets.map(({ set, names }) => ({ ...stamp, leg: 'self', ...(set && { set }), sameSet: names, measured: 1, stale: 0, of: 1 })), ...qualityRoundLines('made', stamp, sets, { ax, st })].map((l) => JSON.stringify(l)).join('\n'));
+    };
+    const criteria = JSON.parse(fs.readFileSync(path.join(HERE, 'phases.json'), 'utf8')).S3.criteria.map((c) => /ships\.mjs --root <library> --count (\w+)$/.exec(c.read || '')).filter(Boolean).map((m) => m[1]);
+    // (accessibility counts axe, the static gates are lint, and a size is shown and held to nothing)
+    ok('every part S3 counts over the real libraries is held at a land', criteria.length > 5 && JSON.stringify(criteria.filter((c) => !['axe', 'lint', 'bytes'].includes(c)).sort()) === JSON.stringify([...LAND_PARTS].sort()), [criteria, LAND_PARTS]);
+    for (const part of ['content', 'types', 'contrast', 'sideways', 'mirrored']) {
+      const met = await line(part, null, 0), known = await line(part, KNOWN, 1), held = await line(part, HELD, 1), rule = `ships:${part}`;
+      const fell = outsideFalls('lib', met, known), same = outsideFalls('lib', known, known), hid = outsideFalls('lib', met, held);
+      ok(`${part}: a library's component made worse is refused, named with its counts`, fell.failed && !fell.skipped && fell.lines.some((l) => new RegExp(`1 panel component\\(s\\) worse on accessibility than .*: ${KNOWN} \\(${rule} \\d+ → \\d+\\)$`).test(l)), fell.lines);
+      ok(`${part}: …the same count lands`, known.panel.a11y.quality[KNOWN][rule] > 0 && !same.failed && !same.skipped, [known.panel.a11y.quality, same.lines]);
+      ok(`${part}: …and a held-out one is refused as a count, never named`, hid.failed && hid.lines.some((l) => l.includes('1 held-out component(s) worse on accessibility')) && !new RegExp(`\\b${HELD}\\b`).test(hid.lines.join('\n')) && !JSON.stringify(met.panel).includes(`"${HELD}"`), hid.lines);
+    }
+    const before = await line('content', null, 0), older = { panel: { ...before.panel, a11y: { ...before.panel.a11y, rules: before.panel.a11y.rules.filter((r) => !r.startsWith('ships:')) } } }, onto = outsideFalls('lib', older, { panel: (await line('content', KNOWN, 1)).panel });
+    ok('a line written before these parts were held holds nothing to them, and it is said', !onto.failed && onto.lines.some((l) => /gate\(s\) the base did not run: nothing to hold them to: .*ships:content on 1/.test(l)), onto.lines);
+    const dark = await line('content', KNOWN, 1, { states: (s, f) => (f === KNOWN ? { ...s, hover: { unread: 'no such state' } } : s) }), lost = outsideFalls('lib', before, dark);
+    ok('one state not read leaves its component not judged on the parts read in a page, never counted nor passed', ['content', 'contrast', 'sideways', 'mirrored'].every((p) => dark.panel.a11y.notRun[KNOWN].includes(`ships:${p}`)) && !dark.panel.a11y.quality[KNOWN]['ships:content'] && !lost.failed && lost.skipped, [dark.panel.a11y.notRun, lost.lines]);
+    // (2026-12-26: a base whose page broke once was taken for one that never ran the gate, so a component made worse landed)
+    let breaks = 0; const broken = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: `broke ${breaks += 1}` } } } : c) }), onBroken = outsideFalls('lib', broken, await line('content', KNOWN, 1)), both = outsideFalls('lib', { panel: { ...before.panel, a11y: { ...before.panel.a11y, notRun: broken.panel.a11y.notRun } } }, broken);
+    ok('a base whose page broke that once holds nothing, and its component made worse is not judged, never said to be new', broken.panel.a11y.again[KNOWN].includes('ships:content') && onBroken.skipped && !onBroken.failed && onBroken.lines.some((l) => /^skip: .*gate\(s\) the base's reading could not run that once .*ships:content on 1/.test(l)) && !onBroken.lines.some((l) => /nothing to hold them to/.test(l)), [broken.panel.a11y, onBroken.lines]);
+    ok('…and one that broke on this change, where the base did not judge it either, is owed, not passed in silence', both.skipped && both.owed && both.lines.some((l) => /a reading could not run that once/.test(l)), both.lines);
+    ok('…owed to no later land: only a round read anew clears a ledger\'s line, and that is said', !onBroken.owed && onBroken.lines.some((l) => /re-read owed \(eval\.mjs --refresh, then --diff --round\)/.test(l)), onBroken.lines);
+    { const fixed = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: 'no such layer' } } } : c) });
+      ok('a page that breaks the same way when read again is that component\'s own: not run, and nothing to wait for', fixed.panel.a11y.notRun[KNOWN].includes('ships:content') && !fixed.panel.a11y.again, fixed.panel.a11y); }
+    { const stuck = 'Page.navigate got no reply in 90s — the browser has stopped answering', dead = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: stuck } } } : c) });
+      ok('…while a browser that stopped answering, twice over, says nothing of the component: read again', dead.panel.a11y.again?.[KNOWN]?.includes('ships:content'), dead.panel.a11y); }
+    { const text = [{ leg: 'self', sameSet: [KNOWN] }, { leg: 'a11y', sameSet: [KNOWN], quality: { [KNOWN]: {} }, rules: ['r'], again: { [KNOWN]: ['r'] } }].map((l) => JSON.stringify({ commit: 'c1', ...l })).join('\n'), kept = lastBySet(text, { onBase: (c) => c === 'c1' });
+      ok('a round whose page broke that once stays the base, the rest of it judged and that part owed', kept.panel.a11y.again[KNOWN].join() === 'r', kept); }
+    { const at = (quality, more) => ({ panel: { sameSet: [KNOWN], read: { [KNOWN]: '1' }, a11y: { commit: 'c1', quality: { [KNOWN]: quality }, rules: ['css:x', 'ships:types'], ...more } } }), r = outsideFalls('lib', at({}), at({ 'css:x': 1 }), new Map(), new Map(), at({ 'css:x': 1 }, { notRun: { [KNOWN]: ['ships:types'] }, again: { [KNOWN]: ['ships:types'] } }));
+      ok('a fall the base read again already holds is main\'s, though another gate could not run on it that once', !r.failed && r.lines.some((l) => /already worse on main on accessibility/.test(l)), r.lines); }
+    { const at = (quality, more) => ({ 'held-out': { sameSet: [KNOWN], read: { [KNOWN]: '1' }, cut: true, a11y: { commit: 'c1', quality: { [KNOWN]: quality }, rules: ['css:x', 'ships:types'], ...more } } }), twice = (more) => outsideFalls('lib', at({}), at({ 'css:x': 3 }), new Map(), new Map(), at({}, more));
+      ok('a component worse on a rule the base read again did judge is told, whatever else that reading could not run', twice({ notRun: { [KNOWN]: ['ships:types'] }, again: { [KNOWN]: ['ships:types'] } }).whole && !twice({ notRun: { [KNOWN]: ['css:x'] } }).whole, twice({}).lines); }
+    { const none = (l) => ({ panel: { ...l.panel, a11y: { ...l.panel.a11y, notRun: { [KNOWN]: ['ships:contrast'] } } } }), r = outsideFalls('lib', none(before), none(before));
+      ok('a gate run on neither side is said, and is no skip', !r.failed && !r.skipped && r.lines.some((l) => /gate\(s\) run on neither side, so not judged: ships:contrast on 1$/.test(l)), r.lines); }
+    ok('…while one not judged for a reason of its own is no such reading', !dark.panel.a11y.again, dark.panel.a11y);
+    // (every state asked is read, a batch at a time: a component of more states than one batch holds comes in a later one)
+    const { onLand, STATES } = await import('./ships.mjs'), big = JSON.parse(stored[HELD]), wide = Array.from({ length: STATES + 1 }, (_, i) => `v${i}`), asked = [];
+    big.props.much = { type: 'enum', values: wide, default: wide[0], figma: 'Much' }; big.variants = [...(big.variants || []), { when: { much: 'v1' }, set: { 'root.opacity': 0.5 } }];
+    fs.writeFileSync(contract(HELD), JSON.stringify(big)); fs.writeFileSync(contract(KNOWN), stored[KNOWN]);
+    const read = async (L) => { asked.push([...L.only]); return { ground: true, components: Object.fromEntries([...L.only].map((f) => [f, { roles: [], states: { 'at rest': clean() } }])) }; };
+    const every = await onLand(where, [HELD, KNOWN], { reader: read });
+    ok('a component past the first batch is read in the next, none left out', JSON.stringify(asked) === JSON.stringify([[KNOWN], [HELD]]) && !Object.keys(every.notRun).length, [asked, every.notRun]);
+    let turn = 0; const mate = { roles: [], states: { 'at rest': clean() } }, halves = await onLand(where, [KNOWN], { reader: async (L) => { if (turn += 1, turn > 1) throw new Error('gone'); return { ground: true, components: Object.fromEntries([...L.only].map((f) => [f, { ...mate, again: true, states: { ...mate.states, hover: { unread: 'broke' } } }])) }; } });
+    ok('a second reading that breaks whole leaves the first as it stood', turn === 2 && halves.why['ships:content'].join() === 'broke' && halves.again[KNOWN].includes('ships:content'), halves);
+    asked.length = 0; const late = await onLand(where, [HELD, KNOWN], { reader: read, until: Date.now() - 1 });
+    ok('past the time given nothing is read: not run, said, never counted nor passed', !asked.length && [HELD, KNOWN].every((f) => late.notRun[f].join() === 'ships:content,ships:contrast,ships:sideways,ships:mirrored') && /the time given to read it ran out/.test(late.why['ships:content'][0]), [asked, late.notRun, late.why]);
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PROJECTS_ROOT; else process.env.TOOLKIT_PROJECTS_ROOT = was; fs.rmSync(at, { recursive: true, force: true }); }
+}
+
 passed();

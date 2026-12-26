@@ -26,6 +26,10 @@
  *                                            finding is judged here: the land refuses a gained one (reading-gate.mjs)
  *   bin/status --due                          the reports this session still has to handle before its checkout (reports.mjs
  *                                            due): claimed by it, or routed to its name with no one on it; exit 1 when any
+ *   bin/status --counts <stage>                each of the stage's criteria: its start (phases.json), and the toolkit sample's
+ *                                            number at the first land that logged one and at the newest, or the command that
+ *                                            reads it (land-counts.mjs); exit 1, each named, while one has no start or the
+ *                                            newest land did not log it
  *   bin/status --machines                     each registered project's origin: its wip/* branches holding commits its main
  *                                            lacks (machines.mjs), a private project named by its alias (privacy.cjs
  *                                            aliasOf), never its label; exit 0 at none, 1 with any, 2 when an origin was
@@ -593,6 +597,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (rep.unread) console.log(`the reports were not read whole: ${rep.unread}`);
     console.log(`${id} exit: panel and held-out at ${r.target}% or more, nothing stale or unread by today's inputs, nothing owed${MEASURES[id].repeats ? ', every self reading read twice the same' : ''}\n${render(['Project', 'Panel', 'Held-out', 'Stale', 'Owed', 'Verdict'], r.rows)}\n${r.notes.map((l) => wrap(l) + '\n').join('')}${id}: ${ok ? 'met' : 'not met'}${r.ok ? '' : underBar(r)}`);
     process.exit(ok ? 0 : 1);
+  }
+  if (a.includes('--counts')) {
+    const { shown, phasesIn } = await import('./land-counts.mjs'), { historyFile } = await import('./work-metrics.mjs');
+    const r = shown(phasesIn(TOOLKIT), opt('--counts'), listOf(TOOLKIT), historyFile(TOOLKIT));
+    console.log(r.lines.join('\n'));
+    process.exit(r.code);
   }
   if (a.includes('--machines')) {
     const { machines, report } = await import('./machines.mjs');

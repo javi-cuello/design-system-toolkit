@@ -525,7 +525,7 @@ async function step(main, me, state) {
   try { said = await rederive(dir, base, sha, say); } catch (e) { said = [`contracts not re-derived: ${e.message.split('\n')[0]}`]; say(said[0]); }
   if (applied.some((a) => same(a, me))) state.said = true;
   for (const a of applied) {
-    unqueue(main, a, 'landed', said);
+    unqueue(main, { ...a, landed: checked }, 'landed', said);
     say(`landed ${a.branch} (${a.commits} commit${a.commits === 1 ? '' : 's'}) at ${sha.slice(0, 8)}${judgedLine ? `, ${judgedLine}` : ''}`);
     const wt = worktreeOf(main, a.branch);
     // a branch not moved since it was queued now is main; one committed on since keeps its work for the next landing

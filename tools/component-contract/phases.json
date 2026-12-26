@@ -151,18 +151,18 @@
     "id": "bytes",
     "says": "each component's size, and the largest changes with their cause, are shown at every reading; size alone never stops a land (the person, 2026-12-23)",
     "over": "every component of the five libraries; bad is one whose size is not shown",
-    "read": null,
+    "read": "node tools/component-contract/ships.mjs --root <library> --count bytes",
     "start": null,
     "target": {
      "bad": 0
     },
-    "step": "S3 step 2 builds the count"
+    "step": "S3 step 2 reads its start"
    },
    {
     "id": "ratchet",
     "says": "a land refuses a component made worse on any of these",
     "over": "every gate above but size, which is shown and stops nothing",
-    "read": null,
+    "read": "node tools/toolkit-check/test-principles.mjs && node tools/component-contract/test-reading-gate-falls.mjs",
     "start": null,
     "target": {
      "worse": 0
@@ -173,7 +173,7 @@
     "id": "baseline-shown",
     "says": "each count's start is logged per land and shown in bin/status",
     "over": "the counts above",
-    "read": null,
+    "read": "node tools/shared/status.mjs --counts S3",
     "start": null,
     "target": {
      "bad": 0

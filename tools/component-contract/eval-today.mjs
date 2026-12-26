@@ -195,7 +195,7 @@ export async function selfKeys(label, where, only = []) {
 
 /* What a reading takes of the stored tokens file (paths.tokens), for its key: the file less what only says when and
    from which release it was taken (`_meta`'s dates, release ids, hash, pages and component list, each source's the same),
-   and each icon's entries kept only for an icon the library's contracts name (`named`, namesIn): a snapshot that adds
+   and each icon's entries kept only for an icon the library's contracts name (`named`, namesIn; with none given, all): a snapshot that adds
    an icon no component places, or that only moves its dates, moves no reading (2026-12-03: one adding two icons staled
    every self and second reading). The order of the tokens is kept: a reader takes the first that holds a value. Tested
    by test-eval.mjs. */
@@ -203,7 +203,7 @@ const SNAPSHOT_WHEN = ['snapshotAt', 'fileId', 'version', 'hash', 'pages', 'comp
 const ICON_LISTS = ['icons', 'unboundIcons'], ICON_MAPS = ['iconSizes', 'iconColours', 'iconVariables', 'iconGroups', 'iconDescriptions'];
 export function tokensRead(snapshot, named) {
   if (!snapshot || typeof snapshot !== 'object' || !snapshot._meta) return snapshot ?? null;
-  const placed = (x) => named.has(String(typeof x === 'string' ? x : (x && x.name) || '').toLowerCase());
+  const placed = (x) => !named || named.has(String(typeof x === 'string' ? x : (x && x.name) || '').toLowerCase());
   const icons = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ICON_LISTS.includes(k) && Array.isArray(v) ? v.filter(placed)
     : ICON_MAPS.includes(k) && v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([i]) => placed(i))) : v]));
   const less = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));

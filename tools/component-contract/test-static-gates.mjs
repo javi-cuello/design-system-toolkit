@@ -6,12 +6,15 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as L from '../css-lint/lint.mjs';
-import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine, qualityRoundLines, STATIC_RULES } from './static-gates.mjs';
+import { CSS_GATES, NOT_A_SHEET, unreducedMotion, iconFilesOf, drawnEach, staticOf, withStatic, withBytes, staticLine, qualityRoundLines, folderKey, sizesSaid, sizeLines, sizedBefore, madeFrom, madeOf, STATIC_RULES } from './static-gates.mjs';
 import { ICONS, projectIcons } from './to-markup.mjs';
 import { BASE } from './to-code.mjs';
+import { GENERATOR } from './site.mjs';
+import { generatorOf, sha } from './edge-store.mjs';
+import { fileURLToPath } from 'node:url';
 import { contractLibrary } from './layers.mjs';
 import { qualityLines } from './eval-report.mjs';
-import { qualityWorse } from './reading-gate.mjs';
+import { lastBySet, outsideFalls, qualityWorse } from './reading-gate.mjs';
 import { ok, same, passed } from '../shared/fixtures/checks.mjs';
 
 
@@ -150,6 +153,49 @@ same('an inline style can hold no query', unreducedMotion(clean, 'h("i", { "styl
   same('a stale one is counted and its findings left out; nothing judged is no line', [qualityRoundLines('x', at, sets, { ax, st, stale: ['card'] }).map((l) => [l.staleSet, Object.keys(l.quality)]), qualityRoundLines('x', at, sets, { ax: { ...ax, quality: {} }, st })], [[[['card'], ['chip']]], []]);
   const [grown] = withBytes([line], { bytes: { card: { sheet: 999, markup: 5 }, chip: st.bytes.chip } });
   same('a sheet that grew is not worse; a finding more is', [qualityWorse(line.quality, grown.quality).worse, qualityWorse(line.quality, { ...line.quality, card: { 'css:outlineNone': 3 } }).worse], [{}, { card: { 'css:outlineNone': [2, 3] } }]);
+}
+
+// a component's size, said at each reading with what moved it, and judged by nothing
+{
+  const sized = (sheets, contracts, inputs = 'i1', generator = 'g1') => ({ bytes: Object.fromEntries(Object.entries(sheets).map(([c, sheet]) => [c, { sheet, markup: 5 }])), contracts: Object.fromEntries(Object.entries(contracts).map(([c, h]) => [c in names ? folderKey(c) : c, h])), inputs, generator }), names = { card: 1, chip: 1, tag: 1 };
+  const was = sized({ card: 10, chip: 20, tag: 30 }, { card: 'a', chip: 'b', tag: 't' }), of = (o) => o.changes.map((x) => [x.component, x.was && x.was.sheet, x.now && x.now.sheet, x.cause]);
+  same('a grown sheet is named with its cause: its contract', of(sizesSaid(was, sized({ card: 99, chip: 20, tag: 30 }, { card: 'a2', chip: 'b', tag: 't' }))), [['card', 10, 99, 'its contract changed']]);
+  same('a grown sheet is named with its cause: the generator, where nothing it is made from moved', of(sizesSaid(was, sized({ card: 10, chip: 25, tag: 30 }, was.contracts, 'i1', 'g2'))), [['chip', 20, 25, 'the generator changed']]);
+  const why = (contracts, inputs, generator) => of(sizesSaid(was, sized({ card: 10, chip: 25, tag: 30 }, contracts, inputs, generator)))[0]?.[3];
+  same('every cause that moved is named, and none hides another', [why(was.contracts, 'i2'), why({ ...was.contracts, card: 'a2' }), why({ ...was.contracts, chip: 'b2' }, 'i1', 'g2'), why({ card: 'a2', chip: 'b2', tag: 't' }, 'i2', 'g2'), why(was.contracts)],
+    ['a setting, an icon, a font or a token of its library changed', 'another contract of its library changed', 'any of these, all changed: its contract; the generator', 'any of these, all changed: its contract; another contract of its library; a setting, an icon, a font or a token of its library; the generator', 'its cause is not known: nothing it is made from changed']);
+  ok('…and a generator that could not be read is not known, never unchanged', /^its cause is not known: what it was made from was not kept/.test(why({ ...was.contracts, chip: 'b2' }, 'i1', null)));
+  ok('…nor where no hash was kept to tell by', /^its cause is not known/.test(of(sizesSaid({ bytes: was.bytes }, sized({ card: 11, chip: 20, tag: 30 }, was.contracts)))[0]?.[3]));
+  const none = sizesSaid({}, was), noLine = sizeLines('x', undefined, was);
+  same('no size kept from before is said as that, never as growth', [none.changes, none.unkept, noLine], [[], ['card', 'chip', 'tag'], ['x: size: no size kept from before for 3 component(s), so no change is known']]);
+  same('…and so is one component\'s, where the line before held its contract and no size', [sizesSaid(sized({ card: 10 }, was.contracts), was).changes, sizesSaid(sized({ card: 10 }, was.contracts), was).unkept], [[], ['chip', 'tag']]);
+  same('a component new or gone is said as that', of(sizesSaid(sized({ card: 10, chip: 20 }, { card: 'a', chip: 'b' }), sized({ card: 10, tag: 30 }, { card: 'a', tag: 't' }))), [['tag', null, 30, 'new'], ['chip', 20, null, 'gone']]);
+  same('one the library still holds and this reading did not size is said as that, never gone', [sizesSaid(was, sized({ card: 10, chip: 20 }, was.contracts)).changes, sizesSaid(was, sized({ card: 10, chip: 20 }, was.contracts)).unsized], [[], ['tag']]);
+  const many = (k) => sized(Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((i) => [`c${i}`, 100 + k * i * (i % 2 ? 1 : -1)])), {}), top = sizesSaid(many(0), many(1));
+  same('the five largest changes, smaller or larger, the largest first, the rest counted', [top.changes.map((x) => x.component), top.more], [['c7', 'c6', 'c5', 'c4', 'c3'], 2]);
+  same('a line names it with its bytes before and after; a set not to be named names none', [sizeLines('x', was, sized({ card: 99, chip: 20, tag: 30 }, { ...was.contracts, card: 'a2' })), sizeLines('x', was, sized({ card: 99, chip: 20, tag: 30 }, { ...was.contracts, card: 'a2' }), { named: false })], [['x: size: card 10 → 99 bytes of sheet, 5 → 5 of markup: its contract changed'], ['x: size: a held-out component 10 → 99 bytes of sheet, 5 → 5 of markup: its contract changed']]);
+  same('nothing changed is said too', sizeLines('x', was, was), ['x: size: no component\'s size changed (3 compared)']);
+
+  // what a library is made from: one hash of it all, the same for two copies of one project
+  const from = (at, font = 'aa', x = 1, pseudo = ':hover') => madeFrom([{ folder: 'card', contract: { x } }, { folder: 'chip', contract: {} }], [{ pseudo }, { css: `url(${at}/f.woff)`, files: { [`${at}/f.woff`]: Buffer.from(font) } }], [at]), one = from('/a');
+  same('the code that writes a sheet is the drawing\'s and the line heights\' both: a change of either is told as the generator\'s', madeFrom([], []).generator, sha([GENERATOR, generatorOf(fileURLToPath(new URL('./line-box.mjs', import.meta.url)))]));
+  same('two copies of one project are made from the same; a setting or a font\'s bytes is told, and a contract by its own hash', [from('/b/c').inputs === one.inputs, from('/a', 'ab').inputs === one.inputs, from('/a', 'aa', 1, ':active').inputs === one.inputs, from('/a', 'aa', 2).inputs === one.inputs, !!one.generator, from('/a', 'aa', 2).contracts[folderKey('card')] === one.contracts[folderKey('card')], from('/a', 'aa', 2).contracts[folderKey('chip')] === one.contracts[folderKey('chip')]], [true, false, false, true, true, false, true]);
+  // …and each cause is told by its own hash alone: what one component changes is never told as the library's change too
+  const swaps = (icon) => ({ parts: { icon: { swap: icon } } }), house = () => ({ pseudo: ':hover' }), tokens = (icons, x = 1) => ({ _meta: { icons, version: x }, collections: { c: { values: { a: x } } } });
+  const lib = (own, { settingsOf = house, icons = ['arrow', 'close'], x = 1 } = {}) => madeOf(own, { settingsOf, tokens: tokens(icons, x) }), two = [{ folder: 'card', contract: swaps('arrow') }, { folder: 'chip', contract: {} }], base = await lib(two);
+  const inputsMoved = async (own, more) => (await lib(own, more)).inputs !== base.inputs;
+  same('a component more under the settings the others have moves no setting; one under its own, or a setting changed, does', [await inputsMoved([...two, { folder: 'tag', contract: {} }]), await inputsMoved([{ folder: 'aa', contract: {} }, ...two]), await inputsMoved(two.slice(0, 1)), await inputsMoved([...two, { folder: 'tag', contract: {} }], { settingsOf: (f) => (f === 'tag' ? { pseudo: ':active' } : house()) }), await inputsMoved(two, { settingsOf: () => ({ pseudo: ':active' }) })], [false, false, false, true, true]);
+  same('a contract that swaps its icon moves its own hash alone; an icon recorded new and a token\'s value move the library\'s', [await inputsMoved([{ folder: 'card', contract: swaps('close') }, two[1]]), await inputsMoved(two, { icons: ['arrow', 'close', 'new'] }), await inputsMoved(two, { x: 2 })], [false, true, true]);
+
+  // through the ledger: what a round writes is what the next, and the land, reads back
+  const at = { commit: 'abc123456789', date: 'd' }, sets = [{ set: null, names: ['card'], whole: true }, { set: 'held-out', names: ['chip'], whole: true }], ax = { met: 2, judged: 2, rows: {}, failing: [], quality: { card: {}, chip: {} }, unread: 0 };
+  const round = (s) => qualityRoundLines('x', at, sets, { ax, st: { quality: { card: {}, chip: {} }, ...s } }), before = round(sized({ card: 10, chip: 20 }, { card: 'a', chip: 'b' })), after = round(sized({ card: 99, chip: 77 }, { card: 'a2', chip: 'b' }));
+  const text = (lines) => ['panel', 'held-out'].map((set) => JSON.stringify({ ...at, leg: 'self', ...(set !== 'panel' && { set }), sameSet: set === 'panel' ? ['card'] : ['chip'], measured: 1, stale: 0, of: 1 })).concat(lines.map((l) => JSON.stringify(l))).join('\n');
+  same('the line before is the newest whole one of its set', [sizedBefore(text([...before, { ...before[0], bytes: {}, partial: true }]), null)?.bytes, sizedBefore('', null), sizedBefore(text(before), 'held-out')?.bytes], [before[0].bytes, null, before[1].bytes]);
+  const project = round(madeFrom([{ folder: 'card', contract: {} }, { folder: 'chip', contract: {} }], [])); // (as a project's round gives them)
+  ok('a panel\'s line holds what the held-out ones were made from and names none of them', Object.keys(project[0].contracts).length === 2 && !/chip/.test(JSON.stringify(project[0])), project[0]);
+  const land = outsideFalls('lib', lastBySet(text(before)), lastBySet(text(after))), said = land.lines.join('\n');
+  ok('the land says what grew and why, names no held-out component, and refuses nothing for it', !land.failed && !land.skipped && /^outside: lib: panel: size: card 10 → 99 bytes of sheet, .*: its contract changed$/m.test(said) && /^outside: lib: held-out: size: a held-out component 20 → 77 .*: the generator changed|^outside: lib: held-out: size: a held-out component 20 → 77 /m.test(said) && !/chip/.test(said), land.lines);
 }
 
 passed();

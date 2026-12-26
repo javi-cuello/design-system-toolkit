@@ -29,6 +29,8 @@
  * accepted, §C clause D's: a new rule nothing checks (G1), with one of the base's now checked or retired, both printed.
  * A counter changed where its own file did, or one it imports, however far down, or a list one of these reads beside its code; the line stands in its own file either way.
  * An item gone with the text that held it is said, never red: another may have come in its place, the number the same.
+ * --check is red too on a criterion an open phase holds to "none worse" that no part counts and no suite here proves, and leaves a clean tree's numbers
+ * for the land's line (tools/shared/land-counts.mjs).
  * A stage's exit (tools/shared/status.mjs) asks the same comparison, from the commit the stage began at.
  */
 import fs from 'node:fs';
@@ -46,6 +48,7 @@ import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
 import { storePath } from '../claude-hooks/reports.mjs';
 import { plansDir } from '../claude-hooks/state-dir.mjs';
 import { notSlower, RECORD } from './step-times.mjs';
+import { cleanTree, keep, leave, phasesIn, uncounted } from '../shared/land-counts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const LIST = 'standards/toolkit-standard.md';
@@ -74,7 +77,8 @@ const LIMIT = 60000; // chosen: twice the longest counter's time alone on a load
 const ALONE = 5; // chosen (2026-12-23): how many times its limit a counter that passed it gets when run again by itself
 
 /* One counter, by `code`'s script, on the tree at `root` → { n, of, items, beside? } or { why, late? }. `beside`: what it says on stderr.
-   What this machine keeps (a double reading) is told to it: a base's counter runs from a clone, whose own .git holds none. */
+   What this machine keeps (a double reading) is told to it: a base's counter runs from a clone, whose own .git holds none, and which stands
+   beside no shared repo to read the plans in. */
 const run = (code, c, root, limit) => new Promise((done) => execFile(process.execPath, [path.join(code, c.script), ...c.args, '--items', '--root', root], { encoding: 'utf8', timeout: limit, maxBuffer: 1 << 26, env: { ...process.env, TOOLKIT_LOCK_DIR: lockDir() } }, (e, out, err) => {
   const items = e ? null : readItems(out);
   done(items ? { ...tally(items), items, ...(err.trim() && { beside: err.trim().split('\n') }) } : e?.killed && e.signal === 'SIGTERM' ? { late: true, why: `it ran past ${limit / 1000} s` }
@@ -105,14 +109,11 @@ export function codeOf(code, script) {
 /* `make`'s answer for one counter on the tree of the commit `sha`, or the one kept. Only an answer with items is kept. */
 async function keptOr(code, c, sha, make) {
   if (!sha || !KEPT.includes(c.script)) return make();
-  const dir = path.join(lockDir(), 'principles'), file = path.join(dir, `${c.id}-${createHash('sha1').update(JSON.stringify([sha, c.script, c.args, process.version, codeOf(code, c.script)])).digest('hex')}.json`);
+  const file = path.join(lockDir(), 'principles', `${c.id}-${createHash('sha1').update(JSON.stringify([sha, c.script, c.args, process.version, codeOf(code, c.script)])).digest('hex')}.json`);
   if (fs.existsSync(file)) { const items = readItems(fs.readFileSync(file, 'utf8')); if (items) return { ...tally(items), items }; }
   const got = await make();
   if (got.why) return got;
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(got.items)); fs.renameSync(`${file}.${process.pid}`, file);
-  const age = (f) => fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.mtimeMs ?? 0;
-  for (const f of fs.readdirSync(dir).filter((x) => x.startsWith(`${c.id}-`)).sort((a, b) => age(b) - age(a)).slice(KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+  keep(file, JSON.stringify(got.items), `${c.id}-`, KEEP);
   return got;
 }
 const UNKEPT = /^not recorded here: /;
@@ -337,13 +338,15 @@ if (isMain) {
     console.log(none.join('\n') || `${countersOf(kept).map((c) => c.id).join(', ') || 'no counter'}: read, here and at its base`);
     process.exit(none.length ? 1 : 0);
   }
-  const now = await counts(root, { list, only });
+  const tree = process.argv.includes('--check') ? cleanTree(root) : null, now = await counts(root, { list, only });
   const dirty = git(root, 'status', '--porcelain') ? ' and what is not committed' : '';
   if (process.argv.includes('--json')) console.log(JSON.stringify(now, NUMBERS));
   else if (!process.argv.includes('--check')) console.log([...table(list, now), `counted at ${git(root, 'rev-parse', '--short', 'HEAD')}${dirty}`].join('\n'));
   else {
-    const bad = wrongs(list, root), base = await against(root, { list, after: now, tell: console.log });
+    const gates = uncounted(phasesIn(root), list), bad = [...wrongs(list, root), ...gates.red], base = await against(root, { list, after: now, tell: console.log });
     bad.push(...(base ? base.bad : ['not compared: no origin/main here to count from; git fetch origin main', ...worse({}, now, { was: [], tell: console.log })]));
+    // (the tree as it was before and after: one written to while it was counted is no commit's)
+    if (tree) { const rest = await counts(root, { list: [{ parts: gates.rest }] }); if (cleanTree(root) === tree) leave(tree, { ...now, ...rest }); }
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
     console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : ''}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);

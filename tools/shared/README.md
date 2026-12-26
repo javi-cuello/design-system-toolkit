@@ -70,6 +70,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `land-bench.mjs` | what land.mjs's suites share |
 | `train.mjs` | `bin/train`, reviewed branches handed to bin/land |
 | `phases.mjs` | phase targets |
+| `land-counts.mjs` | each gate's number, by land (`bin/status --counts <stage>`) |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
 | `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--progress` draws progress rows; `--due` lists reports owed |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
@@ -120,7 +121,6 @@ Each file's full job, and who uses it, is under [What each file gives](REFERENCE
 
 ## How it fits
 
-- [REFERENCE.md](REFERENCE.md) holds each file's detail.
 - [tools/parity](../parity/README.md), [tools/ui-check](../ui-check/README.md) and the docs checks drive Chrome through `cdp.mjs`.
 - Some files are copied, not imported, into a plugin or skill. A test here holds each copy to its source.
 

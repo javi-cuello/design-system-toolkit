@@ -119,6 +119,19 @@ assert.equal(git(main, 'rev-parse', 'HEAD'), git(remote, 'rev-parse', 'main'), '
   assert.ok(Number.isInteger(h.step) && h.step >= h.queued, 'the step it landed in is named'); }
 fs.writeFileSync(path.join(B, 'b.txt'), 'b\n');
 
+// (its line carries the numbers its check left for the commit it pushed, though main moved on right after: here the tag's
+// push, the first thing after main's, finds another land's commit on origin/main)
+{ const N = wt('n'), hook = path.join(main, '.git', 'hooks', 'pre-push'), other = git(main, 'rev-parse', 'origin/main');
+  edit(N, 'e.txt', 'n1\n');
+  const dir = path.join(process.env.TOOLKIT_LOCK_DIR, 'principles'), left = (rev, n) => fs.writeFileSync(path.join(dir, `tree-${git(N, 'rev-parse', `${rev}^{tree}`)}.json`), JSON.stringify({ F1: [n, 9] }));
+  fs.mkdirSync(dir, { recursive: true }); left('HEAD', 3); left(other, 8);
+  fs.writeFileSync(hook, `#!/bin/sh\ncase "$(cat)" in *refs/tags/green*) git update-ref refs/remotes/origin/main ${other};; esac\n`, { mode: 0o755 });
+  r = await quiet(() => land(N)); fs.rmSync(hook);
+  assert.equal(r.code, 0, r.out);
+  const h = JSON.parse(fs.readFileSync(path.join(main, '.git', 'land-history.jsonl'), 'utf8').trim().split('\n').pop());
+  assert.deepEqual([h.branch, h.counts], ['worktree-n', { F1: [3, 9] }], 'the numbers of the commit it pushed');
+  edit(N, 'e.txt', 'e\n'); r = await quiet(() => land(N)); assert.equal(r.code, 0, r.out); fs.writeFileSync(count, 'x\n'); }
+
 // (b) two sessions queued land in one batch with one check; the waiter finds its branch landed
 git(B, 'merge', '-q', '--ff-only', 'origin/main');
 const C = wt('c');
