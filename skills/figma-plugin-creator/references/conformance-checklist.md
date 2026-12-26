@@ -2,7 +2,9 @@
 
 Every item of the conformance check, in the order to run it. [SKILL.md](../SKILL.md) *Check an existing plugin* points here. The rules themselves are [skill-standard Part B](../../../standards/skill-standard.md), cited as §B; this page says how each is checked.
 
-**`scripts/conformance.mjs` runs every mechanical item below.** Those are §1's fields and permissions, §2's grep, and §3's counts and CDN rules. They are also §4, §5's drift, §5a's sizing half and §5c. It prints each finding with its class. What is left for a read is marked *read*. The greps below are what the script runs, kept as the account of each rule.
+**`scripts/conformance.mjs` runs every mechanical item below.** Those are §1's fields and permissions, §2's grep and costly reads, and §3's counts and CDN rules. A window-less plugin's close and a message's type are read too (§B 5 and 7). They are also §4, §5's drift, §5a's sizing half and §5c.
+
+It prints each finding with its class. What is left for a read is marked *read*. The greps below are what the script runs, kept as the account of each rule.
 
 ## Contents
 
@@ -53,6 +55,12 @@ grep -nE 'getNodeById\(|getStyleById\(|getFileThumbnailNode\(|getLocalTextStyles
 - *Read:* the script leaves `.instances` and `.consumers` to a read. A plugin's own arrays and maps carry those names as often as nodes do.
 - A generated block is not grepped. It is marked `/* <name> generated start … <name> generated end */` and written by a sync script. Its code is its source's, which runs under dynamic-page where it is written.
 - Only a block whose two markers carry the same name, one `conformance.mjs` `GENERATORS` lists, counts as generated. `check.sh` runs each of those generators with `--check`. A hand-typed or mismatched marker hides nothing.
+
+**Reads that cost (§B 3), warned:**
+
+- a `findAll`, `findOne` or `findAllWithCriteria` where the code never sets `figma.skipInvisibleInstanceChildren = true`
+- `loadAllPagesAsync` in code that reads neither `figma.root` nor `documentchange`
+- *Read:* whether each walk starts from the smallest subtree.
 
 | Manifest change | Effect |
 |---|---|

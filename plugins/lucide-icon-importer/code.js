@@ -1,5 +1,8 @@
-// Lucide Icon Importer — v1.15.6 · plugin-standard v1.4.0
+// Lucide Icon Importer — v1.15.7 · plugin-standard v1.4.0
 // @ts-check
+
+// A frame hidden inside an instance is never the icons' frame, and reading them all slows a large page.
+figma.skipInvisibleInstanceChildren = true;
 
 var SETTINGS_KEY = 'lucideIconImporterSettings';
 

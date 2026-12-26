@@ -1,5 +1,9 @@
 # Changelog — lucide-icon-importer
 
+## [1.15.7] - 2026-12-26
+### Fixed
+- Finding the icons' frame no longer reads the hidden layers of every instance on the page
+
 ## [1.15.6] - 2026-12-24
 ### Fixed
 - A colour's swatch shows its default mode, where it showed the first mode the collection lists

@@ -479,8 +479,8 @@ expect("a layer that is the same in every variant still fires when some forget i
   const plain = await run(fx);
   expect("and without those settings no property name is raised", keyed(plain, null, /^naming\|prop-/), []);
   const st = fresh(); const cs = find(st, "Chip");
-  cs.componentPropertyDefinitions["AI#9:1"] = { type: "BOOLEAN", defaultValue: false };
-  cs.children.forEach((v) => v.children.push(leaf("FRAME", "AI stroke", { componentPropertyReferences: { visible: "AI#9:1" } })));
+  cs.componentPropertyDefinitions["AI#0:9001"] = { type: "BOOLEAN", defaultValue: false };
+  cs.children.forEach((v) => v.children.push(leaf("FRAME", "AI stroke", { componentPropertyReferences: { visible: "AI#0:9001" } })));
   expect("a bare boolean that switches a style, revealing no text, instance or slot, is not raised (figma-standard rule 21)",
     keyed(await run(st, { tokens: TK }), "Chip", /^naming\|prop-boolean\|AI$/), []);
   // figma-standard rule 21: a state is a bare word; "Has" is for a variant that reflects content
@@ -488,10 +488,10 @@ expect("a layer that is the same in every variant still fires when some forget i
   Object.assign(hs.componentPropertyDefinitions, {
     "Is open": { type: "VARIANT", variantOptions: ["False", "True"] },
     "Has value": { type: "VARIANT", variantOptions: ["False", "True"] },
-    "Has border#9:2": { type: "BOOLEAN", defaultValue: false },
-    "Has badge#9:3": { type: "BOOLEAN", defaultValue: false } });
-  hs.children.forEach((v) => v.children.push(leaf("FRAME", "Border", { componentPropertyReferences: { visible: "Has border#9:2" } }),
-    leaf("INSTANCE", "Badge", { componentPropertyReferences: { visible: "Has badge#9:3" }, mainComponent: { name: "Badge", parent: null }, children: [] })));
+    "Has border#0:9002": { type: "BOOLEAN", defaultValue: false },
+    "Has badge#0:9003": { type: "BOOLEAN", defaultValue: false } });
+  hs.children.forEach((v) => v.children.push(leaf("FRAME", "Border", { componentPropertyReferences: { visible: "Has border#0:9002" } }),
+    leaf("INSTANCE", "Badge", { componentPropertyReferences: { visible: "Has badge#0:9003" }, mainComponent: { name: "Badge", parent: null }, children: [] })));
   const ihr = await run(ih, { tokens: TK });
   expect("figma-standard rule 21: \"Is open\" and a style boolean \"Has border\" take the bare word; \"Has value\" on a variant stands",
     [keyed(ihr, "Chip", /^naming\|prop-state\|/), ihr.audited.find((e) => e.set === "Chip").candidates.filter((c) => /^naming\|prop-state\|/.test(c.key)).map((c) => c.advice)],
@@ -648,7 +648,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   // 5. The Accessibility section against its kind (4.1.2)
   const doc = (lines) => "A box to tick.\n\n## Accessibility\n" + lines.map((l) => "- " + l).join("\n") + "\n\n## Usage\n- In forms.";
   const cb = (description) => mini([aSet("Checkbox", [variant("Checked=False", []), variant("Checked=True", [leaf("VECTOR", "Tick", { width: 12, height: 12, fills: paint(0, 0, 0) })])],
-    { Checked: { type: "VARIANT", variantOptions: ["False", "True"] }, "Label#1:0": { type: "TEXT" } }, { description })], { file: { kb: KBX } });
+    { Checked: { type: "VARIANT", variantOptions: ["False", "True"] }, "Label#0:1000": { type: "TEXT" } }, { description })], { file: { kb: KBX } });
   r = await go(cb(doc(["Element: `input[type=checkbox]`, role `checkbox` (source: KB checkbox)", "Name: a `label` holding the `Text` text property (source: KB checkbox; WCAG 4.1.2)"])));
   expect("a section with no States line for the checked state the set draws, and a Name line naming a text property the set lacks, are raised",
     keyed(r, "Checkbox", /^accessibility\|section-/).map((x) => x.split(" | ")[2].slice(0, 50)), ["The Accessibility section has no States line for c", "The Accessibility section's Name line points at th"]);
@@ -663,7 +663,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   // never every part's states at once
   const KBC = { chip: { kind: "chip", parts: [{ part: "filter set", aria: [], pseudo: [], keys: [] }, { part: "filter chip", element: "button", aria: [], pseudo: [":checked", ":focus-visible"], keys: ["Space"] },
     { part: "tag input", element: "input", aria: ["aria-expanded", "aria-invalid"], pseudo: [":focus-visible"], keys: ["Enter"] }] } };
-  const chipSet = (kinds) => mini([aSet("Chip", [variant("Validation=None", []), variant("Validation=Error", [])], { Validation: { type: "VARIANT", variantOptions: ["None", "Error"] }, "Label#1:0": { type: "TEXT" } },
+  const chipSet = (kinds) => mini([aSet("Chip", [variant("Validation=None", []), variant("Validation=Error", [])], { Validation: { type: "VARIANT", variantOptions: ["None", "Error"] }, "Label#0:1000": { type: "TEXT" } },
     { description: "A chip.\n\n## Accessibility\n- Element: `button` (source: HTML-AAM)\n- Name: its content, the `Label` text property (source: HTML-AAM; WCAG 4.1.2)" })], { file: { kb: KBC }, tokens: kinds ? { componentKinds: kinds } : {} });
   expect("a multi-part kind with no row is judged on its first keyed part: no States line asked for the tag input's invalid",
     keyed(await go(chipSet(null)), "Chip", /^accessibility\|section-state/), []);
@@ -677,7 +677,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("…and on none where no Layers names one: the kind's own part is not taken for the root", [keyed(await go(chipSet(null)), "Chip", /^accessibility\|section-state/).length, keyed(await go(chipSet(boxed())), "Chip", /^accessibility\|section-state/).length], [1, 0]);
   // a Name line naming a nested part (figma-component-descriptions 1.27.0): raised only when the set no longer has it
   const field = (partName) => mini([aSet("Text input", [variant("State=Rest", partName ? [leaf("INSTANCE", "Label", { mainComponent: { name: partName, key: "k", parent: { type: "PAGE" } }, children: [] })] : [])],
-    { State: { type: "VARIANT", variantOptions: ["Rest"] }, "Value#1:0": { type: "TEXT" } }, { description: "A field.\n\n## Accessibility\n- Element: `input` (source: KB checkbox)\n- Name: a `label` holding the `_Label / Default` part's text (source: KB checkbox; WCAG 4.1.2)" })],
+    { State: { type: "VARIANT", variantOptions: ["Rest"] }, "Value#0:1000": { type: "TEXT" } }, { description: "A field.\n\n## Accessibility\n- Element: `input` (source: KB checkbox)\n- Name: a `label` holding the `_Label / Default` part's text (source: KB checkbox; WCAG 4.1.2)" })],
     { file: { kb: KBX }, tokens: { componentKinds: { "Text input": { kind: "checkbox", part: null, name: null, states: [] } } } });
   const partName = async (n) => keyed(await go(field(n)), "Text input", /^accessibility\|section-name/).map((x) => x.split(" | ")[2].slice(0, 60));
   expect("a Name line naming a nested part the set contains is not raised", await partName("_Label / Default"), []);
@@ -817,7 +817,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   // generated type requires; Figma states nothing, so the audit asks it for none (no text, no property, no annotation)
   const unnamed = (x) => rows(x, "Button - CTA").filter((y) => /accessibility \| This interactive component has no text of its own/.test(y)).length;
   expect("figma-standard rule 40: an interactive component with no text and no text property is not asked for a name: its caller gives it in code", unnamed(r), 0);
-  ns.componentPropertyDefinitions["Label#9:9"] = { type: "TEXT", defaultValue: "Label" };
+  ns.componentPropertyDefinitions["Label#0:9009"] = { type: "TEXT", defaultValue: "Label" };
   expect("…nor under a library's old nameProp setting", unnamed(await run(n, { tokens: Object.assign({}, TK, { nameProp: "Label" }) })), 0);
 }
 // ---- inside nested instances: contrast reads a label part --
@@ -914,7 +914,7 @@ expect("a layer that is the same in every variant still fires when some forget i
     leaf("INSTANCE", "Sort", { mainComponent: ico("arrow_downward") }),
     leaf("INSTANCE", "Play", { mainComponent: ico("chevron-left") }),
     leaf("VECTOR", "Chevron down"),
-    leaf("INSTANCE", "chevron-right", { mainComponent: ico("chevron-right"), componentPropertyReferences: { mainComponent: "Icon#1:2" } }),
+    leaf("INSTANCE", "chevron-right", { mainComponent: ico("chevron-right"), componentPropertyReferences: { mainComponent: "Icon#0:1002" } }),
     leaf("INSTANCE", "Next", { mainComponent: { name: "Button", parent: null, width: 80, height: 32, children: [leaf("TEXT", "Label")] } }),
     leaf("FRAME", "Ring", { layoutPositioning: "ABSOLUTE", x: -2, width: 104, constraints: { horizontal: "MIN", vertical: "MIN" } }),
     leaf("TEXT", "3 days left", { textStyle: { name: "Body", boundVariables: { fontFamily: { id: "v" } } } }),
@@ -928,7 +928,7 @@ expect("a layer that is the same in every variant still fires when some forget i
       leaf("TEXT", "Title", { x: 16, y: 8, width: 40, height: 20, constraints: { horizontal: "MIN", vertical: "MIN" } }),
       leaf("TEXT", "Body", { x: 16, y: 32, width: 50, height: 20, constraints: { horizontal: "MIN", vertical: "MIN" } })] }));
   s.componentPropertyDefinitions["Icon position"] = { type: "VARIANT", variantOptions: ["Left", "Right"], defaultValue: "Left" };
-  s.componentPropertyDefinitions["showLeftIcon#9:9"] = { type: "BOOLEAN", defaultValue: false };
+  s.componentPropertyDefinitions["showLeftIcon#0:9009"] = { type: "BOOLEAN", defaultValue: false };
   fx.pages.push({ name: "❖ Icons", id: "0:9000", sets: [
     leaf("COMPONENT", "arrow-left", { width: 24, height: 24, description: "previous", children: [leaf("VECTOR", "Vector")] }),
     Object.assign(leaf("COMPONENT_SET", "Caret", { componentPropertyDefinitions: { Direction: { type: "VARIANT", variantOptions: ["Left", "Right"], defaultValue: "Left" } },
@@ -964,10 +964,10 @@ expect("a layer that is the same in every variant still fires when some forget i
     const inst = (main) => leaf("INSTANCE", main.name, { mainComponent: Object.assign({}, main.children[0], { parent: { type: "COMPONENT_SET", id: main.id, name: main.name } }) });
     const row = set("9:1", "Row", [leaf("FRAME", "Content", { layoutMode: "HORIZONTAL", children: [leaf("FRAME", "Icon"), leaf("TEXT", "Label")] })]);
     const padded = set("9:2", "Padded", [leaf("TEXT", "Label")], { paddingLeft: 16, paddingRight: 0 });
-    const hidden = set("9:3", "Hidden row", [leaf("FRAME", "Content", { layoutMode: "HORIZONTAL", children: [leaf("FRAME", "Icon", { visible: false, componentPropertyReferences: { visible: "Show icon#1:0" } }), leaf("TEXT", "Label")] })]);
+    const hidden = set("9:3", "Hidden row", [leaf("FRAME", "Content", { layoutMode: "HORIZONTAL", children: [leaf("FRAME", "Icon", { visible: false, componentPropertyReferences: { visible: "Show icon#0:1000" } }), leaf("TEXT", "Label")] })]);
     const kept = set("9:9", "Kept hidden", [leaf("FRAME", "Content", { layoutMode: "HORIZONTAL", children: [leaf("FRAME", "Icon", { visible: false }), leaf("TEXT", "Label")] })]);
-    const shell = set("9:10", "Shell", [Object.assign(inst(row), { visible: false })]);
-    const arrow = set("9:11", "Back link", [leaf("VECTOR", "Arrow left")]);
+    const shell = set("0:9010", "Shell", [Object.assign(inst(row), { visible: false })]);
+    const arrow = set("0:9011", "Back link", [leaf("VECTOR", "Arrow left")]);
     const card = set("9:4", "Card", [inst(row)]);
     const page = set("9:5", "Page", [inst(card)]);
     const chart = set("9:6", "Bar chart", [leaf("FRAME", "Bars", { layoutMode: "HORIZONTAL", children: [leaf("FRAME", "Bar"), leaf("FRAME", "Bar")] })]);
@@ -1032,7 +1032,7 @@ expect("a layer that is the same in every variant still fires when some forget i
   const brand = set("8:3", "Brand", [leaf("FRAME", "Logo", { layoutMode: "NONE", x: 0, y: 0, width: 60, height: 20, children: [
     leaf("VECTOR", "L", { x: 0, y: 0, width: 10, height: 20 }), leaf("VECTOR", "o", { x: 12, y: 0, width: 10, height: 20 })] })]);
   const pager = set("8:4", "Pager", [leaf("INSTANCE", "Icon", { mainComponent: ico("ArrowLeft") }), leaf("INSTANCE", "Forward", { mainComponent: ico("ChevronDown") }), leaf("INSTANCE", "Media", { mainComponent: ico("FastForward") })]);
-  pager.componentPropertyDefinitions["LeftIcon#1:1"] = { type: "BOOLEAN", defaultValue: false };
+  pager.componentPropertyDefinitions["LeftIcon#0:1001"] = { type: "BOOLEAN", defaultValue: false };
   const tv = (d, pl, pr, al, ta, cr, kids) => leaf("COMPONENT", "Direction=" + d, { layoutMode: "HORIZONTAL", paddingLeft: pl, paddingRight: pr, primaryAxisAlignItems: al, width: 100, height: 40,
     topLeftRadius: cr[0], topRightRadius: cr[1], bottomLeftRadius: cr[2], bottomRightRadius: cr[3], children: kids(ta) });
   const bubble = leaf("COMPONENT_SET", "Bubble", { id: "8:5", description: "", componentPropertyDefinitions: { Direction: { type: "VARIANT", variantOptions: ["LTR", "RTL"], defaultValue: "LTR" } },

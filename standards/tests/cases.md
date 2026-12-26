@@ -2,7 +2,7 @@
 
 Cases for the standards themselves, not for any one skill (toolkit-standard §C clause E). Prefixes name what they test: `F` frontmatter (skill-standard §A clause F), `D` project data (§A clause D), `G` deterministic work (§A clause G), `P` plugins (skill-standard §B), `S` the structural checks of `check.sh` and `bin/check`, `M` a standard's shape (toolkit-standard §C), `R` rules, citations, history and settings (`tools/toolkit-check/check-standards.mjs`), `C` code-standard.
 
-Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (advisory: clause D needs a read). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
+Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (clause D's shapes; `bin/check` is red on one). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
 **Walked: 2026-12-26, for toolkit-standard 2.145.3** — a stage opens finite, its exit can end, and its sweep is held to the facts (S46): `node tools/shared/test-status-ends.mjs` 87 passed. `node --test tools/claude-hooks/test-stages.mjs` 24 passed, `node tools/shared/test-status-checkout.mjs` 61 passed.
 
@@ -162,9 +162,10 @@ Fixture: a `SKILL.md` containing `clientStorage` (a Figma API name) and no bare 
 Assert: no clause C warning is raised. `grep -ic 'client'`, the check the standard shipped before v1.2.0, fails this case — it flagged `figma-plugin-creator` on every run. A check that cries wolf gets ignored, which is worse than no check at all.
 Assert also: a `SKILL.md` containing "we deliver this to the client" **is** flagged, so the case cannot be passed by disabling clause C.
 
-## S4 · Clause B reports, never fails
+## S4 · Clause B is carried or answered for
 Fixture: the repo, where some skills legitimately carry no `## Project context first` block because they read no per-project configuration.
-Assert: they are listed as information under `[B]`, contribute zero warnings and zero errors, and the run still reports pass. Whether clause B applies depends on what a skill reads, which no grep can decide; a check that guessed would train the maintainer to ignore it.
+Assert: each stands on `check.sh`'s `no_context` list with why it reads nothing per project, and the run passes. A skill with neither the block nor a line there is an error, and so is a listed skill that carries the block. Whether a line's reason is true is a reader's; no grep decides what a skill reads.
+Walked 2026-12-26: `node tools/toolkit-check/test-skill-shape.mjs`, 11 passed, 5 of them red before the check; on the repo it found figma-prototype, which reads a project's documents and had no block.
 
 ## S5 · Standing debt is visible on every install, and never blocks it
 Fixture: `./install.sh` with a temporary skill present that has no `tests/cases.md`.
@@ -176,7 +177,8 @@ Assert also, against the repo as committed: with no debt, the run prints no debt
 ## D1 · The clause D scanner catches every banned shape
 Fixture: a `SKILL.md` with a component ID (`84:668`), a property key (`Label text#84:5`) and a Figma URL carrying a file key planted in it.
 Assert: all three are reported, each with file, line and surrounding context, and the run exits 1. Removing them returns the run to exit 0.
-Assert also: the report says each hit needs a read. A scanner for a clause the standard calls unmechanisable must not present its output as a verdict.
+Assert also: `bin/check` is red on any of them. A clock and a local address with its port are none.
+Walked 2026-12-26: `node tools/toolkit-check/test-skill-shape.mjs`; of the 23 candidates then standing, three were local addresses, one a line of vendored code, two ids in a walk record, taken out, and the rest made-up placeholders, renumbered.
 
 ## D2 · Conforming placeholders are silent (negative case)
 Fixture: the repo as committed, where every illustrative ID uses the `0:` page prefix.

@@ -1174,7 +1174,7 @@ Runs: node tools/parity/test-adapt.mjs — "a # layer's data…", "a layer in a 
 ## T102 · A frame reaches each library component through one copy — *executed*
 Fixture: two stored screens placing `_Label` instances under one library key, once through one file id, once through two (one nested in a Form); and a component spec holding a third id. The gate reads every stored frame, not the mapped targets.
 Assert: one id passes; two ids fail once, naming the set (`_Label`) and each id with the first screen that uses it; the component spec is not read.
-Also: on the reference project, the gate is green on today's screens and red on the snapshot taken before the Contact label was swapped, naming `_Label` under 1:10 and 1:20.
+Also: on the reference project, the gate is green on today's screens and red on the snapshot taken before the Contact label was swapped, naming `_Label` in both places it is used.
 Runs: node tools/parity/test-gates.mjs — "one key under one copy passes…".
 
 ## T103 · A path in a list names a layer, or it is a finding — *executed*

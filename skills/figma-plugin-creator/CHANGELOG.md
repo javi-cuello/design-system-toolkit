@@ -1,5 +1,6 @@
 # Changelog — figma-plugin-creator
 
+- 1.21.0 (2026-12-26): conformance names a layer walk with invisible instance children never skipped, a document loaded whole and not read across pages, a message with no type, and a plugin with no window that never closes (an error).
 - 1.20.9 (2026-12-25): A generated block named kind-rule is known with the others, so conformance reads past it.
 - 1.20.8 (2026-12-25): A generated block that holds another one is read to its own end, and the mode-slug block is known.
 - 1.20.7 (2026-12-24): `conformance.mjs --json` ends by its exit code, never an exit straight after the print, which cut a long list of findings at 64 KB on a pipe.

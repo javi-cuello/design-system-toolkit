@@ -1,5 +1,6 @@
 # History — skill-standard
 
+- 1.19.0 (2026-12-26): §A clauses B, D and J are refused, not listed: no context block and no reason, an id off the `0:` prefix, a bridge tool never enabled. §B 3, 5, 7 and 9 name their conformance tests.
 - 1.18.1 (2026-12-24): §A clause C says what its check reads, "client"; "customer" and "account" have other senses in skills, so a reader judges them. No rule changed.
 - 1.18.0 (2026-12-24): §A clause A: a skill changed since origin/main with its version unmoved is refused, committed or not (`check-standards.mjs`); it was a warning over uncommitted files.
 - 1.17.0 (2026-12-22): §A clause M: a skill that translates says in its SKILL.md where a missing fact is named, and carries the case `[M] A missing fact is a gap` (`translators.mjs`).

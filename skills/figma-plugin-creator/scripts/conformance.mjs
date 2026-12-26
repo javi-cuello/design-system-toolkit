@@ -130,6 +130,16 @@ export function checkPlugin(dir, opts = {}) {
   banned.sort((a, b) => a - b);
   if (banned.length) add(m.documentAccess === "dynamic-page" ? "error" : "warn", "2", `a sync API dynamic-page refuses, at code.js:${banned.join(", ")}: convert each to its …Async form${m.documentAccess === "dynamic-page" ? "" : " BEFORE documentAccess is added"}`, "manual");
 
+  // §2, reads that cost (skill-standard §B 3): an array's own find is not a walk, so the names only Figma's nodes have
+  const walks = hits(own, /\.find(All|One|AllWithCriteria|WidgetNodesByWidgetId)\(/), loads = hits(own, /figma\.loadAllPagesAsync\(/);
+  if (walks.length && !hits(own, /skipInvisibleInstanceChildren\s*=\s*true/).length) add("warn", "2", `walks the layers at code.js:${walks.join(", ")} with figma.skipInvisibleInstanceChildren never set to true, so every hidden layer of every instance is read too (skill-standard §B 3)`, "needs-decision");
+  if (loads.length && !hits(own, /figma\.root\b|["']documentchange["']/).length) add("warn", "2", `loads every page at code.js:${loads.join(", ")} and reads nothing across pages (skill-standard §B 3)`, "needs-decision");
+
+  // §7 lifecycle (skill-standard §B 7): with no window, only the code can end the run; a codegen or inspect plugin stays open by design
+  // (called, or handed on to be: `main().finally(figma.closePlugin)`, `const { closePlugin } = figma`; `typeof` only asks for it)
+  const CLOSES = /(?<!typeof\s+)figma\??\.closePlugin\b|\{[^{}]*\bclosePlugin\b[^{}]*\}\s*=\s*figma\b/;
+  if (codeJs != null && !m.ui && !(m.capabilities || []).some((c) => c === "codegen" || c === "inspect") && !hits(codeJs, CLOSES).length) add("error", "7", "has no window and never calls figma.closePlugin, so its run never ends (skill-standard §B 7)", "manual");
+
   // §3 network truth
   const allowed = (m.networkAccess && m.networkAccess.allowedDomains) || null;
   // the generated FigUI3 block is a library's code, not the plugin's own requests (its fetches load media a plugin hands it);
@@ -141,6 +151,10 @@ export function checkPlugin(dir, opts = {}) {
   else if (!fetches.length && !(allowed.length === 1 && allowed[0] === "none")) add("warn", "3", `nothing fetches, yet allowedDomains is ${JSON.stringify(allowed)}: it should be ["none"]`, "needs-decision");
   // a plugin that talks only to a local server in development declares it in devAllowedDomains, beside ["none"]
   else if (fetches.length && allowed.length === 1 && allowed[0] === "none" && !((m.networkAccess.devAllowedDomains || []).length)) add("error", "3", `fetches (${fetches.join(", ")}) while allowedDomains is ["none"]: every request is blocked`, "needs-decision");
+  // §7 messages (skill-standard §B 5): one written as an object says its type; one passed by name is the read's
+  for (const [file, at] of [...typeless(own, /figma\.ui\.postMessage\(\s*\{/g).map((n) => ["code.js", n]), ...typeless(uiOwn || "", /\bpluginMessage\s*:\s*\{/g).map((n) => ["ui.html", n])])
+    add("warn", "7", `a message with no type at ${file}:${at}: its reader guesses what it received (skill-standard §B 5)`, "manual");
+
   const net = (codeJs || "") + "\n" + (uiOwn || "");
   if (/unpkg\.com/.test(net) && !/cdn\.jsdelivr\.net/.test(net)) add("warn", "3", "fetches from unpkg.com with no jsdelivr fallback: unpkg refuses a plugin UI's null origin (references/network-fetch-patterns.md)", "needs-decision");
   if (/(unpkg\.com|cdn\.jsdelivr\.net)\/[^\s"'`]*@latest\b/.test(net)) add("warn", "3", "a CDN fetch targets @latest, not a pinned version", "needs-decision");
@@ -159,6 +173,24 @@ export function checkPlugin(dir, opts = {}) {
     for (const c of misComposed(ui)) add("warn", "5c", `${c.what} at ui.html:${c.line}: ${c.fix} (skill-standard §B 4)`, "auto-fixable");
     for (const c of handBuilt(ui)) add("warn", "5c", `${c.what} at ui.html:${c.line} where FigUI3 has ${c.use}: build it from that element (skill-standard §B 4)`, "needs-decision");
     for (const b of bespokeControls(ui)) add("warn", "5a", `.${b.cls} sizes a control but does not set ${b.missing.join(" or ")}: the shared stylesheet supplies it by accident (references/conformance-checklist.md §5a); set it on the class`, "auto-fixable");
+  }
+  return out;
+}
+
+/** The line of each object literal `open` matches up to its brace that has neither a `type` key of its own nor a spread. */
+function typeless(text, open) {
+  const src = text.split("\n").map(code).join("\n").replace(/(["'])type\1(?=\s*:)/g, "type"), out = [];
+  for (const m of src.matchAll(open)) {
+    let depth = 0, quote = "", own = "";
+    for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+      const c = src[i];
+      if (quote) { if (c === "\\") i++; else if (c === quote) quote = ""; continue; }
+      if (/["'`]/.test(c)) { quote = c; continue; }
+      if (/[{[(]/.test(c)) { if (depth++) continue; }
+      else if (/[}\])]/.test(c) && --depth === 0) break;
+      if (depth === 1) own += c;
+    }
+    if (!/[{,]\s*(type\s*(?=[:,]|$)|\.\.\.)/.test(own)) out.push(src.slice(0, m.index).split("\n").length);
   }
   return out;
 }

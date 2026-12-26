@@ -1,0 +1,7 @@
+{
+ "report": "608546c2",
+ "at": 1798282990,
+ "test": "skills/figma-plugin-creator/tests/test-conformance.mjs",
+ "case": "§B 3: a find walk with skipInvisibleInstanceChildren never set is named by line",
+ "red": "2026-12-26"
+}

@@ -35,7 +35,7 @@ let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 
 // ── pass A ───────────────────────────────────────────────────────────────────
-const variants = [['Size=S, State=Rest'], ['Size=L, State=Rest'], ['Size=S, State=Hover']].map(([nm], i) => node({ id: '1:' + (i + 2), type: 'COMPONENT', name: nm }, i ? [] : [node({ id: '1:20', type: 'FRAME', name: 'button-container' }, [node({ id: '1:21', type: 'TEXT', name: 'button-label' }), node({ id: '1:22', type: 'INSTANCE', name: 'leading-icon' })])]));
+const variants = [['Size=S, State=Rest'], ['Size=L, State=Rest'], ['Size=S, State=Hover']].map(([nm], i) => node({ id: '1:' + (i + 2), type: 'COMPONENT', name: nm }, i ? [] : [node({ id: '0:1020', type: 'FRAME', name: 'button-container' }, [node({ id: '0:1021', type: 'TEXT', name: 'button-label' }), node({ id: '0:1022', type: 'INSTANCE', name: 'leading-icon' })])]));
 const button = node({ id: '1:1', type: 'COMPONENT_SET', name: 'Button', description: 'A button.' }, variants);
 const icon = node({ id: '2:1', type: 'COMPONENT', name: '_Icon' });
 const wrapped = node({ id: '0:1', type: 'PAGE', name: 'Button' }, [node({ id: '1:9', type: 'FRAME', name: 'Wrapper' }, [button, icon])]);
@@ -184,7 +184,7 @@ const figma = { root, fileKey: 'KEY', loadAllPagesAsync: async () => { throw new
   button.componentPropertyDefinitions = {
     'Size': { type: 'VARIANT', variantOptions: ['S', 'L'] },
     'State': { type: 'VARIANT', variantOptions: ['Rest', 'Hover'] },
-    'Icon#12:0': { type: 'BOOLEAN' }
+    'Icon#0:12000': { type: 'BOOLEAN' }
   };
   const broken = refused(node({ id: '3:1', type: 'COMPONENT_SET', name: 'Broken' }, []));
   byId.set('3:1', broken);

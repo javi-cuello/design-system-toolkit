@@ -14,7 +14,7 @@ const run = (file) => new Async("figma", src)(file);
 const fileOf = ({ description = "A button.", defaultValue = "Default", label = true, effects } = {}) => {
   const variant = (name) => ({ type: "COMPONENT", name, children: [], description: "", ...(effects && { effects }) });
   const set = { type: "COMPONENT_SET", name: "Button", description, children: [variant("Type=Default"), variant("Type=Ghost")],
-    componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue, variantOptions: ["Default", "Ghost"] }, "Label#1:2": { type: "BOOLEAN", defaultValue: label } } };
+    componentPropertyDefinitions: { Type: { type: "VARIANT", defaultValue, variantOptions: ["Default", "Ghost"] }, "Label#0:1002": { type: "BOOLEAN", defaultValue: label } } };
   set.children.forEach((c) => { c.parent = set; });
   const page = { type: "PAGE", name: "Button", children: [set], loadAsync: async () => {}, findAllWithCriteria: () => [set, ...set.children] };
   set.parent = page; page.parent = { type: "DOCUMENT" };

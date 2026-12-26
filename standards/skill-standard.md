@@ -1,6 +1,6 @@
 # Skill standard — definition of done for a skill and a plugin
 
-**Version 1.18.1** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
+**Version 1.19.0** — history in [`changelog/skill-standard.md`](changelog/skill-standard.md).
 
 What a skill (`skills/`) and a plugin (`plugins/`) must be before they are committed. What every standard shares, including how these clauses are enforced and changed, is [`toolkit-standard.md`](toolkit-standard.md)'s; this file adds only what is particular to a skill or a plugin.
 
@@ -60,7 +60,7 @@ Copy the wording from `skills/figma-components-audit/SKILL.md`, which is the ref
 
 *Why:* without this, every skill re-discovers the same conventions on every run, and — worse — reaches a different answer than the last skill did. The block is what makes a set of skills behave as one system.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — when a skill is admitted or changed: `standards/tests/check.sh` lists the skills with no context block, and the reviewer confirms each reads no per-project configuration. The list cannot fail.
+*Checked:* `tools/toolkit-check/test-skill-shape.mjs` "[B] a skill with no context block and no reason on the list is refused by name" (`standards/tests/check.sh`). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — when a skill joins that list or changes: whether its reason is still true.
 
 ### C — Vocabulary: "project", never "client"
 
@@ -76,7 +76,7 @@ No file keys, project names, team names, URLs to specific Figma files, collectio
 
 Variable *names* like `sourceFileKey` are fine; literal *values* like `fileKey: "abc123…"` are not.
 
-**Illustrative node IDs and property keys use the `0:` page prefix.** `0:2345`, `Icon#0:45`, `Label text#0:2`. This is a convention, not a Figma rule — its whole purpose is to make the shapes separable without reading every one: anything with another prefix is either real data that escaped or a placeholder that should be renumbered, and both are worth a look. `standards/tests/scan-clause-d.py` reports on exactly that. A literal is still fine by this clause if it is obviously fabricated; renumbering it just keeps the scanner's output down to things that need thought.
+**Illustrative node IDs and property keys use the `0:` page prefix.** `0:2345`, `Icon#0:45`, `Label text#0:2`. This is a convention, not a Figma rule — its whole purpose is to make the shapes separable without reading every one: anything with another prefix is either real data that escaped or a placeholder that should be renumbered, and both are worth a look. `standards/tests/scan-clause-d.py` reports on exactly that. An obviously made-up literal is renumbered too, so whatever the scan finds is real data.
 
 **Carve-out — walk records in `tests/cases.md` may identify their fixture.** A walked case records what was actually observed, and a record that cannot be traced back to a fixture cannot be re-checked, disputed or retired: "walked against a component" asserts nothing. So a walk record **may** identify the project by a fixed stand-in ("Project A", never its name: toolkit-standard §D 6) — a pointer the maintainer can resolve, not data — and **may** state the structural facts that make the result falsifiable: counts, ratios, variant and axis shapes, generic component names (`Button`, `Calendar`), and the behaviour observed.
 
@@ -88,7 +88,7 @@ The split is deliberate: the pointer keeps traceability inside the repo, while t
 
 *Why the carve-out:* the clause as first written banned project names outright, and the repo's own walked cases had cited their fixtures by name since the first live walk — so the standard forbade something its best evidence depended on, and a day of walks widened the gap to six files before anyone noticed. Banning the identifiers while permitting the pointer keeps both properties that were in tension. Admitted 2026-08-09, after a conformance sweep found four real node IDs and file keys that had escaped into two skills during a single day's walk write-ups.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — when a skill is changed: `bin/check` prints the candidates `standards/tests/scan-clause-d.py` finds, and the reviewer confirms each. The scan cannot fail.
+*Checked:* `tools/toolkit-check/test-skill-shape.mjs` "[D] a node id and a property key off the 0: prefix are refused, each with its place" (`standards/tests/scan-clause-d.py`; `bin/check` is red on a candidate). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a collection or token name in prose, which has no shape to scan for.
 
 ### E — `tests/cases.md` with at least three assertion cases
 
@@ -217,13 +217,13 @@ A `SKILL.md` and its `references/*.md` are read by a model on every run and by t
 
 ### J — A bridge tool outside the core set is enabled before it is called
 
-A skill that calls a Figma Console bridge tool outside the core set says, at its first use, the call that enables it, `figma_enable_toolsets({ toolsets: [...] })` naming the toolsets, or that it goes through `figma_call({ tool, arguments })` when the client's tool list did not refresh. `figma_call` runs neither a core tool nor one that deletes or overwrites, so a write is always enabled first. The toolsets: `inspect` (`figma_get_file_data`, `figma_get_component_details`, `figma_get_library_components`, `figma_find_usages`), `docs` (`figma_diff_versions`, `figma_get_comments`, `figma_get_annotations`, `figma_set_annotations`, `figma_get_annotation_categories`), `debug` (`figma_execute_across_files`), `components` (`figma_set_description`).
+A skill that calls a Figma Console bridge tool outside the core set says, at its first use, the call that enables it, `figma_enable_toolsets({ toolsets: [...] })` naming the toolsets, or that it goes through `figma_call({ tool, arguments })` when the client's tool list did not refresh. `figma_call` runs neither a core tool nor one that deletes or overwrites, so a write is always enabled first. The core set: `figma_enable_toolsets`, `figma_call`, `figma_get_status`, `figma_diagnose`, `figma_list_open_files`, `figma_navigate`, `figma_reconnect`, `figma_get_selection`, `figma_capture_screenshot`, `figma_execute`, `figma_get_design_system_summary`, `figma_search_components`, `figma_resolve_components`, `figma_instantiate_component`, `figma_set_instance_properties`, `figma_create_child`, `figma_clone_node`, `figma_move_node`, `figma_resize_node`, `figma_rename_node`, `figma_delete_node`, `figma_set_layout`, `figma_set_fills`, `figma_set_strokes`, `figma_set_text`, `figma_bind_tokens`, `figma_get_variables`, `figma_get_text_styles`, `figma_audit_adherence`, `figma_lint_design`. The toolsets: `inspect` (`figma_get_file_data`, `figma_get_component_details`, `figma_get_library_components`, `figma_find_usages`), `docs` (`figma_diff_versions`, `figma_get_comments`, `figma_get_annotations`, `figma_set_annotations`, `figma_get_annotation_categories`), `debug` (`figma_execute_across_files`), `components` (`figma_set_description`), `variables` (`figma_batch_create_variables`, `figma_batch_update_variables`, `figma_setup_design_tokens`). A tool on neither list is added here, as the server lists it, by the change that first names it in a skill.
 
-*Why:* from 2.0 the server lists only the core tools at start (`figma_execute`, `figma_navigate`, `figma_list_open_files`, `figma_get_status`, `figma_capture_screenshot`, `figma_search_components`, `figma_get_variables`, `figma_reconnect` and the text-style, selection and edit tools), so a skill that names any other tool reads to the model as a tool that does not exist.
+*Why:* from 2.0 the server lists only the core tools at start, so a skill that names any other tool reads to the model as a tool that does not exist.
 
-*Evidence:* Figma Console MCP 2.0, each tool above checked against its toolset by a session on 2026-11-26.
+*Evidence:* Figma Console MCP 2.0, each tool above checked against its toolset by a session on 2026-11-26; both lists read again in the server's own `dist/core/toolsets.js`, 2.5.2, on 2026-12-26.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — a skill naming a bridge tool is read for its enable call when it changes.
+*Checked:* `tools/toolkit-check/test-skill-shape.mjs` "[J] a bridge tool outside the core set with no enable call is refused, with its toolset" (`standards/tests/check.sh`, which reads the two lists above). *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — that the call comes before the first use.
 
 ### K — A skill that offers a route through the official Figma MCP keeps its scripts runnable there
 
@@ -299,9 +299,9 @@ The clause F line prints one key per line, so it is also the folded-frontmatter 
 
 Clause C matches the bare word, not any string containing it. `clientStorage` is a Figma API name, not the agency framing the clause bans, and a check that cannot tell them apart gets ignored — which is worse than no check.
 
-Clause B cannot be decided mechanically either — whether it applies depends on what a skill reads, which no grep can determine. The check lists the skills lacking the block and leaves the judgement to you; a skill on that list is a finding only if it does consume per-project configuration.
+Clause B turns on what a skill reads, which no grep can determine, so the check asks for the answer: a skill with neither the block nor a line in `no_context` (`standards/tests/check.sh`) saying why it reads nothing per project is an error, and so is one with both. Whether the reason given holds is a reader's.
 
-Clause D still needs a read — whether a literal is one project's data or a generic illustration is a judgement, not a pattern. `standards/tests/scan-clause-d.py` narrows where to look by reporting the *shapes*: node IDs and property keys without the `0:` prefix, Figma URLs, and file keys. It is advisory and deliberately not wired into `install.sh`; a judgement call does not belong in a gate that stops a maintainer installing their own toolkit. Look hardest at examples, sample output, and anything pasted in from a real run.
+Clause D still needs a read for names: whether a collection or token name is one project's is a judgement. The *shapes* are refused by `bin/check` through `standards/tests/scan-clause-d.py`: node IDs and property keys without the `0:` prefix, Figma URLs and file keys. `install.sh` runs no such gate, so a candidate never stops a maintainer installing their own toolkit. Look hardest at examples, sample output, and anything pasted in from a real run.
 
 Passing the greps is necessary, not sufficient: clause E's cases must actually be run against the skill's behaviour, not merely exist.
 
@@ -339,7 +339,7 @@ No sync document APIs — the banned list and grep regex live in the skill's `re
 
 *Evidence:* one plugin called `loadAllPagesAsync()` and never set `skipInvisibleInstanceChildren`; dragging its window stuttered, and on a 28-page library its full pass took 4.6 s. Loading other pages one at a time, only when needed, brought it to 1.2 s.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change; `bin/closing` names every plugin changed since the upstream.
+*Checked:* `skills/figma-plugin-creator/tests/test-conformance.mjs` "P2: sync node calls are found by line"; `skills/figma-plugin-creator/tests/test-conformance.mjs` "§B 3: a find walk with skipInvisibleInstanceChildren never set is named by line". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change: whether each walk starts from the smallest subtree, and whether the pages a plugin loads are needed.
 
 ### 4 · UI: FigUI3, the PropsKit look
 Always `figma.showUI(__html__, { themeColors: true, width, height })`. The look is FigUI3's, the component library behind Figma's PropsKit playground (`plugins/_shared/figui3`, its MIT core, pinned): every control is a FigUI3 element (`fig-button`, `fig-tabs`/`fig-tab`, `fig-field`, `fig-switch`, `fig-checkbox`, `fig-radio`, `fig-segmented-control`, `fig-input-text`, `fig-dropdown`, `fig-spinner`…), and a plugin composes them, never restyles them. The window is one frame: a `fig-header` holding `fig-tabs` when there is more than one view, a `.panel` per view whose `.panel-body` scrolls, and a `fig-footer` holding the view's action, its primary button last; settings are `fig-field direction="horizontal"` rows under a borderless `fig-header` per group. There is no hand-made control: a link-like action is `fig-button variant="link"`, because FigUI3 styles every bare `<button>` and its hover outranks a plugin's class. A footer's buttons are `size="large"`, and the footer is inset like the panels and field rows. A switch or checkbox in a field row holds no text: the row's label names it, since the control column starts a third of the way across. **Figma loads `ui.html` as a single document, which cannot load other files**, so two generated blocks are inlined into every ui.html: the ui-base block in the `<style>` (`/* ui-base vN start */ … /* ui-base vN end */`: FigUI3's stylesheet, then the thin frame layer in `plugins/_shared/ui-base.css`) and the FigUI3 block in a `<script type="module">` (`/* figui3-js generated start */ … /* figui3-js generated end */`). Both are written by `node plugins/_shared/sync.mjs`, never pasted, and are mandatory in every plugin. A plugin's own CSS styles only its own content (a graph, a status block, a list), never a `fig-*` element or the frame. The FigUI3 block is a module script, so it runs after the plugin's classic script: until `customElements.whenDefined` resolves, the script sets a `fig-*` element's state through attributes (`toggleAttribute('disabled')`, `setAttribute('value')`), never a property, which would shadow the element's own setter once it upgrades. A UI change ends with a visual retest in light AND dark theme. A correction to FigUI3 itself, where its look departs from Figma's, goes in the shared ui-base layer for every plugin, commented with its reason, never in one plugin: today one, a `fig-checkbox`'s or `fig-switch`'s own name in text colour, since FigUI3 greys every `label`.
@@ -359,7 +359,7 @@ Discriminated union `{ type, ...payload }`. UI→main: `parent.postMessage({ plu
 
 *Evidence:* (Mechanism, not an incident.) `postMessage` copies by structured clone across the iframe boundary, so functions and Figma node objects cannot cross, and replies arrive in completion order, not request order.
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change; `bin/closing` names every plugin changed since the upstream.
+*Checked:* `skills/figma-plugin-creator/tests/test-conformance.mjs` "§B 5: a message written as an object with no type is named, from either side". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change: the correlation `id`, a message passed by name, and data that cannot be cloned.
 
 ### 6 · Storage boundaries
 Preferences → `clientStorage` (5 MB/plugin) · document data this plugin owns → `setPluginData` (≤100 kB/entry, enforced since 2025-03-17) · cross-plugin interop only → `setSharedPluginData` (namespace ≥3 chars).
@@ -377,7 +377,7 @@ try/catch around async work; user-facing failures via `figma.notify(msg, { error
 
 *Evidence:* one plugin's guard caught every rejected library call and returned an empty list, so a missing permission read as "this file has no library collections" through three versions; it now reports the first error it swallows through `figma.notify` (2026-09-25).
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change; `bin/closing` names every plugin changed since the upstream.
+*Checked:* `skills/figma-plugin-creator/tests/test-conformance.mjs` "§B 7: a plugin with no window whose code never calls figma.closePlugin is an error". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change: an error caught and not shown.
 
 ### 8 · Versioning
 SemVer in package.json (source of truth) mirrored in the code.js header comment; CHANGELOG.md entry per release. The manifest has no version field, and a README states no version of its own.
@@ -401,7 +401,7 @@ A Figma plugin UI (`ui.html`) runs inside a **sandboxed `data:` URL iframe**, wh
 
 *Evidence:* one plugin's icon grid showed blank gaps through several versions; a retry loop and then a concurrency queue were both added for it before a console log showed every fetch failing against unpkg's null-origin rejection, which pinning the version did not fix and moving to jsdelivr did (2026-08-06).
 
-*Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change; `bin/closing` names every plugin changed since the upstream.
+*Checked:* `skills/figma-plugin-creator/tests/test-conformance.mjs` "is blocked, unpkg with no fallback and @latest are needs-decision". *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — by `figma-plugin-creator`'s conformance checklist whenever the plugin's files change: the bounded queue, its retries and its last state.
 
 ### 10 · Settings hygiene
 A setting must drive exactly what it's named for — never wire a similarly-purposed value into an unrelated property "because it's already there." A decorative/chrome element a user cannot meaningfully customize (e.g., a component-set boundary stroke that only exists to mimic Figma's own "Combine as variants" chrome) should be a **hardcoded constant**, not read from settings, even if a plausibly-named setting exists. If audit finds a setting's default was "fixed" to resolve a symptom without confirming what that setting is actually *for*, that's a signal to re-derive the setting's real purpose before changing its default — changing an unrelated setting's default is not a fix.

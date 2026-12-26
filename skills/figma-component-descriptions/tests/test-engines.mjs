@@ -55,7 +55,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const notes = node({ id: '1:4', type: 'TEXT', name: 'Notes' });
   const docPage = node({ id: '0:1', type: 'PAGE', name: 'Button' }, [node({ id: '1:9', type: 'FRAME', name: 'Wrapper' }, [button, notes])]);
   // A component alone inside a wrapper frame, its own leaf content inside it.
-  const chrome = node({ id: '2:1', type: 'COMPONENT', name: 'Status bar' }, [node({ id: '2:2', type: 'TEXT', name: '9:41' })]);
+  const chrome = node({ id: '2:1', type: 'COMPONENT', name: 'Status bar' }, [node({ id: '2:2', type: 'TEXT', name: '09:41' })]);
   const barePage = node({ id: '0:2', type: 'PAGE', name: 'Status bar' }, [node({ id: '2:9', type: 'FRAME', name: 'Frame' }, [chrome])]);
   const top = ['Default', 'Main'].map((s, i) => node({ id: '3:' + i, type: 'COMPONENT', name: 'Top bar / ' + s }));
   const priv = ['A', 'B'].map((s, i) => node({ id: '4:' + i, type: 'COMPONENT', name: '_Row / ' + s }));
@@ -157,7 +157,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('composition: an unknown id is reported, not fatal', missing.error === 'not found');
   ok('composition: each variant\'s size is returned only where Figma reports it', JSON.stringify(btn.sizes) === '{}');
   // The subject's own layers a boolean shows: a text, a frame; never an instance, nor a nested component's own layer.
-  const refs = (o, b) => Object.assign(o, { componentPropertyReferences: { visible: b + '#1:0' } });
+  const refs = (o, b) => Object.assign(o, { componentPropertyReferences: { visible: b + '#0:1000' } });
   const deep = instanceOf('4:5', 'Icon', iconV);
   const nestedText = refs(node({ id: '4:6', type: 'TEXT', name: 'Inner' }), 'Has inner');
   const holder = node({ id: '4:7', type: 'INSTANCE', name: 'Label' }, [nestedText]); holder.getMainComponentAsync = async () => label;
@@ -167,12 +167,12 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   ok('composition: the subject\'s own layers a boolean shows are read, never a nested component\'s', JSON.stringify(fieldOut.shows) === '{"Has hint":["Hint","Hint row"]}');
   // Two instances of one component on different booleans, a broken one, a frame holding a part beside a text, and a frame holding a part alone.
   const iconOn = (id, name, b) => refs(instanceOf(id, name, iconV), b);
-  const dead = refs(instanceOf('4:20', 'Lost', null), 'Has lost');
-  dead.getMainComponentAsync = async () => { throw new Error('The node with id "4:20" does not exist'); };
-  const mixed = refs(node({ id: '4:21', type: 'FRAME', name: 'Help row' }, [instanceOf('4:22', 'Label', label), node({ id: '4:23', type: 'TEXT', name: 'Help' })]), 'Has help');
-  const chip = node({ id: '4:10', type: 'COMPONENT', name: 'Chip' }, [iconOn('4:11', 'Leading icon', 'Has leading'), iconOn('4:12', 'Trailing icon', 'Has trailing'), dead, mixed]);
-  const badge2 = node({ id: '4:30', type: 'COMPONENT', name: 'Tag' }, [refs(node({ id: '4:31', type: 'FRAME', name: 'Icon wrap' }, [instanceOf('4:32', 'Icon', iconV)]), 'Has icon')]);
-  const [chipOut, tagOut] = await run(config(read('composition.js'), { ids: ['4:10', '4:30'] }), fakeFigma([node({ id: '0:5', type: 'PAGE', name: 'Chips' }, [chip, badge2])]));
+  const dead = refs(instanceOf('0:4020', 'Lost', null), 'Has lost');
+  dead.getMainComponentAsync = async () => { throw new Error('The node with id "0:4020" does not exist'); };
+  const mixed = refs(node({ id: '0:4021', type: 'FRAME', name: 'Help row' }, [instanceOf('0:4022', 'Label', label), node({ id: '0:4023', type: 'TEXT', name: 'Help' })]), 'Has help');
+  const chip = node({ id: '0:4010', type: 'COMPONENT', name: 'Chip' }, [iconOn('0:4011', 'Leading icon', 'Has leading'), iconOn('0:4012', 'Trailing icon', 'Has trailing'), dead, mixed]);
+  const badge2 = node({ id: '0:4030', type: 'COMPONENT', name: 'Tag' }, [refs(node({ id: '0:4031', type: 'FRAME', name: 'Icon wrap' }, [instanceOf('0:4032', 'Icon', iconV)]), 'Has icon')]);
+  const [chipOut, tagOut] = await run(config(read('composition.js'), { ids: ['0:4010', '0:4030'] }), fakeFigma([node({ id: '0:5', type: 'PAGE', name: 'Chips' }, [chip, badge2])]));
   ok('composition: a boolean no part can name in full gives the layers it is on, two icons and a broken instance included', JSON.stringify(chipOut.shows) === '{"Has leading":["Leading icon"],"Has trailing":["Trailing icon"],"Has lost":["Lost"],"Has help":["Help"]}');
   ok('composition: (negative) a frame that holds nothing but a part the boolean already names is not named again', JSON.stringify(tagOut.shows) === '{}' && tagOut.parts[0].toggledBy.join() === 'Has icon');
   // D26: the existing description, as typed, where use_figma hands only an escaped plain field back
@@ -209,13 +209,13 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   const [st] = await run(srcS, fs);
   ok('composition: an instance name that resolves to a different main per variant keeps every main (component-pass A5)', JSON.stringify(st.parts) === JSON.stringify([{ name: 'Step item / Horizontal', inEvery: false, variants: ['Layout=Horizontal'] }, { name: 'Step item / Vertical', inEvery: false, variants: ['Layout=Vertical'] }]));
   // D33: one layer name over two mains, and two mains of one name, are each told apart by the main's id.
-  const plus = node({ id: '9:11', type: 'COMPONENT', name: 'Plus' }), minus = node({ id: '9:12', type: 'COMPONENT', name: 'Minus' });
+  const plus = node({ id: '0:9011', type: 'COMPONENT', name: 'Plus' }), minus = node({ id: '0:9012', type: 'COMPONENT', name: 'Minus' });
   const gone = ['8:6', '8:7'].map((id) => instanceOf(id, 'Icon', null));
-  const label2 = node({ id: '9:13', type: 'COMPONENT', name: 'Label' });
+  const label2 = node({ id: '0:9013', type: 'COMPONENT', name: 'Label' });
   const shown = instanceOf('8:9', 'Text', label2);
-  shown.componentPropertyReferences = { visible: 'Show text#1:0' };
+  shown.componentPropertyReferences = { visible: 'Show text#0:1000' };
   const small = node({ id: '8:2', type: 'COMPONENT', name: 'Size=S' }, [instanceOf('8:4', 'Icon', plus), instanceOf('8:5', 'Icon', minus), ...gone, instanceOf('8:8', 'Text', label), shown]);
-  const large = node({ id: '8:3', type: 'COMPONENT', name: 'Size=L' }, [instanceOf('8:10', 'Text', label)]);
+  const large = node({ id: '8:3', type: 'COMPONENT', name: 'Size=L' }, [instanceOf('0:8010', 'Text', label)]);
   const fst = fakeFigma([node({ id: '0:8', type: 'PAGE', name: 'Stepper' }, [node({ id: '8:1', type: 'COMPONENT_SET', name: 'Number stepper' }, [small, large])])]);
   const srcD = config(read('composition.js'), { ids: ['8:1'] });
   const [ns] = await run(srcD, fst);
@@ -251,16 +251,16 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   // What sections.mjs reads: the interface, and the props bound to each part.
   const glyph = node({ id: '9:5', type: 'COMPONENT', name: 'Glyph' });
   const inner = instanceOf('6:7', 'Glyph', glyph);
-  inner.componentPropertyReferences = { visible: 'Glyph shown#40:0' };   // the nested component's own prop
+  inner.componentPropertyReferences = { visible: 'Glyph shown#0:40000' };   // the nested component's own prop
   const iconInst = instanceOf('6:6', 'Icon', iconV);
-  iconInst.componentPropertyReferences = { mainComponent: 'Icon swap#2:1' };
+  iconInst.componentPropertyReferences = { mainComponent: 'Icon swap#0:2001' };
   iconInst.children = [inner]; inner.parent = iconInst;
   iconInst.findAll = () => [inner];
-  const wrap = node({ id: '6:5', type: 'FRAME', name: 'Leading', componentPropertyReferences: { visible: 'Show icon#3:0' } }, [iconInst]);
+  const wrap = node({ id: '6:5', type: 'FRAME', name: 'Leading', componentPropertyReferences: { visible: 'Show icon#0:3000' } }, [iconInst]);
   const tagV = node({ id: '6:2', type: 'COMPONENT', name: 'Size=S' }, [wrap]);
   const tagV2 = node({ id: '6:3', type: 'COMPONENT', name: 'Size=L' }, [instanceOf('6:8', 'Label', label)]);
   const tag = node({ id: '6:1', type: 'COMPONENT_SET', name: 'Tag' }, [tagV, tagV2]);
-  tag.componentPropertyDefinitions = { 'Size': { type: 'VARIANT', variantOptions: ['S', 'L'] }, 'Show icon#3:0': { type: 'BOOLEAN' }, 'Icon swap#2:1': { type: 'INSTANCE_SWAP' } };
+  tag.componentPropertyDefinitions = { 'Size': { type: 'VARIANT', variantOptions: ['S', 'L'] }, 'Show icon#0:3000': { type: 'BOOLEAN' }, 'Icon swap#0:2001': { type: 'INSTANCE_SWAP' } };
   const [t] = await run(config(read('composition.js'), { ids: ['6:1'] }), fakeFigma([node({ id: '0:6', type: 'PAGE', name: 'Tag' }, [tag])]));
   ok('composition: the interface is returned with the #id suffix stripped, variant options kept',
     JSON.stringify(t.properties) === JSON.stringify([{ name: 'Size', type: 'VARIANT', options: ['S', 'L'] }, { name: 'Show icon', type: 'BOOLEAN' }, { name: 'Icon swap', type: 'INSTANCE_SWAP' }]));

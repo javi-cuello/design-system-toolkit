@@ -58,11 +58,11 @@ expect("and names each check it dropped, on the component it was dropped from", 
 // another library's component alone may hold a slash in its name: what the instance records tells it from a set's variant
 // (`beside`: another instance of the same spec states its types, so the walk that took the spec records them; the store's own release does not say so)
 { const asked = (more, beside) => { const fx = fresh(), v = fx.specs[0].variants[0]; fx.tokens._meta.sources.K1.plugin = "0.153.0";
-    if (beside) v.children.push({ name: "Chip", type: "INSTANCE", w: 1, h: 1, instanceOf: "Chip", instanceOfId: "x:2", instanceOfKey: "c", propTypes: { "Label#1:0": "TEXT" } });
+    if (beside) v.children.push({ name: "Chip", type: "INSTANCE", w: 1, h: 1, instanceOf: "Chip", instanceOfId: "x:2", instanceOfKey: "c", propTypes: { "Label#0:1000": "TEXT" } });
     v.children.push({ name: "Star", type: "INSTANCE", w: 1, h: 1, instanceOf: "Icons / Star", instanceOfId: "x:1", instanceOfKey: "k", overrides: ["characters"], ...more });
     const { unstated: u } = factsFromSnapshot(input(fx)); return [u.gaps.some((g) => g.kind === "variant count"), !!u.assisted["set name"]]; }, cell = { instanceOf: "Icons / Star / Size=lg" };
   expect("a slash in the name of another library's component alone is no set: its types name no variant, or the snapshot counts none",
-    [asked({ propTypes: { "Label#1:0": "TEXT" } }), asked({}, true), asked({ ...cell, instanceOfVariants: 4 })], [[false, false], [false, false], [false, false]]);
+    [asked({ propTypes: { "Label#0:1000": "TEXT" } }), asked({}, true), asked({ ...cell, instanceOfVariants: 4 })], [[false, false], [false, false], [false, false]]);
   expect("…and a set's variant where a type says so, or an older or failed read leaves the name to tell", [asked({ ...cell, propTypes: { Size: "VARIANT" } }), asked({}), asked({ unread: { instanceOfVariants: "late" } }, true)], [[true, false], [true, true], [true, true]]);
   expect("…an older spec kept in a store since taken by a newer walk included", asked(cell), [true, true]); }
 // one main placed twice, once by a spec of an older walk: what the newer says of it is not lost to the order they come in
@@ -79,7 +79,7 @@ expect("and names each check it dropped, on the component it was dropped from", 
   expect("a set's default that the store does not hold is a gap where the order of a True/False axis asks for it, never its first variant's", [known, said(), said({ Selected: ["False", "True"] })], [["False", []], [undefined, ["Button"]], [undefined, []]]); }
 { const fx = fresh(), placed = fx.specs[1].variants[0].children[0], label = fx.specs.find((x) => x.id === placed.instanceOfId);
   label.variants.push({ ...label.variants[0], name: "Size=lg" });
-  Object.assign(placed, { props: { Size: "words" }, propValues: { Size: "lg", "Size#1:0": "words" } });
+  Object.assign(placed, { props: { Size: "words" }, propValues: { Size: "lg", "Size#0:1000": "words" } });
   expect("an axis that shares its name with another property is read by its own key", setOf(factsFromSnapshot(input(fx)).facts, fx.specs[1].name).children[0].children[0].mainComponent.name, "Size=lg"); }
 { const fx = fresh(), v = fx.specs[1].variants[0], placed = v.children[0], path = (fx.specs[1].figmaName || fx.specs[1].name) + " | " + v.name + " | /";
   v.children.push({ ...placed, name: "Second" });

@@ -15,8 +15,8 @@ const TOKENS = { ratiosGrid: "_Ratios grid" };
 // The grid: [Title, Content]; Content is a spacer, 12 column headers, then 12
 // rows of a header and 12 blocks. Each child's id is the instance address.
 const props = {
-  header: { "Label text#12:0": { type: "TEXT" }, "Corner#12:1": { type: "VARIANT", variantOptions: ["Yes", "No"] } },
-  block: { "Label text#13:0": { type: "TEXT" }, "Contrast": { type: "VARIANT", variantOptions: ["Light", "Dark"] } },
+  header: { "Label text#0:12000": { type: "TEXT" }, "Corner#0:12001": { type: "VARIANT", variantOptions: ["Yes", "No"] } },
+  block: { "Label text#0:13000": { type: "TEXT" }, "Contrast": { type: "VARIANT", variantOptions: ["Light", "Dark"] } },
 };
 function grid({ id = "5:1", mainName = "_Ratios grid", contentCount = 169, blockProps = props.block, headerProps = props.header } = {}) {
   let n = 0;
@@ -58,14 +58,14 @@ await check("the map holds every suffix after the instance's own id, in the docu
 
 await check("property keys are read off the instances: a header's variant is not a light/dark pair, a block's is", async () => {
   const m = await run(file(grid()), TOKENS, "5:1");
-  assert.equal(m.componentPropertyKeys.header.labelText, "Label text#12:0");
+  assert.equal(m.componentPropertyKeys.header.labelText, "Label text#0:12000");
   assert.equal(m.componentPropertyKeys.header.isLightDarkPair, false);
   assert.equal(m.componentPropertyKeys.block.variant, "Contrast");
   assert.equal(m.componentPropertyKeys.block.isLightDarkPair, true);
 });
 
 await check("a header with a Light/Dark Contrast variant is a light/dark pair, its options read from its set", async () => {
-  const m = await run(file(grid({ headerProps: { "Label text#12:0": { type: "TEXT" }, "Contrast": { type: "VARIANT", variantOptions: ["Light", "Dark"] } } })), TOKENS, "5:1");
+  const m = await run(file(grid({ headerProps: { "Label text#0:12000": { type: "TEXT" }, "Contrast": { type: "VARIANT", variantOptions: ["Light", "Dark"] } } })), TOKENS, "5:1");
   assert.equal(m.componentPropertyKeys.header.variant, "Contrast");
   assert.deepEqual(m.componentPropertyKeys.header.variantOptions, ["Light", "Dark"]);
   assert.equal(m.componentPropertyKeys.header.isLightDarkPair, true);
@@ -85,7 +85,7 @@ await check("a node that is not there, not an instance, or not the settings' gri
 
 await check("a restructured grid throws rather than emit a shifted map", async () => {
   await assert.rejects(() => run(file(grid({ contentCount: 168 })), TOKENS, "5:1"), /Content has 168 children, expected 169/);
-  await assert.rejects(() => run(file(grid({ blockProps: { "Label text#13:0": { type: "TEXT" } } })), TOKENS, "5:1"), /first block has no VARIANT property/);
+  await assert.rejects(() => run(file(grid({ blockProps: { "Label text#0:13000": { type: "TEXT" } } })), TOKENS, "5:1"), /first block has no VARIANT property/);
 });
 
 console.log(failures ? `\n${failures} failed` : "\nall passed");

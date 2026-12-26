@@ -10,9 +10,10 @@
 # Severity: only what breaks at load time errors. Folded frontmatter stops a
 # skill firing; an unparseable manifest or a wrong documentAccess stops a plugin
 # running; a ui-base copy that differs (plugins/_shared/sync.mjs) renders differently from the
-# baseline it claims to inline. Two skill clauses also error: K (a script the
-# use_figma route refuses fails with no fallback) and L (a step another agent
-# reads as not for it fails silently there). Everything else is debt and warns, because
+# baseline it claims to inline. Four skill clauses also error: B (a skill with
+# neither the project context block nor a reason for none), J (a bridge tool off
+# at start and never enabled), K (a script the use_figma route refuses fails with
+# no fallback) and L (a step another agent reads as not for it fails silently there). Everything else is debt and warns, because
 # refusing to install over debt leaves you with no toolkit rather than an
 # imperfect one. --strict promotes warnings, for a release gate.
 #
@@ -208,9 +209,53 @@ if [ -d skills ]; then
         fi
     done
 
-    echo
-    echo "[B] no context block (correct only if these read no per-project config):"
-    echo "    $(for d in skills/*/; do grep -q '^## Project context first' "${d}SKILL.md" 2>/dev/null || basename "$d"; done | tr '\n' ' ')"
+    # Clause B: a skill carries the project context block, or stands here with why it reads nothing that varies per
+    # project, confirmed by reading it. A new skill is refused until one or the other.
+    no_context() {
+        case "$1" in
+            checkin|checkout) echo "reads the session, its memory and the repo, no library's conventions" ;;
+            design-system-research) echo "reads public design systems" ;;
+            ds-model-routing) echo "a routing table" ;;
+            figma-file-diff) echo "reads the two files it is given, whatever their conventions" ;;
+            figma-plugin-creator) echo "works to the house plugin standard, the same for every plugin" ;;
+            humanizer) echo "reads the text it is given" ;;
+            kirby-cms) echo "a Kirby project's own blueprints and config say its conventions, as its SKILL.md states" ;;
+        esac
+    }
+    for d in skills/*/; do
+        s=$(basename "$d"); why=$(no_context "$s")
+        [ -f "${d}SKILL.md" ] || continue
+        if grep -q '^## Project context first' "${d}SKILL.md"; then
+            [ -z "$why" ] || err "[B] $s carries the project context block and is listed as needing none; take it off no_context"
+        else
+            [ -n "$why" ] || err "[B] $s has no project context block (skill-standard §A clause B): add it, or list the skill in no_context with why it reads nothing per project"
+        fi
+    done
+
+    # Clause J: a bridge tool off at start is enabled, by its toolset, somewhere in the skill that names it; figma_call
+    # will do for a read. The core set, the toolsets and their tools are read from the clause, their one list: a tool on
+    # none of them is refused until it is added there, and one a skill says never to call is not a use. That the call comes
+    # before the first use is a reader's.
+    for d in skills/*/; do
+        [ -f "${d}SKILL.md" ] || continue
+        while IFS= read -r l; do [ -n "$l" ] && err "[J] $(basename "$d") $l"; done < <(perl -0777 -e '
+            my ($clause, %set) = (shift @ARGV); open my $c, "<", $clause or die; my $t = <$c>;
+            $t =~ /^### J .*?^(.*The toolsets: .*?)$/ms or die "clause J names no toolsets\n"; my $line = $1;
+            while ($line =~ /`(\w+)` \(((?:`figma_\w+`(?:, )?)+)\)/g) { my ($name, $tools) = ($1, $2); $set{$_} = $name for $tools =~ /`(figma_\w+)`/g }
+            my ($said) = $t =~ /^### J .*?The core set: (.*?)\. /ms or die "clause J names no core set\n";
+            my %core = map { $_ => 1 } $said =~ /`(figma_\w+)`/g;
+            my $text = join "\n", map { open my $f, "<", $_ or die; scalar <$f> } @ARGV;
+            $text =~ s/\b(?:never|do not|don.?.?t|must not)\s+(?:call|use|run|reach for)\s+`?figma_\w+`?(?:(?:,|,? (?:or|and|nor)) `?figma_\w+`?)*(?=\s*(?:[.;:)\n]|\x{e2}\x{80}\x{94}|here\b|at all\b|because\b|\z))//gi;
+            my %on; $on{$_} = 1 for map { /["\x27](\w+)["\x27]/g } $text =~ /figma_enable_toolsets\(([^)]*)\)/g;
+            my $through = $text =~ /figma_call\(/;
+            my %named = map { $_ => 1 } grep { !/_$/ } $text =~ /(?<![a-z])(figma_\w+)/g;
+            for my $tool (sort keys %named) {
+                next if $core{$tool};
+                if (!$set{$tool}) { print "names $tool, which is neither in the core set nor in a toolset skill-standard §A clause J lists: add it there as the server lists it, or correct the name\n"; next }
+                next if $on{$set{$tool}} || ($through && $tool !~ /^figma_set_/);
+                print "names $tool and never enables its toolset: figma_enable_toolsets({ toolsets: [\"$set{$tool}\"] }) (skill-standard §A clause J)\n";
+            }' standards/skill-standard.md "${d}SKILL.md" $(find "${d}references" -name '*.md' 2>/dev/null) 2>&1)
+    done
 fi
 
 # ─── standards ─────────────────────────────────────────────────────────────

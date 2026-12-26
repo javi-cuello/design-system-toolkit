@@ -76,7 +76,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
   broken('The node with id "7:9" does not exist');
   const cut = await run('const SCOPE = ["1:1"];').catch(() => null);
   ok('walk-figma · an instance whose main does not exist is a gap, and the walk goes on', !!cut && cut.unstated.gaps.some((g) => g.id === '1:4' && g.kind === 'instanceOf') && cut.components[0].variants[0].children.length === 4);
-  sets[0].componentPropertyDefinitions = { 'Icon#1:1': { type: 'BOOLEAN' }, 'Icon#1:2': { type: 'INSTANCE_SWAP' }, 'Label#1:3': { type: 'TEXT' } };
+  sets[0].componentPropertyDefinitions = { 'Icon#0:1001': { type: 'BOOLEAN' }, 'Icon#0:1002': { type: 'INSTANCE_SWAP' }, 'Label#0:1003': { type: 'TEXT' } };
   const twice = await run('const SCOPE = ["1:1"];');
   ok('walk-figma · two properties of one name are a gap at the component, neither standing for both', JSON.stringify([twice.components[0].props, twice.unstated.gaps.filter((g) => g.kind === 'property').map((g) => [g.at, g.id])]) === '[{"Label":"TEXT"},[["Chip","1:1"]]]');
   broken('network down');

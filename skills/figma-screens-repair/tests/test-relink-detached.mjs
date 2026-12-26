@@ -392,7 +392,7 @@ const btn = () => component('btn');
 {
   // (a text elsewhere in the file, or one that names the frame by its address)
   const go = async (hyperlink, far) => { const t = setUp(far ? [detached('1:2')] : [detached('1:2'), text('See', '1:9', 'See', { hyperlink })], [btn()]); if (far) { const p = t.fig.createPage(); p.name = 'Notes'; p.appendChild(text('See', '2:9', 'See', { hyperlink })); } return t.run({ write: true }); };
-  const url = (id) => ({ type: 'URL', value: 'https://www.figma.com/design/K/File?node-id=' + id + '&t=x' });
+  const url = (id) => ({ type: 'URL', value: 'https://www.figma.com/design/<key>/File?node-id=' + id + '&t=x' });
   ok('a text on another page that links to it: offered', /text's link points at Button,/.test(first(await go({ type: 'NODE', value: '1:2' }, true)).why || ''));
   ok('…one by its address, written either way: offered', /points at Button,/.test(first(await go(url('1-2'))).why || '') && /points at Button,/.test(first(await go(url('1%3A2'), true)).why || ''));
   ok('…one with its dash encoded: offered', /points at Button,/.test(first(await go(url('1%2D2'))).why || ''));

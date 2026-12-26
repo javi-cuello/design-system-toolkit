@@ -14,7 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = fileURLToPath(new URL("../scripts/conformance.mjs", import.meta.url));
 const PLUGINS = fileURLToPath(new URL("../../../plugins", import.meta.url));
 let n = 0;
-const ok = (name, fn) => { fn(); n++; console.log(`ok   ${name}`); };
+const ok = (name, fn) => { try { fn(); } catch (e) { console.log(`FAIL ${name}`); throw e; } n++; console.log(`ok   ${name}`); };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conformance-"));
 const plant = (slug, edit = (f) => f) => {
   const out = edit(files({ slug, name: "Planted", purpose: "A planted plugin.", storage: "Nothing.", date: "2026-10-31", standard: standardVersion() }));
@@ -73,6 +73,31 @@ try {
     for (const [name, script] of Object.entries(GENERATORS)) assert.ok(new RegExp("node " + script.replace(/[.]/g, "\\.") + " --check").test(sh), name + ": check.sh never runs " + script + " --check");
     assert.equal(blankGenerated("/* figui3 generated start */\nx\n/* figui3 generated end */"), "\n\n");
     assert.equal(blankGenerated("/* audit-lite generated start */\n/* mode-slug generated start */\n/* mode-slug generated end */\nx\n/* audit-lite generated end */y"), "\n\n\n\ny", "a block holding another ends at its own end");
+  });
+  const codeOf = (slug, js, more = (o) => o) => checkPlugin(plant(slug, (out) => { out["code.js"] = out["code.js"].replace("// @ts-check\n", "// @ts-check\n" + js + "\n"); return more(out); }));
+  const unset = (out) => { out["code.js"] = out["code.js"].replace("        figma.skipInvisibleInstanceChildren = true;\n", ""); return out; };
+  ok("§B 3: a find walk with skipInvisibleInstanceChildren never set is named by line; set, it is not, and a document loaded whole with nothing read from it is", () => {
+    const slow = said(codeOf("walk-slow", "const t = figma.currentPage.findAllWithCriteria({ types: ['TEXT'] });\nconst a = [1].find((x) => x);", unset), /skipInvisibleInstanceChildren/);
+    assert.equal(slow.length, 1); assert.match(slow[0].text, /code\.js:3 /); assert.equal(slow[0].level, "warn");
+    assert.deepEqual(said(codeOf("walk-quick", "figma.skipInvisibleInstanceChildren = true;\nconst t = figma.currentPage.findAll(() => true);", unset), /skipInvisibleInstanceChildren/), []);
+    assert.match(said(codeOf("loads-all", "figma.loadAllPagesAsync();"), /loads every page/)[0].text, /code\.js:3/);
+    assert.deepEqual(said(codeOf("loads-and-reads", "figma.loadAllPagesAsync();\nconst p = figma.root.children;"), /loads every page/), []);
+    assert.deepEqual(said(codeOf("loads-to-listen", "figma.loadAllPagesAsync();\nfigma.on('documentchange', () => {});"), /loads every page/), []);
+  });
+  ok("§B 5: a message written as an object with no type is named, from either side; one with a type, a spread or a name in its place is not", () => {
+    const main = said(codeOf("typeless", "figma.ui.postMessage({ rows: [{ type: 'x' }], text: 'a, type: b' });\nfigma.ui.postMessage({ type: 'ok', f: (a) => { return { a }; } });\nfigma.ui.postMessage({ ...base });\nfigma.ui.postMessage(msg);\nfigma.ui.postMessage({ 'type': 'q' });\nconst type = 'a'; figma.ui.postMessage({ type, n: 1 });"), /no type/);
+    assert.equal(main.length, 1); assert.match(main[0].text, /code\.js:3:/);
+    const ui = said(checkPlugin(plant("typeless-ui", (out) => { out["ui.html"] = out["ui.html"].replace("</script>", "parent.postMessage({ pluginMessage: { go: 1 } }, '*');\nparent.postMessage({ pluginMessage: {\n  type: 'go' } }, '*');\n</script>"); return out; })), /no type/);
+    assert.equal(ui.length, 1); assert.match(ui[0].text, /ui\.html:\d+:/);
+  });
+  ok("§B 7: a plugin with no window whose code never calls figma.closePlugin is an error; one that stays open for codegen is not", () => {
+    const headless = (caps) => (out) => { out["ui.html"] = null; out["code.js"] = out["code.js"].replace(/figma\.closePlugin\(/g, "void ("); return manifest(out, (m) => { delete m.ui; if (caps) m.capabilities = caps; }); };
+    assert.equal(said(checkPlugin(plant("never-closes", headless())), /never calls figma\.closePlugin/)[0].level, "error");
+    assert.deepEqual(said(checkPlugin(plant("codegen", headless(["codegen"]))), /closePlugin/), []);
+  });
+  ok("§B 7: figma.closePlugin handed on uncalled closes the plugin too; asked for by typeof, or named in a comment, it does not", () => {
+    const closes = (line, i) => said(checkPlugin(plant(`handed-${i}`, (out) => { out["ui.html"] = null; out["code.js"] = out["code.js"].replace(/figma\.closePlugin\(/g, "void (") + `\n${line}\n`; return manifest(out, (m) => { delete m.ui; }); })), /never calls figma\.closePlugin/).length === 0;
+    assert.deepEqual(["main().finally(figma.closePlugin);", "const done = figma.closePlugin;", "const { notify, closePlugin } = figma;", "if (typeof figma.closePlugin === 'function') main();", "// figma.closePlugin"].map(closes), [true, true, true, false, false]);
   });
   ok("P3: a fetch under [\"none\"] is blocked, unpkg with no fallback and @latest are needs-decision", () => {
     const dir = plant("data-puller", (out) => {

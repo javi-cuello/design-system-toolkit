@@ -333,10 +333,10 @@ delete globalThis.figma;
   expect("composed: what was placed is counted by its set, with its variants and the description its guidelines are in; an orphan is not",
     Object.values(used.uses), [{ name: "Button", count: 3, variants: { "Variant=Primary": 2, "Variant=Ghost": 1 }, descriptions: [set.description] }, { name: "Badge", count: 1, variants: {}, descriptions: ["Use for counts"] }]);
   const twins = await FCA.composedFindings(frame("8:7", "Screen", {}, [inst("8:8", "A", { ...main("Button"), key: "lib" }), inst("8:9", "B", { ...main("Button"), key: "local" })]), async (x) => x.main);
-  const bare2 = await FCA.composedFindings(frame("8:10", "Screen", {}, [inst("8:11", "A", { ...main("Size=S"), description: "Don't\nX", parent: { type: "COMPONENT_SET", name: "Chip", description: "" } })]), async (x) => x.main);
+  const bare2 = await FCA.composedFindings(frame("0:8010", "Screen", {}, [inst("0:8011", "A", { ...main("Size=S"), description: "Don't\nX", parent: { type: "COMPONENT_SET", name: "Chip", description: "" } })]), async (x) => x.main);
   expect("composed: a set with no description takes its variant's", Object.values(bare2.uses).map((u) => u.descriptions), [["Don't\nX"]]);
   const chip = { type: "COMPONENT_SET", name: "Chip", description: "", children: [{ id: "v:M" }, { id: "v:S" }, { id: "v:L" }] };
-  const chipUses = async (order) => Object.values((await FCA.composedFindings(frame("8:12", "Screen", {}, order.map((v, i) => inst("8:1" + (3 + i), "C" + i, { ...main(v.name), id: "v:" + v.name.slice(5), description: v.d, parent: chip }))), async (x) => x.main)).uses).map((u) => u.descriptions);
+  const chipUses = async (order) => Object.values((await FCA.composedFindings(frame("0:8012", "Screen", {}, order.map((v, i) => inst("8:1" + (3 + i), "C" + i, { ...main(v.name), id: "v:" + v.name.slice(5), description: v.d, parent: chip }))), async (x) => x.main)).uses).map((u) => u.descriptions);
   const S = { name: "Size=S", d: "Don't\nX" }, L = { name: "Size=L", d: "" }, M = { name: "Size=M", d: "Usage\nY" };
   expect("composed: with no set description, each placed variant's apart, in the set's order whatever order they are met", [await chipUses([L, S, M]), await chipUses([S, L, M])], [[["Usage\nY", "Don't\nX"]], [["Usage\nY", "Don't\nX"]]]);
   expect("composed: two components of one name stay apart, keyed by the component", Object.entries(twins.uses).map(([k, u]) => k + " " + u.name + " " + u.count), ["lib Button 1", "local Button 1"]);
@@ -377,8 +377,8 @@ delete globalThis.figma;
       { id: "9:5", parent: top("8:4", "In a section", section) }, { id: "9:6", parent: top("8:6", "Hidden", page, { visible: false }) },
       { id: "9:8", parent: top("8:8", "A prototype", page, { getSharedPluginData: () => '{"reference":"B settings"}' }) }],
     "Fixed=False": [{ id: "9:3", parent: { type: "FRAME", parent: top("8:2", "A table") } }, { id: "9:4", parent: { type: "INSTANCE", parent: top("8:3", "Nested") } },
-      { id: "9:7", parent: { type: "SLOT", parent: host } }, { id: "9:9", parent: top("8:9", "Old", other) }, { id: "9:10", visible: false, parent: top("8:10", "Self hidden") },
-      { id: "9:11", parent: top("8:11", "In a hidden section", { type: "SECTION", visible: false, parent: page }) }],
+      { id: "9:7", parent: { type: "SLOT", parent: host } }, { id: "9:9", parent: top("8:9", "Old", other) }, { id: "0:9010", visible: false, parent: top("0:8010", "Self hidden") },
+      { id: "0:9011", parent: top("0:8011", "In a hidden section", { type: "SECTION", visible: false, parent: page }) }],
   };
   const rows = await FCA.referenceList(set.children[0], async (v) => placed[v.name]);
   expect("references: a variant reads its whole set; screens under a page or a section, and in another instance's slot; never inside a component, an instance's own drawing, or hidden; prototypes last",

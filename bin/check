@@ -98,16 +98,12 @@ OUT=$(node tools/toolkit-check/route-callers.mjs 2>&1)
 [ $? -eq 0 ] && ok || bad "$OUT"
 }
 
-# Advisory by design: the scanner cannot tell a real file key from a
-# plausible-looking placeholder, so it raises candidates and a person reads
-# them. Counted here, never failed — a gate that cries wolf is a gate nobody
-# reads (it exits non-zero whenever it has candidates).
+# skill-standard §A clause D: a node id, a property key off the 0: prefix, a file key or a Figma URL in a skill is
+# taken out or renumbered. Red since 2026-12-26: as a printed count, 23 had stood unread, one a project's.
 s_project_data() {
-step "project data in skills (candidates to read)"
-OUT=$(python3 standards/tests/scan-clause-d.py 2>&1)
-ok
-printf '%s\n' "$OUT" | grep -E "candidate|clean" | head -1 | sed 's/^/  /'
-printf '%s\n' "$OUT" | grep -qE '^[0-9]+ candidate' && echo "  each listed by: python3 standards/tests/scan-clause-d.py"
+step "no project's ids, keys or links in skills"
+OUT=$(python3 standards/tests/scan-clause-d.py --quiet 2>&1)
+[ $? -eq 0 ] && ok || bad "$OUT"
 }
 
 # The one gate for "one job, one owner" (toolkit-standard §D 1) ran in every
@@ -1093,6 +1089,7 @@ tools/toolkit-check/test-traced-values.mjs                       -
 tools/toolkit-check/test-translators.mjs                         -
 tools/toolkit-check/test-twins.mjs                               -
 tools/toolkit-check/test-undeclared-names.mjs                    -
+tools/toolkit-check/test-skill-shape.mjs                         -
 tools/toolkit-check/test-unused-exports.mjs                      -
 tools/toolkit-check/test-widened.mjs                             -
 tools/ui-check/test-axe.mjs                                      chrome

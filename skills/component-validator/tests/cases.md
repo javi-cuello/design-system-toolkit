@@ -260,7 +260,7 @@ Negative: one broken instance ends the whole walk, or a real failure is swallowe
 Runs: node tests/test-walk-figma.mjs — "walk-figma · an instance whose main does not exist is a gap, and the walk goes on", "walk-figma · any other error still rejects"
 
 ## WF5 · Two properties of one name are a gap — *executed* 2026-12-23
-Fixture: a set defining `Icon#1:1` (a boolean), `Icon#1:2` (an instance swap) and `Label#1:3`.
+Fixture: a set defining `Icon#0:1` (a boolean), `Icon#0:2` (an instance swap) and `Label#0:3`.
 Assert: `props` holds Label alone, and one `property` gap stands at the set, by name and id.
 Negative: the later definition stands for both.
 Runs: node tests/test-walk-figma.mjs — "walk-figma · two properties of one name are a gap at the component, neither standing for both"

@@ -196,8 +196,8 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   // A9: a renamed property leaves a well-formed table with a stale row; the
   // audit compares each row's name with the component's properties.
   {
-    const tagSet = node({ id: '7:0', key: 'k-tag', type: 'COMPONENT_SET', name: 'Tag', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] }, 'Show icon#1:0': { type: 'BOOLEAN' } } }, [node({ id: '7:1', type: 'COMPONENT', name: 'Size=md' })]);
-    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#9:0': { type: 'TEXT', value: v } } });
+    const tagSet = node({ id: '7:0', key: 'k-tag', type: 'COMPONENT_SET', name: 'Tag', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] }, 'Show icon#0:0': { type: 'BOOLEAN' } } }, [node({ id: '7:1', type: 'COMPONENT', name: 'Size=md' })]);
+    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#0:0': { type: 'TEXT', value: v } } });
     const row = (id, v) => { const r = node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, [cell(id + 'a', v), cell(id + 'b', 'Variant')]); r.findAll = (fn) => all(r).filter(fn); return r; };
     const rowsSlot = node({ id: '8:2', type: 'SLOT', name: 'Rows' }, [row('8:3', 'Size'), row('8:4', 'Icon')]);
     const tTitle = node({ id: '8:1', type: 'INSTANCE', name: 'Title', componentProperties: { 'Text#0:1': { type: 'TEXT', value: 'Tag' } } });
@@ -226,7 +226,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     ok(!a9.problems.some(p => /rows do not match/.test(p)), 'A9: rows that match the properties raise nothing');
     // A25: two slots of the rows slot's name fit alike: the first is taken, and its table is said, never a gap
     ok(!(a9.unstated.assisted['rows-slot-by-order'] || []).length, 'A25: a table with one rows slot says nothing of it');
-    const second = node({ id: '8:9', type: 'SLOT', name: 'Rows' }, [row('8:10', 'Size'), row('8:11', 'Icon')]);
+    const second = node({ id: '8:9', type: 'SLOT', name: 'Rows' }, [row('0:810', 'Size'), row('0:811', 'Icon')]);
     tTable.children.push(second); second.parent = tTable;
     delete globalThis.PT;
     a9 = await factory().audit();
@@ -246,8 +246,8 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     const groupSet = node({ id: '9:2', key: 'k-group', type: 'COMPONENT_SET', name: 'Chip group', componentPropertyDefinitions: { Size: { type: 'VARIANT', variantOptions: ['md'] } } }, [groupVariant]);
     const titled = (id, name, sub) => node({ id, type: 'INSTANCE', name: 'Title', componentProperties: { 'Text#0:1': { type: 'TEXT', value: name }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: sub } } });
     const table = (id, t) => { const x = node({ id, type: 'INSTANCE', name: 'Properties table', componentProperties: {} }, [t]); x.findAll = (fn) => all(x).filter(fn); return x; };
-    const groupTitle = titled('9:11', 'Chip group', false), chipTitle = titled('9:13', 'Chip', false);
-    const gPage = node({ id: '0:3', type: 'PAGE', name: 'Chip group', loadAsync: async () => {} }, [groupSet, chipSet, table('9:10', groupTitle), table('9:12', chipTitle)]);
+    const groupTitle = titled('0:911', 'Chip group', false), chipTitle = titled('0:913', 'Chip', false);
+    const gPage = node({ id: '0:3', type: 'PAGE', name: 'Chip group', loadAsync: async () => {} }, [groupSet, chipSet, table('0:910', groupTitle), table('0:912', chipTitle)]);
     gPage.findAll = (fn) => all(gPage).filter(fn);
     gPage.findAllWithCriteria = ({ types }) => all(gPage).filter(n => (types || ['INSTANCE']).includes(n.type));
     groupSet.findAll = (fn) => all(groupSet).filter(fn); groupVariant.findAll = (fn) => all(groupVariant).filter(fn); chipMain.findAll = () => []; chipSet.findAll = (fn) => all(chipSet).filter(fn);
@@ -294,7 +294,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   // A14: detect reads the slot it measured. A table holding an earlier slot of
   // the same name with no cells used to be re-found by name and throw.
   {
-    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#9:0': { type: 'TEXT', value: v } }, getMainComponentAsync: async () => null });
+    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#0:0': { type: 'TEXT', value: v } }, getMainComponentAsync: async () => null });
     const row = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, [cell(id + 'a', 'Size'), cell(id + 'b', 'Variant'), cell(id + 'c', 'md')]);
     const bare = (id) => node({ id, type: 'INSTANCE', name: 'Tab', componentProperties: {} });
     const early = node({ id: '10:1', type: 'SLOT', name: 'Rows' }, [bare('10:2'), bare('10:3'), bare('10:7')]);
@@ -320,7 +320,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   // A15: a table seen on one page whose title names no component there is not
   // stored; one titled with a component on its page is.
   {
-    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#9:0': { type: 'TEXT', value: v } }, getMainComponentAsync: async () => null });
+    const cell = (id, v) => node({ id, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Text#0:0': { type: 'TEXT', value: v } }, getMainComponentAsync: async () => null });
     const row = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, [cell(id + 'a', 'Size'), cell(id + 'b', 'Variant'), cell(id + 'c', 'md')]);
     const head = node({ id: '11:1', type: 'INSTANCE', name: 'Heading', componentProperties: { 'Text#0:1': { type: 'TEXT', value: 'Title' } } });
     const pTable = node({ id: '11:0', type: 'INSTANCE', name: 'Side panel', componentProperties: {}, getMainComponentAsync: async () => null }, [head, node({ id: '11:2', type: 'SLOT', name: 'Content' }, [row('11:3'), row('11:4')])]);
@@ -356,7 +356,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
   const drawn = (sets, { cells = 4, slot = true, titleProp = 'Text#0:1', rowCount = 1, cfgPatch = {}, pageId = '0:9', pageName = sets[0].name } = {}) => {
     const comps = sets.map(({ id, key, name, holds = [] }) => node({ id, key, type: 'COMPONENT_SET', name, componentPropertyDefinitions: {} }, [node({ id: id + 'v', type: 'COMPONENT', name: 'Size=md' }, holds)]));
     const titles = sets.map(({ id, name, title = name, sub }) => node({ id: id + 't', type: 'INSTANCE', name: 'Title', componentProperties: { [titleProp]: { type: 'TEXT', value: title }, 'Subcomponent#0:2': { type: 'BOOLEAN', value: !!sub } } }));
-    const rowOf = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, Array.from({ length: cells }, (_, i) => node({ id: id + 'c' + i, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Value#9:0': { type: 'TEXT', value: 'old' } } })));
+    const rowOf = (id) => node({ id, type: 'INSTANCE', name: 'Row', componentProperties: {} }, Array.from({ length: cells }, (_, i) => node({ id: id + 'c' + i, type: 'INSTANCE', name: 'Cell', componentProperties: { 'Value#0:0': { type: 'TEXT', value: 'old' } } })));
     const tables = sets.map(({ id }, i) => node({ id: id + 'table', type: 'INSTANCE', name: 'Properties table', componentProperties: {} }, [titles[i], ...(slot ? [node({ id: id + 'slot', type: 'SLOT', name: 'Rows' }, Array.from({ length: rowCount }, (_, j) => rowOf(id + 'r' + j)))] : [])]));
     const dPage = node({ id: pageId, type: 'PAGE', name: pageName, loadAsync: async () => {} }, [...comps, ...tables]);
     // as Figma does: a clone is a new layer with its own values, and a removed layer leaves its parent
@@ -453,7 +453,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
       const q = drawn([{ id: '23:3', key: 'k-c', name: 'Card' }]);
       globalThis.figma.root.children.push(second);
       q.run.rows({ 'k-c': { name: 'Card', key: 'k-c', rows: [{ values: ['Size', 'Variant', 'md', '-'] }] }, 'k-d': { name: 'Tile', key: 'k-d', rows: [{ values: ['Tone', 'Variant', 'red', '-'] }] } });
-      q.first = () => globalThis.figma.root.children.map(pg => pg.findAll(n => n.name === 'Cell')[0].componentProperties['Value#9:0'].value);
+      q.first = () => globalThis.figma.root.children.map(pg => pg.findAll(n => n.name === 'Cell')[0].componentProperties['Value#0:0'].value);
       return q;
     };
     p = pair();
@@ -466,7 +466,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     data['pt.queue.v2'] = JSON.stringify(['Card', 'Card']); // as 2.0.0 saved it
     await p.run.apply();
     eq(p.first(), ['Size', 'Tone'], 'A21: a run saved under names by an earlier version still reaches both pages');
-    globalThis.figma.root.children[1].findAll(n => n.name === 'Cell')[0].componentProperties['Value#9:0'].value = 'edited';
+    globalThis.figma.root.children[1].findAll(n => n.name === 'Cell')[0].componentProperties['Value#0:0'].value = 'edited';
     await p.run.apply();
     eq(p.first(), ['Size', 'Tone'], 'A21: a finished run leaves nothing saved, so the next call starts a new one');
     data['pt.rows.v1:k-d'] = '';
@@ -534,7 +534,7 @@ eq(printed, hash(src), 'scripts/hash.js prints exactly what the library computes
     const answered = await profiled(['Show icon', 'Subcomponent'], { shape: texts(...vague), opts: { title: { layer: 'Title', property: 'Heading' } } });
     eq([titled(answered), said(answered)], [['Heading', true, []], [null, ['25:1t']]], 'A23: the title a person names is stored, and the label is still asked');
     eq(titled(await profiled(['Show icon', 'Subcomponent'], { shape: texts(...vague), before: JSON.parse(answered.stored['pt.config.v2']) })), ['Heading', true, []], 'A23: and kept when the file is profiled again');
-    const badged = await profiled(['Subcomponent'], { shape: (page, head) => { const b = node({ id: '25:9', type: 'INSTANCE', name: 'Badge', componentProperties: { 'Text#6:0': { type: 'TEXT', value: 'New' } } }); head.parent.children.unshift(b); b.parent = head.parent; } });
+    const badged = await profiled(['Subcomponent'], { shape: (page, head) => { const b = node({ id: '25:9', type: 'INSTANCE', name: 'Badge', componentProperties: { 'Text#0:0': { type: 'TEXT', value: 'New' } } }); head.parent.children.unshift(b); b.parent = head.parent; } });
     eq(badged.config.titleNodeName, 'Title', 'A23: the title layer is the one naming a component, not the first with a text');
     // The empty state: the one axis whose values split the variants with rows from those without.
     const axes = (names, props) => (page) => { const t = page.findAll(n => n.name === 'Properties table')[0]; t.componentProperties = props; const set = node({ id: '25:8', type: 'COMPONENT_SET', name: 'T' }, names.map(([name, has], i) => { const v = node({ id: '25:8' + i, type: 'COMPONENT', name }, has ? [node({ id: '25:8s' + i, type: 'SLOT', name: 'Rows' })] : []); v.findAll = (fn) => all(v).filter(fn); return v; })); const drawn = set.children[0]; t.getMainComponentAsync = async () => drawn; };

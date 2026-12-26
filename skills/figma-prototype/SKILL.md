@@ -5,7 +5,7 @@ description: Compose a screen or short flow in Figma from a project's own compon
 
 # Figma prototype — screens composed from the library, for a designer to continue
 
-**Version 1.8.3** — history in CHANGELOG.md.
+**Version 1.8.4** — history in CHANGELOG.md.
 
 This skill composes a screen or short flow in Figma from a project's own library, on a scratch page, for a designer to continue. It reads what the project decided first, starts from the closest existing screen and leaves a receipt on each frame. It also handles the comments people leave on a composed prototype. Use it to prototype a screen or flow from the library, or to act on feedback left on one. The result is never a source of truth and never converted to code: code is built from the same template.
 
@@ -14,6 +14,12 @@ This skill composes a screen or short flow in Figma from a project's own library
 **Not this skill.** Building code from a design, or auditing one, is `frontend-build`'s job. Comparing a build with its design is `design-code-parity`'s. Checking how a library component is built is `figma-components-audit`'s; this skill runs it for a composed frame's check.
 
 The plan behind it is the agent prototyping plan, Outcome 4; the evidence is `knowledge/code/agent-prototyping.md`.
+
+## Project context first
+
+A **design system context document**, where one is available, is the authoritative per-project configuration. In a coding agent it is a file in the working folder, which the project's agent instructions (AGENTS.md or CLAUDE.md) name. In a chat app it comes from the project's knowledge or the conversation. Match the target file's `fileKey` against its registry, and take every convention the screen follows from the matching sections. Run discovery **only** for what the document marks `[TBD]`.
+
+Rulings recorded in the document outrank file evidence: report a conflict rather than deriving the answer again. Record a run's new rulings in the document. Where it is a writable file (a coding agent), update it in place in the same turn. Otherwise, output the updated sections for the maintainer to paste back.
 
 ## Compose
 
