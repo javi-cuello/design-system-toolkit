@@ -111,22 +111,20 @@
    "H": "its times are our own checks', never those of a person's change"
   },
   "stages": {
-   "S6": [
+   "S17": [
     "2.1",
     "3.1",
     "3.2",
     "3.4"
    ],
-   "S8e": [
-    "2.3"
-   ],
-   "S9": [
+   "S19": [
     "1.1",
     "1.2",
     "2.2",
+    "2.3",
     "3.3"
    ],
-   "S10": [
+   "S21": [
     "1.3"
    ]
   }
@@ -134,28 +132,28 @@
  "waivers": [
   {
    "date": "2026-12-04",
-   "reason": "what the oracles should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
+   "reason": "what the oracles should say of it is a component's kind and the attribute each state is, which no contract states: stage S15's semantics field gives it, and its case comes with it",
    "cells": [
     "oracle:css-semantics"
    ]
   },
   {
    "date": "2026-12-04",
-   "reason": "what to-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
+   "reason": "what to-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S15's semantics field gives it, and its case comes with it",
    "cells": [
     "to-code:css-semantics"
    ]
   },
   {
    "date": "2026-12-04",
-   "reason": "what from-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S4's semantics field gives it, and its case comes with it",
+   "reason": "what from-code should say of it is a component's kind and the attribute each state is, which no contract states: stage S15's semantics field gives it, and its case comes with it",
    "cells": [
     "from-code:css-semantics"
    ]
   },
   {
    "date": "2026-12-04",
-   "reason": "parity does not read it (tools/parity/schema.mjs: not in PROPS, nor in what a kind of KINDS reads), so nothing measures it: which of these a component can draw is stage S4's to decide",
+   "reason": "parity does not read it (tools/parity/schema.mjs: not in PROPS, nor in what a kind of KINDS reads), so nothing measures it: which of these a component can draw is stage S15's to decide",
    "cells": [
     "probe:accent-color",
     "probe:alignment-baseline",
@@ -540,14 +538,14 @@
   },
   {
    "date": "2026-12-22",
-   "reason": "stage S8e: the contract editor cannot add a component to the library: serve.mjs save-official refuses one with no contracts/ file (\"New has no official contract\")",
+   "reason": "stage S19: the contract editor cannot add a component to the library: serve.mjs save-official refuses one with no contracts/ file (\"New has no official contract\")",
    "cells": [
     "contract:create"
    ]
   },
   {
    "date": "2026-12-22",
-   "reason": "stage S8e: the contract editor cannot delete a component: drop-official drops the contracts/ file, the component is then read from Figma again, and its code and drawing do not change",
+   "reason": "stage S19: the contract editor cannot delete a component: drop-official drops the contracts/ file, the component is then read from Figma again, and its code and drawing do not change",
    "cells": [
     "contract:delete",
     "contract:delete-figma",
@@ -556,7 +554,7 @@
   },
   {
    "date": "2026-12-22",
-   "reason": "stage S9: a component renamed in its contract (Chip to Tag, saved through save-official) half arrives: to-markup exports Tag from chip/chip.tsx still, the stylesheet stays chip.css with .ds-chip, and the drawing is a new Tag, with nothing asserting that Figma's own Chip takes the name",
+   "reason": "stage S19: a component renamed in its contract (Chip to Tag, saved through save-official) half arrives: to-markup exports Tag from chip/chip.tsx still, the stylesheet stays chip.css with .ds-chip, and the drawing is a new Tag, with nothing asserting that Figma's own Chip takes the name",
    "cells": [
     "contract:rename",
     "contract:rename-figma",
@@ -565,14 +563,14 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S4b: a contract change is not yet graded (semver) and logged as store.cjs grades Figma's",
+   "reason": "stage S19: a contract change is not yet graded (semver) and logged as store.cjs grades Figma's",
    "cells": [
     "contract:graded-logged"
    ]
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S4b: the editor has no component rename or delete action (serve.mjs answers neither)",
+   "reason": "stage S19: the editor has no component rename or delete action (serve.mjs answers neither)",
    "cells": [
     "editor:rename",
     "editor:delete"
@@ -580,14 +578,14 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S6: one command from the contract to every output (graph.cjs fan-out) does not exist yet",
+   "reason": "stage S17: one command from the contract to every output (graph.cjs fan-out) does not exist yet",
    "cells": [
     "contract:one-command"
    ]
   },
   {
    "date": "2026-12-22",
-   "reason": "stage S8: no suite follows a component's edited source to the official contract and the drawing: where the code is generated, the edit is overwritten by the next to-markup (its --check names the file); where it is the project's own, from-code.mjs reads it only through a browser and a built Storybook, and its reading is a draft in the editor until a person saves it",
+   "reason": "stage S20: no suite follows a component's edited source to the official contract and the drawing: where the code is generated, the edit is overwritten by the next to-markup (its --check names the file); where it is the project's own, from-code.mjs reads it only through a browser and a built Storybook, and its reading is a draft in the editor until a person saves it",
    "cells": [
     "code:create",
     "code:change",
@@ -603,7 +601,7 @@
   },
   {
    "date": "2026-12-23",
-   "reason": "stage S4: each pattern's keyboard and focus run scripted from the contract's own keys (WCAG 2.4.7, 2.4.11), and its accessibility tree compared with a kept one, wait for the contract to state its semantics",
+   "reason": "stage S16: each pattern's keyboard and focus run scripted from the contract's own keys (WCAG 2.4.7, 2.4.11), and its accessibility tree compared with a kept one, wait for the contract to state its semantics",
    "cells": [
     "quality:keyboard-focus",
     "quality:accessibility-tree"
@@ -611,7 +609,7 @@
   },
   {
    "date": "2026-12-23",
-   "reason": "stage S6: the generated components' own unit tests, run by the project's runner, the Figma audits over what was drawn, and a person's dated screen-reader sample, wait for generated components in use",
+   "reason": "stage S17: the generated components' own unit tests, run by the project's runner, the Figma audits over what was drawn, and a person's dated screen-reader sample, wait for generated components in use",
    "cells": [
     "quality:unit-tests",
     "quality:figma-audits",
@@ -620,14 +618,14 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S4: tokens code-first (CSS or DTCG into variables) are not built",
+   "reason": "stage S20: tokens code-first (CSS or DTCG into variables) are not built",
    "cells": [
     "code:tokens"
    ]
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S4c: detection exists (to-code --check regenerates beside and diffs; to-figma --patch --base refuses a changed base) but no per-pair measure runs a Figma-and-code and a contract-and-code edit through it and shows the source ruling decides, never silently",
+   "reason": "stage S19: detection exists (to-code --check regenerates beside and diffs; to-figma --patch --base refuses a changed base) but no per-pair measure runs a Figma-and-code and a contract-and-code edit through it and shows the source ruling decides, never silently",
    "cells": [
     "concurrent:figma-code",
     "concurrent:contract-code"
@@ -635,7 +633,7 @@
   },
   {
    "date": "2026-12-05",
-   "reason": "stage S2c: composed screens are not measured, and no code or contract change reaches them yet",
+   "reason": "stage S22: composed screens are not measured, and no code or contract change reaches them yet",
    "cells": [
     "screens:measured",
     "screens:reached"
@@ -707,7 +705,7 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "the element, role or attribute it asks for is the component's kind's, which no contract states: stage S4's semantics field gives it, being built from the kind a project states, and its case comes with it",
+   "reason": "the element, role or attribute it asks for is the component's kind's, which no contract states: stage S15's semantics field gives it, being built from the kind a project states, and its case comes with it",
    "cells": [
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.7",
     "kb:code-a11y.accessible-names-and-descriptions.3",
@@ -744,7 +742,7 @@
   },
   {
    "date": "2026-12-24",
-   "reason": "it is behaviour under keys, focus or a pointer over time, and no script plays a kind's keys yet: stage S4c writes them, from the WAI-ARIA practices, and its case comes with them",
+   "reason": "it is behaviour under keys, focus or a pointer over time, and no script plays a kind's keys yet: stage S16 writes them, from the WAI-ARIA practices, and its case comes with them",
    "cells": [
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.2",
     "kb:code-a11y.aria-the-first-rule-and-when-it-is.4",

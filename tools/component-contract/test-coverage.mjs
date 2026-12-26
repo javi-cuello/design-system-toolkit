@@ -89,7 +89,7 @@ ok('the scenario cells are start x action, the rows the matrix names, and one pe
   const without = (k) => classify(all, [], live.waivers.map((w) => ({ ...w, cells: w.cells.filter((c) => c !== k) })), undefined, { root, entries: {} }).unclassified.includes(k);
   const kept = classify(all, [], live.waivers, undefined, { root, entries: {} }).unclassified;
   ok('a quality check left to a later stage is a cell: its waiver taken out with nothing covering it leaves it unclassified', moved.every((k) => all.has(k) && without(k) && (!kept.includes(k) || live.scenarios[k])), { moved, kept: kept.filter((k) => moved.includes(k)) });
-  const owes = Object.fromEntries(['S4', 'S6'].map((s) => [s, waiversFor(all, live.waivers, s)])), stageOf = { 'keyboard-focus': 'S4', 'accessibility-tree': 'S4', 'unit-tests': 'S6', 'figma-audits': 'S6', 'screen-reader': 'S6' };
+  const owes = Object.fromEntries(['S16', 'S17'].map((s) => [s, waiversFor(all, live.waivers, s)])), stageOf = { 'keyboard-focus': 'S16', 'accessibility-tree': 'S16', 'unit-tests': 'S17', 'figma-audits': 'S17', 'screen-reader': 'S17' };
   ok('…and while waived it is owed by the stage it was moved to, no later one', Object.entries(stageOf).every(([k, s]) => live.scenarios[`quality:${k}`] || owes[s].includes(`quality:${k}`)), owes); }
 // Figma, the contract and code are equal starts: a change one start has, each has, carried to the outputs that are not it
 { const starts = ['figma', 'contract', 'code'], sides = ['figma', 'code'];

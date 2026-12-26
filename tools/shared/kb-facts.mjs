@@ -55,7 +55,7 @@
  * aria-activedescendant (aria-roles.json; it also lets row and group take it, so
  * the check refuses a role, never an item on a permitted one); "script", the part is no tab stop and takes focus
  * only when code moves it there (tabindex="-1": a dialog's title, focused on open); [] no focus.
- * Required on every part; written 2026-12-23 for the contract's semantics (S4).
+ * Required on every part; written 2026-12-23 for the contract's semantics (S15).
  * `or`, optional, lists the part's other forms: each `{ "when": "<condition>", … }` states any of element, role,
  * name, aria, pseudo, keys and focus, and a key it states replaces the part's while one it leaves out is inherited
  * (variants(part) merges them). `when` is one of WHEN: "href", the instance has a destination (a button that

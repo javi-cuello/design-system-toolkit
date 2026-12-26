@@ -182,7 +182,7 @@
    }
   ]
  },
- "S4": {
+ "S15": {
   "criteria": [
    {
     "id": "stated",
@@ -193,7 +193,7 @@
     "target": {
      "atLeast": 100
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "second-trip",
@@ -204,7 +204,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "hand-filled",
@@ -215,7 +215,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "unruled-overrides",
@@ -226,7 +226,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "states-announced",
@@ -237,7 +237,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "clashes",
@@ -248,7 +248,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "kind-pages",
@@ -259,7 +259,7 @@
     "target": {
      "atLeast": 100
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "keyboard",
@@ -270,7 +270,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "golden-trees",
@@ -281,7 +281,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    },
    {
     "id": "s3-bars",
@@ -292,7 +292,7 @@
     "target": {
      "bad": 0
     },
-    "step": "S4 opens by building --meets S4"
+    "step": "S15 opens by building --meets S15"
    }
   ]
  },

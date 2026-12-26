@@ -50,7 +50,7 @@
   "figma": "A library may draw Focus and Focus visible, or one",
   "platform": ":focus-visible; the user agent sheet gives it outline: auto",
   "clash": "A drawing cannot say when the browser shows it",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The recorded answer names :focus-visible or :focus; it is never picked from the word Focus.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The recorded answer names :focus-visible or :focus; it is never picked from the word Focus.",
   "decidedBy": "library setting",
   "source": "https://drafts.csswg.org/selectors-4/#the-focus-visible-pseudo",
   "opened": true,
@@ -65,7 +65,7 @@
   "figma": "One value of a VARIANT axis; a component holds one value per axis at a time, often named Pressed",
   "platform": ":active, not mutually exclusive with :hover and :focus",
   "clash": "The same word, Pressed, means momentary :active or lasting aria-pressed",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. Press is :active where the recorded answer says the user makes it.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. Press is :active where the recorded answer says the user makes it.",
   "decidedBy": "library setting",
   "source": "https://html.spec.whatwg.org/multipage/semantics-other.html#selector-active",
   "opened": true,
@@ -96,7 +96,7 @@
   "figma": "One value of a VARIANT axis; a component holds one value per axis at a time, often on the axis that also holds Hover",
   "platform": "disabled attribute and IDL; :disabled/:enabled; aria-disabled elsewhere",
   "clash": "It is a held state filed beside momentary ones; drawing it there cannot show disabled plus checked unless axes are crossed. aria-disabled does not stop events or match :disabled.",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop and its value stay as Figma names them. The writer adds disabled where the element allows it, else aria-disabled=\"true\" with its clicks blocked; a disabled link is written without href, with role=\"link\" and aria-disabled=\"true\".",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop and its value stay as Figma names them. The writer adds disabled where the element allows it, else aria-disabled=\"true\" with its clicks blocked; a disabled link is written without href, with role=\"link\" and aria-disabled=\"true\".",
   "decidedBy": "platform",
   "source": "https://www.w3.org/TR/html-aria/",
   "opened": true,
@@ -104,7 +104,7 @@
   "status": "differs",
   "where": "component-contract/to-markup-build.mjs ours",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-checked",
@@ -120,7 +120,7 @@
   "status": "differs",
   "where": "component-contract/to-code.mjs condition",
   "test": "component-contract/test-to-code.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-indeterminate",
@@ -128,13 +128,13 @@
   "figma": "Usually a third value beside On and Off",
   "platform": "indeterminate IDL property only; :indeterminate; aria-checked=\"mixed\" on non-native",
   "clash": "Figma has three exclusive values; the platform has two independent flags, and no HTML attribute",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. A native checkbox has its indeterminate property set by the component; a custom one gets aria-checked=\"mixed\".",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. A native checkbox has its indeterminate property set by the component; a custom one gets aria-checked=\"mixed\".",
   "decidedBy": "platform",
   "source": "https://html.spec.whatwg.org/multipage/input.html#dom-input-indeterminate",
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-selected",
@@ -150,7 +150,7 @@
   "status": "differs",
   "where": "component-contract/to-markup-build.mjs ours",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-pressed-toggle",
@@ -164,7 +164,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-expanded",
@@ -172,13 +172,13 @@
   "figma": "Value Open on the whole component, trigger and panel together",
   "platform": "aria-expanded on the trigger; open on details and dialog; :open; :popover-open",
   "clash": "Figma has one component state; the platform splits it over two elements and the browser may own it",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. The trigger, not the panel, gets aria-expanded; which layer is the trigger is recorded.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. The trigger, not the panel, gets aria-expanded; which layer is the trigger is recorded.",
   "decidedBy": "platform",
   "source": "https://www.w3.org/TR/wai-aria-1.2/#aria-expanded",
   "opened": true,
   "basis": "page; ARIA in HTML allows summary only global aria-*, aria-disabled and aria-haspopup",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-loading",
@@ -186,7 +186,7 @@
   "figma": "Value Loading, usually swapping content for a spinner",
   "platform": "aria-busy; no pseudo-class; progress for the indicator",
   "clash": "aria-busy says content is being updated; it neither disables nor draws. Whether the label stays, and whether it can be pressed, is not in the drawing.",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. A control that starts work gets aria-disabled=\"true\" and announced text; a region that loads gets aria-busy=\"true\". Which one it is, is recorded.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. A control that starts work gets aria-disabled=\"true\" and announced text; a region that loads gets aria-busy=\"true\". Which one it is, is recorded.",
   "decidedBy": "person",
   "source": "https://www.w3.org/TR/wai-aria-1.2/#aria-busy",
   "opened": true,
@@ -194,7 +194,7 @@
   "status": "differs",
   "where": "component-contract/to-markup-build.mjs ours",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-invalid",
@@ -202,13 +202,13 @@
   "figma": "Value Error",
   "platform": ":invalid (at once), :user-invalid (after interaction); aria-invalid",
   "clash": "Native validity cannot be set directly by a prop; :invalid would show errors before the user types",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. The field gets aria-invalid=\"true\"; the message is linked with aria-describedby.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. The field gets aria-invalid=\"true\"; the message is linked with aria-describedby.",
   "decidedBy": "library setting",
   "source": "https://html.spec.whatwg.org/multipage/semantics-other.html#selector-user-invalid",
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-required",
@@ -216,14 +216,14 @@
   "figma": "BOOLEAN that shows an asterisk",
   "platform": "required; :required/:optional; aria-required",
   "clash": "Figma toggles a layer; the platform a constraint. The asterisk is content.",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. A native field gets required, a custom one aria-required=\"true\".",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. A native field gets required, a custom one aria-required=\"true\".",
   "decidedBy": "platform",
   "source": "https://html.spec.whatwg.org/multipage/semantics-other.html#selector-required",
   "opened": true,
   "basis": "page; Figma usage is typical, not cited",
   "status": "differs",
   "where": "shared/code-names.mjs takenFrom",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-read-only",
@@ -239,7 +239,7 @@
   "status": "differs",
   "where": "shared/code-names.mjs takenFrom",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-placeholder-filled",
@@ -268,7 +268,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-current",
@@ -276,13 +276,13 @@
   "figma": "Value Active, Current or Selected",
   "platform": "aria-current (page, step, location, date, time, true); no matching HTML pseudo-class",
   "clash": "The drawing says it is marked, not which token",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The prop stays. The item gets aria-current with the token the record names.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The prop stays. The item gets aria-current with the token the record names.",
   "decidedBy": "library setting",
   "source": "https://www.w3.org/TR/wai-aria-1.2/#aria-current",
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-dragged",
@@ -298,7 +298,7 @@
   "status": "differs",
   "where": "component-contract/to-code.mjs condition",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "state-exclusive-axis",
@@ -306,7 +306,7 @@
   "figma": "State is one enumerated axis: Default, Hover, Focus, Disabled, Checked",
   "platform": "States are independent flags",
   "clash": "This is the root clash: n flags in code, one choice in Figma. Undrawn combinations have no picture.",
-  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S4), never from its word. The axis stays one prop in Figma's name. Each value has its own answer: the user's become pseudo-classes, the caller's become attributes, and the two may hold together. Any combination nobody drew is listed as undrawn.",
+  "rule": "What the state means is read from its recorded answer (a library setting now, the contract's semantics from S15), never from its word. The axis stays one prop in Figma's name. Each value has its own answer: the user's become pseudo-classes, the caller's become attributes, and the two may hold together. Any combination nobody drew is listed as undrawn.",
   "decidedBy": "platform",
   "source": "https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants",
   "opened": true,
@@ -485,7 +485,7 @@
   "status": "differs",
   "where": "shared/code-names.mjs takenFrom",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "name-on",
@@ -592,7 +592,7 @@
   "status": "differs",
   "where": "component-contract/to-markup-write.mjs toParity",
   "test": "component-contract/test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "own-undefined",
@@ -621,7 +621,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "own-dialog",
@@ -635,7 +635,7 @@
   "opened": true,
   "basis": "page; ::backdrop not re-read",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "own-popover",
@@ -649,7 +649,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "own-radio",
@@ -663,7 +663,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "own-reactions",
@@ -677,7 +677,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-void",
@@ -706,7 +706,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-phrasing",
@@ -722,7 +722,7 @@
   "status": "differs",
   "where": "to-markup-part.mjs drawnThereOf; to-markup-props.mjs phrasing",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-list",
@@ -736,7 +736,7 @@
   "opened": true,
   "basis": "page",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-table",
@@ -750,7 +750,7 @@
   "opened": true,
   "basis": "page; layout note is inference",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-select",
@@ -766,7 +766,7 @@
   "status": "differs",
   "where": "to-markup-build.mjs ours",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-label",
@@ -782,7 +782,7 @@
   "status": "differs",
   "where": "to-markup-build.mjs ancestors",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-toplayer",
@@ -796,7 +796,7 @@
   "opened": true,
   "basis": "page; mode loss is inference",
   "status": "missing",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-pseudo",
@@ -812,7 +812,7 @@
   "status": "differs",
   "where": "to-code.mjs drawn; css.mjs declarations",
   "test": "test-to-code-states.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-shadow",
@@ -841,7 +841,7 @@
   "status": "differs",
   "where": "to-markup-part.mjs drawnThereOf; to-markup-write.mjs tsType",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-swap",
@@ -872,7 +872,7 @@
   "status": "differs",
   "where": "to-markup-build.mjs ancestors; to-markup-insides.mjs",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-variant-structure",
@@ -904,7 +904,7 @@
   "status": "differs",
   "where": "to-markup-build.mjs ours; component-facts.mjs elementSaid",
   "test": "test-to-markup.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "ua-outline",
@@ -950,7 +950,7 @@
   "basis": "page; extent of popup limits is inference",
   "status": "differs",
   "where": "to-code.mjs BASE; to-markup-build.mjs",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "ua-margins",
@@ -1299,7 +1299,7 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-image-alt",
@@ -1314,7 +1314,7 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-heading-level",
@@ -1329,7 +1329,7 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-group-label",
@@ -1344,7 +1344,7 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-button-type",
@@ -1405,7 +1405,7 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  },
  {
   "id": "st-live",
@@ -1420,6 +1420,6 @@
   "basis": "recalled; open the source before building",
   "status": "unknown",
   "where": "code not read for it",
-  "stage": "S4"
+  "stage": "S15"
  }
 ]
