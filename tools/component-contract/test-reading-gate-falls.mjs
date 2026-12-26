@@ -303,8 +303,10 @@ try {
     ok('…owed to no later land: only a round read anew clears a ledger\'s line, and that is said', !onBroken.owed && onBroken.lines.some((l) => /re-read owed \(eval\.mjs --refresh, then --diff --round\)/.test(l)), onBroken.lines);
     { const fixed = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: 'no such layer' } } } : c) });
       ok('a page that breaks the same way when read again is that component\'s own: not run, and nothing to wait for', fixed.panel.a11y.notRun[KNOWN].includes('ships:content') && !fixed.panel.a11y.again, fixed.panel.a11y); }
-    { const stuck = 'Page.navigate got no reply in 90s — the browser has stopped answering', dead = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: stuck } } } : c) });
-      ok('…while a browser that stopped answering, twice over, says nothing of the component: read again', dead.panel.a11y.again?.[KNOWN]?.includes('ships:content'), dead.panel.a11y); }
+    for (const stuck of ['Page.navigate got no reply in 90s — the browser has stopped answering', 'ECHROMEGONE: the browser closed the DevTools connection']) {
+      const dead = await line('content', null, 0, { components: (c, f) => (f === KNOWN ? { ...c, again: true, states: { ...c.states, hover: { unread: stuck } } } : c) });
+      ok(`…while a browser that ${stuck.startsWith('E') ? 'closed' : 'stopped answering'}, twice over, says nothing of the component: read again`, dead.panel.a11y.again?.[KNOWN]?.includes('ships:content'), dead.panel.a11y);
+    }
     { const text = [{ leg: 'self', sameSet: [KNOWN] }, { leg: 'a11y', sameSet: [KNOWN], quality: { [KNOWN]: {} }, rules: ['r'], again: { [KNOWN]: ['r'] } }].map((l) => JSON.stringify({ commit: 'c1', ...l })).join('\n'), kept = lastBySet(text, { onBase: (c) => c === 'c1' });
       ok('a round whose page broke that once stays the base, the rest of it judged and that part owed', kept.panel.a11y.again[KNOWN].join() === 'r', kept); }
     { const at = (quality, more) => ({ panel: { sameSet: [KNOWN], read: { [KNOWN]: '1' }, a11y: { commit: 'c1', quality: { [KNOWN]: quality }, rules: ['css:x', 'ships:types'], ...more } } }), r = outsideFalls('lib', at({}), at({ 'css:x': 1 }), new Map(), new Map(), at({ 'css:x': 1 }, { notRun: { [KNOWN]: ['ships:types'] }, again: { [KNOWN]: ['ships:types'] } }));

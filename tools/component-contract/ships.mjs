@@ -51,7 +51,7 @@ import { sayCount, countRoot } from '../shared/count.mjs';
 import { byCodePoint } from '../shared/output.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { holdKey, releaseKey } from '../shared/lock.mjs';
-import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, screenshot, waitFor, chromeVersion } from '../shared/cdp.mjs';
+import { launch, newPage, attach, navigate, viewport, forceState, releaseStates, screenshot, waitFor, chromeVersion, CHROME_FAULTS } from '../shared/cdp.mjs';
 import { axeAt, readAx, tabOrder } from '../parity/ax.mjs';
 import { settled } from '../parity/hosts.mjs';
 import { AXE_SOURCE, AXE_VERSION, axeScoped } from '../ui-check/axe.mjs';
@@ -617,8 +617,8 @@ export async function count(part, root, { states = STATES, say = () => {} } = {}
   return judged(part, x);
 }
 export const onceOf = () => { const kept = new Map(); return (k, f) => { if (!kept.has(k)) kept.set(k, f()); return kept.get(k); }; };
-/* What cdp.mjs says of a browser that stopped answering: nothing of the page it was on. */
-const UNANSWERED = /got no reply in \d+s/;
+/* What cdp.mjs says of a browser that stopped answering, or closed: nothing of the page it was on. */
+const UNANSWERED = new RegExp(`got no reply in \\d+s|${CHROME_FAULTS.gone}`);
 /* The states of a component whose page broke, each with what it said; '' for one read whole or cut short. */
 const tornAt = (r) => (r?.again && r.states ? Object.entries(r.states).filter(([, s]) => s.unread).map(([n, s]) => `${n}: ${s.unread}`).join('\n') : '');
 /* A real library's components held at a land and a round to the parts static-gates.mjs LAND_PARTS names: `where` a
