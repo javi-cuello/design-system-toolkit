@@ -577,6 +577,7 @@
       "reason": "part of tools/component-contract/to-markup.mjs, declared above with the gap tests of the whole",
       "paths": [
         "tools/component-contract/to-markup-build.mjs",
+        "tools/component-contract/to-markup-icons.mjs",
         "tools/component-contract/to-markup-insides.mjs",
         "tools/component-contract/to-markup-part.mjs",
         "tools/component-contract/to-markup-props.mjs",

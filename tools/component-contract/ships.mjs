@@ -487,6 +487,9 @@ export function typesOf(L, froms) {
       } catch (e) { out[c.folder].push(`not generated: ${String(e.message).split('\n')[0]}`); }
     }
     if (!files.length) return out;
+    // (the icons' own file each takes them from, as the project's run writes it: their names are its types)
+    const icons = G.markup.ownIconsFile && G.markup.ownIconsFile(L.library, 'react');
+    if (icons) fs.writeFileSync(path.join(at, icons.file), icons.body);
     fs.writeFileSync(path.join(at, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, jsx: 'react-jsx', target: 'esnext', module: 'esnext', moduleResolution: 'bundler', types: ['react'] }, files }));
     const r = spawnSync(process.execPath, [tsc, '-p', at, '--pretty', 'false'], { cwd: at, encoding: 'utf8', maxBuffer: 1 << 28 });
     let found = 0;

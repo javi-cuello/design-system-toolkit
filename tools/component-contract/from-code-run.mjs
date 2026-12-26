@@ -95,8 +95,8 @@ export function placedPropsOf({ L, C, A, official, props, raw, figmaContract, sw
     Object.assign(w, given.w);
     // (a drawing's swap its own boolean shows, given where that boolean hides its layer: carried on its element
     // (to-markup hiddenSwap), read from that one attribute where nothing drawn said it, as Figma keeps it on the
-    // hidden layer. S2 I9)
-    if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = v; }
+    // hidden layer, and spelt as a drawn one is (swapSpelling): the markup gives a drawing by its component's name. S2 I9)
+    if (fc && L.carriedAttr) for (const [k, p] of Object.entries(fc.props || {})) if (p.figma && w[p.figma] === undefined && hiddenSwap(fc, p)) { const at = L.carriedAttr(k), v = at.startsWith('data-') ? null : x.attrs[at]; if (v != null) w[p.figma] = swapSpelling(String(v)) ?? v; }
     // (the props the sheet states at the forced state, by Figma's names, over the markup's: withStated)
     withStated(w, x.statedWith); firstsStanding(A, id, firsts, x.statedWith);
     for (const f of doubts) if (w[f] === undefined) sayUntold(C, `${id}: what its slot "${f}" holds cannot be told from the page; not read`);
@@ -913,7 +913,7 @@ export async function main() {
     // sharing its code prop with one the design has (a swap's half beside its boolean), is the design's too
     if (L.governed && figmaContract) {
       // (self: the swaps the module says its arguments answer to, read from the code first: propSwaps, declared)
-      if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract, story.args, story.argTypes)) declared.add('prop-swaps');
+      if (L.self && L.figmaOf && propSwaps(shaped.contract.props, (L.figmaOf(name) || {}).props, shaped.contract, story.args, story.argTypes, (L.figmaOf(name) || {}).glyphs)) declared.add('prop-swaps');
       A.take('design-swaps', shaped.contract, () => {
       asDesignSwaps(shaped.contract.props, figmaContract.props, shaped.contract, (side.map || {}).props, figmaContract);
       });

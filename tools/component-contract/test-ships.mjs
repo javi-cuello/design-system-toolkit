@@ -198,6 +198,12 @@ const G = { markup, code, layers, official, projects: createRequire(import.meta.
   const states = (limit) => { const x = readAtOnce(L, G, limit); return [[...x.read], x.n, x.of]; }, [every, , of] = states(1e6);
   same('one run reads whole components, those of fewest states first', [every.length, states(of)[1], states(of - 1)[0].length], [Object.keys(L.library).length, of, every.length - 1]);
   same('and none where the first is past it', states(0)[0], []);
+  // (review: the type check read each file with its icons' names typed as any text, so a default no stored icon has passed)
+  { const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-icons-')), icons = path.join(at, 'icons'); fs.mkdirSync(icons); fs.writeFileSync(path.join(icons, 'star-20.svg'), '<svg viewBox="0 0 20 20"><path d="M0 0H20"/></svg>');
+    const card = { contract: 1, component: 'Card', folder: 'card', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['mark'] } }, anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', component: 'Icon/star', key: 'ks', with: { Size: '20' }, order: 0 } }, variants: [] }, library = { Card: card };
+    markup.withProjectIcons(library, { paths: { icons, components: at, tokens: (fs.writeFileSync(path.join(at, 'tokens.json'), JSON.stringify({ _meta: { sources: { L: { owns: { icons: ['star'], iconPage: 'Icon' } } } } })), path.join(at, 'tokens.json')) } }, { framework: 'web-components' });
+    const typed = (change) => typesOf({ library, settingsOf: L.settingsOf, G: { ...G, markup: { ...markup, toReact: (...a) => change(markup.toReact(...a)) } } });
+    try { same('a file that takes a stored icon by name is type-checked with the names there are, one there is none of a fault', [typed((x) => x).card, typed((x) => x.replace('icon = "star"', 'icon = "moon"')).card.length], [[], 1]); } finally { fs.rmSync(at, { recursive: true, force: true }); } }
   const at = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ships-none-'));
   try { ok('with no TypeScript to run, the type check says so', typeof typesOf({ ...L, G }, [at]) === 'string'); } finally { fs.rmSync(at, { recursive: true, force: true }); }
 }

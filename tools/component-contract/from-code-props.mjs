@@ -8,6 +8,8 @@ import { carries, attrOf, once } from './from-code-looks.mjs';
 import { eachRule, eachRuleSource } from './from-code-type.mjs';
 import { sameWhen } from './from-code-parts.mjs';
 import { shorthandOf } from '../parity/values.mjs';
+import { createRequire } from 'node:module';
+const req = createRequire(import.meta.url), { suffixOf } = req('../snapshot/store.cjs'), { slug } = req('../snapshot/spec.cjs');
 
 /* An axis's default as the word its mapping keys it by (`vals`, the axis's options): the contract `fc`'s prop of that
    Figma name, its default by its figmaValues word, else the option said alike; null where the contract says none
@@ -251,7 +253,7 @@ export function declaredKeys(reading, renamed = {}) {
    where the reading bears it out: each layer it lists is drawn (in the base or a variant's added layers), an instance
    wherever it is drawn, and each holds what the argument gives at least once (where two arguments share the list, one
    of them, each argument's glyph its own): a text's value (`args`, the
-   story's, naming the glyph drawn there), or a slot's component read at its default (`placed`, the story's control
+   story's, naming the glyph drawn there as labelGlyphs reads a mark's name by the module's `glyphs`), or a slot's component read at its default (`placed`, the story's control
    `argTypes` saying which). An icon the code merged from a swap per size says a list of them, each with its contract
    key (`[{ instance, key, swaps, drives }]`): the argument is read as each of those swaps, under its key, as the design
    keeps them, and which drives a layer they share where is the label's word (`drives`: the layer, and the values it
@@ -261,7 +263,8 @@ export function declaredKeys(reading, renamed = {}) {
    list only in part, is left, as is one whose name another prop already holds. What asDesignSwaps takes from the
    design, read from the code instead: declared, never assisted; what this leaves is the assist's. Changes props in
    place; true where any was read. Tested by test-from-code.mjs. */
-export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {}) {
+export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {}, glyphs = {}) {
+  const { whole } = glyphNames(glyphs);
   const valid = (s) => !!s && typeof s === 'object' && typeof s.instance === 'string' && !!s.instance && Array.isArray(s.swaps) && s.swaps.length > 0 && s.swaps.every((x) => typeof x === 'string' && !!x);
   const listOf = (s) => (Array.isArray(s) ? (s.length > 1 && s.every((x) => valid(x) && typeof x.key === 'string' && !!x.key) ? s : null) : valid(s) ? [s] : null);
   const labels = Object.entries(said || {}).map(([a, s]) => [a, listOf(s)]).filter(([, l]) => l);
@@ -275,7 +278,7 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
   const holds = (id, component) => typeof component === 'string' && !!component && forms(id).some((e) => e.component === component);
   let named = false;
   const merged = [];
-  const givenOf = (q) => (q.type === 'string' ? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), glyphOf = {};
+  const givenOf = (q) => (q.type === 'string' ? whole((args || {})[q.code]) ?? (args || {})[q.code] : q.type === 'slot' && q.placed ? ((argTypes || {})[q.code] || {}).placed : null), glyphOf = {};
   for (const [k, p] of Object.entries(props)) {
     const l = p.code && Object.hasOwn(said || {}, p.code) ? listOf(said[p.code]) : null;
     if (!l || l.some((s) => names.get(s.instance) > 1 || s.swaps.some((x) => layerLists.get(x).size > 1))) continue;
@@ -336,11 +339,21 @@ export function propSwaps(props, said = {}, read = {}, args = {}, argTypes = {})
    glyphs drawn as the instance's own children alone. What icon-as-instance takes from the design, read from
    the code instead: declared, never assisted. Changes the reading in place; returns the elements read so. Tested
    by test-from-code.mjs. */
+/* The one reader of which glyph a name means, by the names and keys a module says (`glyphs`): a mark's (labelGlyphs,
+   saidGlyph) and an argument's (propSwaps). */
 function glyphNames(glyphs) {
   const said = Object.entries(glyphs && typeof glyphs === 'object' ? glyphs : {}).filter(([n, k]) => typeof n === 'string' && !!n && typeof k === 'string' && !!k);
   // (a glyph a holder passes to a placed component by its own name, as the design spells a swap's value (menu), is the
   // one the module names whole (Icons/menu), where only one it names ends so)
-  const whole = (n) => { if (typeof n !== 'string' || !n) return null; if (said.some(([x]) => x === n)) return n; const ends = said.filter(([x]) => x.endsWith(`/${n}`)); return ends.length === 1 ? ends[0][0] : null; };
+  // (one of two sets of one name goes by its file's stem (to-markup iconNamed), as the store writes it: its name and its
+  // key's suffix, store.cjs iconFilesOf)
+  const filed = ([x, key], n) => [6, Infinity].some((len) => n === `${slug(x.split('/').pop())}-${suffixOf({ key }, len)}`);
+  const whole = (n) => {
+    if (typeof n !== 'string' || !n) return null;
+    if (said.some(([x]) => x === n)) return n;
+    for (const found of [said.filter(([x]) => x.endsWith(`/${n}`)), said.filter((g) => filed(g, n))]) if (found.length) return found.length === 1 ? found[0][0] : null;
+    return null;
+  };
   return { whole, keyOf: (n) => said.find(([x]) => x === n)[1] };
 }
 /* Whether a part read at one render (`e`) is one labelGlyphs reads as a design component's instance: a graphic whose

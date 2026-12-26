@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toElement, toParity, DOM } from './to-markup.mjs';
+import { toElement, toParity, ownIconsFile, DOM } from './to-markup.mjs';
 import { sheetAndGaps, missingSaid, placedSaid, BASE } from './to-code.mjs';
 import { edgeStore, generatorOf, keptDir, keep, closureOf, sha } from './edge-store.mjs';
 import { createRequire } from 'node:module';
@@ -80,10 +80,12 @@ export function drawnAll(library, { settingsOf = () => undefined, naming = ELEME
   return out;
 }
 
-/* The site's files, by path: { 'index.html', 'all.css', 'components/dom.js', 'components/<folder>/<folder>.js' }.
+/* The site's files, by path: { 'index.html', 'all.css', 'components/dom.js', 'components/<folder>/<folder>.js' }, and
+   the project's own icons beside dom.js where it has any (to-markup ownIconsFile).
    Each component written under its library's settings (`settingsOf`, by folder: its state names), the house's where none. */
 export function siteFiles(library, { tokensCss = '', stylesheets = [], naming = ELEMENT, settingsOf = () => undefined, only = null, faces = { css: '', files: {} }, drawn = drawnAll(library, { settingsOf, naming, only }) } = {}) {
-  const files = { 'components/dom.js': DOM, ...faces.files };
+  const icons = ownIconsFile(library, 'web-components');
+  const files = { 'components/dom.js': DOM, ...(icons && { [`components/${icons.file}`]: icons.body }), ...faces.files };
   // the base the sheets assume first (to-code's BASE), then the tokens and each component's sheet; the tokens in a layer
   // of their own under the rest (code-standard rule 4), so a component's rule that re-declares a mode's tokens (a
   // pointer state's, to-code's pointerModesOf) wins over the mode's attribute, as it does in a layered project

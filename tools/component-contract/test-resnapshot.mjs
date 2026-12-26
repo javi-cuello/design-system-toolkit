@@ -307,11 +307,13 @@ ok('a Size value removed in the contract editor is gone from the code and from t
 
 /* a property, taken out and put back: a boolean that shows the icon, a text */
 const signature = (own) => `export function Chip({ size = "small", ${own}icon = "Glyph", className, ...rest }: ChipProps) {`;
+// (its default, a graphic of the library's own, is drawn as that component; any other name is a mark: to-markup-insides.mjs)
+const glyphs = 'icon == null || icon === "Glyph"';
 const TAKEN = {
   'Show icon': { change: (c) => { delete c.props.showIcon; c.variants = c.variants.filter((v) => !('showIcon' in v.when)); }, layer: 'Icon',
     css: [['/* Chosen by: size: data-size="small|large" (default small, or none). */'], [chosen('small|large'), 'order: 1;', 'order: 2;', '.ds-chip:where([data-show-icon="false"]) > .ds-chip__label {', 'order: 1;', 'z-index: 1;', '}']],
-    tsx: [[signature('label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size}>', '<span className="ds-chip__icon" data-icon={icon}></span>'],
-      ['/** @default true */', 'showIcon?: boolean;', signature('showIcon = true, label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size} data-show-icon={String(showIcon)}>', '{showIcon && (', '<span className="ds-chip__icon" data-icon={icon}></span>', ')}']] },
+    tsx: [[signature('label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size}>', `{(${glyphs}) && (`, `{(!(${glyphs})) && (`],
+      ['/** @default true */', 'showIcon?: boolean;', signature('showIcon = true, label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size} data-show-icon={String(showIcon)}>', `{(showIcon && (${glyphs})) && (`, `{(showIcon && !(${glyphs})) && (`]] },
   Label: { change: (c) => { delete c.props.label; c.anatomy.label.content = 'Chip'; }, layer: 'Label', css: [[], []],
     tsx: [[signature('showIcon = true, '), '<span className="ds-chip__label">{"Chip"}</span>'], ['/** @default "Chip" */', 'label?: string;', signature('showIcon = true, label = "Chip", '), '{label != null && label !== "" && (', '<span className="ds-chip__label">{label}</span>', ')}']] },
 };

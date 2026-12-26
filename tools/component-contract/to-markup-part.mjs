@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { entryOf, controlOf, partSeg, vectorSvgOf, paragraphed, runCuts, runsUncarried, isDrawing, ownPointerOf, placedPseudo, pointerAt, layerElement, drawsEmpty } from './to-code.mjs';
 import { roundPaths } from './rules.mjs';
 import { stacked, placedOf, partName, variantDefaults, expand, swapIn, isProp, figmaNames } from './layers.mjs';
-import { opened, propsOf, argsOf, callerNamesOf, pointerWords, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, lackOf, codeValueOf, linkNamesOf, iconsUnset } from './to-markup-props.mjs';
+import { opened, propsOf, argsOf, callerNamesOf, pointerWords, at, ownIconDrawn, swapKeysOf, FOREIGN_ATTRS, ICONS, atProps, asPlaced, placedFolder, lackOf, codeValueOf, linkNamesOf, iconsUnset, drawingNamed, notDrawn } from './to-markup-props.mjs';
 import { markOf, kindIn, redrawnAsShape, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy, keysStated } from './to-markup-insides.mjs';
 import { atCopyOf } from './to-markup-write.mjs';
 import { TRUE, FALSE, raw, not, all, any, simplified, whenCode, choice } from './to-markup-when.mjs';
@@ -25,7 +25,11 @@ export const drawnThereOf = (b) => {
     let out, shown = null;
     if (!toHeld && (icon || (e.kind === 'instance' && !placedOf(library, e)))) {
       // (one no prop swaps is unsaidOf's, said once there)
-      if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's${iconsUnset(library)}`);
+      // (a drawing alone of the library's own (isDrawing): its own component where the caller passes nothing but the
+      // default, as every placed one is; another by name, which this file imports none of, its mark)
+      const held = !!icon && !own && icons.length === 1 && !!placedOf(library, e);
+      if (held) gaps.push(`${partName(id)}: draw what its ${icon.name} names where it is not ${icon.default}, marked by that name with nothing in it`);
+      else if (icon && !own) gaps.push(`${partName(id)}: draw what its ${icon.name} names, a component of a library the project does not read, as the project draws that library's${iconsUnset(library)}`);
       // the glyph a variant changes (an alert's error icon): the one its condition draws, else the part's own
       let glyph = icon ? { code: ref(icon.name) } : { lit: e.component };
       // (a variant that hands this layer to another of its swaps: that one's name where it holds)
@@ -60,18 +64,17 @@ export const drawnThereOf = (b) => {
         const all = ['rest', ...copied.get(id).at].map((u) => { const g = glyphAt(u), x = mark(); return { ...x, attrs: [...hook(id, u).filter(([k]) => !FOREIGN_ATTRS.has(k)), ...x.attrs.filter(([k]) => k === 'data-icon').map(([k]) => [k, g]), ...x.attrs.filter(([k]) => k === 'data-with')] }; });
         return when ? all.map((x) => ({ when, node: x })) : all;
       }
+      if (held) {
+        const r = ref(icon.name), own = simplified(any(raw(`${r} == null`), raw(`${r} === ${lang.str(icon.default)}`)), hereNow());
+        return [...within(own, () => instanceOut(all(holds, own))), { when: whenCode(all(holds, not(own))), node: within(not(own), mark) }];
+      }
       out = mark();
       if (ownDrawn) { out.children = [ownIconCall(own, icon ? ref(icon.name) : null)]; return when ? { when, node: out } : out; }
       if (ownInline) {
         // (its Size said where the mark says no props, a prop giving the glyph: each variant's)
-        const { key, children } = ownIconInline(own, library[ICONS]), sized = out.attrs.some(([k]) => k === 'data-with') || own.at.every((x) => x.stated) ? [] : [['data-with', ownPick(own, (x) => JSON.stringify({ Size: x.size }))]];
+        const { key, children } = ownIconInline(own, library[ICONS], icon ? ref(icon.name) : null), sized = out.attrs.some(([k]) => k === 'data-with') || own.at.every((x) => x.stated) ? [] : [['data-with', ownPick(own, (x) => JSON.stringify({ Size: x.size }))]];
         const drawn = { ...out, attrs: [...out.attrs, ...(key ? [['data-key', key]] : []), ...sized], children };
-        if (!icon) return when ? { when, node: drawn } : drawn;
-        // (the caller's glyph, another than the design's: its mark, the caller's to draw, as another library's is)
-        const r = ref(icon.name), mine = `${r} == null || ${r} === ${lang.str(e.component)}`, and = (t) => (when ? `(${when}) && (${t})` : t);
-        const g = `${partName(id)}: draw what its ${icon.name} names where it is not ${e.component}, the project's own icon drawn here: as the project draws its icons`;
-        if (!gaps.includes(g)) gaps.push(g);
-        return [{ when: and(mine), node: drawn }, { when: and(`!(${mine})`), node: out }];
+        return when ? { when, node: drawn } : drawn;
       }
       if (icon && own && own.at && !lang.php && !ownInline) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, which a variant changes to another component: drawn as a mark of the name passed; frontend-build's to draw it as the project draws its icons`; if (!gaps.includes(g)) gaps.push(g); }
       if (icon && own && own.at && lang.php && !ownDrawn) { const g = `${partName(id)}: ${e.component}, the project's own icon, given by ${icon.name}, whose set's name is not its file's: drawn as a mark of the name passed; frontend-build's to draw it through the project's icon component`; if (!gaps.includes(g)) gaps.push(g); }
@@ -221,7 +224,7 @@ export const drawnThereOf = (b) => {
     // a placed instance of the library's: the component, the props it is given and what this one puts in its slots
     function placedItem(e, copy = null) {
       const placed = placedOf(library, e), theirs = propsOf(placed, library, lang, settings), figmas = figmaNames(placed.props), { left } = argsOf(placed, library, lang, settings);
-      const valueOf = (fig, v, w = e.with || {}) => {
+      const valueOf = (fig, v, w = e.with || {}, keys = e.withKeys) => {
         const x = theirs.find((y) => (y.figmas || [y.p.figma]).some((f) => isProp(fig, f, figmas)));
         // (one it cannot take, unsaidOf's to say: lackOf)
         if (!x || lackOf(placed, fig, v, library, lang, settings, left)) return null;
@@ -230,7 +233,11 @@ export const drawnThereOf = (b) => {
         if (x.type === 'boolean') return [x.name, { lit: v === true || /^true$/i.test(String(v)) }];
         // a placed field's Value is its input's first text, and only where the instance is drawn holding one
         if (x.type === 'value') { const f = entryOf(placed), on = f && w[(placed.props[f.flag] || {}).figma]; return f && String(on).toLowerCase() === String(f.on) ? [jsx ? 'defaultValue' : 'value', { lit: v }] : null; }
-        const lit = codeValueOf(x, v);
+        // (a drawing by the one name it has in code; one the placed component draws nothing by, not passed, said, its
+        // default there and never what another variant gives: drawingNamed)
+        const drawn = x.type === 'icon' ? drawingNamed(library, x, v, keyOfSwap(keys, fig, figmas)) : null, lit = drawn ? drawn.name : codeValueOf(x, v);
+        if (drawn && (drawn.why || drawn.unsure)) { const g = `${partName(id)}: ${notDrawn(x, drawn, placed)}`; if (!gaps.includes(g)) gaps.push(g); }
+        if (drawn && drawn.why) return [x.name, { lit: undefined }];
         return x.type === 'enum' && !x.values.includes(lit) ? null : [x.name, { lit }];
       };
       // a value a variant sets on the placed component (a selected list item selects its checkbox): the value at each of
@@ -251,7 +258,7 @@ export const drawnThereOf = (b) => {
         if ((v.set || {})[`${id}.with`] === null || ((v.add || {})[id] && !(v.add[id].with && typeof v.add[id].with === 'object') && !(`${id}.with` in (v.set || {})))) return { when: v.when || {}, w: {}, sets: every };
         const whole = wholeOf(v);
         if (!whole || typeof whole !== 'object') return { when: v.when || {}, w: {}, sets: new Set() };
-        return { when: v.when || {}, w: whole, sets: every };
+        return { when: v.when || {}, w: whole, sets: every, keys: keysStated(c, v, id) };
       };
       // (the combinations stack, the more specific last (layers.mjs expand): one that holds and states nothing here leaves
       // it to those under it)
@@ -276,19 +283,20 @@ export const drawnThereOf = (b) => {
       const given = figs.map((fig) => {
         const base = fig in (e.with || {}) ? valueOf(fig, e.with[fig]) : null, at0 = base ? base[1].lit : undefined;
         // (each as its value in code, so Figma's "False" and false are one value)
-        let alts = varied.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t !== FALSE && g);
+        let alts = varied.filter(({ sets }) => sets.has(fig)).map(({ when, w, keys }) => [testOf(when), valueOf(fig, w[fig], w, keys)]).filter(([t, g]) => t !== FALSE && g);
         // one that gives the base's value matters only where one after it, which it outranks, gives another
         alts = alts.filter(([, g], k) => !isDeepStrictEqual(g[1].lit, at0) || alts.slice(k + 1).some(([, h]) => !isDeepStrictEqual(h[1].lit, at0)));
         // the combinations that state this one first, the most specific first: the first that holds gives its value, else
         // the layers' below (one that holds and states nothing here leaves it to those under it)
-        const gate = combos.filter(({ sets }) => sets.has(fig)).map(({ when, w }) => [testOf(when), valueOf(fig, w[fig], w)]).filter(([t, g]) => t !== FALSE && g);
+        const gate = combos.filter(({ sets }) => sets.has(fig)).map(({ when, w, keys }) => [testOf(when), valueOf(fig, w[fig], w, keys)]).filter(([t, g]) => t !== FALSE && g);
         if (!alts.length && !gate.some(([, g]) => g)) return base;
         const name = (base || (alts[0] || [])[1] || gate.find(([, g]) => g)[1])[0];
         // a flag that follows this component's own: the test itself
         if (!gate.length && alts.length === 1 && alts[0][1][1].lit === true && (at0 === false || at0 === undefined)) return [name, { code: whenCode(simplified(alts[0][0], hereNow())) }];
         const below = (known) => choice(alts.map(([t, g]) => [t, codeOf(g)]), litCode(at0), known), { code, picked } = choice(gate.map(([t, g]) => [t, g ? codeOf(g) : below]), below, hereNow());
         return !picked && code === litCode(at0) ? base : [name, { code }];
-      }).map((g, i) => { if (g) figOf.set(g, figs[i]); return g; }).filter(Boolean);
+        // (one not passed at any state: none written)
+      }).map((g, i) => { if (g) figOf.set(g, figs[i]); return g; }).filter((g) => g && !('lit' in g[1] && g[1].lit === undefined));
       // one icon for a swap Figma keeps per size: the one the instance draws (its glyph's own name, where its insides are
       // stated), else the swap its component draws that part by at the instance's props (Size xs: Icon (16)), else the first
       for (const x of theirs.filter((y) => y.figmas)) {

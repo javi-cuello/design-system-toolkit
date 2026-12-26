@@ -112,6 +112,17 @@ try {
     again.status === 0 && !has('components', 'chip') && !has('components', 'badge') && has('components', 'pill', 'pill.test.tsx') && store.goneFolders(P).length === 0,
     `${again.stdout}${again.stderr}\n${fs.readdirSync(at('components'))}`);
 
+  // (the file of the project's icons, shared by the components that take one by name: left by the last one that did, it was
+  // neither removed nor named; a person's own of that name is theirs)
+  const BANNER = read('components', 'tag', 'tag.tsx').split('\n').find((l) => l.includes("toolkit's to-markup"));
+  fs.writeFileSync(at('components', 'own-icons.tsx'), `${BANNER}\n`);
+  const iconsBefore = run('to-markup.mjs', '--check'), one = run('to-markup.mjs', 'tag'), kept = has('components', 'own-icons.tsx'), iconsRun = run('to-markup.mjs'), iconsAfter = run('to-markup.mjs', '--check');
+  ok('the project\'s icons file no component takes one from: --check names it, a whole run removes it, a run of one component leaves it',
+    iconsBefore.status === 1 && /components\/own-icons\.tsx was generated and no component takes one of the project's icons by name: to-markup removes it/.test(iconsBefore.stderr) && one.status === 0 && kept
+      && iconsRun.status === 0 && /removed components\/own-icons\.tsx: no component takes/.test(iconsRun.stdout) && !has('components', 'own-icons.tsx') && iconsAfter.status === 0, `${iconsBefore.stderr}\n${iconsRun.stdout}${iconsRun.stderr}\n${iconsAfter.stderr}`);
+  fs.writeFileSync(at('components', 'own-icons.tsx'), '// written by hand\n');
+  ok('…and one written by hand is the project\'s own: not named, not removed', run('to-markup.mjs', '--check').status === 0 && run('to-markup.mjs').status === 0 && has('components', 'own-icons.tsx'));
+
   // a store with no index judges nothing: no folder is called gone
   fs.rmSync(P.index);
   ok('a store with no index names no folder gone', store.goneFolders(P).length === 0);

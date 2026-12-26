@@ -22,6 +22,12 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
   ok('a value read as the first of several an element fits is tagged on that prop; the one it fits is not', two === '[{"Tone":"Red"},{"first-value":["anatomy.b.with.Tone"]}]' && read({ danger: '' }) === '[{"Tone":"Red"},{}]', two);
   ok('…and a glyph read as the first of several drawn', glyphs === '[{"Tone":"Red","Icon":"Star"},{"first-glyph":["anatomy.b.with.Icon"]}]', glyphs); }
 
+// (2026-12-26: a list's last item, its divider hidden, read its divider's kind as the component's name in code, where every item that draws one read it as the design spells it)
+{ const item = { props: { showRule: { type: 'boolean', default: false, figma: 'Show rule', shows: ['rule'] }, ruleKind: { type: 'instance', figma: 'Rule kind', swaps: ['rule'] } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { showRule: true }, add: { rule: { kind: 'instance', parent: 'root', component: 'Rules/Flat/Inset' } } }] };
+  const { figmaNameIn } = await import('./from-code-props.mjs'), spell = figmaNameIn([{ component: 'Rules/Flat/Inset', figma: { name: 'Flat/Inset' } }]);
+  const read = (kind) => run.placedPropsOf({ A: assistsOf(), C: { forwarded: new Map() }, L: { carriedAttr: (k) => k.toLowerCase() }, official: new Map([['item', item]]), props: {}, raw: [], figmaContract: null, swapSpelling: spell })('i', { slug: 'item', attrs: { rulekind: kind }, glyphs: [], layerGlyphs: [] }).w['Rule kind'];
+  ok('a hidden layer\'s swap, carried on its element by the component\'s name, is read as the design spells it, as a drawn one is; a name the library does not hold stands as written', read('Rules/Flat/Inset') === 'Flat/Inset' && read('Flat/Inset') === 'Flat/Inset' && read('Elsewhere/Dot') === 'Elsewhere/Dot', [read('Rules/Flat/Inset'), read('Elsewhere/Dot')]); }
+
 // Report: d701cae8 — an element's direction was asked again at each value read of it, 440 commands for 12 answers
 { const asked = [], given = [];
   // (the page: #row runs right to left, #root left to right)

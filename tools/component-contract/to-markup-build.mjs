@@ -6,7 +6,8 @@ import { IDENT } from '../shared/prop-attr.mjs';
 import { implicitRole } from '../shared/kb-facts.mjs';
 import { optionName, takes, clashSaid, VOID } from '../shared/web-names.mjs';
 import { importNames } from '../shared/code-names.mjs';
-import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, placedFolder, unexposed, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput, roleApart, drawsNoWords } from './to-markup-props.mjs';
+import { fillCss } from './rules.mjs';
+import { JS, opened, propsOf, callerNamesOf, phrasing, unsaidOf, pointerWords, MODES, wholeIn, isSelf, emptyShape, at, placedFolder, unexposed, overrideHost, iconOnlyOf, namingPartOf, callerLinksOf, namesTaken, mayHold, namedByAlt, hidesInside, kindAsks, roleFor, rootRole, roleRule, interactive, asksInput, roleApart, drawsNoWords, svgNode } from './to-markup-props.mjs';
 import { inOrder, detachedHost, insideOf, testAt, conditionOf } from './to-markup-insides.mjs';
 import { drawnThereOf } from './to-markup-part.mjs';
 import { atCopyOf, exportOf, PHP_GIVEN } from './to-markup-write.mjs';
@@ -53,6 +54,11 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const select = !!wrapped && wrapped.element === 'select', shows = select ? choiceOf(c) : null, chose = shows && props.find((x) => ((c.props[x.key] || {}).sets || []).includes(shows.value));
   for (const id of shows ? [shows.value, shows.placeholder] : []) if (id) marked.add(id);
   ties.gaps.forEach(told);
+  // (an image fill the sheet holds a place for, `--image` (fillCss, which says the ones it writes none for): said here, by
+  // the component it fills, never by what places it)
+  const pictured = (f) => /var\(--image/.test(fillCss(f, {}, (x) => (typeof x === 'string' ? x : null)).value || '');
+  const fills = [...Object.entries(c.anatomy || {}), ...(c.variants || []).flatMap((v) => [...Object.entries(v.add || {}), ...Object.entries(v.set || {}).filter(([k]) => k.endsWith('.background')).map(([k, background]) => [k.slice(0, -'.background'.length), { background }])])];
+  for (const [id, e] of fills) if (e && e.background != null && pictured(e.background)) told(`${id === 'root' ? 'its picture' : `${partName(id)}'s picture`}: an image fill the contract does not hold the picture of: the project's to hand in, set as --image on it`);
   const kids = childrenOf(parts);
   for (const [up, list] of kids) kids.set(up, inOrder(c, list));
   const seg = (id) => partSeg(c, copyOf(c, id) || id);
@@ -170,25 +176,16 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const ownIconCall = (own, name = null) => {
     return { snippet: own.call.snippet, args: [[own.call.name, name ? { code: name } : ownPick(own, (x) => x.stem)], [own.call.size, ownPick(own, (x) => x.size)]] };
   };
-  // the project's own icon drawn in place (ownIconOf, `inline`): its stored SVG, the file each variant's set and Size
-  // name, under the mark that says the component, its key (data-key) and its Size (data-with), which a reading takes
-  // back as that instance (from-code glyphBox, markWithRead); one tree for both languages, React's attribute names
-  // camelCased as JSX spells them, the glyph hidden from assistive tech as a vector's is. Its size is the mark's, the
-  // placed layer's box the sheet gives it as every placed instance's: the file's own width and height (its export's,
-  // 24 where the design places it at 18, 20, 32 or 40) give way to the whole mark, a block so no line box moves it,
-  // over the file's viewBox (its width and height where it states none), so the glyph scales to the box; marked
-  // data-own-icon, which a reading takes as one mark drawn whole (from-code ownIconsRead, eval.mjs inPlaceOf)
-  const jsxName = (k) => (/^(data|aria)-/.test(k) ? k : k === 'class' ? 'className' : k.replace(/[-:]([a-z])/g, (_, x) => x.toUpperCase()));
-  const svgNode = (t, root = true) => {
-    const own = new Map(t.attrs.map(([k, v]) => [k, v.lit])), box = !own.has('viewBox') && [own.get('width'), own.get('height')].every((x) => /^\d+(\.\d+)?$/.test(x || '')) ? [['viewBox', { lit: `0 0 ${own.get('width')} ${own.get('height')}` }]] : [];
-    const attrs = root ? [...t.attrs.filter(([k]) => k !== 'width' && k !== 'height' && k !== 'display' && k !== 'aria-hidden' && k !== 'data-own-icon'), ...box, ['width', { lit: '100%' }], ['height', { lit: '100%' }], ['display', { lit: 'block' }], ['aria-hidden', { lit: 'true' }], ['data-own-icon', { lit: true }]] : t.attrs;
-    return { tag: t.tag, attrs: attrs.map(([k, v]) => [jsx ? jsxName(k) : k, v]), children: t.children.map((x) => svgNode(x, false)) };
-  };
-  const ownIconInline = (own, I) => {
+  // the project's own icon drawn in place (ownIconOf, `inline`): its stored SVG (svgNode), the file each variant's set and
+  // Size name, under the mark that says the component, its key (data-key) and its Size (data-with), which a reading takes
+  // back as that instance (from-code glyphBox, markWithRead); `name`, a prop's, drawn by that name from the project's
+  // stored icons, held once for every component (to-markup-write.mjs ownIconsFile), its key said where it is the design's
+  const ownIconInline = (own, I, name = null) => {
+    const keyed = own.at.some((x) => x.key) ? ownPick(own, (x) => x.key || '') : null;
+    if (name) return { key: keyed && { code: `${name} === ${lang.str(own.at[0].name)} ? ${keyed.code || lang.str(keyed.lit)} : undefined` }, children: [{ code: `ownIcon(${name}, ${((x) => x.code || lang.str(x.lit))(ownPick(own, (x) => x.size))})` }] };
     const file = ownPick(own, (x) => x.file), files = [...new Set(own.at.map((x) => x.file))].filter((f) => file.code && file.says.includes(lang.str(f)));
-    const children = file.code ? files.map((f) => ({ when: `(${file.code}) === ${lang.str(f)}`, node: svgNode(I.svg(f)) })) : [svgNode(I.svg(file.lit))];
-    const key = own.at.some((x) => x.key) ? ownPick(own, (x) => x.key || '') : null;
-    return { key, children };
+    const children = file.code ? files.map((f) => ({ when: `(${file.code}) === ${lang.str(f)}`, node: svgNode(I.svg(f), jsx) })) : [svgNode(I.svg(file.lit), jsx)];
+    return { key: keyed, children };
   };
   // a text's words: its property's, else its own, else, where a variant puts it back with other words (a label's * that
   // reads Optional when not required), those there, the later variant first

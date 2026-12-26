@@ -665,10 +665,11 @@ export function ownLayer(m, n, q, isRoot) {
 
 /* The icons' names drawn in a placed instance, in order (`glyphs`), and those drawn in each of its own layers a swap
    swaps (`layerGlyphs`, [layer id, names] as the page orders the layers; `sels`, their selectors by id, each element
-   itself included): only where the layer is found, since a selector that matches nothing says nothing. Runs in the page
+   itself included): only where the layer is found, since a selector that matches nothing says nothing. A mark names its
+   glyph, left empty or with the project's own icon drawn in it (to-markup's data-own-icon). Runs in the page
    (passed as source). Tested by test-from-code.mjs. */
 export function glyphsDrawn(n, sels, iconRe, isRoot, ownLayer) {
-  const ICON = 'svg, [data-icon]:empty', all = [...n.querySelectorAll('*')];
+  const ICON = 'svg, [data-icon]:empty, [data-icon]:has(> [data-own-icon])', all = [...n.querySelectorAll('*')];
   const names = (els) => els.flatMap((g) => [g.getAttribute('data-icon'), ...(iconRe ? [...g.classList].map((c) => (c.match(new RegExp(iconRe)) || [])[1]) : [])].filter(Boolean));
   const found = Object.entries(sels || {}).flatMap(([id, q]) => [...n.querySelectorAll(q)].filter((e) => ownLayer(e, n, q, isRoot)).map((e) => [id, e]));
   found.sort((a, b) => all.indexOf(a[1]) - all.indexOf(b[1]));

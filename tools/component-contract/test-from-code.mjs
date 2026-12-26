@@ -1133,6 +1133,8 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
     ok('propSwaps: a merged icon is each swap it says, under its contract key, the code prop gone; a list missing a key, or a key another prop holds, is left',
       took && !('icon' in q) && JSON.stringify(q.icon16) === JSON.stringify({ type: 'instance', figma: 'Icon (16)', swaps: ['icon'], code: 'icon' }) && q.icon20.figma === 'Icon (20)' && q.icon20.code === 'icon'
       && keyless.icon.type === 'string' && held.icon.type === 'string' && held.icon16.type === 'boolean', JSON.stringify([q, keyless, held])); }
+  { const by = (icon) => { const q = props(); propSwaps(q, said, read, { icon }, argTypes, { 'Icon/star': 'k1' }); return q.icon.type; };
+    ok('propSwaps: a text naming its glyph bare, or by its file, is that swap; another\'s is not', by('star') === 'instance' && by('star-k1') === 'instance' && by('moon') === 'string'); }
   ok('propSwaps: content read placed is a swap only where its layer draws the component its control says', (() => { const q = props(); propSwaps(q, said, read, args, { slot: { placed: 'Other' } }); return q.slot.type === 'slot'; })());
   // and propNames names no argument the module says is a swap: propSwaps names it, where the reading bears it out
   const q = { slot: { type: 'slot', code: 'slot' }, icon: { type: 'string', code: 'icon' } };
@@ -1156,6 +1158,10 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   labelGlyphs(bare, { 'Icons/menu': 'km', 'Icons/star': 'k1', 'Other/star': 'k2' });
   ok('labelGlyphs: a mark by its bare name is the one glyph the module names whole that ends so; one two end so is left',
     bare.anatomy.a.kind === 'instance' && bare.anatomy.a.component === 'Icons/menu' && bare.anatomy.a.key === 'km' && bare.anatomy.b.kind === 'graphic', JSON.stringify(bare));
+  // (one of two sets of one name goes by its file's stem, star-k2: its name and its key's)
+  const stem = { anatomy: { a: { kind: 'graphic', asset: 'star-k2' }, b: { kind: 'graphic', asset: 'star-k9' } }, variants: [] };
+  labelGlyphs(stem, { 'Icons/star': 'k1', 'Other/star': 'k2' });
+  ok('labelGlyphs: a mark by its icon file\'s stem is the glyph of that name and key; another key\'s is left', stem.anatomy.a.component === 'Other/star' && stem.anatomy.b.kind === 'graphic');
   // a variant drawing as a mark the very component the base places there (a read-only field's chevron): the instance still
   const ro = { anatomy: { root: { kind: 'container' }, chev: { kind: 'instance', parent: 'root', component: 'Chevron', key: 'kc' } },
     variants: [{ when: { state: 'read-only' }, set: { 'chev.kind': 'graphic', 'chev.asset': 'Chevron', 'chev.key': null, 'chev.background': 'Grey' } }, { when: { state: 'x' }, set: { 'chev.kind': 'graphic', 'chev.asset': 'Other' } }] };
@@ -3667,7 +3673,7 @@ ok('an arg is read by its own name alone: one that only ends in Option is no oth
         const p = await open(selfSiteFiles(library, 'contact-card', { tokensCss }));
         try {
           const got = await call(p.tab, ([drawnSrc, ownSrc, sels]) => {
-            const el = (id, icon) => { const m = sels[id].match(/\[data-part="?([^"\]]+)"?\]/g).pop(); return `<i ${m.slice(1, -1)} data-icon="${icon}"></i>`; };
+            const el = (id, icon) => { const m = sels[id].match(/\[data-part="?([^"\]]+)"?\]/g).pop(); return `<i ${m.slice(1, -1)} data-icon="${icon}">${icon === 'Home' ? '<svg data-own-icon></svg>' : ''}</i>`; };
             document.getElementById('stage').innerHTML = `<ds-pick><i data-icon="Caret"></i><i><ds-pick>${el('late', 'Dot')}</ds-pick></i>${el('shared', 'Flag')}${el('early', 'Home')}${el('late', 'Away')}</ds-pick>`;
             return new Function(`return ${drawnSrc}`)()(document.querySelector('ds-pick'), { ...sels, absent: '#stage ds-pick > [data-part="none"]' }, null, (n) => n.localName === 'ds-pick', new Function(`return ${ownSrc}`)());
           }, [glyphsDrawn.toString(), ownLayer.toString(), sels]);

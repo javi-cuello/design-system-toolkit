@@ -4,7 +4,7 @@ import { declarations, borderBox, isColumn, isReversed } from './css.mjs';
 import { HOUSE, isDrawing, partSeg, vectorSvgOf, namesFor, wordsOf as sheetWords, tokenNames, markupOrder, combinations, condition, entryOf, stepOf, lackedInside } from './to-code.mjs';
 import { meets, propNamed, isProp, figmaNames, foreignOpened, partName, camel, placedOf, expand, variantDefaults, everyLayer, stacked } from './layers.mjs';
 import { TRUE, FALSE, EVERYWHERE, is, not, all, any, simplified } from './to-markup-when.mjs';
-import { JS, keyIndex, placedAs, innerMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
+import { JS, keyIndex, placedAs, innerMatch, atProps, propsOf, givenOf, MODES, swapKeysOf, isSelf, at, ownIconOf, drawingNamed, pointerWords, unreadMark, ICONS } from './to-markup-props.mjs';
 
 /* What this component sets inside a placed instance that no prop of it carries, as the instance's render function takes
    it (its third argument, `parts`): by the placed component's own part names (data-part), each part's words (content),
@@ -16,8 +16,8 @@ import { JS, keyIndex, placedAs, innerMatch, atProps, propsOf, givenOf, MODES, s
 export function insideOf(a, hid, mainOf, { whole = new Set(), seen = new Set(), added = null, redrawn = null, library = {}, lang = JS, settings = HOUSE, sheet = true, opened = new Set(), modesTaken = new Set(), gaps = null, unsaid = null, refuse = null } = {}) {
   const e = a[hid], m = e && e.kind === 'instance' && mainOf(e.component, e.key);
   // (a swap's value with no key, or one the part's component cannot take (lackOf, `l`, said at that part `at`), givenOf's
-  // refusal: in the file's gap list and counted where they are kept, else thrown)
-  const unkeyed = refuse || (gaps && unsaid ? (why, l = null, at = hid) => { const said = l ? `${partName(at)}: ${why}` : why, u = l ? { at: `${at}.with.${l.at}`, kind: l.kind, why: said } : { at: hid, kind: 'unkeyed', why }; if (!gaps.includes(said)) gaps.push(said); else if (!l) return; if (!unsaid.some((y) => y.at === u.at && y.why === u.why)) unsaid.push(u); } : null);
+  // refusal: in the file's gap list and counted where they are kept, else thrown; a `note` is in the list alone)
+  const unkeyed = refuse || (gaps && unsaid ? (why, l = null, at = hid) => { const said = l ? `${partName(at)}: ${why}` : why, u = l ? { at: `${at}.with.${l.at}`, kind: l.kind, why: said } : { at: hid, kind: 'unkeyed', why }; if (!gaps.includes(said)) gaps.push(said); else if (!l) return; if (l && l.note) return; if (!unsaid.some((y) => y.at === u.at && y.why === u.why)) unsaid.push(u); } : null);
   const refuseAt = (at) => unkeyed && ((why, l) => unkeyed(why, l, at));
   // (a fact the contract does not record of a layer added here, which no sheet writes: in the file's gap list, by its layer)
   const lack = gaps && unsaid ? (at, g) => { const why = `${partName(at)}: ${g.at} is not recorded by the contract (${g.why}), so its style leaves it out`; if (!gaps.includes(why)) { gaps.push(why); unsaid.push({ at: `${at}.${g.at}`, kind: g.kind, why: g.why }); } } : null;
@@ -403,7 +403,9 @@ export function swapOf(c, p, library, lang, key) {
     if (!to) break;
     const theirs = propsOf(placed, library, lang).find((x) => x.key === to);
     const given = (holder.with || {})[q.figma];
-    return { type: theirs ? theirs.type : 'node', default: given ?? (theirs && theirs.default) ?? '', pass: { part: up, to: theirs ? theirs.name : to } };
+    // (a drawing by the one name it has in code; one the placed component draws nothing by, its own default: drawingNamed)
+    const drawn = theirs && theirs.type === 'icon' && given != null ? drawingNamed(library, theirs, given, keyOfSwap(holder.withKeys, q.figma, figmaNames(placed.props))) : null;
+    return { type: theirs ? theirs.type : 'node', default: (drawn ? (drawn.why ? null : drawn.name) : given) ?? (theirs && theirs.default) ?? '', ...(theirs && theirs.stored && { stored: theirs.stored }), pass: { part: up, to: theirs ? theirs.name : to } };
   }
   // a swap of a drawing the code takes by name, as an icon is: one no main in the library draws, or one whose main is a
   // drawing alone (isDrawing), where a component is the caller's to place; but one a holder in the library fills with a
@@ -415,12 +417,13 @@ export function swapOf(c, p, library, lang, key) {
   // `unkeyed` names each such value, unsaidOf's to say)
   // (the project's own icon, drawn through its icon component (ownIconOf): its default the set's name, which names its
   // file as the values holders give it do, where the two are one; else the component's name, as another library's; one
-  // drawn in place (`inline`) keeps the component's name, the glyph a holder names by it)
+  // drawn in place (`inline`) alike; `stored`, the sizes either is drawn at: any of the project's icons stored at them drawn by its name, drawingNamed)
   if (e && e.kind === 'instance' && (!placedOf(library, e) || isDrawing(placedOf(library, e)))) {
     const sw = swappedIn(library, c, p);
     if (sw.length) return { type: 'node', swapped: true, placed: { parts: (p.swaps || []).filter((x) => (at(c, x) || {}).kind === 'instance'), component: e.component } };
     const own = ownIconOf(c, id, library), set = own && own.at && own.at[0].set, drawn = !!set && !!own.call.snippet && set === own.at[0].stem;
-    return { type: 'icon', default: drawn ? set : e.component || '', ...(drawn && { own: id }), ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) };
+    const stored = drawn || (!!set && !!own.call.inline && own.at.every((x) => x.component === e.component));
+    return { type: 'icon', default: drawn ? set : stored ? own.at[0].name : e.component || '', ...(drawn && { own: id }), ...(stored && { stored: [...new Set(own.at.map((x) => x.size))] }), ...(sw.unkeyed.length && { unkeyed: sw.unkeyed }) };
   }
   // a component of the library's, swapped: content the caller passes, the design's own instance where it passes none
   // (`placed`: each part it swaps drawn so, and the first's component, which a reading of the code takes as its default)

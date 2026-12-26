@@ -6,7 +6,7 @@ import { partName, placedOf, swapsOf, figmaWord, variantDefaults, expand, layerN
 import { IDENT } from '../shared/prop-attr.mjs';
 import { VOID, isAttribute } from '../shared/web-names.mjs';
 import { FILE_BOUND, importNames, importSaid } from '../shared/code-names.mjs';
-import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
+import { phpStr, pascal, codeName, placedFolder, isSelf, PHP, propsOf, opened, JS, ownIconParts, storedIcons, sharedIcons, svgNode, ICONS, pointerWords, wholeIn, storyIdOf, titleOf, cap, NAMING } from './to-markup-props.mjs';
 import { detachedHost, detachedWhere, insideOf } from './to-markup-insides.mjs';
 import { build } from './to-markup-build.mjs';
 import { FOLD } from './fold-states.mjs';
@@ -14,7 +14,7 @@ const str = JSON.stringify;
 
 /* ── React ───────────────────────────────────────────────────────────── */
 
-const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? x.type : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : x.type === 'options' ? 'Array<{ value: string; label: string; disabled?: boolean }>' : 'string');
+const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.type === 'boolean' ? 'boolean' : x.type === 'number' ? x.type : x.stored ? `OwnIconName<${x.stored.map(str).join(' | ')}>` : x.type === 'node' ? 'ReactNode' : x.type === 'event' ? '() => void' : x.type === 'options' ? 'Array<{ value: string; label: string; disabled?: boolean }>' : 'string');
 // (a string or number with no default said: none written, unsaidOf's gap)
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
@@ -109,6 +109,33 @@ function enumTypes(name, own, imported, gaps) {
   return types;
 }
 
+/* The project's own icons a component draws by a name its caller gives (`stored`, swapOf), one file beside the components as
+   dom.js is, so each drawing is held once whatever number of components take one: `ownIcon(name, size)`, the stored SVG
+   itself in place, and in React the names there are as a type, those stored at each size the prop draws, so another fails its type check, beside the names two of its
+   icons share (sharedIcons), which draw nothing;
+   passed all the same, nothing is drawn. { file, body }, or null where the project has none, or a snippet, which calls
+   the project's icon component. Tested by
+   test-to-markup-icons.mjs. */
+export const OWN_ICONS = 'own-icons';
+export const ownIconsName = (framework) => `${OWN_ICONS}.${framework === 'react' ? 'tsx' : 'js'}`;
+export function ownIconsFile(library, framework) {
+  const all = storedIcons(library), jsx = framework === 'react', shared = [...sharedIcons(library)].sort();
+  if (!all.size || framework === 'kirby') return null;
+  const drawn = (f) => { const node = svgNode(library[ICONS].svg(f), jsx); return jsx ? jsxOf(node, 3).trimStart() : `() => ${hOf(node, 3).trimStart()}`; };
+  const rows = [...all].map(([name, files]) => `  ${str(name)}: {\n${Object.entries(files).map(([size, f]) => `    ${str(size)}: ${drawn(f)},`).join('\n')}\n  },`);
+  return { file: ownIconsName(framework), body: [`/* ${BANNER} */`, `import ${jsx ? "type { ReactElement } from 'react'" : "{ h } from './dom.js'"};`, '',
+    '/* The project\'s own icons as its library stores them, each by its name and each size it is drawn at. */', 'const icons = {', ...rows, '};', '',
+    ...(jsx ? ['/* The names of the icons stored at every one of these sizes. */', 'export type OwnIconName<Size extends string> = { [N in keyof typeof icons]: [Size] extends [keyof (typeof icons)[N]] ? N : never }[keyof typeof icons]' + (shared.length ? ' | SharedIconName;' : ';'), '',
+        ...(shared.length ? ['/* The names two of the icons share with one drawing stored: which of the two it is, nothing says, so none is drawn. */', `type SharedIconName = ${shared.map(str).join(' | ')};`, ''] : []),
+        `export const ownIcon = (name: keyof typeof icons${shared.length ? ' | SharedIconName' : ''}, size: string): ReactElement | undefined => (icons as Record<string, Record<string, ReactElement> | undefined>)[name]?.[size];`]
+      : ['export const ownIcon = (name, size) => icons[name]?.[size]?.();']), ''].join('\n') };
+}
+/* What a React file takes from it. */
+const ownIconsTaken = (body, own) => {
+  const taken = [...(/\bownIcon\(/.test(body) ? ['ownIcon'] : []), ...(own.some((x) => x.stored) ? ['type OwnIconName'] : [])];
+  return taken.length ? [`import { ${taken.join(', ')} } from '../${OWN_ICONS}';`] : [];
+};
+
 /* The React component: its own props typed and documented, each enum's values a type of their own (enumTypes), the root
    element's other props, its ref and its events passed through, the root's hooks, the parts, the generated sheet
    imported. */
@@ -140,10 +167,12 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     const what = x.caller && x.caller.link ? `Where ${partName(x.caller.part)} leads, passed down as its ${x.caller.passes}; undefined where it is no link.` : x.type === 'options' ? 'What it chooses from, which no design states.' : x.caller && x.type !== 'string' ? `${partName(x.caller.part)}'s ${x.caller.passes}, which only the page it is on can say.` : x.caller ? (x.caller.part ? `${partName(x.caller.part)}'s accessible name, passed down as its ${x.caller.passes} (figma-standard rule 40).` : `Its accessible name, the control's ${t.nameBy} (figma-standard rule 40).`) : x.checks ? 'Whether it starts checked; from there it is the input\'s own, or its caller\'s by `checked` and `onChange`.' : x.type === 'icon' ? 'The icon\'s name.' : x.type === 'node' ? 'What a caller puts here.' : x.busy && x.busy.length ? `${x.busy.map(str).join(' or ')} keeps the control focusable and refuses its action.` : '';
     return `  /** ${said(`${what ? `${what} ` : ''}${litOf(x) != null ? `@default ${litOf(x)}` : ''}`.trim())} */`.replace('  /**  */', '').replace(/ \*\/$/, ' */').replace('/** @', '/** @');
   };
+  const body = jsxOf(root, 2);
   const lines = [...bannerOf(t, c.component, missing),
     `import type { ComponentPropsWithRef${own.some((x) => x.type === 'node') ? ', ReactNode' : ''} } from 'react';`,
     ...(t.ids.length ? [`import { useId } from 'react';`] : []),
     ...placed.map((p) => `import { ${importSaid(exportOf(library[p], true), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}';`),
+    ...ownIconsTaken(body, own),
     ...(stylesheet ? [`import ${str(stylesheet)};`] : []),
     '',
     `const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');`,
@@ -165,7 +194,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     // (at a destination, the other element its kind's page gives it, to-code formOf: the rest of its props are that one's then)
     ...(t.other ? [`  if (${t.other.when}) return (`, jsxOf({ ...root, tag: t.other.tag, spread: ` {...(${guarded ? `{ ...rest, onClick: ${t.busy} ? undefined : onClick }` : 'rest'} as unknown as ComponentPropsWithRef<${str(t.other.tag)}>)}`, attrs: [...t.other.attrs, cls, ...t.hooks] }, 2), `  );`] : []),
     `  return (`,
-    jsxOf(root, 2),
+    body,
     `  );`,
     `}`];
   return lines.join('\n').replace(/\n\n+/g, '\n\n') + '\n';
@@ -276,6 +305,7 @@ export function toElement(c, folder, { naming, library = {}, settings = HOUSE, s
   const renamed = Object.fromEntries(t.props.filter((x) => x.renamed && x.name !== x.key).map((x) => [x.name, x.key]));
   return [...bannerOf(t, c.component, missing),
     `import { ${['h', 'dressed', ...['placed'].filter((f) => new RegExp(`\\b${f}\\(`).test(body)), ...(t.ids.length ? ['uid'] : [])].join(', ')} } from '../dom.js';`,
+    ...(/\bownIcon\(/.test(body) ? [`import { ownIcon } from '../${OWN_ICONS}.js';`] : []),
     // (a variant that places a sibling of its own set calls this file's own function: no import of itself)
     ...placed.filter((p) => !isSelf(library[p], c)).map((p) => `import { ${importSaid(fnOf(library[p]), t.nameIn(library[p]))} } from '../${placedFolder(library[p])}/${placedFolder(library[p])}.js';`),
     '',

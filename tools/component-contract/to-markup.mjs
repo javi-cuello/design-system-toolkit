@@ -35,14 +35,14 @@ import { isDrawing, partsOf, HOUSE, MARKUP_BANNER as BANNER, pickedByPlace, plac
 import { homeIn, officials } from './official.mjs';
 import { contractLibrary } from './layers.mjs';
 import { foldedDraft, foldedLibrary, unfolded } from './fold-states.mjs';
-import { FRAMEWORKS, withProjectIcons, originsOf, ORIGINS, DOM } from './to-markup-props.mjs';
-import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStories, storybookOf } from './to-markup-write.mjs';
+import { FRAMEWORKS, withProjectIcons, originsOf, ORIGINS, DOM, propsOf } from './to-markup-props.mjs';
+import { namingFault, toParity, toSnippet, toGallery, toReact, toElement, toStories, storybookOf, ownIconsFile, ownIconsName } from './to-markup-write.mjs';
 // (another library's instance whose insides the contract records is drawn open, its layers this component's own:
 // layers.mjs openForeign, asked only of a library the markup is given, as no library holds nothing)
 const require = createRequire(import.meta.url);
 export { FRAMEWORKS, NAMING, callerNamesOf, requiredIn, ICONS, ORIGINS, originsOf, projectIcons, withProjectIcons, SVG_TAGS, svgTree, ownIconOf, ownIconParts, ownIconFiles, emptyShape, unsaidOf, storyIdOf, titleOf, hiddenSwap, propsOf, swapKeysOf, pointerWords, overrideHost, unexposed, givenOf, DOM } from './to-markup-props.mjs';
 export { insideOf, keyOfSwap, unkeyedWhy, keysStated, heldByKey, LOCAL, UNKEYED, swappedIn, redrawnAsShape, detachedHost } from './to-markup-insides.mjs';
-export { toReact, unsaidIn, unstatedIn, toElement, ringKeys, SLOT_SAID, glyphKeys, toSnippet, toGallery, partSelector, toParity, toStories, namingFault, storybookOf } from './to-markup-write.mjs';
+export { toReact, ownIconsFile, unsaidIn, unstatedIn, toElement, ringKeys, SLOT_SAID, glyphKeys, toSnippet, toGallery, partSelector, toParity, toStories, namingFault, storybookOf } from './to-markup-write.mjs';
 export { MARKUP_BANNER as BANNER } from './to-code.mjs';
 
 /* A main that is a drawing alone (no props, no words, nothing placed: an empty state's ghost, a slot's placeholder): a
@@ -124,23 +124,32 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     .filter((f) => fs.statSync(f).isFile() && !['figma.json', 'contract.json'].includes(path.relative(path.join(dir, g), f)));
   const fate = (g) => (gone.get(g) ? `its component is renamed, now ${gone.get(g)}` : 'its component is deleted from the library');
   const fix = (g) => (gone.get(g) ? `move it into ${rel(path.join(dir, gone.get(g)))}` : 'delete it');
-  const left = only.length || draft ? [] : [...gone.keys()].flatMap((g) => leftIn(g).map((f) => ({ g, f, ours: generated(f) })));
-  const leftSaid = ({ g, f, ours }) => (ours ? `${rel(f)} was generated and ${fate(g)}: to-markup removes it` : `${rel(f)} is hand-written and ${fate(g)}: ${fix(g)}`);
+  // what the components share, beside their folders: the web components' one helper, and the project's own icons where
+  // a component takes one by name (ownIconsFile)
+  const icons = jobs.some(([, c]) => propsOf(c, library).some((x) => x.stored)) ? ownIconsFile(library, framework) : null;
+  const shared = [...(framework === 'web-components' && jobs.length ? [['dom.js', DOM]] : []), ...(icons ? [[icons.file, icons.body]] : [])];
+  // (that icons file, generated when a component took one, left once none does; one written by hand is the project's own)
+  const iconsLeft = path.join(dir, ownIconsName(framework)), stray = !icons && fs.existsSync(iconsLeft) && generated(iconsLeft);
+  const left = only.length || draft ? [] : [...[...gone.keys()].flatMap((g) => leftIn(g).map((f) => ({ f, ours: generated(f), fate: fate(g), fix: fix(g) }))),
+    ...(stray ? [{ f: iconsLeft, ours: true, fate: "no component takes one of the project's icons by name" }] : [])];
+  const leftSaid = (x) => (x.ours ? `${rel(x.f)} was generated and ${x.fate}: to-markup removes it` : `${rel(x.f)} is hand-written and ${x.fate}: ${x.fix}`);
   // a component's files as this project takes them, `into` its folder: --check compares them, a run writes them
   const filesIn = (into, folder, c) => {
     const sheet = where.paths.componentStyles && path.relative(into, path.join(where.paths.componentStyles, `${folder}.css`));
     return filesFor(c, folder, { framework, naming, library, platform: c.platform || platform, stylesheet: sheet && (sheet.startsWith('.') ? sheet : `./${sheet}`), storybook, settings: draft ? require('../snapshot/projects.cjs').contractSettings(c) : settingsOf(folder), settingsOf });
   };
   // --check reads only: red on a generated file that differs from what its contract generates now, and on anything
-  // left in a gone folder (code-standard rule 23)
+  // left over: in a gone folder, or the icons file nothing takes from (code-standard rule 23)
   if (check) {
     const stale = [];
+    const differs = (into, files) => { for (const [f, body] of files) { const file = path.join(into, f); if (fs.existsSync(file) && generated(file) && fs.readFileSync(file, 'utf8') !== body) stale.push(`${rel(file)} differs from what the contract generates`); } };
     try {
       for (const [folder, c] of jobs) {
         const into = path.join(dir, folder);
         const files = filesIn(into, folder, c);
-        for (const [f, body] of Object.entries(files)) { const file = path.join(into, f); if (fs.existsSync(file) && generated(file) && fs.readFileSync(file, 'utf8') !== body) stale.push(`${rel(file)} differs from what the contract generates`); }
+        differs(into, Object.entries(files));
       }
+      differs(dir, shared);
     } catch (e) { fail(e.message); }
     const problems = [...stale, ...left.map(leftSaid)];
     if (problems.length) { console.error(`to-markup: ${problems.join('; ')} (code-standard rule 23)`); process.exit(1); }
@@ -160,7 +169,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   // the store's record goes by the store's own rule (pruneSpecs), as the next snapshot would take it
   let removed = 0;
   for (const x of left) {
-    if (x.ours) { fs.rmSync(x.f); removed++; console.log(`removed ${rel(x.f)}: ${fate(x.g)}`); } else { kept++; console.log(`kept  ${leftSaid(x)}`); }
+    if (x.ours) { fs.rmSync(x.f); removed++; console.log(`removed ${rel(x.f)}: ${x.fate}`); } else { kept++; console.log(`kept  ${leftSaid(x)}`); }
   }
   if (gone.size && !only.length && !draft) STORE.pruneSpecs(dir, new Set(fs.readdirSync(dir).filter((d) => !gone.has(d))));
   try {
@@ -171,7 +180,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
       fs.mkdirSync(into, { recursive: true });
       for (const [f, body] of Object.entries(files)) write(path.join(into, f), body);
     }
-    if (framework === 'web-components' && jobs.length) write(path.join(dir, 'dom.js'), DOM);
+    for (const [f, body] of shared) write(path.join(dir, f), body);
   } catch (e) { fail(e.message); }
   console.log(`to-markup: ${wrote} file(s) written, ${removed ? `${removed} removed, ` : ''}${kept} kept, ${framework}`);
   if (framework === 'react' && storybookNotice) console.log(`to-markup: ${storybookNotice}`);

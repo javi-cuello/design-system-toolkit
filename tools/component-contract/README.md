@@ -168,6 +168,7 @@ to-markup.mjs   to-markup-props.mjs    what it reads off a contract
                 to-markup-part.mjs     one part of it
                 to-markup-when.mjs     when a part draws, simplified
                 to-markup-ties.mjs     what a kind's parts refer to
+                to-markup-icons.mjs    the project's stored icons
                 to-markup-write.mjs    the tree written out
 eval.mjs        eval-causes.mjs        rows folded to causes
                 eval-compare.mjs       what counts as the same

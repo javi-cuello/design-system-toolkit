@@ -95,10 +95,78 @@ const CLASS = { kind: 'class', prefix: 'ds-', part: '__' }, ELEMENT = { kind: 'e
     /data-icon="Icon\/building-2" data-key="kb2" data-with=\{/.test(rx) && /<svg viewBox="0 0 16 16" fill="none" xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="100%" height="100%" display="block" aria-hidden="true" data-own-icon>/.test(rx)
     && /<path fillRule="evenodd" clipRule="evenodd" d="M0 0H16" fill="currentColor"><\/path>/.test(rx) && !/dangerouslySetInnerHTML|clip-rule/.test(rx)
     && !unsaidOf(avatar, rxLib).some((x) => x.kind === 'own-icon' || x.kind === 'unread-library'), rx);
-  const cdLib = withIcons({ Card: card }, real()), cdw = toElement(card, 'card', { naming: ELEMENT, library: cdLib });
-  ok('an icon a prop swaps: the stored SVG where the caller passes the design\'s own (its default the component\'s name), the mark of the caller\'s glyph elsewhere, said',
-    /iconSwap = "Icon\/map-pin"/.test(cdw) && /\(iconSwap == null \|\| iconSwap === "Icon\/map-pin"\) && h\("span", \{ "data-part": "icon", "data-icon": iconSwap, "data-key": "kmp", "data-with": "\{\\"Size\\":\\"20\\"\}" \},\s*h\("svg"/.test(cdw)
-    && /\(!\(iconSwap == null \|\| iconSwap === "Icon\/map-pin"\)\) && h\("span", \{ "data-part": "icon", "data-icon": iconSwap \}\)/.test(cdw) && /draw what its iconSwap names where it is not Icon\/map-pin/.test(cdw), cdw);
+  // (report 5a0f9224: the default was said by its component's name (Icon/map-pin) and holders passed its set's (map-pin),
+  // so every icon a holder placed, and any other a caller named, was an empty span)
+  const two = ['building-2-16.svg', 'building-2-20.svg', 'map-pin-20.svg'], holder = { contract: 1, component: 'Holder', props: {}, anatomy: { root: { kind: 'container' }, card: { kind: 'instance', parent: 'root', component: 'Card', with: { 'Icon swap': 'building-2' }, order: 0 } }, variants: [] };
+  const both = (framework) => withIcons({ Card: card, Holder: holder }, real({ files: two, framework }));
+  const cdLib = both('web-components'), cdw = toElement(card, 'card', { naming: ELEMENT, library: cdLib });
+  ok('an icon a prop swaps: whatever icon it names drawn by that name at the design\'s Size, its default the name holders pass, its key said where it is the design\'s own; nothing left to say',
+    /iconSwap = "map-pin"/.test(cdw) && /h\("span", \{ "data-part": "icon", "data-icon": iconSwap, "data-key": iconSwap === "map-pin" \? "kmp" : undefined, "data-with": "\{\\"Size\\":\\"20\\"\}" \},\s*ownIcon\(iconSwap, "20"\)\)/.test(cdw)
+    && cdw.includes("import { ownIcon } from '../own-icons.js';") && !/draw what its/.test(cdw), cdw);
+  // (the page run: the holder's card drawn by the generated code itself, and the svg it holds)
+  const { ownIconsFile } = await import('./to-markup.mjs');
+  const code = (s) => s.replace(/^import .*$/gm, '').replace(/^export /gm, ''), svgs = (x) => (x && x.kids ? [...(x.tag === 'svg' ? [x] : []), ...x.kids.flat(Infinity).flatMap(svgs)] : []);
+  const run = (icons, given) => new Function('h', 'dressed', `${code(icons)}\n${code(cdw)}\nreturn renderCard(${JSON.stringify(given)});`)((tag, attrs, ...kids) => ({ tag, attrs, kids }), (parts, x) => x);
+  const passed = /iconSwap: "([^"]+)"/.exec(toElement(holder, 'holder', { naming: ELEMENT, library: cdLib })) || [], shared = ownIconsFile ? ownIconsFile(cdLib, 'web-components').body : '';
+  ok('…an icon a placing component passes is drawn: its own stored SVG, filling the mark; a name the project has no icon of draws nothing',
+    passed[1] === 'building-2' && svgs(run(shared, { iconSwap: passed[1] })).length === 1 && svgs(run(shared, {})).length === 1 && svgs(run(shared, { iconSwap: 'nope' })).length === 0, passed[0]);
+  const rxl = both('react'), cdr = toReact(card, 'card', { naming: CLASS, library: rxl }), hr = toReact(holder, 'holder', { naming: CLASS, library: rxl }), rxi = ownIconsFile ? ownIconsFile(rxl, 'react') : {};
+  ok('…and in React, where the names there are its type', cdr.includes("import { ownIcon, type OwnIconName } from '../own-icons';") && /iconSwap\?: OwnIconName<"20">;/.test(cdr) && /\{ownIcon\(iconSwap, "20"\)\}/.test(cdr) && /iconSwap="building-2"/.test(hr)
+    && rxi.file === 'own-icons.tsx' && /"map-pin": \{\n {4}"20": <svg viewBox="0 0 20 20"/.test(rxi.body) && /export type OwnIconName<Size extends string> =/.test(rxi.body), cdr + hr + rxi.body);
+  // (review: one answer to which stored drawing a name means, asked by a prop's default, what a holder passes, its gap, the
+  // type and the drawing; each case below had two of them apart, an icon drawn empty with nothing said)
+  const giving = (v, extra = {}) => ({ ...holder, anatomy: { ...holder.anatomy, card: { ...holder.anatomy.card, with: { 'Icon swap': v }, ...extra } } });
+  const drawnIn = (h, files, framework, tree = {}) => { const library = withIcons({ Card: card, Holder: h, ...tree }, real({ files, framework })); return framework === 'react' ? toReact(h, 'holder', { naming: CLASS, library }) : toElement(h, 'holder', { naming: ELEMENT, library }); };
+  const each = (h, files) => ['react', 'web-components'].map((x) => drawnIn(h, files, x));
+  const outer = { ...giving('sparkle'), props: { icon: { type: 'instance', figma: 'Icon swap', swaps: ['card/icon'] } } };
+  ok('a placed component\'s icon exposed, given a name no stored icon has: its default the placed one\'s own, the gap saying so true',
+    each(outer, two).every((x) => /icon(Option)? = "map-pin"/.test(x) && !/"sparkle"/.test(x) && /given sparkle, [^\n]*not passed, so Card draws at its default there/.test(x)), each(outer, two).join('\n'));
+  ok('a holder giving a name no stored icon has passes none, in both languages, and says so', each(giving('sparkle'), two).every((x) => !/iconSwap[=:]/.test(x) && /given sparkle, [^\n]*not passed/.test(x)), each(giving('sparkle'), two).join('\n'));
+  const turned = { ...giving('building-2'), props: { on: { type: 'boolean', figma: 'On', default: false } }, variants: [{ when: { on: true }, set: { 'card.with': { 'Icon swap': 'sparkle' } } }] };
+  ok('…and one a variant gives leaves the placed one\'s default there, never the icon given elsewhere', each(turned, two).every((x) => /on\s*\)?\s*\? undefined : "building-2"/.test(x)), each(turned, two).join('\n'));
+  const at16 = ['building-2-16.svg', 'map-pin-20.svg'];
+  ok('…and so does one giving an icon stored at another size than the placed one draws, the size named', each(giving('building-2'), at16).every((x) => !/iconSwap[=:]/.test(x) && /given building-2, [^\n]*at 20[^\n]*not passed/.test(x)), each(giving('building-2'), at16).join('\n'));
+  // (two icons of one name, one file stored: the name was dropped and the placed one's default drawn in its place, another picture)
+  const owns = { _meta: { sources: { L: { file: 'UI library', owns: { icons: ['building-2', 'map-pin', 'edit', 'edit'], iconPage: '❖ Icon', iconSizes: { 'building-2': [16, 20], 'map-pin': [20], edit: [20, 20] } } } } } };
+  const doubled = (framework) => withIcons({ Card: card, Holder: giving('edit') }, real({ files: [...two, 'edit-20.svg'], framework, tokens: owns })), inTwo = [toReact(giving('edit'), 'holder', { naming: CLASS, library: doubled('react') }), toElement(giving('edit'), 'holder', { naming: ELEMENT, library: doubled('web-components') })];
+  ok('…and one giving a name two of the project\'s icons share passes that name, never the placed one\'s default drawn for it, and says so', inTwo.every((x) => /iconSwap[=:] ?"edit"/.test(x) && /given edit, a name two of the project's icons share[^\n]*passed by its name, its mark left empty/.test(x)), inTwo.join('\n'));
+  const twoIcons = ['react', 'web-components'].map((x) => ownIconsFile ? ownIconsFile(doubled(x), x).body : '');
+  ok('…its type takes that name, and neither language draws one of the two for it', /\| SharedIconName;/.test(twoIcons[0]) && /type SharedIconName = "edit";/.test(twoIcons[0]) && twoIcons.every((x) => !/"edit": \{/.test(x)) && svgs(run(twoIcons[1], { iconSwap: 'edit' })).length === 0 && !/SharedIconName/.test(rxi.body), twoIcons[0]);
+  // (said by the holder alone: a part inside a placed component, and the default of an icon the holder exposes, passed the name with no word of it)
+  const outside = { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container' }, holder: { kind: 'instance', parent: 'root', component: 'Holder', order: 0 }, 'holder/card': { kind: 'instance', parent: 'holder', component: 'Card', with: { 'Icon swap': 'edit' }, order: 0 } }, variants: [] };
+  const shares = (c, holds = {}) => ['react', 'web-components', 'kirby'].map((framework) => { const facts = framework === 'kirby' ? made({ files: [...two, 'edit-20.svg'], tokens: owns }) : real({ files: [...two, 'edit-20.svg'], framework, tokens: owns }), library = withIcons({ Card: card, Holder: giving('building-2'), ...holds, [c.component]: c }, facts); return framework === 'react' ? toReact(c, 'x', { naming: CLASS, library }) : framework === 'kirby' ? toSnippet(c, 'x', { naming: KIRBY, library }) : toElement(c, 'x', { naming: ELEMENT, library }); });
+  const spoken = (xs) => xs.every((x) => /['"]edit['"]/.test(x) && /given edit, a name two of the project's icons share[^\n]*passed by its name/.test(x));
+  // (web components alone set a prop on a part inside another component: React and a snippet say they cannot)
+  const inside = shares(outside)[1]; ok('…and says so of a part inside a placed component too', spoken([inside]) && /frontend-build: Card: iconSwap given edit/.test(inside) && !/Not stated by the contract/.test(inside), inside);
+  const small = toSnippet(giving('edit'), 'x', { naming: KIRBY, library: withIcons({ Card: card, Holder: giving('edit') }, made({ files: [...two, 'edit-16.svg'], tokens: owns })) });
+  ok('…and a snippet passes none its store holds no file of at the size drawn, where its icon component would draw nothing', !/'iconSwap' =>/.test(small) && /given edit, an icon the project stores no drawing of at 20: not passed/.test(small), small);
+  for (const [what, xs] of [['the default of an icon it exposes', shares({ ...outer, anatomy: giving('edit').anatomy })], ['a placed component\'s own', shares(giving('edit'))]])
+    ok(`…said wherever such a name is passed, in every language: ${what}`, spoken(xs) && /passed by its name, which draws the one stored/.test(xs[2]), xs.join('\n=====\n'));
+  // (a snippet's holder passed any name on, and the icon component drew an empty icon by it, unsaid)
+  const inKirby = (h, files) => toSnippet(h, 'holder', { naming: KIRBY, library: withIcons({ Card: card, Holder: h }, made({ files })) });
+  const kirbys = [inKirby(giving('sparkle'), two), inKirby(giving('building-2'), at16), inKirby(giving('building-2'), two), inKirby(turned, two)];
+  ok('…and a snippet asks the same: a name with no file at the size drawn is not passed and said, one with a file is passed',
+    kirbys.slice(0, 2).every((x) => !/'iconSwap' =>/.test(x)) && /given sparkle, [^\n]*not passed, so Card draws at its default there/.test(kirbys[0]) && /given building-2, [^\n]*at 20[^\n]*not passed/.test(kirbys[1])
+    && /'iconSwap' => 'building-2'/.test(kirbys[2]) && !/not passed/.test(kirbys[2]) && !/'sparkle'/.test(kirbys[3]) && /given sparkle, [^\n]*not passed/.test(kirbys[3]), kirbys.join('\n'));
+  const outerK = toSnippet(outer, 'holder', { naming: KIRBY, library: withIcons({ Card: card, Holder: outer }, made({ files: two })) });
+  ok('…the default of an icon it exposes too', /\?\? 'map-pin'/.test(outerK) && !/'sparkle'/.test(outerK), outerK);
+  // (a graphic of the library's own a prop swaps: said to be of a library the project does not read)
+  const ghost = (background) => ({ contract: 1, component: 'Graphic/ghost', folder: 'graphic-ghost', figma: { name: 'ghost', key: 'kg' }, props: {}, anatomy: { root: { kind: 'container', width: 320, height: 320, ...(background && { background }) } }, variants: [] });
+  const empty = { contract: 1, component: 'Empty', folder: 'empty', props: { graphic: { type: 'instance', figma: 'Graphic', swaps: ['art'] } }, anatomy: { root: { kind: 'container' }, art: { kind: 'instance', parent: 'root', component: 'Graphic/ghost', key: 'kg', width: 120, height: 120, order: 0 } }, variants: [] };
+  const said = (over) => { const library = { Empty: empty, ...over }; return [toReact(empty, 'empty', { naming: CLASS, library }), toSnippet(empty, 'empty', { naming: KIRBY, library })]; };
+  const [er, ek] = said({ 'Graphic/ghost': ghost('IMAGE:FIT') }), none2 = said({});
+  ok('a graphic of the library\'s own a prop swaps: its own component drawn where the caller names no other, never an empty mark; one no contract holds stays another library\'s',
+    /import \{ GraphicGhost \} from '\.\.\/graphic-ghost\/graphic-ghost';/.test(er) && /graphic === "Graphic\/ghost"\) && \(\s*<GraphicGhost className="ds-empty__art"/.test(er) && /\$graphic === 'Graphic\/ghost'\)?\): \?>\s*<\?php snippet\('ds\/graphic-ghost'/.test(ek)
+    && [er, ek].every((x) => !/does not read|--image/.test(x) && /draw what its graphic names where it is not Graphic\/ghost/.test(x)) && none2.every((x) => /a component of a library the project does not read/.test(x)), er + ek);
+  const page = { contract: 1, component: 'Page', folder: 'page', props: {}, anatomy: { root: { kind: 'container' }, empty: { kind: 'instance', parent: 'root', component: 'Empty', with: { Graphic: 'ghost' }, withKeys: { Graphic: 'kg' }, order: 0 } }, variants: [] }, paged = { 'Graphic/ghost': ghost('IMAGE:FIT'), Empty: empty, Page: page };
+  const pr = toReact(page, 'page', { naming: CLASS, library: paged }), pk = toSnippet(page, 'page', { naming: KIRBY, library: paged });
+  ok('…a holder giving that graphic by the name Figma gives a swap\'s value passes the one name it has in code, told by its key', /graphic="Graphic\/ghost"/.test(pr) && /'graphic' => 'Graphic\/ghost'/.test(pk), pr + pk);
+  const own = (m) => [toReact(m, 'graphic-ghost', { naming: CLASS, library: { 'Graphic/ghost': m } }), toSnippet(m, 'graphic-ghost', { naming: KIRBY, library: { 'Graphic/ghost': m } })];
+  ok('…and the picture it is filled with, which no contract holds, is that component\'s own gap, said in its file; one filled with none says nothing',
+    own(ghost('IMAGE:FIT')).every((x) => (x.match(/its picture: an image fill .* set as --image on it/g) || []).length === 1) && own(ghost()).every((x) => !/--image/.test(x)), own(ghost('IMAGE:FIT')).join('\n'));
+  const gapOf = (m) => own(m).map((x) => (x.match(/picture: an image fill .* set as --image on it/g) || []).length), lone5 = ghost();
+  ok('…said wherever the sheet holds a place for one, a paint kept as an object and a variant\'s too, and nowhere it writes none, a crop or a paint of no recorded mode',
+    JSON.stringify([ghost({ type: 'IMAGE', scaleMode: 'FILL', blendMode: 'MULTIPLY' }), { ...lone5, props: { on: { type: 'boolean', figma: 'On', default: false } }, variants: [{ when: { on: true }, set: { 'root.background': 'IMAGE:FILL' } }] }, ghost('IMAGE:CROP'), ghost('IMAGE'), ghost({ type: 'IMAGE', scaleMode: 'CROP' })].map(gapOf)) === '[[1,1],[1,1],[0,0],[0,0],[0,0]]');
   const noFile = withIcons({ Avatar: avatar }, real({ files: ['building-2-16.svg'] }));
   ok('in place too, a file paths.icons does not hold is the own-icon gap, nothing drawn in place, never another size\'s',
     unsaidOf(avatar, noFile).some((x) => x.kind === 'own-icon' && /no building-2-20\.svg in paths\.icons/.test(x.why)) && !/h\("svg"/.test(toElement(avatar, 'avatar', { naming: ELEMENT, library: noFile })));

@@ -1,0 +1,7 @@
+{
+ "report": "5a0f9224",
+ "at": 1798254828,
+ "test": "tools/component-contract/test-to-markup-icons.mjs",
+ "case": "an icon a prop swaps: whatever icon it names drawn by that name at the design's Size, its default the name holders pass, its key said where it is the design's own; nothing left to say",
+ "red": "2026-12-26"
+}

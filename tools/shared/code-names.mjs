@@ -30,7 +30,7 @@ const apart = (taken) => (n) => (taken(n.replace(/_+$/, '')) || taken(n) ? `${n}
    Figma or the contract gives way to. `bound`: every name the generated file binds or reads that no caller says, a prop's
    bound beside it. `args`: the arguments it takes for its element where no prop has the name. `kept`: the names no caller
    can pass a prop by. */
-const JS_BOUND = new Set(['rest', 'cx', 'h', 'String', 'Object', 'undefined', 'host', 'parts', 'titleId', 'useId', 'uid', 'dressed', 'placed', 'figma']);
+const JS_BOUND = new Set(['rest', 'cx', 'h', 'String', 'Object', 'undefined', 'host', 'parts', 'titleId', 'useId', 'uid', 'dressed', 'placed', 'figma', 'ownIcon']);
 // (a component's own function and each it places: a capital first, React's rule for one, or `render` and the same)
 const COMPONENT = /^(render)?[A-Z]/;
 const jsName = apart((n) => JS_BOUND.has(n) || COMPONENT.test(n) || !parses(n));
@@ -41,7 +41,7 @@ export const JS = {
   own: new Set(['host']), bound: JS_BOUND, args: new Set(['type', 'className', 'style', 'onClick']), kept: new Set(),
 };
 // (what a generated file says at its top beside its imports: React's types and its own, the globals it reads)
-export const FILE_BOUND = new Set(['Own', 'ReactNode', 'ComponentPropsWithRef', 'Omit', 'Array', 'Boolean', 'String', 'Object']);
+export const FILE_BOUND = new Set(['Own', 'OwnIconName', 'ReactNode', 'ComponentPropsWithRef', 'Omit', 'Array', 'Boolean', 'String', 'Object']);
 /* What a generated file binds each component it imports to, asked as each is placed: `at` its file, `name` what that file
    exports, `mark` what the name starts with there (a function's `render`). Its own name; where the file has that already
    (`taken`: its own component, its types; a global it reads; another file's component of one name in code), the same
