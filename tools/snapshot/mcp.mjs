@@ -136,9 +136,12 @@ const capped = (code, what, limit = CAP) => {
   return code;
 };
 
-// The plugin's own name for its temporary page, read from it, so a rename reaches the cleanup too.
+// The plugin's own name for its temporary page, read from it, so a rename reaches the cleanup too; and how it is found and
+// made, as the plugin does (code.js scratch): by the mark it is made with, never by its name alone, which a person's page may have.
 const SCRATCH = /^const SCRATCH = '([^']+)';$/m.exec(fs.readFileSync(PLUGIN, 'utf8'))[1];
-export const CLEANUP = `const p = figma.root.children.find((x) => x.name === ${JSON.stringify(SCRATCH)});
+const PAGE = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)} && p.getSharedPluginData('${NS}', 'temporary'))`;
+const NEW_PAGE = `(() => { const p = figma.createPage(); p.setSharedPluginData('${NS}', 'temporary', '1'); p.name = ${JSON.stringify(SCRATCH)}; return p; })()`;
+export const CLEANUP = `const p = ${PAGE};
 if (!p) return { removed: 0 };
 // a page cannot be removed while it is the current one
 if (figma.currentPage === p) await figma.setCurrentPageAsync(figma.root.children.find((x) => x !== p));
@@ -459,8 +462,7 @@ export const SHARE = 40000;
 const WRAP = 1200; // (what a part adds round its statements, the last's join, at most)
 export function shipped(pieces, run, what, stored = null) {
   const whole = pieces.join('\n');
-  const page = `figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)})`;
-  const keepPage = `const __page = ${page} || Object.assign(figma.createPage(), { name: ${JSON.stringify(SCRATCH)} });`;
+  const keepPage = `const __page = ${PAGE} || ${NEW_PAGE};`;
   // (the store call is held to the cap itself, as it was sent whole up to it: no run pays a call more for it)
   const LIM = stored ? CAP : SHARE;
   const one = stored ? `async function __snap(${stored.params}) {\n${whole}\n${run}}
@@ -485,7 +487,7 @@ __page.setSharedPluginData('${NS}', '${key(i)}', (async function () {
 ${r.join('\n')}
 }).toString());
 return { kept: '${i + 1} of ${runs.length}' };`, `${what}, part ${i + 1} of ${runs.length}`, LIM));
-  return [...kept, capped(`const __page = ${page};
+  return [...kept, capped(`const __page = ${PAGE};
 const __runs = [];
 for (let i = 0; i < ${runs.length - 1}; i++) {
 const t = __page ? __page.getSharedPluginData('${NS}', 'code ${stamp} ' + i) : '';
@@ -514,7 +516,7 @@ const args = (part) => `${JSON.stringify(part.pages)}, ${JSON.stringify(part.sco
 /* The store call: the walk as one function, kept as shared plugin data on the temporary page, and its first part; in
    as many calls as its code takes (shipped), each but the last keeping its share of the walk. */
 export const storeCode = (first, settings = {}) => shipped(shaped(PART, settings), PART, 'store call', { params: '__PAGES, __SCOPE, __SLICE', args: args(first) });
-export const partCode = (part) => capped(`const __page = figma.root.children.find((p) => p.name === ${JSON.stringify(SCRATCH)});
+export const partCode = (part) => capped(`const __page = ${PAGE};
 const __src = __page ? __page.getSharedPluginData('${NS}', 'code') : '';
 if (!__src) throw new Error('no stored walk on the temporary page: make the store call first');
 return await (new Function('return ' + __src)())(${args(part)});`, 'part call');
@@ -724,7 +726,7 @@ export function libraryKey(routed, chosen) {
 
 /* The holders on the temporary page that are whole (each says its count last, once every chunk is written) and that
    one call of one run wrote (`tag`, the `globalThis.__RUN` bridged sets for each call). */
-export const holdersCode = (tag) => `const p = figma.root.children.find((x) => x.name === ${JSON.stringify(SCRATCH)});
+export const holdersCode = (tag) => `const p = ${PAGE};
 return p ? p.children.filter((c) => c.name === ${JSON.stringify(HOLDER)} && c.getSharedPluginData(${JSON.stringify(NS)}, 'run') === ${JSON.stringify(tag)} && c.getSharedPluginData(${JSON.stringify(NS)}, 'n')).map((c) => c.id) : [];`;
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // (the bridge's own words for a call it gave up on, and the plugin's for one it timed out itself)
@@ -738,6 +740,7 @@ const TIMED_OUT = /plugin_timeout|timed out/i;
    call (`globalThis.__RUN`). A call that timed out may still be running in Figma: its holder is waited for, the page read every
    `every` ms (each read given `poll` ms) until `within` ms have passed by the clock; none, and the page is kept (a
    cleanup would pull it from under a part still writing), the error saying so (`kept`). */
+export const stoppedCode = (id) => `const h = await figma.getNodeByIdAsync(${JSON.stringify(id)}); return h ? h.getSharedPluginData('${NS}', 'stopped') : '';`;
 export async function bridged(exec, settings = {}, { within = 600000, every = 15000, poll = 20000, sleep = wait, now = Date.now, run = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, guard = '', after = '' } = {}) {
   const plan = await exec(planCode(settings), 'the plan');
   const holders = [];
@@ -765,7 +768,7 @@ export async function bridged(exec, settings = {}, { within = 600000, every = 15
         const id = await late(tag, c.call);
         if (!id) throw Object.assign(new Error(`${c.call} outlasted the bridge and left no holder in ${Math.round(within / 1000)} s; it may still be writing, so the temporary page is kept: once Figma is idle, pass \`node mcp.mjs cleanup\` to the file`), { kept: true });
         // (where it stopped for its time, kept on its holder: a part recovered so is taken up where it stopped too)
-        const st = await exec(`const h = await figma.getNodeByIdAsync(${JSON.stringify(id)}); return h ? h.getSharedPluginData('${NS}', 'stopped') : '';`, `${c.call}: where it stopped`, poll).catch(() => '');
+        const st = await exec(stoppedCode(id), `${c.call}: where it stopped`, poll).catch(() => '');
         let stopped = null; try { stopped = typeof st === 'string' && st ? JSON.parse(st) : null; } catch { /* a stamp nobody can read is none */ }
         // (another library's components' call recovered so is made again: whether it had more to walk is not kept)
         r = { holder: id, ...(stopped && { stopped }), ...(c.remote && { more: true }) };

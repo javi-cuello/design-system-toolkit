@@ -1,6 +1,10 @@
 # Changelog — Design system snapshot
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.155.4] - 2026-12-26
+### Fixed
+- The temporary page is known by a mark it is made with, so a page of yours that has its name is never used or removed. One an older version left has no mark, so it is not touched and stays: delete it by hand
+
 ## [0.155.3] - 2026-12-25
 ### Fixed
 - The comment on a mode's slug names the test that holds it

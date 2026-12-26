@@ -1,4 +1,4 @@
-// Design system snapshot — v0.155.3 · plugin-standard v1.1.0
+// Design system snapshot — v0.155.4 · plugin-standard v1.1.0
 // @ts-check
 // Reads everything a codebase takes from a design file and posts it to a
 // local server (the toolkit's snapshot ROUTER, which hands it to whichever
@@ -561,11 +561,13 @@ async function paintStyleBindings(paints) {
  */
 // Every temporary node (a render, a measurement) is built on a page of its
 // own, removed when the run ends, so nothing appears on the page the
-// designer is looking at. A page left by a run that crashed is reused.
+// designer is looking at. A page left by a run that crashed is reused: known by
+// the mark it is made with, never by its name alone, which a person's page may have.
 const SCRATCH = 'Snapshot (temporary)';
 /** @type {PageNode | null} */ let scratchPage = null;
+const temporaryPage = () => { const p = figma.createPage(); p.setSharedPluginData('toolkit.snapshot', 'temporary', '1'); p.name = SCRATCH; return p; };
 const scratch = () => scratchPage
-  || (scratchPage = figma.root.children.find((p) => p.name === SCRATCH) || Object.assign(figma.createPage(), { name: SCRATCH }));
+  || (scratchPage = figma.root.children.find((p) => p.name === SCRATCH && p.getSharedPluginData('toolkit.snapshot', 'temporary')) || temporaryPage());
 
 // The same file runs where the Figma MCP runs it (use_figma, tools/snapshot/mcp.mjs), in Figma's cloud: there a node
 // whose text is in a font the cloud lacks cannot be moved, and every page is loaded on its own. Each falls back (as does drawnIn, below) only
@@ -1578,7 +1580,7 @@ let treeName = '';
    as nothing, because the field was recorded nowhere in the older snapshot
    (review of 2 October 2026, round 4). Kept equal to package.json by
    tests/test-walk.mjs. */
-const VERSION = '0.155.3';
+const VERSION = '0.155.4';
 
 /**
  * An instance sized as its component `v` is drawn: resized only where it is

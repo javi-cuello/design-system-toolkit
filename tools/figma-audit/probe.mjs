@@ -213,6 +213,9 @@ for (const [key, isSet] of KEYS) {
   catch (e) { const msg = String(e && e.message || e); if (/unable to establish connection to figma/i.test(msg)) offline = offline || msg; else other = other || msg; }
 }
 return other ? { error: other } : { offline };`;
+/* The two as they are sent, what the caller knows set before them. */
+export const inFileCode = ({ own = false, keys = null, lent = {}, fresh = null } = {}) => (own ? 'const OWN = true;\n' : '') + (keys && keys.length ? `const KEYS = ${JSON.stringify(keys)};\n` : '') + (Object.keys(lent).length ? `const LENT = ${JSON.stringify(lent)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE;
+export const elsewhereCode = (keys) => `const KEYS = ${JSON.stringify(keys)};\n${ELSEWHERE}`;
 
 /* The checks, run in order until one fails; each { check, ok, said }. `io` is the world (the service, the port's
    listeners, the calls), which the test replaces. `through`: the last check to run ('answers' for a read that draws
@@ -251,7 +254,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   const given = new Set([...Object.keys(lentKeys), ...(io.keys || []).map(([k]) => k)]);
   const cand = !io.own && io.fresh ? io.fresh(fileKey) : null;
   const fresh = cand && { styles: (cand.styles || []).filter(([k]) => !given.has(k)), components: (cand.components || []).filter(([k]) => !given.has(k)) };
-  try { r = await within(io.exec(svc, fileKey, (io.own ? 'const OWN = true;\n' : '') + (io.keys && io.keys.length ? `const KEYS = ${JSON.stringify(io.keys)};\n` : '') + (Object.keys(lentKeys).length ? `const LENT = ${JSON.stringify(lentKeys)};\n` : '') + (fresh ? `const FRESH = ${JSON.stringify(fresh)};\n` : '') + IN_FILE, 65000, { does: 'reads', leaves: 'probe' }), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
+  try { r = await within(io.exec(svc, fileKey, inFileCode({ own: io.own, keys: io.keys, lent: lentKeys, fresh }), 65000, { does: 'reads', leaves: 'probe' }), 70000, 'the in-file checks'); } catch (e) { say('library', false, /timed? ?out|no answer|plugin_timeout/i.test(e.message) ? `mode 3: ${e.message}: a font load or a library import hangs; reopen the plugin in this file` : `the in-file checks failed: ${e.message}`); return out; }
   const err = (x) => x && typeof x === 'object' && x.error;
   // Figma's servers out of reach (an instance's insides or an import met only "Unable to establish connection to
   // Figma") says nothing of the plugin, but no draw goes through it: every library import waits out its bound, and the
@@ -265,7 +268,7 @@ export async function probe(label, fileKey, io, { through = null } = {}) {
   // stopped answering and the network was fine (2026-12-07)
   const down = async (check, msg, keys) => {
     const others = keys && keys.length ? files.filter((k) => k !== fileKey).slice(0, 3) : [];
-    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, `const KEYS = ${JSON.stringify(keys)};\n` + ELSEWHERE, 25000, { does: 'reads', leaves: 'import' }), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
+    const seen = await Promise.all(others.map(async (k) => { try { return [k, await within(io.exec(svc, k, elsewhereCode(keys), 25000, { does: 'reads', leaves: 'import' }), 27000, 'an import')]; } catch (e) { return [k, { error: e.message }]; } }));
     const fine = seen.filter(([, r]) => r === 'imports').map(([k]) => nameOf(k));
     const off = seen.filter(([, r]) => r && r.offline).map(([k]) => nameOf(k));
     const said = fine.length ? `imports in ${name} are not answering (${msg}); ${fine.join(', ')} ${fine.length > 1 ? 'import' : 'imports'} fine: close and reopen the Desktop Bridge plugin in ${name}`

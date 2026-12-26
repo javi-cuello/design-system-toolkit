@@ -26,7 +26,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { ensureServiceFor, call as serve, figmaExec } from './services.mjs';
 import { applyRows, isOpen } from './rows.mjs';
-import { LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines, unusedNotRun } from './stages.mjs';
+import { HAS_SETS, LIBRARY_MEASURES, bucketFor, findingOf, gatherCode, gatherTimeout, measuredOf, runStages, stoppedLines, unusedNotRun } from './stages.mjs';
 import { registryFor, targetsOf, reachOf, unreached } from './targets.mjs';
 import { lucideVersion } from './lucide.mjs';
 import { withSettings } from '../snapshot/mcp.mjs';
@@ -151,8 +151,7 @@ const readLibrary = (stage) => library || (library = (async () => {
 // Whether the file has components at all (stages.json `applies`, the fact Audit lite reads the same way), asked once.
 let hasComponents = null;
 // It loads every page, so it waits as long as the stage it decides.
-const componentSets = (stage) => hasComponents || (hasComponents = exec(port, fileKey,
-  "await figma.loadAllPagesAsync(); return figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).length > 0;", gatherTimeout(stage)).then((r) => r === true));
+const componentSets = (stage) => hasComponents || (hasComponents = exec(port, fileKey, HAS_SETS, gatherTimeout(stage)).then((r) => r === true));
 // The facts appliesTo reads for a stage: only the one its `applies` names, read when that stage comes up.
 const factsFor = async (stage) => {
   const fact = (stage.applies || {}).fact;

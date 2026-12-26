@@ -80,7 +80,7 @@ ok("a frame stacked first on top says so; one stacked last on top does not", (aw
     componentPropertyDefinitions: { "Overlay#1:0": { type: "BOOLEAN", defaultValue: true } }, createInstance: live };
   const page = { type: "PAGE", name: "Panel", children: [] };
   comp.parent = page; const main = watched(comp, "Panel"); page.children.push(main); searchable(page);
-  const scratchPage = { type: "PAGE", name: "Snapshot (temporary)", children: [], appendChild(n) { this.children.push(n); n.parent = this; }, remove() {} };
+  const scratchPage = { type: "PAGE", name: "Snapshot (temporary)", children: [], setSharedPluginData() {}, appendChild(n) { this.children.push(n); n.parent = this; }, remove() {} };
   figma.createPage = () => scratchPage;
   figma.root = { children: [page] };
   figma.skipInvisibleInstanceChildren = true;

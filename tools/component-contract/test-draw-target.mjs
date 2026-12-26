@@ -51,36 +51,6 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   assert.match(why({ into: 'LIB', toolkitLibraries }) || '', /is not its scratch file/);
 });
 
-/* The scripts each kind is sent for (draw-target.mjs KINDS), as their callers build them: { kind: { name: code } }. With
-   nothing given and with what a run gives: a script is judged with its data in it, and a step left out changes what is found. */
-let built = null;
-const scripts = () => (built ??= (async () => {
-  const read = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), all = (o) => Object.fromEntries(Object.entries(o).filter(([, c]) => c));
-  const mods = []; for (const f of ['../snapshot/mcp.mjs', './to-figma.mjs', './lend.mjs', '../figma-audit/probe.mjs', './to-figma-tokens.mjs', '../../skills/figma-screens-audit/scripts/session.mjs', '../../skills/figma-screens-repair/scripts/session.mjs', '../figma-audit/stages.mjs']) mods.push(await import(f)); // (one after another: a module both imported and required cannot load twice at once)
-  const [M, F, L, P, W, A, R, S] = mods, { DRAWN, FROM_LIBRARY, IMPORTED } = await import('./looks.mjs');
-  const { stages } = JSON.parse(read('skills/figma-project-audit/scripts/stages.json')), gather = (snapshot) => Object.fromEntries(stages.filter((s) => s.gather?.served && (s.gather.served === 'snapshot') === snapshot).map((s) => [s.id, S.gatherCode(s, read(s.gather.script))]));
-  const given = { candidates: [{ name: 'S/8', key: 'k', value: 8, collection: 'Space', type: 'FLOAT', modes: { M: 8 }, scopes: ['GAP'] }], styles: [{ name: 'Body', key: 'kb', family: 'Inter', weight: 'Bold', size: 16 }], sources: { components: ['k'], styles: ['s'], variables: ['v'] }, official: [{ name: 'B', key: 'k', props: { Size: ['S'] } }], to: 'K', ids: { k: 'VariableID:1' }, comments: { ids: ['7:7'] }, picks: { '1:2': { a: { take: 'keep' } } }, approved: { '1:2': { 'x|y|z': 'q' } } };
-  const settings = { iconPages: '^Icons', pages: { iconPages: ['Icons'], componentPages: 'x' }, tokens: { groupSeparator: '/' }, sectionHeader: 'S', exclude: ['a'] };
-  const plan = [{ index: 1, name: 'P', sets: [{ id: '1:2', walks: 3, nodes: 3 }], icons: 0 }], inRun = (c) => `${M.HOLDS('t')}globalThis.__RUN = 'x';\ntry {\n${c}\n} finally { delete globalThis.__RUN; ${M.STAMP('t')} }`;
-  const doc = read('skills/figma-doc-generator/scripts/verify.js'), boot = /```js\n(\['dg\.[\s\S]*?)```/.exec(read('skills/figma-doc-generator/references/helpers.md'))[1];
-  const kinds = {
-    import: { lend: L.lendCode([{ key: 'k' }]), name: L.nameCode(['k']), elsewhere: `const KEYS = [['k', {}]];\n${P.ELSEWHERE}` },
-    probe: { inFile: P.IN_FILE, own: `const OWN = true;\n${P.IN_FILE}` },
-    look: { drawn: DRAWN(F.DRAWN_SET('P')), library: FROM_LIBRARY('1:2'), imported: IMPORTED('k') },
-    forget: { forget: M.FORGET }, wait: { compare: W.compareCode({}), found: `const s = ${F.DRAWN_SET('P')}; return s ? s.id : null;` },
-    memory: { lookup: F.lookupSource({}), paged: F.lookupPaged(F.lookupSource({}), 0), readback: F.readbackSource('a', 'b', 'c') },
-    scan: { ...gather(false), sweep: read('skills/figma-components-audit/scanner/sweep.js'), descriptions: read('skills/figma-component-descriptions/scripts/verify.js') },
-    'screens-scan': { list: A.listScript({}), session: A.sessionScript({ only: ['1:2'] }), libraries: A.librariesScript({}), picked: A.sessionScript({ selection: true }), given: A.sessionScript({ only: ['1:2'], go: true, sources: given.sources }) },
-    'dry-run': { repair: R.repairScript({ only: ['1:2'] }), picked: R.repairScript({ selection: true, gaps: { rows: [] } }), held: R.repairScript({ only: ['1:2'], file: 'F', approved: { '1:2': { hash: 'h' } } }), found: R.repairScript({ findings: { audited: [{ id: '1:2', candidates: [] }] } }),
-      ...Object.fromEntries(Array.from({ length: 16 }, (_, m) => [`relink ${m}`, R.relinkScript({ only: ['1:2'], given: Object.fromEntries(Object.entries({ candidates: [], styles: [], sources: {}, official: [] }).filter((__, i) => (m >> i) & 1)) })])), ...Object.fromEntries(R.RELINK_RULES.map((rule) => [`relink ${rule}`, R.relinkScript({ only: ['1:2'], given, rules: { '1:2': [rule] } })])), 'relink, all given': R.relinkScript({ only: ['1:2'], given, rules: { '1:2': ['screen-text', 'screen-foreign'] }, gaps: { rows: [{ id: '3', left: { why: 'x' } }], notRead: 'x', unread: [] } }) },
-    'doc-check': { verify: `${boot}${doc}\nreturn await verifyPage(figma.root.children.find((p) => p.name === 'Semantic'));` },
-    snapshot: all({ modes: `${F.modeCopiesCode('P')}\nreturn 1;`, ...Object.fromEntries([{}, settings].flatMap((s) => [...M.scriptCalls(s), ...M.calls(plan, s)]).map((c, i) => [`${i} ${c.call}`, inRun(c.code)])), plan: M.planCode(), bound: M.boundCode(), part: M.partCode({ pages: [1], scope: null }), holders: M.holdersCode('t'), screens: M.screensCode({}, ['1:2']), 'screens, set': M.screensCode(settings), names: M.screensCode({}, 'names'), cleanup: M.CLEANUP, claim: M.CLAIM('t'), beat: M.BEAT('t'), release: M.RELEASE('t'), forget: M.FORGET, rows: `const PAGES = 'x';\n${read('plugins/design-system-snapshot/code.js')}\nreturn __headless();\n`, ...gather(true) }),
-  };
-  // (what a read that timed out is followed by, sent as the kind that read is: LEAVES)
-  for (const leaves of new Set(Object.values(F.LEAVES))) kinds[leaves].heard = F.HEARD;
-  return kinds;
-})());
-
 // what any call into Figma says of itself (sendRefusal), asked by the two doors: server.mjs exec and cloud-draw.mjs cloudExec
 { const list = { registered: new Set(['LIB', 'SCREENS', 'KIT']), unread: [{ doc: 'broken.md', text: 'key: ODDLIB' }], toolkitLibraries: new Set(['KIT']) };
   const send = (key, say) => D.sendRefusal(key, { ...say, facts: () => list });
@@ -94,16 +64,74 @@ const scripts = () => (built ??= (async () => {
   ok('a write sent as a read is refused by what its code calls, the call and its line named', () => { assert.match(reads("const n = await figma.getNodeByIdAsync('1:2');\nn.remove();") || '', /^refused: .*n\.remove \(line 2\)/); for (const code of ["figma.currentPage.children[0].name = 'x';", 'figma.newlyShipped();', "figma.root[figma.root.name]();", "eval('1');"]) assert.match(reads(code) || '', /^refused: /, code); });
   ok('…and one whose code is not handed over, or cannot be read, is no read', () => { for (const code of [undefined, null, '', 7, 'const = ;']) assert.match(reads(code) || '', /^refused: /, String(code)); });
   ok('what a read leaves is one named kind: free words, an unknown name or a bare true are refused, whatever the code does', () => { for (const code of ['figma.createPage().remove();', 'return 1;']) for (const leaves of ['a page it removes', 'nothing', 'constructor', true, '', ' ', 1]) assert.match(reads(code, { leaves }) || '', /^refused: what a read leaves is one named kind \(import, /, `${code} ${leaves}`); });
+  const { unasked, api } = await import('../toolkit-check/figma-writes.mjs');
+  // (report c7c17535: a kind lists a call by the name of what it is called on, and whatever node that name held was let by)
+  ok('a script of the caller\'s own is refused under every kind, its first statement named, whatever it names its node', () => { for (const leaves of D.KINDS.keys()) assert.match(reads(`${D.KINDS.get(leaves).plans ? 'const write = false; ' : ''}const i = figma.currentPage.children[0]; i.remove()`, { leaves }) || '', /line 1 is no statement of that kind's own scripts: const i = figma\.currentPage\.children\[0\];/, leaves); });
+  const { foreignIn, scripts, staleKept, statementsOf } = await import('./kind-scripts.mjs'); // (after the case above, which asks a guard from before it too)
   await okLater('each kind\'s own scripts pass as it, and its list is what the judge finds in them, no more', async () => {
-    const all = await scripts(), { unasked, api } = await import('../toolkit-check/figma-writes.mjs');
+    const all = await scripts();
     assert.deepEqual(Object.keys(all).sort(), [...D.KINDS.keys()].sort());
     for (const [kind, codes] of Object.entries(all)) {
       for (const [name, code] of Object.entries(codes)) assert.equal(reads(code, { leaves: kind }), null, `${kind}: ${name}`);
       assert.deepEqual([...D.KINDS.get(kind).calls].sort(), [...new Set(Object.values(codes).flatMap((c) => unasked(c, '', api()).filter((w) => !w.inner).map((w) => w.what)))].sort(), kind);
     }
   });
+  const OTHER = 'const other = figma.currentPage.children[0].name;', foreignAt = (code, leaves) => +(/line (\d+) is no statement of that kind's own scripts: /.exec(reads(code, { leaves }) || '') || [])[1];
+  await okLater('the kept statements are what the kinds\' own scripts hold now', async () => assert.equal(await staleKept(), null));
+  await okLater('one statement of the caller\'s own in a real script is refused under every kind, at its end, in its middle and inside the run\'s try, its line said', async () => {
+    for (const [leaves, codes] of Object.entries(await scripts())) {
+      const code = Object.values(codes)[0], lines = code.split('\n'), starts = statementsOf(code).filter((s) => lines[s.line - 1].startsWith(s.text)), mid = (starts[starts.length >> 1] || { line: 1 }).line;
+      assert.equal(foreignAt(`${code}\n${OTHER}`, leaves), lines.length + 1, `${leaves}: end`);
+      assert.equal(foreignAt([...lines.slice(0, mid - 1), OTHER, ...lines.slice(mid - 1)].join('\n'), leaves), mid, `${leaves}: middle`);
+    }
+    const runs = Object.entries((await scripts()).snapshot).filter(([, c]) => /^try \{$/m.test(c)), last = (c) => c.lastIndexOf('\n } finally {');
+    assert.ok(runs.length > 5);
+    for (const [name, code] of runs) for (const at of [code.indexOf('\ntry {') + 6, last(code)]) { const put = `${code.slice(0, at)}\n${OTHER}${code.slice(at)}`; assert.equal(foreignAt(put, 'snapshot'), code.slice(0, at).split('\n').length + 1, name); }
+    for (const [name, code] of runs) assert.ok(foreignAt(code.replace('finally {', `finally { ${OTHER}`), 'snapshot') > 1, name);
+  });
+  await okLater('a real script with its data alone changed passes, a run whose settings cut its code elsewhere too, and one with a member\'s name changed is refused', async () => {
+    const M = await import('../snapshot/mcp.mjs'), { FROM_LIBRARY } = await import('./looks.mjs'), look = FROM_LIBRARY('77:1');
+    assert.equal(reads(look, { leaves: 'look' }), null);
+    assert.equal(reads(`// said\n${look.replace("'not in the library file'", '[1, { a: null }]').replaceAll('; ', ';\n  ')}`, { leaves: 'look' }), null);
+    assert.equal(foreignAt(look.replace('v.exportAsync(', 'v.getCSSAsync('), 'look'), 5);
+    for (const long of [10, 3000, 9000]) for (const { code, call } of [...M.scriptCalls({ iconPages: 'x'.repeat(long) }), ...M.calls([{ index: 4, name: 'Q', sets: [{ id: '9:9', walks: 2, nodes: 3 }], icons: 0 }], { iconPages: 'x'.repeat(long) })]) assert.equal(foreignIn(code, 'snapshot'), null, `${long}: ${call}`);
+  });
+  await okLater('text that is kept in the file or joined into code is no data: a caller\'s code there is refused, and a run\'s own names and numbers are not', async () => {
+    const all = Object.values((await scripts()).snapshot), evil = 'figma.currentPage.children[0].remove()', has = (part) => all.find((c) => c.includes(part));
+    const put = (part, as) => { assert.ok(has(part), part); return foreignIn(has(part).replace(part, () => as), 'snapshot'); };
+    assert.ok(put("'temporary', '1')", `'code', ${JSON.stringify(evil)})`));
+    assert.ok(put("const __src = 'async function __snap(", `const __src = 'async function __snap(x = ${evil}, `));
+    assert.equal(put("'temporary', '1')", "'temporary', 'run-2 b')"), null);
+    // (a script that runs text as code: no text of a caller's reaches what it runs, by a variable, a list or a comment a kept function carries with it)
+    const run = `{ ${evil}; return 7; }`, kept = all.find((c) => c.includes('const __runs = [];') && /i < [1-9]/.test(c)), part = all.find((c) => /^const __src = .* : '';$/m.test(c)), foreign = (c) => foreignIn(c, 'snapshot');
+    assert.equal(foreign(kept), null); assert.equal(foreign(part), null);
+    assert.ok(foreign(part.replace(/^(const __src = .* : )'';$/m, (_, x) => `${x}${JSON.stringify(run)};`)));
+    assert.ok(foreign(kept.replace('const __runs = [];', () => `const __runs = [${JSON.stringify(run)}];`)));
+    assert.ok(foreign(kept.replace('(async function () {', () => `(async function /* { ${evil}; return 7; //*/ () {`)));
+    assert.equal(foreign(kept.replace(/i < \d+/, 'i < 40')), null);
+    // (nor by two sends: one that keeps a name's text under the key another send runs, or a key no script of the kind reads or writes)
+    const left = all.find((c) => c.includes("'timedOut', String(timedOut)"));
+    assert.ok(left); assert.equal(foreign(left), null);
+    for (const key of ['code', 'temporary', 'timed Out']) assert.ok(foreign(left.replace("'timedOut', String(timedOut)", () => `'${key}', String(timedOut)`)), key);
+    // (and a kept function runs none itself: its own statements are asked with their data aside, so what it ran would be a caller's)
+    assert.ok(foreign(kept.replace('(async function () {', () => `(async function () {\n${/^return await \(new Function.*$/m.exec(part)[0]}\n`)));
+    assert.equal(foreign((await import('../snapshot/mcp.mjs')).partCode({ pages: [1, 2], scope: '^Icons (a|b)/' })), null);
+  });
+  await okLater('a dry run\'s own flag is a statement of its own: one that says true is refused, wherever the text says false besides', async () => {
+    for (const [name, code] of Object.entries((await scripts())['dry-run'])) if (/^const write = false\b/m.test(code)) assert.match(reads(code.replace(/^const write = false\b/m, ' const write = true').replace(/^/, '/*\nconst write = false\n*/\n'), { leaves: 'dry-run' }) || '', /is no statement of that kind's own scripts/, name);
+  });
+  ok('data is a literal\'s value alone: a member\'s name, a computed key and what is no literal are compared', () => {
+    const same = (a, b) => statementsOf(a)[0].hash === statementsOf(b)[0].hash;
+    for (const [a, b] of [["f('a')", 'f({ b: [1, -2] })'], ["g({ a: 1, b: x })", "g({ a: 'z', b: x })"]]) assert.ok(same(a, b), a);
+    for (const [a, b] of [["n['a']()", "n['b']()"], ["n['a' + k]", "n['b' + k]"], ["f({ ['a']: x })", "f({ ['b']: x })"], ['f({ a: x })', 'f({ b: x })'], ["f('a')", 'f(a)'], ["f('a')", 'f(`a`)'], ['f(/a/)', 'f(/b/)'], ['f([1, a])', 'f([1, 2])'], ['f(n.a)', 'f(n?.a)'], ['let a = 1', 'const a = 1']]) assert.ok(!same(a, b), `${a} ${b}`);
+    assert.equal(foreignIn('return 1;', 'no such kind').line, 1);
+  });
+  await okLater('a relink of any mix of its rules is the toolkit\'s own', async () => { const R = await import('../../skills/figma-screens-repair/scripts/session.mjs'), rules = R.RELINK_RULES; for (let m = 1; m < 2 ** rules.length; m++) { const of = rules.filter((_, i) => (m >> i) & 1); assert.equal(reads(R.relinkScript({ only: ['1:2'], given: { candidates: [], styles: [], sources: {}, official: [] }, rules: { '1:2': of } }), { leaves: 'dry-run' }), null, of.join()); } });
+  await okLater('text a statement runs as code is no data: changed, it is refused', async () => { const M = await import('../snapshot/mcp.mjs'), code = M.partCode({ pages: [1], scope: null }), run = "new Function('return ' + "; assert.ok(code.includes(run)); assert.equal(reads(code, { leaves: 'snapshot' }), null); assert.match(reads(code.replace(run, "new Function('figma.currentPage.children[0].remove(); return ' + "), { leaves: 'snapshot' }) || '', /is no statement of that kind's own scripts/); });
+  // (2026-12-26: past some 650 characters of settings a snapshot's steps are cut elsewhere, and a list of call names refused what it then found)
+  await okLater('a snapshot whose settings are long is still the toolkit\'s own', async () => { const M = await import('../snapshot/mcp.mjs'), plan = [{ index: 1, name: 'P', sets: [{ id: '1:2', walks: 3, nodes: 3 }], icons: 0 }]; for (const n of [10, 60, 400]) { const s = { exclude: Array.from({ length: n }, (_, i) => `part ${i}`) }; for (const c of [...M.scriptCalls(s), ...M.calls(plan, s)]) assert.equal(reads(c.code, { leaves: 'snapshot' }), null, `${n}: ${c.call}`); } });
   ok('a kind whose calls make a page says so in its words, and one that sets a name on globalThis says that', () => { for (const [kind, { words, calls }] of D.KINDS) { if (calls.has('figma.createPage')) assert.match(words, /\bpage\b/, kind); if (calls.has('globalThis.__due set')) assert.match(words, /globalThis/, kind); } });
-  const NODE = "const write = false;\nconst n = await figma.getNodeByIdAsync('1:2');\n", inKinds = (code) => [...D.KINDS.keys()].filter((leaves) => reads(NODE + code, { leaves }) === null);
+  const NODE = "const write = false;\nconst n = await figma.getNodeByIdAsync('1:2');\n", inKinds = (code) => { const all = unasked(NODE + code, '', api()).filter((w) => !w.inner); return [...D.KINDS].filter(([, { calls }]) => all.every((w) => calls.has(w.what))).map(([kind]) => kind); }; // (whose list the judge's finds are all in)
   ok('a method of a node picked by a name worked out as it runs, then called or handed on, is refused under every kind', () => { for (const code of ["const pick = (o, k) => o[k]; const f = pick(n, 'remove'); f();", "const k = 'remove', { [k]: f } = n; f();", "const k = 'remove', f = n[k].bind(n); f();", "const k = 'remove', t = { go: n[k] }; t.go();", "const k = 'remove'; [1].forEach(n[k]);", 'for (const [, f] of Object.entries(n)) f();', "const f = Reflect.get(n, 'remove'); f();", "const k = 'remove', t = { then: n[k] }; await t;"]) assert.deepEqual(inKinds(code), [], code); });
   ok('…called there and then by that name too, on a node or on figma itself: only a table shown to be the script\'s own is called so', () => { for (const code of ["const k = 'remove'; n[k]();", "const k = 'remove'; n?.[k]?.();", "const k = 'remove'; await n.parent.children[0][k]();", "const k = 'remove', by = [n]; by[0][k]();", "const k = 'create' + 'Page'; figma[k]();", "const k = 'remove', t = { go: n }; t.go[k]();"]) assert.deepEqual(inKinds(code), [], code); assert.equal(reads(NODE + "const T = { a: (x) => x.name, b: (x) => x.id }, k = n.type; const got = []; for (const w of Object.keys(T)) got.push(T[w](n)); return k in T ? T[k](n) : got;"), null); });
   ok('…and one a function called where it is written, or handed on, takes as its default', () => { for (const code of ["const k = 'remove'; ((f = n[k]) => f())();", "const k = 'remove'; (function (f = n[k]) { f(); })();", "const k = 'remove'; [].concat(1).forEach((x, i, l, f = n[k]) => f());", "const k = 'remove'; (({ f = n[k] } = {}) => f())();", "const k = 'remove'; ((g, f = g) => f())(n[k]);"]) assert.deepEqual(inKinds(code), [], code); assert.deepEqual(inKinds("((f = (x) => x) => f(1))();"), [...D.KINDS.keys()]); });
@@ -114,10 +142,10 @@ const scripts = () => (built ??= (async () => {
   ok('a dry run\'s script that says it writes, or does not say, is refused as a dry run, and passes as the write it is', () => { for (const make of [(o) => REPAIR.repairScript({ only: ['1:2'], ...o }), (o) => REPAIR.relinkScript({ only: ['1:2'], given: { candidates: [] }, ...o })]) { const go = make({ write: true }); assert.equal(reads(make({}), { leaves: 'dry-run' }), null); for (const code of [go, go.replace(/^const write = true/m, 'const w = true'), `const write = false;\n${go}`]) assert.match(reads(code, { leaves: 'dry-run' }) || '', /does not say, once, "const write = false"/); } });
   ok('…and one of a node\'s that nothing says is a read is refused under every kind', () => { for (const code of ['n.newlyShipped();', 'const { newlyShipped } = n; newlyShipped();']) assert.deepEqual(inKinds(code), [], code); });
   ok('no kind lets a bare remove by: it is listed by what it is called on, and refused on any other node', () => { for (const [kind, { calls }] of D.KINDS) assert.ok(!calls.has('remove') && !calls.has('?.remove'), kind); assert.deepEqual(inKinds('n.remove();'), []); assert.deepEqual(inKinds("figma.currentPage.selection[0].remove();"), []); });
-  ok('a read that only fills records of its own is refused where it sets a property by a name worked out as it runs', () => assert.match(reads("const n = await figma.getNodeByIdAsync('1:2'), k = n.name; n[k] = 1;", { leaves: 'memory' }) || '', /a property set by a name worked out as it runs/));
-  await okLater('the same script with one more write outside its kind is refused, the call named', async () => {
+  ok('a read that only fills records of its own is refused where it sets a property by a name worked out as it runs', () => assert.match(reads("const n = await figma.getNodeByIdAsync('1:2'), k = n.name; n[k] = 1;") || '', /a property set by a name worked out as it runs/));
+  await okLater('the same script with one more write outside its kind is refused, its line named', async () => {
     for (const [kind, codes] of Object.entries(await scripts())) for (const [put, says] of [['figma.root.children[0].remove();', /figma\.root\.children|\?\.remove/], ['figma.newlyShipped();', /figma\.newlyShipped/]]) { const code = `${put}\n${Object.values(codes)[0]}`, no = reads(code, { leaves: kind }) || ''; assert.match(no, /^refused: sent as a read that leaves /, `${kind}: ${put}`); assert.match(no, says, kind); }
-    assert.match(reads('figma.root.children[0].remove();', { leaves: 'forget' }) || '', /its code may write what that kind does not: \?\.remove \(line 1\)/);
+    assert.match(reads('figma.root.children[0].remove();', { leaves: 'forget' }) || '', /line 1 is no statement of that kind's own scripts: figma\.root\.children\[0\]\.remove\(\)/);
     assert.match(reads('const = ;', { leaves: 'scan' }) || '', /^refused: .*could not be/);
   });
   ok('a read not shown to write nothing is refused: a node out of a list, a global runner, another name for figma, a node an argument stands for', () => { for (const code of ['const a = Array.from(figma.currentPage.selection); a[0].remove();', 'const n = figma.root, a = []; a.push(n, 1); a[0].remove();', "globalThis.eval('1');", 'const f = figma; f.newThing();', 'const { newThing } = figma; newThing();', 'figma.root?.newThing?.();', "figma.root.children.forEach((n) => { n.name = 'x'; });", "const [n] = [...figma.root.children]; n.name = 'x';", "Object.assign(figma.root, { name: 'x' });"]) assert.match(reads(code) || '', /^refused: .*may write/, code); });

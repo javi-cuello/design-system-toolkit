@@ -48,6 +48,9 @@ export function gatherCode(stage, script, values = {}) {
   return head + script + call;
 }
 
+/* Whether the open file has any component, asked before the stage that needs one. */
+export const HAS_SETS = "await figma.loadAllPagesAsync(); return figma.root.findAllWithCriteria({ types: ['COMPONENT_SET', 'COMPONENT'] }).length > 0;";
+
 /**
  * A finding's bucket (b1, b2, b3) for a stage: `rulesFile` is the parsed
  * file a `from` mapping names (the components scanner's buckets.json), read

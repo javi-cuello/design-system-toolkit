@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.174] - 2026-12-26
+### Fixed
+- The snapshot's temporary page is known by a mark it is made with, so a page of yours that has its name is never used or removed. One an older version left has no mark, so it is not touched and stays: delete it by hand
+
 ## [0.25.173] - 2026-12-25
 ### Fixed
 - the audit's focus ring probe says a Focus variant it had no rest sibling to compare with

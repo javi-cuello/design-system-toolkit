@@ -1,0 +1,7 @@
+{
+ "report": "c7c17535",
+ "at": 1798261134,
+ "test": "tools/component-contract/test-draw-target.mjs",
+ "case": "a script of the caller's own is refused under every kind, its first statement named, whatever it names its node",
+ "red": "2026-12-26"
+}

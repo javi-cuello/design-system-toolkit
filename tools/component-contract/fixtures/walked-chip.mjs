@@ -123,7 +123,7 @@ export async function walkChip({ sizes = ['Small', 'Large'], props = {}, radius 
     variables: { getLocalVariablesAsync: async () => Object.values(vars), getLocalVariableCollectionsAsync: gives([collection]),
       getVariableByIdAsync: async (id) => vars[id] || null, getVariableCollectionByIdAsync: async (id) => (id === 'c1' ? collection : null) },
     getLocalTextStylesAsync: async () => [], getLocalPaintStylesAsync: async () => [], getLocalEffectStylesAsync: async () => [], getStyleByIdAsync: gives(null),
-    createPage: () => ({ type: 'PAGE', name: 'Snapshot (temporary)', children: [], appendChild(c) { this.children.push(c); c.parent = this; }, remove() {} }),
+    createPage: () => ({ type: 'PAGE', name: 'Snapshot (temporary)', children: [], setSharedPluginData() {}, appendChild(c) { this.children.push(c); c.parent = this; }, remove() {} }),
     mixed: MIXED,
   };
   return vm.runInContext(src + '\n;collectLibrary(false)', vm.createContext({ figma, console, setTimeout, clearTimeout }));

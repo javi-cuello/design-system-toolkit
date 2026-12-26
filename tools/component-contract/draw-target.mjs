@@ -81,7 +81,8 @@ export function screensWriteRefusal(key, { notScreens, unread } = registeredFile
 /* What a read may leave in a file: the one list, a kind by its name, the words it is told in, and the writes its code may
    hold, each as the judge names it (toolkit-check/figma-writes.mjs unasked). A caller names a kind (`leaves`), never words
    of its own. Each list is what the judge finds in the scripts sent as that kind, and test-draw-target.mjs holds the two
-   equal: a script that gains a write is refused until its kind lists it, and one that loses it leaves none behind.
+   equal: a script that gains a write reds that test until its kind lists it, and one that loses it leaves none behind.
+   What passes under a kind is asked of the scripts themselves (kind-scripts.mjs), never of this list.
    What stays listed, and why the call cannot be left out: a property set by a name worked out as it runs, in a scan (the
    audits' own scripts tally so, and the plugin ships the same text), the screens' walk and the snapshot (what they hide and
    show again as they read); `eval` and `Function`, the doc generator's helpers and the snapshot's walk, longer than one call
@@ -122,7 +123,7 @@ export const KINDS = new Map(Object.entries({
     figma.importStyleByKeyAsync, p.node.setTextStyleIdAsync, step.names: not shown to be no write, step.run: not shown to be no write, r.found set, p.was set, o.j set`)], { plans: true }],
   'doc-check': ["the page as it was: the doc generator's kept helpers, run from the file, read it back", listed('?: not shown to be no write, eval: not followed, DOCGEN.verifyDoc: not shown to be no write, result.expectation set, globalThis.readDocPage set, globalThis.verifyPage set')],
   snapshot: ["the run's claim, its temporary page and its kept parts, cleared when it ends; and the waits' own names on globalThis", [...WAITS, WAKE, PUT, ...listed(`
-    figma.root.setSharedPluginData, globalThis.__RUN set, Object.assign onto what may be a node, figma.createPage, __page.setSharedPluginData, unread.length set,
+    figma.root.setSharedPluginData, globalThis.__RUN set, figma.createPage, p.setSharedPluginData, p.name set, __page.setSharedPluginData, unread.length set,
     r: not shown to be no write, a property set by a name worked out as it runs, globalThis.__step set, f.remove, figma.createFrame, f.name set, s.appendChild, f.setSharedPluginData,
     __holder.name set, __holder.setSharedPluginData, __box.name set, __holder.appendChild, __box.setSharedPluginData, ?.constructor: not shown to be no write,
     round: not shown to be no write, isShown: not shown to be no write, l.layerVariants set, figma.importComponentSetByKeyAsync, figma.importComponentByKeyAsync,
@@ -148,6 +149,13 @@ function judge(code) {
   judged.set(code, is);
   return is;
 }
+/* The first statement of a script that is none of the kind's own (kind-scripts.mjs foreignIn), { line, text }, or null: kept
+   beside what the judge found, a kind each. */
+function foreign(code, leaves) {
+  const is = judge(code), had = (is.foreign ??= {});
+  if (!(leaves in had)) try { had[leaves] = req('./kind-scripts.mjs').foreignIn(code, leaves); } catch (e) { had[leaves] = { line: e.loc?.line ?? 1, text: String(e.message).split('\n')[0] }; }
+  return had[leaves];
+}
 const told = (all) => `${all.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
 function readRefusal(code, leaves) {
   const kind = KINDS.get(leaves), kinds = [...KINDS.keys()].join(', ');
@@ -156,11 +164,11 @@ function readRefusal(code, leaves) {
   if (unread) return `refused: a read is judged by its code, and this one's could not be, so it may write: ${unread}`;
   // (`plans`: the kind's scripts hold their writes behind one line of their own, which says that this run makes none)
   if (kind?.plans && all.length && [...code.matchAll(/^const write = (true|false)\b/gm)].map((m) => m[1]).join() !== 'false') return `refused: sent as a read that leaves '${leaves}', and its code does not say, once, "const write = false", so it may make the writes it holds: send it as a write`;
-  // (a call that names no write, `inner`, is let by where a kind is named; with none, all must be shown to write nothing)
-  const out = kind ? all.filter((w) => !w.inner && !kind.calls.has(w.what)) : all;
-  if (!out.length) return null;
-  return kind ? `refused: sent as a read that leaves '${leaves}' (${kind.words}), and its code may write what that kind does not: ${told(out)}. Send it as a write, or add the call to the kind (draw-target.mjs KINDS)`
-    : `refused: sent as a read, and its code may write: ${told(out)}. What is not judged counts too: send it as a write, or name what it leaves there and clears (leaves: ${kinds})`;
+  // (what a call is named proves nothing of the node it holds: a kind is for the toolkit's own scripts, so nothing else passes under one)
+  const other = kind && foreign(code, leaves);
+  if (kind ? !other : !all.length) return null;
+  if (kind) return `refused: sent as a read that leaves '${leaves}' (${kind.words}), and line ${other.line} is no statement of that kind's own scripts: ${other.text}. Send it as a write, or with no kind where it writes nothing; a script of the toolkit's own is added in kind-scripts.mjs`;
+  return `refused: sent as a read, and its code may write: ${told(all)}. What is not judged counts too: send it as a write, or name what it leaves there and clears (leaves: ${kinds})`;
 }
 
 /* The acts a person asks for that write into a file a project registers: the one list, each sent by the tool whose own gate
@@ -194,7 +202,8 @@ export const NOTICE_LINE = /^\S+: sent as a (?:write: |read, may write: )/;
    claim, its kept parts, an import), or 'writes', anything else. A write into a file a project registers needs `asked`:
    which of the acts a person asks for it is (ASKED). No default: a call that says neither is refused, never taken as a read.
    A read is judged by its `code` (toolkit-check/figma-writes.mjs unasked, by the plugin typings): a call or a property set
-   passes only where it is shown to be no write, or where the kind the caller names (`leaves`, KINDS) lists it; the door
+   passes only where it is shown to be no write, or where each statement is one of the own scripts of
+   the kind the caller names (`leaves`, KINDS; kind-scripts.mjs, which says what that does not hold); the door
    prints what such a read may write (readNotice). What only Figma knows of the file, a branch or a published
    library, is asked before a run's first write (targetFileRefusal, screensFileRefusal). `facts` is read for a write alone. */
 export function sendRefusal(key, { does, asked = null, code = null, leaves = null, facts = registeredFiles } = {}) {

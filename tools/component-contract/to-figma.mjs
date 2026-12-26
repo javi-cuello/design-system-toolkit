@@ -6249,6 +6249,10 @@ export function wholeAtOf(snap, drawn = null) {
   return out;
 }
 
+/* The snapshot plugin's own code (`walk`) as it is sent to walk the drawn sets `ids`: `shared`, the names the stored tokens
+   share; `wholeAt`, `prefNames` and `copies` (modeCopiesCode) where the set has them. */
+export const drawnWalkCode = (ids, shared, walk, { wholeAt = null, prefNames = {}, copies = '' } = {}) => `const SCOPE = ${JSON.stringify(ids)}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`;
+
 /* The walk's MODE_COPIES for the drawing of `name`, as code run in Figma before the walk: the collections the library's own
    component of that name (`Page/Name` or its last part, on no page a drawing is on) sets explicit modes on, by id. Figma
    keeps a mode the drawing sets on a version of a remote collection of its own choosing (probed 2026-12-10: asked on the
@@ -6685,7 +6689,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const viaFigma = async () => {
         const id = drew || await read('the drawn set, as its page records it', found)(`const s = ${DRAWN_SET(p.name, pageName)}; return s ? s.id : null;`, 60000);
         // (with the names the stored tokens share, so the walk reads no tokens of its own: names.mjs sharedOf)
-        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set", walking)(`const SCOPE = ${JSON.stringify([id])}; const SHARED = ${JSON.stringify(shared)};${wholeAt ? ` const WHOLE_AT = ${JSON.stringify(wholeAt)};` : ''}${Object.keys(prefNames).length ? ` const PREF_NAMES = ${JSON.stringify(prefNames)};` : ''}${copies}\n${walk}\nreturn __headless();`, 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
+        return id && { id, live: await walkedWhole(() => read("the snapshot's walk of the drawn set", walking)(drawnWalkCode([id], shared, walk, { wholeAt, prefNames, copies }), 120000), (lv) => settleWalk(lv, { token: bridgeToken })).catch(stop) };
       };
       const { readDrawn, readOverRest, saidOf } = await import('./rest-read.mjs');
       const token = cloud && drew && !target ? req('../snapshot/version.cjs').tokenFor(where.repo, {}) : null;
@@ -6728,7 +6732,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // contract derived as the snapshot derives it: a draft made before someone changed the component would undo
     // their change. The last snapshot is not enough, being only as new as whoever last took one
     const walk = fs.readFileSync(path.join(TOOLKIT, 'plugins/design-system-snapshot/code.js'), 'utf8');
-    const live = await exec(`const SCOPE = ${JSON.stringify([target])}; const SHARED = ${JSON.stringify(sharedOf(tokenFile.collections))};\n${walk}\nreturn __headless();`, into, 120000, walking);
+    const live = await exec(drawnWalkCode([target], sharedOf(tokenFile.collections), walk), into, 120000, walking);
     const comp = live && (live.components || []).find((x) => x.id === target);
     if (!comp) { console.error(`refused: ${target} could not be read from the library; nothing was changed`); process.exit(1); }
     const { compact } = req('../snapshot/spec.cjs');

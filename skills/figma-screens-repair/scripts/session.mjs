@@ -167,7 +167,7 @@ export const relinkSource = () => ({ prelude: screensPrelude(), book: fs.readFil
 export function relinkScript({ only, given: all, rules = null, write = false, printed = false, file = null, gaps = null, source = relinkSource() }) {
   const given = { ...all, ...(all.approved && { approved: Object.fromEntries(only.filter((id) => all.approved[id]).map((id) => [id, all.approved[id]])) }) };
   const wanted = (r) => given[r.given] && (!rules || only.some((id) => (rules[id] || []).includes(r.rule)));
-  const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))];
+  const steps = source.steps.filter(wanted), without = [...new Set(source.steps.filter((r) => !given[r.given]).map((r) => r.rule))], files = [...new Set(steps.map((r) => r.file))], named = [...new Set(source.steps.map((r) => r.file))];
   return [
     ...source.prelude,
     ...sameFile(file),
@@ -185,9 +185,9 @@ export function relinkScript({ only, given: all, rules = null, write = false, pr
     // (`turn`: a finder a step stopped waiting for may answer in a later step's turn, whose count it is not)
     'const finder = FCA.composedFrame; let named = null, turn = 0; FCA.composedFrame = async (...a) => { const mine = turn, r = await finder(...a); if (!named && mine === turn) named = r.findings; return r; };',
     `const steps = [], without = ${JSON.stringify(without)};`,
-    // (each step's file once, whichever of its steps run)
-    ...files.map((file, i) => `const F${i} = (function () {\n${steps.find((r) => r.file === file).source}\n})();`),
-    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: (s) => F${files.indexOf(r.file)}.${r.call} });`),
+    // (each step's file once, whichever of its steps run, by one name in every script: draw-target.mjs knows a script by its statements)
+    ...files.map((file) => `const F${named.indexOf(file)} = (function () {\n${steps.find((r) => r.file === file).source}\n})();`),
+    ...steps.map((r) => `steps.push({ rule: ${JSON.stringify(r.rule)}, list: ${JSON.stringify(r.rows)}, names: (f) => ${r.names}, run: (s) => F${named.indexOf(r.file)}.${r.call} });`),
     // (a step that throws is that step's row, said; a screen not put back ends the run, each step it leaves said)
     'let halted = false; for (const id of ids) { const s = halted ? null : await figma.getNodeByIdAsync(id); for (const rule of without) if (!rules || rules[id].includes(rule)) rows.push({ rule, id, left: { key: rule + "|" + id, why: "not run: what it matches against was not given" } }); for (const step of steps) { if (rules && !rules[id].includes(step.rule)) continue;',
     'const key = step.rule + "|" + id; let r; named = null; turn++; RELINK.late(); if (halted) r = { id, left: { key, why: "not run: a screen could not be put back" } }; else if (!s) r = { id, left: { key, why: "no longer in the file" } }; else try { r = await step.run(s); } catch (e) { const why = String((e && e.message) || e); r = { id, screen: s.name, error: why, left: { key, why } }; }',

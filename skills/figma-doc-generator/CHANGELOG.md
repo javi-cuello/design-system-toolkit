@@ -1,5 +1,6 @@
 # Changelog — figma-doc-generator
 
+- 1.30.10 (2026-12-26): Step 5's call is sent as `scripts/verify.js`'s header writes it, only the page's name changed: a read sent under a kind passes only as the toolkit's own script (report c7c17535).
 - 1.30.9 (2026-12-24): Of several slots named Rows slot, the one whose rows hold cells is written; where several do, the first, and the table is said in `unstated.assisted.rowsSlot`. Cases D53 and D54.
 - 1.30.8 (2026-12-24): a text sample with no layer named Text is never styled on its label, and where several texts fit, or several are named Label, the one taken by order is said in `unstated.assisted.sampleText` (report a0fc2f41).
 - 1.30.7 (2026-12-24): a text sample with no layer named Text is never styled on its label, and where several texts fit the one taken by order is said in `unstated.assisted.sampleText` (report a0fc2f41).

@@ -16,6 +16,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { decoder } from "./frames.mjs";
 import { keeps } from "../shared/fixtures/answers.mjs";
+import { FORGET } from "../snapshot/mcp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let n = 0;
@@ -116,7 +117,9 @@ try {
   const planted = "figma.currentPage.name = 'd7'";
   refusedBy(`${SERVER}: a write sent as a read is refused by what its code calls, never sent`, await door(library, planted, "REALLIB", { does: "reads" }), planted, /its code may write: figma\.currentPage\.name set/);
   refusedBy(`${SERVER}: …and in words of the caller's own, never sent`, await door(library, `${planted}; 'd8'`, "REALLIB", { does: "reads", leaves: "the test's name" }), "'d8'", /what a read leaves is one named kind/);
-  ok("…and a write its kind lists goes through", (await door(library, "figma.root.setSharedPluginData('n', 'd9', '')", "REALLIB", { does: "reads", leaves: "forget" })).ok);
+  ok("…and a write its kind lists goes through", (await door(library, FORGET, "REALLIB", { does: "reads", leaves: "forget" })).ok);
+  const own = "figma.root.setSharedPluginData('n', 'd9', '')";
+  refusedBy(`${SERVER}: …only in the kind's own script, any other never sent`, await door(library, own, "REALLIB", { does: "reads", leaves: "forget" }), own, /line 1 is no statement of that kind's own scripts/);
   library.s.destroy();
   await waitFor(async () => !(await status()).files.length);
   const scratch = await connect();
