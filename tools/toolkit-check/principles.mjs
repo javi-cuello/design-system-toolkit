@@ -44,6 +44,7 @@ import { lockDir } from '../shared/lock.mjs';
 import { owned } from '../shared/owned-run.mjs';
 import { pidAlive, link, mainOf } from '../shared/worktree.mjs';
 import { storePath } from '../claude-hooks/reports.mjs';
+import { plansDir } from '../claude-hooks/state-dir.mjs';
 import { notSlower, RECORD } from './step-times.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -233,11 +234,13 @@ function settle(root, dir, before, after, tell) {
 }
 /* The reports as they stand now, read by every count of this run: one opened or closed meanwhile (any session's) would
    be this change's doing. → what puts it back. */
+/* (the shared plans, whose stages hold a report, are named for both sides too: a counter run from the base's clone looks for them
+   beside the clone, finds none, and calls each report a stage holds unheld (2026-12-26)) */
 export function oneStore() {
-  const had = process.env.TOOLKIT_REPORTS_FILE, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid)), file = path.join(dir, 'reports.jsonl');
+  const had = process.env.TOOLKIT_REPORTS_FILE, plans = process.env.TOOLKIT_PLANS_DIR, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'principles-' + process.pid)), file = path.join(dir, 'reports.jsonl');
   try { fs.copyFileSync(storePath(), file); } catch (e) { if (e.code !== 'ENOENT') throw e; } // (none yet: none on both sides)
-  process.env.TOOLKIT_REPORTS_FILE = file;
-  return () => { if (had === undefined) delete process.env.TOOLKIT_REPORTS_FILE; else process.env.TOOLKIT_REPORTS_FILE = had; fs.rmSync(dir, { recursive: true, force: true }); };
+  process.env.TOOLKIT_REPORTS_FILE = file; process.env.TOOLKIT_PLANS_DIR = plansDir();
+  return () => { if (had === undefined) delete process.env.TOOLKIT_REPORTS_FILE; else process.env.TOOLKIT_REPORTS_FILE = had; if (plans === undefined) delete process.env.TOOLKIT_PLANS_DIR; else process.env.TOOLKIT_PLANS_DIR = plans; fs.rmSync(dir, { recursive: true, force: true }); };
 }
 
 /* The tree this change began from, or `at`'s, in a clone of its own (the repo's worktrees and index are never written). */

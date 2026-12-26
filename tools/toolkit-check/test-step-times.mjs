@@ -58,6 +58,12 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
   ok('…and stays bad where it is over it both times, or does not finish', slow.let_go === '' && again({ h: [null], b: [] }, { isNew }).let_go === '', JSON.stringify(slow));
   ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [100], b: [null] }).let_go === '');
   ok('the runs share one time: past it none is started, and each stays as it was judged', ((r) => r.let_go === '' && r.ran === 'h:s_a')(again({ h: [500], b: [450] }, { clock: ((t) => () => (t += 350000))(0) })));
+  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rerun-')), had = {}, names = ['TOOLKIT_REPORTS_FILE', 'TOOLKIT_PLANS_DIR'];
+    fs.mkdirSync(path.join(dir, 'bin')); fs.writeFileSync(path.join(dir, 'bin/check'), 'env > "$(dirname "$0")/env"\n');
+    for (const k of names) { had[k] = process.env[k]; process.env[k] = '/the/counts'; }
+    try { notSlower(['s_a'], { here: dir, there: dir, list: '-\ts_a\n', record: { margin: 1, steps: { s_a: 1000 } } }); } finally { for (const k of names) if (had[k] === undefined) delete process.env[k]; else process.env[k] = had[k]; }
+    const env = fs.readFileSync(path.join(dir, 'bin/env'), 'utf8'); fs.rmSync(dir, { recursive: true, force: true });
+    ok('a step run again reads none of what the counts were given', !env.includes('/the/counts') && env.includes('TOOLKIT_LOCK_HELD=1'), env.split('\n').filter((l) => l.includes('/the/counts')).join()); }
   const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((c) => 's_' + c);
   ok('many at once are not one step\'s noise: none is run', ((r) => r.let_go === '' && r.ran === '' && /6 steps/.test(r.said))(again({ h: [], b: [] }, { names: six })));
   ok('one the record lacks, or that needs a frozen copy no land named, is not run', again({ h: [], b: [] }, { names: ['s_z'], list: '-\ts_z\n' }).ran === '' && again({ h: [], b: [] }, { list: '-\ts_a\t<frozen at run>\n' }).ran === '');

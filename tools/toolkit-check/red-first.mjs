@@ -34,14 +34,11 @@ import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readMain } from '../claude-hooks/reports.mjs';
-import { RECORD, allowed } from './step-times.mjs';
+import { DEFAULT_CEILING_MS } from './ceiling.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OWN = 'tools/toolkit-check/red-first.mjs', RECORDS = 'tools/toolkit-check/red-cases';
 const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files.test);
-// (ten minutes, or what the check allows the suite where that is more, its recorded time and measured spread: a six-minute
-// suite passed ten under load, 2026-12-24, and its fix could not be proven)
-const runMs = (test) => Math.max(10 * 60 * 1000, allowed(JSON.parse(fs.readFileSync(path.join(ROOT, RECORD), 'utf8')), `s_suite ${test}`) || 0);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
 const FIXTURE = /(^|\/)fixtures?\//;
@@ -110,7 +107,7 @@ function inCopy(root, test, work) {
     for (const p of git(copy, 'ls-files', '*package.json').split('\n').filter(Boolean)) { const at = path.join(path.dirname(p), 'node_modules'); if (fs.existsSync(path.join(root, at)) && !fs.existsSync(path.join(copy, at))) fs.symlinkSync(path.join(root, at), path.join(copy, at)); }
     if (files.length) git(copy, 'checkout', '-q', tests, '--', ...files);
     const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(TOOLKIT_|NODE_TEST|GIT_)/.test(k))), TOOLKIT_STATE_DIR: path.join(tmp, 'state'), TOOLKIT_REPORTS_FETCH: 'off', NO_COLOR: '1' };
-    const r = spawnSync(test.endsWith('.sh') ? 'bash' : test.endsWith('.py') ? 'python3' : process.execPath, [test], { cwd: copy, env, encoding: 'utf8', timeout: runMs(test), maxBuffer: 1 << 28 });
+    const r = spawnSync(test.endsWith('.sh') ? 'bash' : test.endsWith('.py') ? 'python3' : process.execPath, [test], { cwd: copy, env, encoding: 'utf8', timeout: DEFAULT_CEILING_MS, maxBuffer: 1 << 28 });
     if (r.error) throw new Error(`${test} did not run to its end: ${r.error.message}`);
     return { status: r.status, out: r.stdout + r.stderr };
   };

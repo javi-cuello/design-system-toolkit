@@ -126,7 +126,7 @@ export function slower(steps, record, runs = new Map(), tell = () => {}) {
 function runStep(dir, fields, most) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'step-times-')), env = { ...process.env, TOOLKIT_LOCK_HELD: '1', TOOLKIT_CHECK_STATE: path.join(tmp, 'step') };
   delete env.TOOLKIT_CHECK_RERUN_FILE; // (this run settles a time, and is no red of the land's)
-  delete env.TOOLKIT_REPORTS_FILE; // (the copy the counts read: a suite names its own)
+  delete env.TOOLKIT_REPORTS_FILE; delete env.TOOLKIT_PLANS_DIR; // (what the counts read on both sides, principles.mjs oneStore: a suite names its own)
   const t0 = process.hrtime.bigint();
   // (in a group of its own, stopped whole: a kill of the shell alone leaves its suite running beside the next)
   try { const r = spawnSync('sh', [path.join(dir, 'bin/check'), '--step', ...fields], { cwd: dir, env, stdio: 'ignore', timeout: most, killSignal: 'SIGKILL', detached: true }); if (r.pid) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* the group is gone */ } return r.status === 0 ? Number((process.hrtime.bigint() - t0) / 1000000n) : null; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

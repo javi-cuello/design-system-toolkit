@@ -1,4 +1,5 @@
 // node tools/toolkit-check/test-principles.mjs — the principles' list is whole, its numbers come from scripts, none gets worse.
+import { plansDir } from '../claude-hooks/state-dir.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, existsSync, renameSync, writeFileSync, readFileSync, readdirSync, appendFileSync, chmodSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -400,10 +401,12 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
   // (13374e30: a report opened between the two counts was the change's doing)
   { const hold = (await import('./principles.mjs')).oneStore, g2 = async () => (await counts(repo, { code: CODE, list: only((id) => id === 'G2') })).G2.n;
     ok('one check reads one copy of the reports', typeof hold === 'function');
-    const live = await g2(), end = hold(), then = await g2(), copy = process.env.TOOLKIT_REPORTS_FILE;
+    const live = await g2(), hadPlans = process.env.TOOLKIT_PLANS_DIR, plans = plansDir(), end = hold();
+    ok('a counter run from the base\'s clone reads the same shared plans', process.env.TOOLKIT_PLANS_DIR === plans, `${process.env.TOOLKIT_PLANS_DIR}, ${plans}`);
+    const then = await g2(), copy = process.env.TOOLKIT_REPORTS_FILE;
     appendFileSync(STORE, report('00000003'));
     ok('a report opened between two counts of one check moves neither', then === live && await g2() === live, `${live}, ${then}`);
-    end();
+    end(); ok('…and that ends with the check', process.env.TOOLKIT_PLANS_DIR === hadPlans);
     ok('the copy ends with the check, and the next one counts the report', !existsSync(copy) && !process.env.TOOLKIT_REPORTS_FILE && await g2() === live + 1); }
   const second = await counts(repo, { code: CODE, list: only(ofSample) }), after = Object.fromEntries(ids.map((id) => [id, (ofSample(id) ? second : first)[id]]));
   // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
