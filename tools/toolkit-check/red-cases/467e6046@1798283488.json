@@ -1,0 +1,7 @@
+{
+ "report": "467e6046",
+ "at": 1798283488,
+ "test": "tools/toolkit-check/test-pre-push-names.mjs",
+ "case": "…an amend of its last commit is made, the count unmoved",
+ "red": "2026-12-26"
+}

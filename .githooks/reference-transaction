@@ -1,0 +1,31 @@
+#!/bin/sh
+# A branch holds at most UNLANDED_MAX commits main lacks (tools/shared/worktree.mjs; toolkit-standard §D 28): past it a move
+# of the branch that adds to them is refused, until it lands. The whole stack counts, whoever made it: seven branches joined
+# into 120 commits had landed nothing for hours (2026-12-25). Git tells this hook each ref it is about to move, from what to
+# what, and drops the move where it answers no (https://git-scm.com/docs/githooks, reference-transaction): so what counts is
+# what happens to the branch, a commit, a merge, a rebase, a cherry-pick or a fast-forward, and an amend, which puts one
+# commit in another's place, adds none. One that landed under a new sha is known by its author time and subject; a fixup is
+# not counted, the land takes none unfolded. A new branch on commits a branch here, or one fetched, already holds adds none.
+# Installed with the other hooks (core.hooksPath). Git has no flag that skips it.
+[ "$1" = prepared ] || exit 0
+# (all of main's since the oldest of them was written: a branch main was merged into holds the landed copy too)
+waiting() {
+  OWN=$(git log --no-merges --format='%at %s' "$@" --not origin/main); [ -n "$OWN" ] || { echo 0; return; }
+  { git log --format='- %at %s' --since="$(printf '%s\n' "$OWN" | LC_ALL=C sort -n | head -1 | cut -d' ' -f1)" origin/main; printf '%s\n' "$OWN" | LC_ALL=C sed 's/^/+ /'; } |
+    LC_ALL=C awk '{ k = substr($0, 3) } /^-/ { on[k] = 1; next } $3 !~ /^(fixup|squash|amend)!$/ && !(k in on) { n++ } END { print n + 0 }'
+}
+MAX= # (read below, never one the shell happens to hold)
+while read -r _ NEW REF; do
+  case "$REF" in refs/heads/*) ;; *) continue ;; esac
+  case "$NEW" in ref:*) continue ;; *[!0]*) ;; *) continue ;; esac # (a name for another ref, or a branch deleted)
+  git rev-parse -q --verify origin/main >/dev/null || exit 0
+  [ -n "$MAX" ] || MAX=$(sed -n 's/^export const UNLANDED_MAX = \([0-9][0-9]*\);.*/\1/p' "$(dirname "$0")/../tools/shared/worktree.mjs" 2>/dev/null)
+  [ -n "$MAX" ] || { echo "reference-transaction: the limit on a branch's commits could not be read (tools/shared/worktree.mjs, UNLANDED_MAX)" >&2; exit 0; }
+  N=$(waiting "$NEW"); [ "$N" -gt "$MAX" ] || continue
+  # (git gives no old value for a move it forces, so the branch is asked where it stands)
+  if OLD=$(git rev-parse -q --verify "$REF"); then [ "$N" -gt "$(waiting "$OLD")" ] || continue
+  elif [ -z "$(git rev-list -1 "$NEW" --not --branches --remotes)" ]; then continue; fi
+  echo "reference-transaction: not committed: this branch would hold $N commits main lacks, over $MAX (toolkit-standard §D 28). Land it (bin/land), or its first part alone: git branch <new name> <commit>, then bin/land <new name>. A red or a review's finding is mended inside a commit it already has: git commit --fixup <commit>, then git rebase --autosquash origin/main" >&2
+  exit 1
+done
+exit 0

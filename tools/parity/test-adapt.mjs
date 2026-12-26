@@ -31,6 +31,15 @@ ok('a style name two styles hold is said and asserts nothing, in either order', 
   return l['font-family'] === 'unresolved: text style Body, a name 2 text styles hold' && l['font-size'] === undefined && l['-paragraph-gap'] === undefined
     && f['box-shadow'] === 'unresolved: effect style Raise, a name 2 effect styles hold' && f['background-color'] === 'unresolved: colour style Wash, a name 2 colour styles hold' && f['background-image'] === undefined;
 }));
+ok('a colour style no one entry answers is asserted from the one plain paint the layer records, in either order; a gradient, a picture, a stack, a blend and no paint stay said', [false, true].every((turned) => {
+  const wash = (color) => ({ name: 'Brand', paints: [{ type: 'SOLID', color }] }), held = [wash('#111111'), wash('#eeeeee')];
+  const at = (fills, more) => of(F({ fillStyle: 'Brand', ...(fills && { fills }), ...more }), { snapshot: { ...SNAPSHOT, paintStyles: turned ? held.reverse() : held } });
+  const said = 'unresolved: colour style Brand, a name 2 colour styles hold', gradient = { type: 'GRADIENT_LINEAR', angle: 90, stops: [{ position: 0, color: '#000000' }, { position: 1, color: '#ffffff' }] };
+  const shadow = at(['#ff0000'], { effect: 'literal', effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 8, spread: 0, color: '#000000', showShadowBehindNode: true }] });
+  return at(['#ff0000'])['background-color'] === 'rgba(255, 0, 0, 1)' && at(['Colour/Text/inverse'])['background-color'] === 'rgba(18, 18, 18, 1)' && at(['#ff0000'], { type: 'TEXT', text: 'Hi' }).color === 'rgba(255, 0, 0, 1)'
+    && [[gradient], ['IMAGE:FILL'], ['#ff0000', '#00ff00'], ['#ff0000', 'IMAGE:FILL'], [{ type: 'SOLID', color: '#ff0000', blendMode: 'MULTIPLY' }], [], null].every((f) => at(f)['background-color'] === said && at(f)['background-image'] === undefined)
+    && shadow['-shadow-behind'] === undefined;
+}));
 // Review 2026-10-02 item 9: the plugin stores a style's letter spacing in em
 // (a ratio of its size), and the adapter emitted it as px: -2% on a 48px
 // heading expected -0.02px where Chrome computes -0.96px.

@@ -2,7 +2,7 @@
 // node tools/shared/test-cdp.mjs — from the toolkit root. Launches headless Chrome
 // ($CHROME, else the macOS default install) and skips, saying so, without one.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -24,6 +24,37 @@ import { launch, pageTarget, newPage, attach, navigate, viewport, media, screens
   rmSync(bin, { recursive: true, force: true });
   assert.ok(!was && !existsSync(dir), 'launch() reaps an orphaned toolkit Chrome and its profile first');
   console.log('ok launch() reaps an orphaned toolkit Chrome first');
+}
+
+// however the run ends, its browser and the browser's profile end with it: on the "exit" of a run that does not await close(),
+// and on a signal, at which Node runs no "exit". A stand-in browser, so it needs no Chrome.
+{
+  const bin = mkdtempSync(join(tmpdir(), 'ends-bin-')), chrome = join(bin, 'chrome');
+  writeFileSync(chrome, `#!/usr/bin/env node
+const at = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice(16);
+const s = require('node:http').createServer((q, r) => r.end('{}')).listen(0, '127.0.0.1', () => require('node:fs').writeFileSync(at + '/DevToolsActivePort', s.address().port + '\\n'));
+`, { mode: 0o755 });
+  const ends = (how) => new Promise((done) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)}; const b = await launch({ chrome: ${JSON.stringify(chrome)} }); console.log(b.profile); ${how.startsWith('SIG') ? 'setInterval(() => {}, 1000)' : how};`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = ''; c.stdout.on('data', (d) => { said += d; if (how.startsWith('SIG') && said.includes('\n')) c.kill(how); });
+    c.on('exit', (code, sig) => done({ how, code, sig, dir: said.trim(), left: !said.trim() || existsSync(said.trim()) }));
+  });
+  const runs = await Promise.all(['b.close(); process.exit(3)', 'process.exit(3)', 'SIGTERM', 'SIGINT', 'SIGHUP'].map(ends));
+  // three browsers in one run, one of them closed, and the run's own work on SIGINT, which asks its browser again
+  const own = await new Promise((done) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)};
+      const all = []; for (let i = 0; i < 3; i++) all.push(await launch({ chrome: ${JSON.stringify(chrome)} }));
+      await all[0].close();
+      process.on('SIGINT', async () => { console.log('heard'); await new Promise((r) => setTimeout(r, 200)); console.log(await fetch(all[1].endpoint).then(() => 'its browser answers', () => 'its browser is gone')); process.exit(7); });
+      console.log(all.map((b) => b.profile).join(' ')); setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = '', sent = false; c.stdout.on('data', (d) => { said += d; if (!sent && said.includes('\n')) { sent = true; c.kill('SIGINT'); } });
+    c.on('exit', (code) => { const [dirs, ...heard] = said.trim().split('\n'); done({ code, heard, left: dirs.split(' ').filter((d) => existsSync(d)).length, of: dirs.split(' ').length }); });
+  });
+  rmSync(bin, { recursive: true, force: true });
+  assert.deepEqual(own, { code: 7, heard: ['heard', 'its browser answers'], left: 0, of: 3 }, 'a run that hears the signal itself does its own work once, its browser still there, and every browser goes as it exits');
+  console.log('ok a run that hears the signal itself does its own work once, its browser still there, and every browser goes as it exits');
+  assert.deepEqual(runs.filter((r) => r.left || (r.how.startsWith('SIG') ? r.sig !== r.how : r.code !== 3)), [], 'a browser profile goes with the run that made it, close() not awaited or the run ended by a signal, and the run still ends as it did');
+  console.log('ok a browser profile goes with the run that made it, close() not awaited or the run ended by a signal, and the run still ends as it did');
 }
 
 const CHROME = findChrome();

@@ -544,7 +544,9 @@ export function assertionsFor(at, ctx) {
     const { style, held } = node.fillStyle ? styleNamed(ctx.snapshot.paintStyles, node.fillStyle) : {};
     const pictured = (p) => (typeof p === 'string' ? p.startsWith('IMAGE') : !!p && p.type === 'IMAGE');
     const paints = (node.fills || []).filter((p) => !pictured(p)).map(plain);
-    if (node.fillStyle && !style) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}${twice(held, 'colour')}` });
+    // (a plain paint is recorded as its colour or its token, text; whatever that cannot say, a blend too, is an object: only the style tells it)
+    const own = typeof whole === 'string' && !pictured(whole);
+    if (node.fillStyle && !style && !own) out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `colour style ${node.fillStyle}${twice(held, 'colour')}` });
     else if (style && style.paints && style.paints.length === 1 && /^GRADIENT_(LINEAR|RADIAL|ANGULAR)$/.test(style.paints[0].type)) gradient(style.paints[0], node.fillStyle);
     else if (paints.length > 1 || (paints.length === 1 && pictured(node.fills[0]))) {
       out.push({ kind: 'unresolved', prop: paintProp, expected: null, from: `a stack of paints CSS has no one property for: ${JSON.stringify(node.fills)}` });

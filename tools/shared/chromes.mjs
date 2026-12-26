@@ -46,6 +46,19 @@ export function toolkitChromes(ps = psList(), tmp = temps(), now = Date.now()) {
   });
 }
 
+/* Remove the profiles whose Chrome is gone too, so no process speaks for them: each parity-chrome-* folder that no running
+   process names and that nothing was made in for an hour (one being launched is named a moment after it is made). With no
+   listing nothing is known to run, so nothing goes. The check asks for it, never a launch: the temp folder of a Mac up
+   four days held 316,000 entries, and listing it took a launch from 19 ms to 700 (2026-12-26). */
+const AT_ONCE = 25; // chosen (2026-12-26): a check waits on the removal; a run leaves one now only where it was killed outright (cdp.mjs), so 25 a check keeps up; one that cannot be removed is not one of them
+export function sweepProfiles({ ps = psList(), tmp = temps(), now = Date.now() } = {}) {
+  if (!ps.trim()) return;
+  const old = [...new Set(tmp.map(real))].flatMap((t) => { try { return fs.readdirSync(t).filter((f) => f.startsWith('parity-chrome-') && !ps.includes(f)).map((f) => path.join(t, f)); } catch { return []; } })
+    .filter((d) => { try { const s = fs.lstatSync(d); return s.isDirectory() && now - s.mtimeMs > HOUR; } catch { return false; } });
+  let gone = 0;
+  for (const d of old) if (gone < AT_ONCE) try { fs.rmSync(d, { recursive: true, force: true }); gone++; } catch { /* another user's, or another run removing it: the next one looks again */ }
+}
+
 /* Kill each parentless one (SIGKILL, the browser first, then its helpers) and remove its profile; returns what went and
    what stays. Its process group is never signalled: launch() leaves Chrome in its caller's group, a live shell's. */
 export function reapChromes({ ps = psList(), tmp = temps(), now = Date.now(), kill = (pid) => process.kill(pid, 'SIGKILL'), again = psList } = {}) {

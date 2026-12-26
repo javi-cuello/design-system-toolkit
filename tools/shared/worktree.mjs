@@ -288,8 +288,8 @@ export function fronts(main, session, plan = '', { deadline } = {}) {
   const parked = (name) => new RegExp(`(^|[^\\w-])${name}(?![\\w-]).*?(?<!\\bnot |\\bno longer |\\bun)\\bparked\\b`, 'im').test(shown(plan));
   return held(main, session, { pick: (name) => folderOf(main, name) && !parked(name), deadline }).filter((f) => f.unread || f.ahead > 0);
 }
-/* The most commits a branch may hold that main lacks: over it the commit hook refuses the next (.githooks/commit-msg reads
-   the number from this line), and its session starts nothing new. Over 585 land tries in the 14 days before 2026-12-25,
+/* The most commits a branch may hold that main lacks: over it a hook refuses the move that adds one (.githooks/reference-transaction
+   reads the number from this line), and its session starts nothing new. Over 585 land tries in the 14 days before 2026-12-25,
    26 to 29% of those of up to 10 commits did not land, against 61 to 66% of larger ones. */
 export const UNLANDED_MAX = 10; // chosen (2026-12-25): the person ruled a hard limit, and past ten commits a land is twice as likely to fail
 /* The branches of `session` over UNLANDED_MAX commits of its own (held()), fullest first. Its folder removed, a branch

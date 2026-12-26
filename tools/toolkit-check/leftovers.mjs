@@ -15,7 +15,7 @@
  *                    unmerged commits or uncommitted files, and every stash — with its age and its session when known
  *   reapChromes()    (re-exported from tools/shared/chromes.mjs) bin/check, bin/closing and every cdp.mjs launch(): kills the headless Chromes the toolkit started
  *                    whose parent is gone (ppid 1, or no such pid), at any age, with their helpers, and removes their
- *                    profiles; one under a living parent is never killed, and bin/closing names it past a day. 25 were found on 2026-11-24, up to three days old, at a load of 59.
+ *                    profiles; bin/check alone also removes those over an hour old that no process names (sweepProfiles); one under a living parent is never killed, and bin/closing names it past a day. 25 were found on 2026-11-24, up to three days old, at a load of 59.
  *
  * Nothing dirty, unmerged or stashed is ever removed: it is said, and a person or its session decides.
  */
@@ -164,13 +164,13 @@ export async function leftovers(repo, now = Date.now()) {
 }
 
 export { toolkitChromes, reapChromes, chromeItems } from '../shared/chromes.mjs';
-import { reapChromes } from '../shared/chromes.mjs';
+import { reapChromes, sweepProfiles } from '../shared/chromes.mjs';
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const repo = path.resolve(process.argv.find((a, i) => i > 1 && !a.startsWith('--')) || '.');
   if (process.argv.includes('--sweep')) { const g = sweep(repo); console.log(g.length ? `removed ${g.join(', ')}` : 'nothing to remove'); }
   else {
-    const { reaped } = reapChromes();
+    const { reaped } = reapChromes(); sweepProfiles();
     if (reaped.length) console.log(`reaped ${reaped.length} headless Chrome(s) the toolkit left: ${reaped.join(', ')}`);
     for (const l of await leftovers(repo)) console.log(l);
   }

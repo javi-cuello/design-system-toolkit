@@ -319,15 +319,17 @@ ok('server.mjs --idle-exit tells its parent, then exits with the idle code', sai
 
 // a dashboard stopped by a signal ends through its exit (so its docs build is stopped with it), with the signal's code
 {
+  for (const [sig, want] of [['SIGTERM', 143], ['SIGHUP', 129]]) {
   const port2 = await freePort();
   const d2 = fork(path.join(HERE, 'server.mjs'), ['--data', path.join(dir, 'audit'), '--port', String(port2), '--key-file', path.join(dir, 'no-key'), '--openai-key-file', path.join(dir, 'no-key')],
     { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, FIGMA_TOKEN: '', FIGMA_TOKEN_FILE: path.join(dir, 'no-figma-token'), ANTHROPIC_API_KEY: '', OPENAI_API_KEY: '', FIGMA_AUDIT_TEST_PORT: '1', TOOLKIT_PROJECTS_ROOT: path.join(dir, 'projects') } });
   kids.add(d2);
   let out = ''; d2.stdout.on('data', (c) => { out += c; }); d2.stderr.on('data', (c) => { out += c; });
   await until(() => /figma audit\s+http/.test(out), 20000);
-  d2.kill('SIGTERM');
+  d2.kill(sig);
   const c2 = await Promise.race([new Promise((r2) => d2.on('exit', (c) => r2(c))), sleep(10000).then(() => 'timeout')]);
-  ok('a dashboard sent SIGTERM ends through its exit, code 143', c2 === 143, `${c2}\n${out}`);
+  ok(`a dashboard sent ${sig} ends through its exit, code ${want}`, c2 === want, `${c2}\n${out}`);
+  }
 }
 console.log(`${n} passed`);
 process.exit(0);

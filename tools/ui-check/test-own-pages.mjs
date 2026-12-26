@@ -52,7 +52,7 @@ fs.writeFileSync(path.join(home, 'audit', `${KEY}.json`), fs.readFileSync(path.j
 
 const children = [];
 process.on('exit', () => { for (const c of children) c.kill(); fs.rmSync(root, { recursive: true, force: true }); });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
 // DOCS_WATCH_ENGINE=0: the site is built once from the engine as it is now; another session editing the engine
 // would otherwise rebuild it and swap it in mid-run, and a page asked for between the two renames is the service's
 // "being built" note, with no title or lang

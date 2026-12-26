@@ -676,6 +676,10 @@ test('a slow front\'s crossing is kept when the reply already holds a lesson, an
   fs.writeFileSync(path.join(dir, 'tools/claude-hooks/gates.mjs'), 'export const stopGate = () => null;\nexport const scriptWritten = () => ({});\nexport const isReview = () => false;\nexport const reviewRounds = () => ({});\n');
   fs.mkdirSync(path.join(dir, 'tools/toolkit-check'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tools/toolkit-check/closing.mjs'), '');
+  // (what is asked and kept is the case here, not how soon: on a loaded machine the hook's budget is gone before git
+  // answers, and a front it had no time to read is no crossing)
+  const settings = path.join(dir, 'tools/claude-hooks/loose-ends.json'), had = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  fs.writeFileSync(settings, JSON.stringify({ ...had, slow: { ...had.slow, budgetMs: 60000 } }));
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-slow-tmp-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const genv = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };

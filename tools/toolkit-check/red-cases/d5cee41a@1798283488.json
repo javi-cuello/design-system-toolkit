@@ -1,0 +1,7 @@
+{
+ "report": "d5cee41a",
+ "at": 1798283488,
+ "test": "tools/shared/test-cdp.mjs",
+ "case": "a browser profile goes with the run that made it",
+ "red": "2026-12-26"
+}

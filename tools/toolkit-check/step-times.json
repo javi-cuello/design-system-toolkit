@@ -261,6 +261,7 @@
   "s_suite tools/contract-editor/test-props.mjs": 148,
   "s_suite tools/contract-editor/test-serve.mjs": 6193,
   "s_suite tools/contract-editor/test-variants.mjs": 111,
+  "s_suite tools/css-lint/test-components.mjs": 111,
   "s_suite tools/css-lint/test-lint.mjs": 254,
   "s_suite tools/docs-site/test-agent-copy.mjs": 290,
   "s_suite tools/docs-site/test-build-lock.mjs": 6835,

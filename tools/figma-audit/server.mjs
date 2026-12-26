@@ -158,7 +158,7 @@ if (ALL) {
   if (!discover().length) console.error("figma audit    no project states a port in its project block: nothing to serve yet");
   restartWhenStale(boundBy(HERE), { busy: askIdle(service.kids), exit: (code) => process.exit(code) });
   process.on("exit", () => service.stop());
-  process.on("SIGTERM", () => process.exit(0));
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => process.exit(0));
   await new Promise(() => {});
 }
 if (pairs.length > 1) {
@@ -185,7 +185,7 @@ if (pairs.length > 1) {
     exit: (code) => process.exit(code) });
   // a dashboard outliving this parent keeps its port, and the next parent's dashboards fail on it for ever
   process.on("exit", () => { for (const c of kids) c.kill(); });
-  process.on("SIGTERM", () => process.exit(0));
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => process.exit(0));
   for (const p of pairs) run(p);
   await new Promise(() => {});
 }
@@ -231,8 +231,8 @@ if (TRANSIENT) {
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => process.exit(0));
 }
 // a project's dashboard stopped by a signal ends through process.exit, so what it started (a docs build) is stopped with
-// it; the code a signal's own death gives (128 + 15), so its parent reads it as stopped, never as a restart (0)
-else process.on("SIGTERM", () => process.exit(143));
+// it; the code a signal's own death gives (128 + its number), so its parent reads it as stopped, never as a restart (0)
+else for (const [sig, code] of [["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]]) process.on(sig, () => process.exit(code));
 /** The record file for a library key, or the legacy single record. */
 const recordFor = (lib) => {
   if (LEGACY) return DATA_ARG;

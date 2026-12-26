@@ -36,6 +36,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
+import { endsWithMe } from '../shared/owned-run.mjs';
 import { stepLeftMs } from './ceiling.mjs';
 
 // the same ceiling a step has in the scheduler (check-parallel.mjs, its override included) and in bin/land's re-run; a
@@ -167,12 +168,11 @@ function runGroup(cmd, argv, { cwd, env, timeout }) {
     let out = '', timedOut = false;
     const c = spawn(cmd, argv, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } };
-    const onSignal = () => { kill(); process.exit(1); };
-    process.once('SIGTERM', onSignal); process.once('SIGINT', onSignal);
+    const letGo = endsWithMe(kill);
     c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeout);
-    const end = (code, error) => { clearTimeout(timer); process.off('SIGTERM', onSignal); process.off('SIGINT', onSignal); resolve({ code, out, error }); };
+    const end = (code, error) => { clearTimeout(timer); letGo(); resolve({ code, out, error }); };
     c.on('error', (e) => end(null, e.message));
     // (on exit, not close: a grandchild holding the pipes must not keep the judge waiting past its group's end)
     c.on('exit', (code, signal) => { if (timedOut) { c.stdout.destroy(); c.stderr.destroy(); end(null, 'ETIMEDOUT'); } else c.on('close', () => end(code ?? (signal ? 128 : 1))); });

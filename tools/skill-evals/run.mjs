@@ -48,6 +48,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { expandHome } from '../shared/real-path.mjs';
+import { endsWithMe } from '../shared/owned-run.mjs';
 import { freePort } from '../shared/free-port.mjs';
 import { fileURLToPath } from 'node:url';
 import { taskProblems, parseParity, score, styleCount, compare, contamination, inputs, changed, comparable, gradingPaths, gradingOutputs, inside, opened, knowledgeRead, agentTools, DATA_RULE, lock, unlock, voided, codeFiles, validateScore, chromeFinding, SYSTEM, pinOf, COMMIT, sameCommit, baselineOf, configDrift, summarise, compareSummary } from './eval.mjs';
@@ -125,13 +126,12 @@ const spawnAsync = (cmd, args, { timeout, ...o }) => new Promise((done) => {
   c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
   let stdout = '', stderr = '', error = null, timedOut = false, hard = null;
   c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
-  // its own group no longer hears the terminal's Ctrl-C: an interrupted eval takes the agent with it, never leaves it spending
-  const stop = () => { kill('SIGTERM'); process.exit(130); };
-  process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  // its own group no longer hears the terminal's Ctrl-C or its closing: an interrupted eval takes the agent with it, never leaves it spending
+  const letGo = endsWithMe(() => kill('SIGTERM'));
   // a process that ignores SIGTERM is killed a minute later: a hung agent never holds the eval, or the site it serves
   const timer = setTimeout(() => { timedOut = true; kill('SIGTERM'); hard = setTimeout(() => kill('SIGKILL'), 60_000); hard.unref(); }, timeout);
   c.on('error', (e) => { error = e; });
-  c.on('close', (status, signal) => { clearTimeout(timer); clearTimeout(hard); process.off('SIGINT', stop); process.off('SIGTERM', stop); kill('SIGTERM'); done({ stdout, stderr, status, signal, error, timedOut }); });
+  c.on('close', (status, signal) => { clearTimeout(timer); clearTimeout(hard); letGo(); kill('SIGTERM'); done({ stdout, stderr, status, signal, error, timedOut }); });
 });
 const sh = (cmd, cwd, env = {}) => spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, ...env } });
 

@@ -330,9 +330,37 @@ export function readScript(source, file = 'x.tsx') {
     const isMade = (n) => { const m = isCall(n) && member(n.callee); return (n.type === 'NewExpression' && n.callee.name === 'Date' && !n.arguments.length) || (m ? (/^(?:random|randomUUID|now)$/.test(m.name) && /^(?:Math|crypto|Date|performance)$/.test(member(m.of)?.name ?? unwrap(m.of).name)) || m.name === 'uniqueId' : isCall(n) && MADE.test(calleeName(n) || '')); };
     // the calls a function is handed to, written there or by its name
     const takers = (f) => all.filter((n) => isCall(n) && n.arguments.some((a) => value(a) === f));
+    // an object another file gives: one imported, at the top or by `await import()`, or required, or the global
+    // `React` a page's own script tag leaves, itself or by the window's name; and what is read or taken out of one, however deep
+    const isImport = (n, into = []) => {
+      n = value(n);
+      const m = member(n) || takenFrom(n);
+      if (m) return isImport(m.of, [...(m.path || [m.name]), ...into]);
+      if (n?.type === 'AwaitExpression') return /^Import(?:Expression)?$/.test((isCall(n.argument) ? n.argument.callee : n.argument).type);
+      if (n?.type !== 'Identifier') return isCall(n) && calleeName(n) === 'require';
+      const f = find(n);
+      return f ? all.some((s) => /^Import.*Specifier$/.test(s.type) && find(s.local) === f) : n.name === 'React' || (/^(?:window|globalThis|self)$/.test(n.name) && into[0] === 'React');
+    };
+    // the object a name was taken out of where it was declared, and what it is called there: `const { observer: seen } = bus`
+    const takenFrom = (n) => {
+      const f = n?.type === 'Identifier' && find(n), p = f && !f.value && all.find((q) => q.type === 'ObjectProperty' && up.get(q).type === 'ObjectPattern' && [q.value, q.value.left].some((g) => g?.type === 'Identifier' && find(g) === f));
+      const path = [];
+      let at = p;
+      while (at && /Pattern$|^ObjectProperty$/.test(at.type)) { if (at.type === 'ObjectProperty') path.unshift(nameOf(at.key, at.computed)); at = up.get(at); }
+      return at?.type === 'VariableDeclarator' && at.init ? { of: at.init, name: path.at(-1), path } : null;
+    };
+    // whether a call makes a component of the function it is handed as argument `i`: one of the wrappers, by its bare name
+    // or on or out of an object another file gives, or a function of this file that hands that argument on to one
+    const wraps = (c, i, seen = new Set()) => {
+      const to = value(c.callee), m = member(to) || takenFrom(to);
+      if (!FUNCTIONS.has(to?.type)) return /^(?:memo|forwardRef|observer)$/.test((m ? m.name : calleeName(c)) || '') && (!m || isImport(m.of, m.path || [m.name]));
+      if (seen.has(to)) return false;
+      seen.add(to);
+      return all.some((n) => isCall(n) && within(n, to) && n.arguments.some((a, j) => { const h = find(unwrap(a)); return h?.value?.to === to && h.value.i === i && !h.written && wraps(n, j, seen); }));
+    };
     // a component, a hook or a `render`, by the name it is written under or by React's wrapper round it
     const called = (f) => { const p = up.get(f), k = f.key || (/Property$/.test(p.type) && p.key); return k ? nameOf(k, (f.key ? f : p).computed) : ownName(f); };
-    const renders = (f) => /^(?:[A-Z]|use[A-Z]|render$)/.test(called(f) || '') || (up.get(f).type === 'ExportDefaultDeclaration' && !f.id) || takers(f).some((c) => /^(?:memo|forwardRef|observer)$/.test(calleeName(c) || '') && !FUNCTIONS.has(value(c.callee)?.type));
+    const renders = (f) => /^(?:[A-Z]|use[A-Z]|render$)/.test(called(f) || '') || (up.get(f).type === 'ExportDefaultDeclaration' && !f.id) || takers(f).some((c) => wraps(c, c.arguments.findIndex((a) => value(a) === f)));
     const callsIt = (n, f) => {
       const own = (x) => { const m = member(x); return Boolean(m?.name && isThis(m.of) && m.name === called(f) && above(n, isClass) === above(f, isClass)); };
       return value(n.callee) === f || runsNow(n, f) || own(n.callee) || (unwrap(n.callee).type !== 'Identifier' && RUNS_NOW.has(calleeName(n)) && own(n.arguments[0]));

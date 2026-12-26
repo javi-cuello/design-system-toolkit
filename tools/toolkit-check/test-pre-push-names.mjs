@@ -2,7 +2,7 @@
 // node tools/toolkit-check/test-pre-push-names.mjs — the toolkit's git hooks on commit messages. The push hook refuses a commit whose message names a
 // project, and lets a clean one, a deleted branch and a machine with no projects through. Its message
 // scan runs alone: the hook cut before its bin/check, on a stub project and a throwaway repo. The commit hook
-// (.githooks/commit-msg) asks the same scans of the commit being made.
+// (.githooks/commit-msg) asks the same scans of the commit being made, and the branch's (.githooks/reference-transaction) how many a branch holds.
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -148,6 +148,30 @@ try {
       c = add('over'); ok('…the next commit is refused, the branch it stands on counted, with the ways out', !c.made && c.said.includes(`would hold ${MAX + 1} commits main lacks, over ${MAX}`) && /bin\/land[\s\S]*--fixup/.test(c.said), c.said);
       c = commit('fixup! piece a0\n'); ok('…a fixup of a commit it has goes on', c.made, c.said);
       cg('rebase', '-q', '--autosquash', 'origin/main'); ok('…and folds in, the count unmoved', cg('rev-list', '--count', 'origin/main..HEAD') === String(MAX));
+      { // what is asked is where the branch goes, not how the command was written: an amend adds none, whatever date it gives
+        const full = cg('rev-parse', 'HEAD'), still = () => cg('rev-list', '--count', 'origin/main..HEAD') === String(MAX), back = () => cg('reset', '-q', '--hard', full);
+        c = commit('piece reworded\n', '--amend'); ok('…an amend of its last commit is made, the count unmoved', c.made && still(), c.said);
+        const by = (...a) => { const before = cg('rev-parse', 'HEAD'), r = spawnSync('git', ['-C', cm, ...a], { encoding: 'utf8', env: { ...env, GIT_EDITOR: 'true' } }); return { made: cg('rev-parse', 'HEAD') !== before, said: r.stderr }; };
+        cg('config', 'alias.redo', 'commit --amend'); put('w/more', 'more\n'); cg('add', '.');
+        for (const a of [['redo'], ['commit', '-q', '--amend', '--no-edit', '--reset-author'], ['commit', '-q', '--amend', '-m', 'piece dated', '--date=2020-01-01T00:00:00Z']]) { c = by(...a); ok(`…so is one by ${a.join(' ')}`, c.made && still(), c.said); }
+        const adds = (name, ...a) => { const r = by(...a); ok(`…${name} is refused, the branch left where it was`, !r.made && r.said.includes(`would hold ${MAX + 1} commits`), r.said); };
+        put('w/new', 'new\n'); cg('add', '.');
+        adds('a new commit that takes the last one\'s message and date', 'commit', '-q', '-C', 'HEAD');
+        adds('one that takes its date and says --amend in its message', 'commit', '-q', '-m', 'say --amend here', `--date=@${cg('log', '-1', '--format=%ad', '--date=raw')}`);
+        back(); cg('checkout', '-q', '--detach'); put('w/new', 'new\n'); cg('add', '.'); ok('…on no branch it is made', by('commit', '-q', '-m', 'piece apart').made); const apart = cg('rev-parse', 'HEAD');
+        const named = spawnSync('git', ['-C', cm, 'branch', 'pile', apart], { encoding: 'utf8', env }); ok('…and a branch is not made of it', named.status !== 0 && named.stderr.includes(`would hold ${MAX + 1}`), named.stderr);
+        cg('update-ref', 'refs/remotes/origin/theirs-full', apart); const fetched = spawnSync('git', ['-C', cm, 'branch', 'fetched', 'refs/remotes/origin/theirs-full'], { encoding: 'utf8', env }); ok('…one made where a fetched branch stands is', fetched.status === 0, fetched.stderr);
+        if (fetched.status === 0) cg('branch', '-D', 'fetched'); cg('update-ref', '-d', 'refs/remotes/origin/theirs-full');
+        const loud = spawnSync('git', ['-C', cm, 'branch', 'pile', apart], { encoding: 'utf8', env: { ...env, MAX: '999' } }); ok('…and a MAX left in the shell moves no limit', loud.status !== 0 && loud.stderr.includes(`over ${MAX}`), loud.stderr);
+        if (loud.status === 0) cg('branch', '-D', 'pile');
+        cg('checkout', '-q', 'second'); back();
+        for (const [name, ...a] of [['a fast-forward to it', 'merge', '-q', '--ff-only', apart], ['a reset forward to it', 'reset', '-q', '--hard', apart], ['a cherry-pick of it', 'cherry-pick', apart]]) { adds(name, ...a); spawnSync('git', ['-C', cm, 'cherry-pick', '--quit'], { env }); back(); }
+        cg('branch', 'copy'); cg('branch', '-m', 'copy', 'renamed'); cg('branch', '-D', 'renamed'); ok('…a branch made where a full one stands, renamed and deleted, adds none', true);
+        // one over the limit from before the hook: mended, copied and cut back, never grown
+        cg('-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--ff-only', apart); ok('…one over it already is amended', by('commit', '-q', '--amend', '-m', 'over, reworded').made);
+        cg('branch', 'over'); cg('branch', '-D', 'over'); put('w/next', 'next\n'); cg('add', '.');
+        const grown = by('commit', '-q', '-m', 'grown'); ok('…and not grown', !grown.made && grown.said.includes(`would hold ${MAX + 2}`), grown.said); back();
+      }
       cg('checkout', '-q', '-b', 'third', 'origin/main'); c = add('b0'); ok('…a branch of its own from main is free', c.made, c.said);
       const joins = (...a) => spawnSync('git', ['-C', cm, 'merge', '-q', '--no-edit', ...a], { encoding: 'utf8', env });
       let m = joins('second'); ok('…a merge that brings a branch over the limit is refused', m.status !== 0 && m.stderr.includes(`would hold ${MAX + 1} commits`), m.stderr); cg('merge', '--abort');
@@ -155,6 +179,7 @@ try {
       // main moves: joining it in adds nothing of the branch's own
       cg('checkout', '-q', '-B', 'moved', 'origin/main'); add('m0'); cg('update-ref', 'refs/remotes/origin/main', 'moved');
       cg('checkout', '-q', 'second'); m = joins('origin/main'); ok('…a full branch still takes main in', m.status === 0, m.stderr);
+      c = commit('main joined in\n', '--amend'); ok('…and that merge is reworded', c.made, c.said); cg('reset', '-q', '--hard', 'HEAD@{1}');
       // its commits on main under new shas, as bin/land leaves them: they count for nothing
       cg('checkout', '-q', 'moved'); cg('cherry-pick', ...cg('rev-list', '--reverse', '--no-merges', 'moved..second').split('\n')); cg('update-ref', 'refs/remotes/origin/main', 'moved');
       cg('checkout', '-q', 'second'); c = add('after'); ok('…once they landed under new shas, the next commit is made', c.made, c.said);

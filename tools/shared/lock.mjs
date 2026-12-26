@@ -224,12 +224,12 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
   return new Promise((resolve) => {
     let timer = null, poll = null, buf = '', done = false, waited = false;
     const record = () => { if (waited && ownCall()) recordWait({ session: process.env.CLAUDE_CODE_SESSION_ID || '', call: ownCall(), pid: process.pid, at: start, end: Date.now() }); };
-    // a waiter killed while it waits (a Bash call's timeout, TaskStop: SIGTERM; ^C: SIGINT) records its wait, then ends
+    // a waiter killed while it waits (a Bash call's timeout, TaskStop: SIGTERM; ^C: SIGINT; its terminal closed: SIGHUP) records its wait, then ends
     // as the signal would have ended it (128 + its number), unless another handler of the process owns that signal
-    const killed = (sig) => { record(); waited = false; if (process.listenerCount(sig) <= 1) process.exit(128 + os.constants.signals[sig]); };
-    const onTerm = () => killed('SIGTERM'), onInt = () => killed('SIGINT');
+    const killed = (sig) => { record(); waited = false; if (process.listeners(sig).every((f) => f.yields)) process.exit(128 + os.constants.signals[sig]); };
+    const onTerm = () => killed('SIGTERM'), onInt = () => killed('SIGINT'), onHup = () => killed('SIGHUP'); onTerm.yields = onInt.yields = onHup.yields = true; // (owned-run.mjs, endsWithMe)
     const finish = (ok, why) => { if (done) return; done = true; clearInterval(timer); clearInterval(poll); unwant();
-      process.off('SIGTERM', onTerm); process.off('SIGINT', onInt); record();
+      process.off('SIGTERM', onTerm); process.off('SIGINT', onInt); process.off('SIGHUP', onHup); record();
       if (ok === null) { try { child.kill(); } catch { /* gone */ } child = null; resolve(null); return; } if (!ok) { say(`measuring lock: ${why}; running without it`); child = null; } resolve(ok); };
     const start = Date.now(), note = JSON.stringify({ pid: process.pid, what, session: process.env.CLAUDE_CODE_SESSION_ID || '', at: start, ...(short ? { short: true } : {}) });
     const files = [first ? '' : lockDir(), infoFile(0), ...(short ? [shortFile(), shortFile('info')] : []), ...order(first).filter((i) => !(short || spare) || i).map((i) => [lockFile(i), infoFile(i)]).flat()];
@@ -242,7 +242,7 @@ export function hold(what, { say = (l) => console.error(l), first = false, stop 
       for (let i; (i = buf.indexOf('\n')) >= 0;) {
         const l = buf.slice(0, i); buf = buf.slice(i + 1);
         if (l === 'busy') {
-          if (!waited) { process.on('SIGTERM', onTerm); process.on('SIGINT', onInt); } waited = true;
+          if (!waited) { process.on('SIGTERM', onTerm); process.on('SIGINT', onInt); process.on('SIGHUP', onHup); } waited = true;
           // (the note says who waits and since when, `at`: bin/status and the closing pass name a long wait from it, its
           // holder read live, longWaits)
           const want = () => { try { fs.writeFileSync(wantFile(process.pid, short), note.replace(/^\{/, `{"first":${first},"call":"${ownCall()}",`)); } catch { /* unsaid: no one yields to it */ } };

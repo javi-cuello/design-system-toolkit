@@ -22,6 +22,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { reapChromes } from './chromes.mjs';
+import { endsWithMe } from './owned-run.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /* The machine's faults with Chrome, by code: the installed one gave no version (`unread`), or one went away or never
@@ -63,7 +64,9 @@ const FLAGS = ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scro
  * previous run left behind answered that question once and was measured as a
  * stale page. Port 0, the default, lets the system pick, so two runs cannot
  * collide. The profile is a temporary directory this process removes, and the
- * browser is killed when the process exits however it exits — a profile left
+ * browser is killed when the process exits however it exits, a signal included
+ * and close() still at work (only a SIGKILL leaves both to the next launch's
+ * reaper) — a profile left
  * to the browser lands in $TMPDIR and a killed one never cleans it. The wait
  * is bounded: a browser that never opens DevTools fails the call, by name.
  */
@@ -115,15 +118,15 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
   let failed = null;
   child.once('error', (e) => { failed = e.message; });
   const gone = new Promise((r) => child.once('exit', () => { failed ||= 'it exited before it opened DevTools'; r(); }));
-  // an exit handler must be synchronous, so the kill and the removal are too
-  const tidy = () => {
+  // what ends with the process must be synchronous, so the kill and the removal are too
+  const letGo = endsWithMe(() => {
     try { child.kill('SIGKILL'); } catch { /* already gone */ }
     // at exit nothing can wait for Chrome's helpers, so a temp folder they still write is left for the OS
     if (!profile) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the OS clears tmp */ }
-  };
-  process.on('exit', tidy);
+  });
+  // (it lets go only once done: a caller that exits without awaiting it, or a signal meanwhile, left the profile whole, and
+  // no process named it for the reaper: with a signal's own, some 750 folders a day, report d5cee41a)
   const close = async () => {
-    process.off('exit', tidy);
     if (child.exitCode === null && child.signalCode === null) { child.kill(); let cap; await Promise.race([gone, new Promise((r) => { cap = setTimeout(r, 5000); })]); clearTimeout(cap); }
     try { child.kill('SIGKILL'); } catch { /* already gone */ }
     // its helpers can outlive it by a moment and write the profile meanwhile (seen on Linux CI, and on a loaded Mac
@@ -138,6 +141,7 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
       }
       if (away < 2) console.error(`cdp: the browser profile ${dir} was not confirmed gone after three seconds of removing it; the OS clears tmp`);
     }
+    letGo();
   };
   for (const end = Date.now() + timeout; Date.now() < end; await sleep(100)) {
     if (failed) break;

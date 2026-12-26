@@ -349,6 +349,13 @@ await new Promise((r) => (l1.exitCode !== null ? r() : l1.on('close', r)));
   assert.equal(await code, 143, 'the killed waiter exits as SIGTERM would have ended it');
   const done = lockWaits();
   assert.deepEqual([done.length, done[0]?.call, done[0]?.end != null], [1, callPrint(cmd), true], 'and its wait is recorded');
+  // (…and one that has something to end with it too, a browser: each handler leaves the signal to the other's, so neither may wait for it)
+  const both = spawn(process.execPath, ['--input-type=module', '-e', `import { hold } from ${JSON.stringify(new URL('./lock.mjs', import.meta.url).href)}; import { endsWithMe } from ${JSON.stringify(new URL('./owned-run.mjs', import.meta.url).href)};
+    endsWithMe(() => console.log('ended')); hold('a read with a browser'); setInterval(() => {}, 1000);`], { env: e, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = ''; both.stdout.on('data', (x) => { out += x; }); const over = new Promise((r) => both.on('close', (c, by) => r(by || c))), late = setTimeout(() => both.kill('SIGKILL'), 20_000);
+  await until(() => fs.readdirSync(d).some((f) => f.includes(String(both.pid))));
+  await new Promise((r) => setTimeout(r, 200)); both.kill('SIGTERM');
+  assert.deepEqual([[143, 'SIGTERM'].includes(await over), out.trim()], [true, 'ended'], 'a killed waiter that holds a browser ends, and what it held ends with it'); clearTimeout(late);
   h.kill(); process.env.TOOLKIT_LOCK_DIR = was; }
 // waiters ending at once each keep their line (appends only, never a read and rewrite), and a stale day's file is removed
 { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-lock-ledger-')));

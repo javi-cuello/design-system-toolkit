@@ -148,7 +148,7 @@ assert.match(git(side, 'branch', '--list', 'main'), /main/, 'and main with it');
 // reaped only when their parent is gone (ppid 1, or no such pid), at any age; one under a living parent is never
 // killed, whatever runs it, and over a day old it is said once. The user's browser and another tool's are never touched.
 {
-  const { toolkitChromes, reapChromes, chromeItems } = await import('./leftovers.mjs');
+  const { toolkitChromes, reapChromes, chromeItems } = await import('./leftovers.mjs'), { sweepProfiles } = await import('../shared/chromes.mjs');
   const T = path.join(tmp, 'T'); fs.mkdirSync(T);
   const prof = (id) => { const d = path.join(T, `parity-chrome-${id}`); fs.mkdirSync(d, { recursive: true }); return d; };
   const CH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new';
@@ -184,6 +184,31 @@ assert.match(git(side, 'branch', '--list', 'main'), /main/, 'and main with it');
   for (const id of ['live', 'bun', 'stuck']) assert.ok(fs.existsSync(path.join(T, `parity-chrome-${id}`)), `${id}'s profile kept`);
   assert.deepEqual(left.map((c) => c.main), [910, 930, 950], 'a living parent keeps its Chrome, whatever runs it and however old');
   assert.ok(fs.existsSync(path.join(T, 'parity-chrome-impostor')), 'an orphan that is not a Chrome, carrying the profile, kills nothing');
+  // a profile whose Chrome is gone too: its folder alone is left, and only its age and the listing tell it from one starting now
+  const F = path.join(tmp, 'F'), REAL = path.join(tmp, 'F-real'); fs.mkdirSync(REAL); fs.symlinkSync(REAL, F);
+  const folder = (name, hours) => { const d = path.join(F, name); fs.mkdirSync(path.join(d, 'Default'), { recursive: true }); fs.writeFileSync(path.join(d, 'Default/f'), 'x'); fs.utimesSync(d, new Date(now - hours * 36e5), new Date(now - hours * 36e5)); return d; };
+  const there = () => fs.readdirSync(F).sort();
+  for (const [name, hours] of [['parity-chrome-left', 2], ['parity-chrome-young', 0.5], ['parity-chrome-held', 50], ['parity-chrome-spelt', 50], ['parity-chrome-tool', 50], ['another-old', 50]]) folder(name, hours);
+  fs.writeFileSync(path.join(F, 'parity-chrome-file'), 'x'); fs.utimesSync(path.join(F, 'parity-chrome-file'), 0, 0);
+  const psF = `  910   900 ${NOW} ${CH} --user-data-dir=${F}/parity-chrome-held\n  900   100 ${NOW} node run.mjs\n  911   900 ${NOW} ${CH} --user-data-dir=${REAL}/parity-chrome-spelt\n  690   100 ${DAYS2} /usr/bin/python3 tool.py ${F}/parity-chrome-tool`;
+  const all = there(), sweepF = (more) => sweepProfiles({ ps: psF, tmp: [F, REAL], now, ...more });
+  const LISTS = 'a launch reaps without listing the temp folder, which can hold hundreds of thousands of entries: the check alone clears the profiles nobody names';
+  reapChromes({ ps: psF, tmp: [F, REAL], now, kill: () => {}, again: () => psF }); assert.deepEqual(there(), all, LISTS); console.log(`ok ${LISTS}`);
+  sweepF({ ps: '' });
+  assert.deepEqual(there(), all, 'with no listing of what runs, no profile folder is taken for a left one');
+  sweepF();
+  const LEFT = 'a profile folder no running process names goes once it is an hour old; a younger one, one a process names, a file and another folder stay';
+  assert.deepEqual(there(), all.filter((f) => f !== 'parity-chrome-left'), LEFT); console.log(`ok ${LEFT}`);
+  // a pile goes in parts, so no one launch waits on all of it
+  for (let i = 0; i < 60; i++) folder(`parity-chrome-pile${i}`, 3);
+  const pile = () => there().filter((f) => f.includes('-pile')).length;
+  sweepF(); assert.ok(pile() > 0 && pile() < 60, 'one run removes some of a pile'); for (let i = 0; i < 5; i++) sweepF();
+  assert.equal(pile(), 0, 'and the next ones the rest');
+  { // folders that cannot be removed, as many as one run takes, stand before one that can
+    const held = Array.from({ length: 30 }, (_, i) => folder(`parity-chrome-a${i}`, 3)); for (const d of held) fs.chmodSync(path.join(d, 'Default'), 0o555);
+    const last = folder('parity-chrome-z', 3); sweepF();
+    const HELD = 'folders that cannot be removed never keep one that can'; try { assert.ok(held.every((d) => fs.existsSync(d)) && !fs.existsSync(last), HELD); console.log(`ok ${HELD}`); } finally { for (const d of held) { fs.chmodSync(path.join(d, 'Default'), 0o755); fs.rmSync(d, { recursive: true, force: true }); } }
+  }
   // the Stop hook's item: one over a day under a living parent, worded to ask, never to kill, and the same line an hour later
   // a pid whose command changed between the look and the kill (reused) is left
   const moved = [];
@@ -207,4 +232,4 @@ assert.match(git(side, 'branch', '--list', 'main'), /main/, 'and main with it');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('test-leftovers: 35 assertions passed');
+console.log('test-leftovers: 40 assertions passed');

@@ -337,7 +337,7 @@ function committedAt(dir) {
    onOrigin: its project's push hooks tag each green push of that branch once origin has it, PS5): origin's tags read
    from origin, so a tag another clone pushed counts before this clone fetches it, and nothing written into the repo (a
    commit it lacks is fetched into a run folder under judgedDir, `run-<pid>-origin-…`, removed when this process exits
-   or is stopped by SIGINT or SIGTERM, which is then raised again; a folder a SIGKILL left, by the sweep once older than
+   or is stopped by SIGINT, SIGTERM or SIGHUP, which is then raised again; a folder a SIGKILL left, by the sweep once older than
    twice the freeze's budget); this clone's own tags where origin cannot be read, said. { top, sha, def, head, tag,
    behind, from, newer, unread }; null where it carries none. Read once per repo per process, so a freeze's key and its
    copies agree, and a cache key (`trial.cjs key`) reads what a freeze would judge: read from this clone's tags alone, a
@@ -351,8 +351,9 @@ function greenScratch() {
     process.on('exit', clear);
     // (stopped: the scratch removed, then the signal raised again, as if unhandled; another handler for it, the
     // process's own way out, is left to act)
-    for (const sig of ['SIGINT', 'SIGTERM']) {
-      const on = () => { clear(); if (process.listenerCount(sig) === 1) { process.removeListener(sig, on); process.kill(process.pid, sig); } };
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+      const on = () => { clear(); if (process.listeners(sig).every((f) => f.yields)) { process.removeListener(sig, on); process.kill(process.pid, sig); } };
+      on.yields = true; // (owned-run.mjs, endsWithMe)
       process.on(sig, on);
     }
   }

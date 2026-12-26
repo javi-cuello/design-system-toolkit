@@ -22,14 +22,16 @@ const SAID = 1 << 20; // the characters of its output kept, its end: chosen (202
 const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 /* What must not outlive this process: `end` is called, synchronously, as it exits past its finally or a signal ends it,
-   the last begun first; → what lets it go once it has ended by itself. A signal ends a process with no 'exit', so it is
-   given back after: this ends by it, or by whoever else hears it (lock.mjs hold). */
+   the last begun first; → what lets it go once it has ended by itself. A signal ends a process with no 'exit', so this
+   ends by it; where the process hears that signal itself, its own way out comes first, whole, and these end at its exit.
+   A handler that so leaves the signal to another says it by its `yields` (lock.mjs hold, trial.cjs greenScratch): two that
+   each saw only that another was there would leave the process to neither. */
 const living = new Set(), endAll = () => {
   // (one that throws is said, and the ones begun before it are ended all the same)
   for (const end of [...living].reverse()) try { end(); } catch (e) { console.error(`not ended whole with this process: ${e.message}`); }
   living.clear();
 };
-const onSignal = (sig) => { endAll(); unhear(); process.kill(process.pid, sig); };
+const onSignal = Object.assign((sig) => { if (!process.listeners(sig).every((f) => f.yields)) return; endAll(); unhear(); process.kill(process.pid, sig); }, { yields: true });
 const unhear = () => { process.off('exit', endAll); for (const s of SIGNALS) process.off(s, onSignal); };
 export function endsWithMe(end) {
   if (!living.size) { process.on('exit', endAll); for (const s of SIGNALS) process.on(s, onSignal); }

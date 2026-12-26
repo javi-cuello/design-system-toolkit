@@ -605,6 +605,16 @@ try {
   const ends = (end) => JSON.parse(node(['-e', `const cp = require('child_process'); cp.spawnSync = () => (${end}); const T = require(${JSON.stringify(fileURLToPath(new URL('./trial.cjs', import.meta.url)))}); console.log(JSON.stringify(['judgedAt', 'committedAt'].map((f) => { try { return T[f]('.'); } catch (e) { return [e.message, 'status' in e]; } })))`]).stdout);
   const shot = ends("{ status: null, signal: 'SIGKILL', stdout: '' }"), none = ends("{ status: null, error: new Error('spawnSync git EMFILE') }");
   ok('git killed or not started, asked for the state a project is judged at, throws that fault; its own no is null', shot.every((x) => /git was killed \(SIGKILL\)/.test(x?.[0]) && x[1]) && none.every((x) => /EMFILE/.test(x?.[0]) && x[1]) && ends("{ status: 128, stdout: '' }").every((x) => x === null), { shot, none });
+  { // the scratch a read of origin is given goes with the process, whichever signal ends it, and the process ends by it
+    const root = path.join(tmp, 'signals'), home = path.join(root, 'p', 'figma-design-system'); fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, 'design-system-context.md'), '# p\n'); git(path.join(root, 'p'), 'init', '-q', '-b', 'main'); git(path.join(root, 'p'), 'add', '.'); git(path.join(root, 'p'), 'commit', '-qm', 'p');
+    const judged = path.join(tmp, 'judged-signals'), at = JSON.stringify(fileURLToPath(new URL('.', import.meta.url)));
+    const run = (sig) => spawnSync(process.execPath, ['-e', `const { createRequire } = require('module'), r = createRequire(${at} + 'x.cjs'); const p = r.resolve('./green-tags.cjs');
+      require.cache[p] = { id: p, filename: p, loaded: true, exports: { ...r(p), onOrigin: (top, how, { scratch }) => { console.log(scratch()); process.kill(process.pid, '${sig}'); setInterval(() => {}, 1000); return null; } } };
+      r('./trial.cjs').copy('p', { into: ${JSON.stringify(path.join(tmp, 'signal-copy'))}, judged: true, committed: true });`], { encoding: 'utf8', timeout: 20000, env: { ...env, TOOLKIT_PROJECTS_ROOT: root, TOOLKIT_JUDGED_DIR: judged, TOOLKIT_ORIGIN_READS: '' } });
+    const ended = ['SIGTERM', 'SIGINT', 'SIGHUP'].map((sig) => { const r = run(sig); return [r.signal, /run-\d+-origin-/.test(r.stdout), fs.existsSync(judged) ? fs.readdirSync(judged).length : r.stderr]; });
+    ok('a stopped read of origin leaves no scratch, whichever of the three signals ends it', JSON.stringify(ended) === JSON.stringify(['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => [s, true, 0])), JSON.stringify(ended));
+  }
   console.log(`test-trial: ${n} passed`);
 } finally {
   for (const s of servers) s.kill();

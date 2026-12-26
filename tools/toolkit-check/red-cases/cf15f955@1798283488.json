@@ -1,0 +1,7 @@
+{
+ "report": "cf15f955",
+ "at": 1798283488,
+ "test": "tools/css-lint/test-components.mjs",
+ "case": "a wrapper called on an object is a component's only where the object is imported: an event bus's own is none",
+ "red": "2026-12-26"
+}
