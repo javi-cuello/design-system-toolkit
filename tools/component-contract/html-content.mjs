@@ -3,10 +3,11 @@
  * What each HTML element may hold, as the HTML Standard's own index of elements states it, and whether a drawn page
  * keeps to it. html-content.json is that index, read by this file and never written by hand:
  *
- *   node html-content.mjs --from <saved indices.html>      makes html-content.json again from
- *                                                          https://html.spec.whatwg.org/multipage/indices.html
+ *   node html-content.mjs --from <saved indices.html> <saved interaction.html>      makes html-content.json again from
+ *                                                          https://html.spec.whatwg.org/multipage/indices.html and
+ *                                                          https://html.spec.whatwg.org/multipage/interaction.html
  *
- * What is read of the page (indexCut) is kept in ui-check/vendor/html-standard/, where test-ships.mjs makes the file again.
+ * What is read of each page (indexCut, focusCut) is kept in ui-check/vendor/html-standard/, where test-ships.mjs makes the file again.
  *
  * The index marks with an asterisk what holds only under a condition it leaves to the element's own section. The mark is
  * kept, and a child allowed under a condition is allowed here: the condition is not read (what may not sit inside an
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const FILE = new URL('./html-content.json', import.meta.url);
 export const INDEX = new URL('../ui-check/vendor/html-standard/indices.html', import.meta.url);
+export const FOCUS = new URL('../ui-check/vendor/html-standard/interaction.html', import.meta.url);
 const words = (html) => html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const updatedOf = (page) => (/Last Updated[\s\S]{0,60}?<\/span>/.exec(page) || [''])[0];
 const tableOf = (page) => { const at = page.indexOf('List of elements'); return at < 0 ? '' : page.slice(page.lastIndexOf('<table', at), page.indexOf('</table>', at) + 8); };
@@ -38,9 +40,20 @@ export function contentFrom(page) {
   return { source: `HTML Standard, Index of elements, https://html.spec.whatwg.org/multipage/indices.html, last updated ${updated}; a name with * holds under a condition the element's own section states`,
     licence: 'Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International', elements };
 }
-/* html-content.json's text, from the page. */
-export function contentJson(page) {
-  const { source, licence, elements } = contentFrom(page), head = { source, heldBy: 'tools/component-contract/test-ships.mjs "html-content.json is what the published index says"', licence, elements: 0 };
+/* The elements the Standard says are focusable with no tabindex, each with what it asks of it (`attribute tabindex`, a null
+   value; platform conventions aside). Its other rows are no element: one made draggable, an editing host, a navigable
+   container, whose focus its own page takes. The part of the page that is read, and what it says. */
+const FOCUS_LIST = /<p>\s*Modulo platform conventions[\s\S]*?<\/ul>/;
+export const focusCut = (page) => `<!-- From https://html.spec.whatwg.org/multipage/interaction.html, copyright WHATWG, CC BY 4.0 (LICENSE beside it); changed: only the date and the list of what is focusable with no tabindex are kept, the tags without their attributes (html-content.mjs) -->\n${`${updatedOf(page)}\n${(FOCUS_LIST.exec(page) || [''])[0]}`.replace(/<([a-z][\w-]*)\s[^>]*>/gi, '<$1>')}\n`;
+export function focusFrom(page) {
+  const list = (FOCUS_LIST.exec(page) || [''])[0], out = {};
+  for (const li of list.split('<li').slice(1)) { const m = /^([a-z][a-z0-9]*) elements\b\s*(.*)$/.exec(words(`<li${li}`)); if (m) out[m[1]] = m[2]; }
+  if (!Object.hasOwn(out, 'button') || !Object.hasOwn(out, 'a')) throw new Error('html-content: no list of what is focusable in this page');
+  return out;
+}
+/* html-content.json's text, from the two pages. */
+export function contentJson(page, focus) {
+  const { source, licence, elements } = contentFrom(page), head = { source, heldBy: 'tools/component-contract/test-ships.mjs "html-content.json is what the published index says"', licence, focusableFrom: `HTML Standard, The tabindex attribute, https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex, last updated ${words(updatedOf(focus)).replace('Last Updated ', '')}`, focusable: focusFrom(focus), elements: 0 };
   return `${JSON.stringify(head, null, 2).replace(/ 0\n}$/, () => ` {\n${Object.entries(elements).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n  }\n}`)}\n`;
 }
 export const htmlContent = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
@@ -84,8 +97,8 @@ function contentFaults(scope, elements, plain) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const at = process.argv.indexOf('--from');
-  if (at < 0 || !process.argv[at + 1]) { console.error('html-content: --from <saved indices.html>'); process.exit(2); }
-  const cut = indexCut(fs.readFileSync(process.argv[at + 1], 'utf8')), json = contentJson(cut);
-  fs.writeFileSync(INDEX, cut); fs.writeFileSync(FILE, json);
+  if (at < 0 || !process.argv[at + 2]) { console.error('html-content: --from <saved indices.html> <saved interaction.html>'); process.exit(2); }
+  const cut = indexCut(fs.readFileSync(process.argv[at + 1], 'utf8')), focus = focusCut(fs.readFileSync(process.argv[at + 2], 'utf8')), json = contentJson(cut, focus);
+  fs.writeFileSync(INDEX, cut); fs.writeFileSync(FOCUS, focus); fs.writeFileSync(FILE, json);
   console.log(`html-content: ${Object.keys(JSON.parse(json).elements).length} elements`);
 }

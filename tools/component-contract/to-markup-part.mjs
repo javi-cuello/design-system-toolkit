@@ -178,7 +178,11 @@ export const drawnThereOf = (b) => {
       // showing the one its state draws, to-code's pointerWithOf)
       if (e.foreign && copied.has(id)) { const kidsOut = out.children; const all = ['rest', ...copied.get(id).at].map((u) => ({ tag, attrs: hook(id, u), children: kidsOut })); return when ? all.map((x) => ({ when, node: x })) : all; }
     }
-    const drawn = shown && when ? `(${when}) && ${shown}` : shown || when;
+    // (words a prop gives, given none: no box round nothing, which would still take its frame's gap; a "0" is words:
+    // https://react.dev/learn/conditional-rendering)
+    const texts = e.kind === 'text' && !slot ? out.children.flatMap((x) => (x.children || [x]).map((y) => y.paragraphs || y)) : [];
+    if (!shown && texts.length && texts.every((x) => x.given)) shown = [...new Set(texts.map((x) => x.code))].map((x) => (/^[$\p{ID_Continue}]+$/u.test(x) ? x : `(${x})`)).map((x) => (lang.php ? `(string) ${x} !== ''` : `${x} != null && ${x} !== ""`)).join(' || ');
+    const drawn = shown && when ? `(${when}) && ${/\|\|/.test(shown) ? `(${shown})` : shown}` : shown || when;
     return drawn ? { when: drawn, node: out } : out;
     // a placed instance under the condition `w`: each component a variant swaps in where it holds, the base's elsewhere
     // (a list either way)

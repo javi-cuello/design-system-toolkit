@@ -1845,12 +1845,16 @@ const require = createRequire(import.meta.url);
     !kerr && !sheetRules(ks).some((r) => /data-off/.test(r.sel) && /ds-tip__info/.test(r.sel) && r.d.color), kerr ? kerr.stack : ks);
 }
 
+// (clashes.json name-identifier: a key that starts with a digit is one code quotes, its attribute one a selector can name)
+{ const css = toCss({ component: 'Ratio', props: { '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height' } },
+    anatomy: { root: { kind: 'container', height: 100 } }, variants: [{ when: { '50Height': 'no' }, set: { 'root.height': 50 } }] }, 'ratio', { naming: { kind: 'element', prefix: 'ds-' } });
+  ok('a prop whose key starts with a digit is styled by its data- attribute, on a custom element too', /ds-ratio:where\(\[data-50-height="no"\]\)/.test(css) && /3\.125rem/.test(css), css); }
 // (review of 34e44c67: a prop whose key code cannot use is never set by the markup, so no rule is written on its other
 // value, and its default's condition is left out of the rest)
-{ const c = { component: 'Ratio', props: { '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height' } },
-    anatomy: { root: { kind: 'container', height: 100 } }, variants: [{ when: { '50Height': 'no' }, set: { 'root.height': 50 } }] };
+{ const c = { component: 'Ratio', props: { 'a}b': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height' } },
+    anatomy: { root: { kind: 'container', height: 100 } }, variants: [{ when: { 'a}b': 'no' }, set: { 'root.height': 50 } }] };
   const css = toCss(c, 'ratio', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  ok('a prop whose key code cannot use gets no selector: no rule for its other value, its default no condition', !/50-height/.test(css) && /6\.25rem/.test(css) && !/3\.125rem|50px/.test(css), css); }
+  ok('a prop whose key code cannot use gets no selector: no rule for its other value, its default no condition', !/data-a/.test(css) && /6\.25rem/.test(css) && !/3\.125rem|50px/.test(css), css); }
 
 // an override inside a placed component is written on that component's own part, through the instance, and only what
 // differs from the component at the instance's props; a layer it has no part for is said, not guessed

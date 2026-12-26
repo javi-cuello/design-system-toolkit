@@ -22,17 +22,20 @@ import { isAttribute } from './web-names.mjs';
 // a prop's words are hyphenated wherever its name has two (onClick is on-click), so only a one-word name could be one,
 // and `on` begins words that are none (one, online, only): such a name is said by no rule here
 const OWNED = /^aria-./;
-// a prop key code can use as an argument's name: ASCII, as attrWords keeps ASCII words only (a key that fails it is no
-// argument, to-markup's unusable-name gap, and no rule of to-code's is written for it)
-export const IDENT = /^[A-Za-z_$][\w$]*$/;
-// a name's words, hyphenated: camelCase split, then anything not a letter or digit one hyphen
-export const attrWords = (name) => String(name).replace(/([a-z0-9])([A-Z])/g, '$1-$2').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// a name JavaScript can bind, in any script (https://tc39.es/ecma262/#prod-IdentifierName); any other is a quoted key
+export const IDENT = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
+// a prop key code can use as an argument's name: an identifier, or one but for the digit it starts with, which an object
+// holds quoted (a key that fails it is no argument, to-markup's unusable-name gap, and no rule of to-code's is written for it)
+export const USABLE = /^[\p{ID_Continue}$\u200c\u200d]+$/u;
+// a name's words, hyphenated: camelCase split, then anything not a letter (with its marks) or digit, of any script, one hyphen
+export const attrWords = (name) => String(name).replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1-$2').trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 
 /* The attribute, by the project's `styles.naming` where to-code writes its sheets: a class-named component's props
-   are `data-` attributes, a custom element's its own unless the name is taken. With no naming (markup written by
+   are `data-` attributes, a custom element's its own unless the name is taken or starts with a digit, which no
+   selector's can ([2nd-icon]: https://drafts.csswg.org/css-syntax-3/#ident-token-diagram). With no naming (markup written by
    hand, which no generated sheet reads) the words alone. */
 export function propAttr(name, naming) {
   const w = attrWords(name);
   if (!naming) return w;
-  return naming.kind === 'element' && !isAttribute(w) && !OWNED.test(w) ? w : `data-${w}`;
+  return naming.kind === 'element' && !isAttribute(w) && !OWNED.test(w) && !/^\p{N}/u.test(w) ? w : `data-${w}`;
 }

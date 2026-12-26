@@ -18,9 +18,11 @@ const tsType = (x) => (x.type === 'enum' ? x.values.map(str).join(' | ') : x.typ
 // (a string or number with no default said: none written, unsaidOf's gap)
 const litOf = (x) => (x.type === 'node' || x.type === 'event' || x.type === 'value' || (['string', 'number', 'boolean'].includes(x.type) && x.default === undefined) ? null : x.type === 'boolean' ? String(x.default === true) : x.type === 'number' ? String(Number(x.default)) : str(x.default));
 
+// (a name as a key: an identifier bare, any other quoted, https://tc39.es/ecma262/#prod-LiteralPropertyName)
+const keyOf = (k) => (IDENT.test(k) ? k : str(k));
 // (a prop as the function takes it: an event under a name that is not used, a default the design states written)
 // (and one whose name the function cannot bind under another, its caller's name kept: JS.ref)
-const argOf = (x) => { const v = (x.type === 'event' ? JS.event : JS.ref)(x.name); return `${v === x.name ? v : `${x.name}: ${v}`}${x.type === 'event' || litOf(x) == null ? '' : ` = ${litOf(x)}`}`; };
+const argOf = (x) => { const v = (x.type === 'event' ? JS.event : JS.ref)(x.name); return `${v === x.name ? v : `${keyOf(x.name)}: ${v}`}${x.type === 'event' || litOf(x) == null ? '' : ` = ${litOf(x)}`}`; };
 // (each attribute a prop is written as, with its values and default, for the header)
 const attrsOf = (own, n) => own.filter((x) => x.attr).map((x) => `${n.attr(x.key)}${x.type === 'enum' ? ` (${x.values.map(str).join(' | ')}, default ${str(x.default)})` : ` ("true" | "false", default "${x.default}")`}`);
 // (an element holding words alone is written on one line)
@@ -78,7 +80,8 @@ function jsxOf(item, depth) {
   // paragraph has, a repeat told apart by how many like it came before, never by its place: https://react.dev/learn/rendering-lists)
   if (item.paragraphs && item.paragraphs.code === undefined) return `${pad}<>${String(item.paragraphs.lit).split(PARAGRAPH_BREAK).map((x) => `<span data-paragraph="">{${str(x)}}</span>`).join('')}</>`;
   if (item.paragraphs) return `${pad}{${paragraphsJs(item.paragraphs)}.map((p, i, all) => <span key={\`\${p} \${all.slice(0, i).filter((x) => x === p).length}\`} data-paragraph="">{p}</span>)}`;
-  const attr = ([k, v]) => (v.nodes ? ` ${k}={<>\n${v.nodes.map((x) => jsxOf(x, depth + 2)).join('\n')}\n${pad}  </>}` : v.lit === true ? ` ${k}` : typeof v.lit === 'boolean' || typeof v.lit === 'number' ? ` ${k}={${v.lit}}` : v.lit !== undefined ? ` ${k}=${/^[^"{}<>&\\\n\r\t]*$/.test(v.lit) ? str(v.lit) : `{${str(v.lit)}}`}` : ` ${k}={${v.code}}`);
+  // (a JSX attribute's name starts as an identifier does, so one that starts with a digit is given by a spread)
+  const attr = ([k, v]) => (/^\p{N}/u.test(k) ? ` {...{ ${str(k)}: ${v.nodes ? `<>${v.nodes.map((x) => jsxOf(x, 0)).join('')}</>` : v.lit !== undefined ? str(v.lit) : v.code} }}` : v.nodes ? ` ${k}={<>\n${v.nodes.map((x) => jsxOf(x, depth + 2)).join('\n')}\n${pad}  </>}` : v.lit === true ? ` ${k}` : typeof v.lit === 'boolean' || typeof v.lit === 'number' ? ` ${k}={${v.lit}}` : v.lit !== undefined ? ` ${k}=${/^[^"{}<>&\\\n\r\t]*$/.test(v.lit) ? str(v.lit) : `{${str(v.lit)}}`}` : ` ${k}={${v.code}}`);
   if (item.placed) {
     // its class and its layer name; data-part is the element's own, and a placed component renders its own root
     const own = item.hook.filter(([k]) => k === 'className' || k === 'data-figma-name' || (k.startsWith('data-') && k !== 'data-part'));
@@ -150,7 +153,7 @@ export function toReact(c, folder, { naming, library = {}, stylesheet = null, se
     ...(own.length ? [
       `type Own = {`,
       // (an accessible name its caller gives, figma-standard rule 40, is required: no default, the caller's to give)
-      ...own.flatMap((x) => [doc(x), `  ${x.name}${x.caller ? '' : '?'}: ${types.get(x.name) || tsType(x)}${x.caller && x.caller.link ? ' | undefined' : ''};`].filter((l) => l.trim())),
+      ...own.flatMap((x) => [doc(x), `  ${keyOf(x.name)}${x.caller ? '' : '?'}: ${types.get(x.name) || tsType(x)}${x.caller && x.caller.link ? ' | undefined' : ''};`].filter((l) => l.trim())),
       `};`,
       '',
       `export type ${name}Props = Own & Omit<ComponentPropsWithRef<${str(target)}>, keyof Own>${t.iconOnly ? ` & { 'aria-label': string }` : ''};`,
@@ -183,7 +186,7 @@ function hOf(item, depth) {
   if (item.lit !== undefined) return `${pad}${str(item.lit)}`;
   if (item.options) return `${pad}${item.options}.map((option) => h("option", { value: option.value, disabled: option.disabled${item.chosen ? `, selected: option === ${item.chosen}` : ''} }, option.label))`;
   if (item.paragraphs) return `${pad}${paragraphsJs(item.paragraphs)}.map((p) => h('span', { 'data-paragraph': '' }, p))`;
-  const obj = (list) => `{ ${list.map(([k, v]) => `${IDENT.test(k) ? k : str(k)}: ${v.nodes ? `[${v.nodes.map((x) => hOf(x, 0)).join(', ')}]` : v.lit !== undefined ? str(v.lit) : v.code}`).join(', ')} }`;
+  const obj = (list) => `{ ${list.map(([k, v]) => `${keyOf(k)}: ${v.nodes ? `[${v.nodes.map((x) => hOf(x, 0)).join(', ')}]` : v.lit !== undefined ? str(v.lit) : v.code}`).join(', ')} }`;
   // (a placed part as its holder sets it, `parts` by its data-part name: dom.js placed; the rest, dressed)
   const seg = (list) => (list.find(([k]) => k === 'data-part') || [])[1];
   const key = (list) => `parts[${str(seg(list).lit)}]`;

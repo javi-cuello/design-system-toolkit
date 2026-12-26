@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { PARTS, THEMES, bareOf, count, drawnApart, judged, libraryOf, logicalOf, namerOf, readAtOnce, reading, shownOf, stylesHeld, themesOf, tokensCssOf, tokensHeld, typesOf, unboundOf } from './ships.mjs';
 import * as ships from './ships.mjs';
-import { INDEX, contentFrom, contentJson, htmlContent, indexCut } from './html-content.mjs';
+import { FOCUS, INDEX, contentFrom, contentJson, focusCut, focusFrom, htmlContent, indexCut } from './html-content.mjs';
 import { prune } from './read-cache.mjs';
 import * as markup from './to-markup.mjs';
 import * as code from './to-code.mjs';
@@ -175,12 +175,15 @@ const page = `Last Updated ${index}<table><caption>List of elements</caption><tr
 same('the index is read by its own columns, a row of several names each its own', contentFrom(page).elements, { div: { categories: ['flow', 'palpable'], children: ['flow*'] }, button: { categories: ['flow', 'phrasing'], children: ['phrasing*'] }, h1: { categories: ['flow'], children: ['phrasing'] }, h2: { categories: ['flow'], children: ['phrasing'] } });
 let threw = ''; try { contentFrom('<p>another page'); } catch (e) { threw = e.message; }
 ok('a page that is not the index makes nothing', /no list of elements/.test(threw), threw);
-const cut = fs.readFileSync(INDEX, 'utf8');
-ok('html-content.json is what the published index says', contentJson(cut) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
+const cut = fs.readFileSync(INDEX, 'utf8'), focus = fs.readFileSync(FOCUS, 'utf8');
+ok('html-content.json is what the published index says', contentJson(cut, focus) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
 same('what is kept of the page reads as the whole page does, and cut again is the same', [contentFrom(indexCut(page)), indexCut(cut) === cut, indexCut(indexCut(page)) === indexCut(page)], [contentFrom(page), true, true]);
 { let short = ''; try { contentFrom(cut.replace('Hyperlink<td>', 'Hyperlink ')); } catch (e) { short = e.message; }
   ok('a row of the index with a cell missing is refused, never left out', /has 6 cells, not seven: a$/.test(short), short); }
-ok('an element changed in the page kept changes the file', contentJson(cut.replace('Hyperlink<td><a>flow</a>', 'Hyperlink<td><a>other</a>')).includes('"a": {"categories":["other"'));
+ok('an element changed in the page kept changes the file', contentJson(cut.replace('Hyperlink<td><a>flow</a>', 'Hyperlink<td><a>other</a>'), focus).includes('"a": {"categories":["other"'));
+{ let none = ''; try { focusFrom('<p>another page'); } catch (e) { none = e.message; }
+  same('what the Standard says is focusable is read from its own list, each element with its condition, a row that names none left out; another page is refused',
+    [Object.keys(htmlContent().focusable), htmlContent().focusable.a, focusCut(focus) === focus, /no list of what is focusable/.test(none)], [['a', 'button', 'input', 'select', 'textarea', 'summary'], 'that have an href attribute', true, true]); }
 ok('the stored index holds what it says it is', Object.keys(htmlContent().elements).length > 100 && /last updated/.test(htmlContent().source));
 
 const G = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') };

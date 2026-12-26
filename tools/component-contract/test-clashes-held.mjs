@@ -7,9 +7,8 @@ import { toCss, HOUSE, BASE } from './to-code.mjs';
 import { toReact, toElement, toSnippet } from './to-markup.mjs';
 import { uncommented } from './css.mjs';
 import { ok, passed, sheetRules, declaredAt } from './fixtures/to-code-cases.mjs';
-import { CLASS, ELEMENT, ROOT, made, sheet, say } from './fixtures/clash-cases.mjs';
+import { CLASS, ELEMENT, ROOT, made, sheet, say, text } from './fixtures/clash-cases.mjs';
 
-const text = (content, more = {}) => ({ kind: 'text', parent: 'root', order: 0, content, ...more });
 const placed = (id, order, given) => ({ [id]: { kind: 'instance', parent: 'root', order, component: 'It', with: given } });
 const written = (c, library = {}) => ({ react: uncommented(toReact(c, c.folder, { naming: CLASS, library })), element: uncommented(toElement(c, c.folder, { naming: ELEMENT, library })), kirby: uncommented(toSnippet(c, c.folder, { naming: ELEMENT, library })) });
 
@@ -73,5 +72,18 @@ const written = (c, library = {}) => ({ react: uncommented(toReact(c, c.folder, 
     const own = rules.filter((r) => r.d.outline && !/::after$/.test(r.sel)), drawn = rules.filter((r) => /:focus-visible/.test(r.sel) && /::after$/.test(r.sel) && /--c-focus/.test(r.d.outline || ''));
     return own.length === 1 && own[0].sel === '.ds-it' && own[0].d.outline === '2px solid var(--c-line)' && drawn.length === 1 ? [] : [say([align, face, own, drawn])]; }));
   ok('a stroke outside a box or across its edge stays while the box is focused, the ring a box of its own beside it', !lost.length, lost.join('\n')); }
+
+// name-on: a clash is React's own event name (web-names.mjs handlers, from its published types), never a pattern
+{ const names = { on: 'On', onHover: 'On hover', online: 'Online', onClick: 'On click' };
+  const w = written(made({ elements: { It: 'button' } }, { props: Object.fromEntries(Object.entries(names).map(([k, figma]) => [k, { type: 'boolean', default: false, figma }])) }));
+  ok('a boolean named On, On hover or Online keeps its name, no event of React\'s having it; On click, which one has, gives way', ['react', 'element', 'kirby'].every((k) => ['on', 'onHover', 'online', 'onClickOption'].every((n) => new RegExp(`\\b${n} = `).test(w[k])) && !/\b(on|onHover|online)Option\b|\bonClick = /.test(w[k])), say(w)); }
+
+// re-ref: React 19 passes ref with the other props (https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), so it goes where they go
+{ const set = { textEntry: { placeholder: 'Placeholder', value: 'Value' } };
+  const field = made(set, { props: { placeholder: { type: 'string', figma: 'Placeholder', default: 'Find', sets: ['ph'] }, value: { type: 'string', figma: 'Value', sets: ['value'] }, filled: { type: 'boolean', default: false, axis: true, figma: 'Filled' } }, anatomy: { root: ROOT, ph: text('{placeholder}') }, variants: [{ when: { filled: true }, remove: ['ph'], add: { value: text('{value}') } }] });
+  const named = made({ elements: { It: 'button' } }, { props: { ref: { type: 'string', default: 'x', figma: 'Ref', sets: ['label'] } }, anatomy: { root: ROOT, label: text('{ref}') } });
+  const shapes = [[made({}), 'div'], [made({ elements: { It: 'button' } }), 'button'], [field, 'input'], [named, 'button']].map(([c, el]) => [el, written(c).react]);
+  ok('a caller\'s ref is typed and reaches the one element its other props do, a box, a control or a field\'s input, with no forwardRef; a property named Ref gives way to it',
+    shapes.every(([el, r]) => (r.includes(`ComponentPropsWithRef<"${el}">`) || (el === 'div' && r.includes('ComponentPropsWithRef<"'))) && r.split('{...rest}').length === 2 && (el === 'div' || r.includes(`<${el} {...rest}`)) && /, \.\.\.rest \}/.test(r) && !/forwardRef|\bref\b/.test(r)), say(shapes)); }
 
 passed();

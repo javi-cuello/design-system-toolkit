@@ -15,7 +15,12 @@ the repository's LICENSE):
   https://html.spec.whatwg.org/multipage/indices.html, copyright WHATWG,
   Creative Commons Attribution 4.0 (html-standard/LICENSE). Changed: only the
   date it was last updated and the table of elements are kept, the tags without
-  their attributes. tools/component-contract/html-content.json is made from it.
+  their attributes. tools/component-contract/html-content.json is made from it
+  and the next.
+- html-standard/interaction.html: from the HTML Standard's page on user
+  interaction, https://html.spec.whatwg.org/multipage/interaction.html, under the
+  same licence. Changed: only the date and the list of the elements focusable with
+  no tabindex are kept, the tags without their attributes.
 - wcag-sc.json: made from W3C's wcag.json for Web Content Accessibility
   Guidelines (WCAG) 2.2, https://www.w3.org/WAI/WCAG22/wcag.json, under the W3C
   Software and Document License, whose notice follows.

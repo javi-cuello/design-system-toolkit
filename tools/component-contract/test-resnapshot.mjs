@@ -313,7 +313,7 @@ const TAKEN = {
     tsx: [[signature('label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size}>', '<span className="ds-chip__icon" data-icon={icon}></span>'],
       ['/** @default true */', 'showIcon?: boolean;', signature('showIcon = true, label = "Chip", '), '<span {...rest} className={cx("ds-chip", className)} data-size={size} data-show-icon={String(showIcon)}>', '{showIcon && (', '<span className="ds-chip__icon" data-icon={icon}></span>', ')}']] },
   Label: { change: (c) => { delete c.props.label; c.anatomy.label.content = 'Chip'; }, layer: 'Label', css: [[], []],
-    tsx: [[signature('showIcon = true, '), '<span className="ds-chip__label">{"Chip"}</span>'], ['/** @default "Chip" */', 'label?: string;', signature('showIcon = true, label = "Chip", '), '<span className="ds-chip__label">{label}</span>']] },
+    tsx: [[signature('showIcon = true, '), '<span className="ds-chip__label">{"Chip"}</span>'], ['/** @default "Chip" */', 'label?: string;', signature('showIcon = true, label = "Chip", '), '{label != null && label !== "" && (', '<span className="ds-chip__label">{label}</span>', ')}']] },
 };
 for (const [prop, p] of Object.entries(TAKEN)) {
   went = await edited(p.change, { css: p.css, tsx: p.tsx, drawn: (rows) => { const [a, b] = definitions(rows); const { [prop]: gone, ...rest } = a;

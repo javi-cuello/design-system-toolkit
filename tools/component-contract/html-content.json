@@ -2,6 +2,15 @@
   "source": "HTML Standard, Index of elements, https://html.spec.whatwg.org/multipage/indices.html, last updated 21 December 2026; a name with * holds under a condition the element's own section states",
   "heldBy": "tools/component-contract/test-ships.mjs \"html-content.json is what the published index says\"",
   "licence": "Copyright WHATWG (Apple, Google, Mozilla, Microsoft), Creative Commons Attribution 4.0 International",
+  "focusableFrom": "HTML Standard, The tabindex attribute, https://html.spec.whatwg.org/multipage/interaction.html#attr-tabindex, last updated 21 December 2026",
+  "focusable": {
+    "a": "that have an href attribute",
+    "button": "",
+    "input": "whose type attribute are not in the Hidden state",
+    "select": "",
+    "textarea": "",
+    "summary": "that are the first summary element child of a details element"
+  },
   "elements": {
     "a": {"categories":["flow","phrasing*","interactive","palpable"],"children":["transparent*"]},
     "abbr": {"categories":["flow","phrasing","palpable"],"children":["phrasing"]},

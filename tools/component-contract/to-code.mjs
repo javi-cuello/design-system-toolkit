@@ -45,11 +45,11 @@ import { FIGMA_STACKS, CENTRE_SHIFT, INLINE_SIGNS, belowZero, splitsParagraphs, 
 const { atProps, propsAt, placedAs, ownGlyphOf, OWN, RUN_OWN, innerMatch } = createRequire(import.meta.url)('./derive.cjs');
 const { folderOf } = createRequire(import.meta.url)('../snapshot/store.cjs');
 import { cssName, tokenProperty } from '../tokens/names.mjs';
-import { propAttr, IDENT } from '../shared/prop-attr.mjs';
+import { propAttr, USABLE } from '../shared/prop-attr.mjs';
 import RENDERING from './html-rendering.json' with { type: 'json' };
 import { implicitRole, variants } from '../shared/kb-facts.mjs';
-import { chosenBy, words, filled, holderOf, HOUSE, pseudoClasses, drawsFocus, ELEMENTS, said, namer, tokenWrites, tokenNames, elementSaid, PROJECTS, settingsOfContract, settingFor, textEntryOf, entryProps, isSelect, entryOf, entryTexts, holdsTarget, controlOf, kindBlocks, rolesOf, kindAsks, formOf, holdsByName, layerElement, hostedCell, hostCellOf, wrappedOf, boundRoleOf, controlSel, placedIn, through, checkedAxisOf, checkedKey, controlsOf, vectorSvgOf, ringOf, focusedAt, ringShape, ringBox, ringCovered, lifted, SIDES4, strokeOutline, paints, allOf, standIn, indicesAt, combinations, findAdded, partSeg, framesOf, ringSettings, markupByHand } from './component-facts.mjs';
-export { MARKUP_BANNER, HOUSE, pseudoClasses, PREFIX, said, namer, cssTakes, tokenNames, settingsOfContract, settingFor, entryProps, entryOf, controlOf, rolesOf, kindAsks, formOf, layerElement, ofTable, hostedCell, hostCellOf, CHECKED, wrappedOf, boundRoleOf, controlSel, placedIn, checkedAxisOf, checkedKey, vectorSvgOf, ringOf, ringCovered, ringOver, paintReach, combinations, partSeg, ringSettings, markupByHand } from './component-facts.mjs';
+import { chosenBy, words, filled, holderOf, HOUSE, pseudoClasses, drawsFocus, ELEMENTS, said, namer, tokenWrites, tokenNames, elementSaid, PROJECTS, settingsOfContract, settingFor, textEntryOf, entryProps, isSelect, entryOf, entryTexts, holdsTarget, controlOf, kindBlocks, rolesOf, kindAsks, formOf, holdsByName, layerElement, hostedCell, hostCellOf, wrappedOf, boundRoleOf, controlSel, placedIn, through, checkedAxisOf, checkedKey, controlsOf, vectorSvgOf, ringOf, focusedAt, focusDrawnAt, codeWhen, takesFocus, ringShape, ringBox, ringCovered, lifted, SIDES4, strokeOutline, paints, allOf, standIn, indicesAt, combinations, findAdded, partSeg, framesOf, ringSettings, markupByHand } from './component-facts.mjs';
+export { MARKUP_BANNER, HOUSE, pseudoClasses, focusDrawnAt, focusable, takesFocus, PREFIX, said, namer, cssTakes, tokenNames, settingsOfContract, settingFor, entryProps, entryOf, controlOf, rolesOf, kindAsks, formOf, layerElement, ofTable, hostedCell, hostCellOf, CHECKED, wrappedOf, boundRoleOf, controlSel, placedIn, checkedAxisOf, checkedKey, vectorSvgOf, ringOf, ringCovered, ringOver, paintReach, combinations, partSeg, ringSettings, markupByHand } from './component-facts.mjs';
 
 const require = createRequire(import.meta.url);
 const BANNER = "Generated from the component's contract by the toolkit's to-code. Do not edit: change Figma, snapshot, and this regenerates.";
@@ -3635,7 +3635,7 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
   const gaps = whole.anatomy ? ruled : [{ at: 'anatomy', kind: 'not-recorded', why: 'no layer is stated, so the sheet holds no rule' }, ...ruled];
   const lines = [`/* ${BANNER} */`];
   // (never a prop whose key code cannot use: no markup sets it, and no rule is written on it)
-  const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => IDENT.test(k));
+  const keys = [...new Set(rules.flatMap((r) => Object.keys(r.when)))].filter((k) => USABLE.test(k));
   const hooks = keys.map((k) => {
     const p = c.props[k] || {};
     if (p.role === 'interaction') return `${k}: ${Object.entries(pseudoClasses(settings)).filter(([x]) => (p.pointer || []).includes(x)).map(([, ps]) => ps).join(', ')}`;
@@ -3780,16 +3780,16 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
   // (each part and property a rule sizes while the part is empty)
   const emptied = new Set(rules.flatMap((r) => Object.entries(r.parts).filter(([k]) => k.endsWith('::empty')).flatMap(([k, d]) => [...d.keys()].map((q) => `${k.slice(0, -'::empty'.length)}\0${q}`))));
   const unsaid = [...reads].flatMap(([id, ps]) => [...ps].filter((q) => !placeOnly.has(`${id}\0${q}`)).filter((q) => { const has = (((baseRule || {}).parts || {})[id] || new Map()); return !has.has(q) && !(/^padding-(block|inline)$/.test(q) && has.has('padding')) && !(CORNERS.includes(q) && has.has('border-radius')) && !(q === 'border-radius' && readsCorner(id)); }).map((q) => [id, q]));
-  // (a prop whose key code cannot use is never set by the markup (to-markup's unusable-name): it is at its default, so a
-  // condition on its default always holds and is left out, and a rule on another value never applies and is not written)
   // (the root's axes it hugs on in every rule that sizes them, behind a host that draws no box: written on the host)
   const hugsOnHost = new Set(through(n, c) ? ['inline-size', 'block-size'].filter((q) => { const vs = rules.map((r) => (r.parts.root || new Map()).get(q)).filter(Boolean); return vs.length && vs.every((d) => d.v === 'fit-content'); }) : []);
-  const unusable = (k) => !IDENT.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
+  const unusable = (k) => !USABLE.test(k), atDefault = (k, v) => v === ((c.props || {})[k] || {}).default;
   const shaped = shapedParts(c, rules), once = glyphsOnce(c, rules, shaped), fills = new Map([...once.keys()].map((id) => [id, []]));
   for (const r0 of [...ordered, ...checkedFrames(c, settings)]) {
-    if (Object.entries(r0.when).some(([k, v]) => unusable(k) && !atDefault(k, v)) || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
-    const r = Object.entries(r0.when).some(([k]) => unusable(k)) || (r0.except || []).some(([k]) => unusable(k))
-      ? { ...r0, when: Object.fromEntries(Object.entries(r0.when).filter(([k]) => !unusable(k))), ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
+    // (a rule on a prop code cannot name: without it where it always holds, not written where it never does: codeWhen)
+    const when = codeWhen(c, r0.when);
+    if (!when || (r0.except || []).some(([k, v]) => unusable(k) && atDefault(k, v))) continue;
+    const r = when !== r0.when || (r0.except || []).some(([k]) => unusable(k))
+      ? { ...r0, when, ...(r0.except ? { except: r0.except.filter(([k]) => !unusable(k)) } : {}) } : r0;
     // each condition weighs nothing (:where), so rules meet by source order alone, the order selfCheck replays: a
     // condition reaching a control two boxes down would otherwise outweigh an attribute and reorder the cascade
     // (and not while a state it is kept from holds: a part only that state draws, which the browser matches with this one)
@@ -3904,6 +3904,21 @@ function sheetOf(whole, folder, { naming, layer = 'components', settings = HOUSE
     lines.push('  @media (forced-colors: active) {', ...(x.bare ? [`    ${x.selector} { background: ${x.bare}; }`] : inkLines(x.selector)), '  }');
     hoverOnly(lines, at, x.r, c, settings);
   });
+  // A focus the design does not draw is the browser's own (https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3), which any outline written here for a stroke
+  // hides, the transparent one of forced colours too. So the control gives its own up while focused: `revert` rolls back to
+  // the browser's (https://www.w3.org/TR/css-cascade-5/#default); a label round its input shows the ring for it.
+  // (and one drawn in some combinations alone, in every other: a control's focus drawn only where it is a link)
+  // (what a condition asks is on the host, which a custom element's control is inside of; a placed control's outline this
+  // sheet writes outweighs the one its own sheet gives up, so it is given up here too, by that component's own focus)
+  const undrawn = (x, nx, t) => { const at = focusDrawnAt(x, t); return at && !at.length ? null : (at || []).map((w) => `:where(:not(${w.map(([k, v]) => `:where(${condition(x, nx, k, v, t, mains, library)})`).join('')}))`).join(''); };
+  for (const id of new Set(rules.flatMap((r) => Object.keys(r.parts).filter((k) => r.parts[k].has('outline'))))) {
+    const e = id === 'root' || id.includes('::') ? null : allOf(c)[id], m = e && e.kind === 'instance' ? mains(e.component, e.key ?? null) : null;
+    const x = m || c, nx = m ? namer(m.folder || folderOf(m.component), n.naming) : n, un = undrawn(x, nx, m ? settingsOfContract(m) : settings);
+    if (un == null) continue;
+    const whole = id === 'root' || !!m, host = id === 'root' ? n.root : m ? hostSel(c, n, id, '', mains, library) : null, sel = whole ? host + un + (id === 'root' ? through(n, c) : partSel(id).slice(host.length)) : chain(c, n, id, un, mains, library);
+    if (whole && wrappedOf(x)) lines.push(`  ${sel}:where(:has(> ${nativeOf(x)}:focus-visible)) { outline: auto; }`);
+    else if (whole ? takesFocus(x, 'root', nativeOf(x)) : takesFocus(c, id, layerElement(c, id))) lines.push(`  ${sel}:where(:focus-visible) { outline: revert; outline-offset: revert; }`);
+  }
   // the inline axis's sign by direction, where a part is centred across (rules.mjs CENTRE_SHIFT) or an edge of one side is
   // drawn as an inset shadow (css.mjs alongInline): in the sheet itself, as a
   // project includes the component's sheet and nothing else of the toolkit's; also where the contract centres a layer

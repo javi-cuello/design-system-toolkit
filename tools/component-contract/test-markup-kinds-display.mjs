@@ -230,9 +230,9 @@ ok('a toast\'s region is a status', everywhere('Toast stack', /role="status"/, /
 ok('a tip is a tooltip, named by its own words, in no tab order, the id its trigger names its caller\'s', everywhere('Tip', /<span \{\.\.\.rest\}[^>]*role="tooltip"/, /\.\.\.rest, \.\.\.host, role: "tooltip"/, /<ds-tip role="tooltip"/) && !/aria-label|tabIndex/.test(inReact('Tip')), inReact('Tip'));
 // covers markup: feed
 ok('a feed is a feed its caller names, of articles each named by its title and focusable', everywhere('Feed', /role="feed" aria-label=\{label/, /role: "feed", "aria-label": label/, /<ds-feed role="feed"/)
-  && everywhere('Story', /<article [^>]*tabIndex=\{0\} aria-labelledby=\{titleId\}.*id=\{titleId\}/, /h\("article", \{ \.\.\.rest, tabindex: "0", "aria-labelledby": titleId/, /<article tabindex="0" aria-labelledby=/), inReact('Feed') + inReact('Story'));
+  && everywhere('Story', /<article [^>]*tabIndex=\{0\} aria-labelledby=\{[^}]*titleId[^}]*\}.*id=\{titleId\}/, /h\("article", \{ \.\.\.rest, tabindex: "0", "aria-labelledby": [^}]*titleId/, /<article tabindex="0"[^\n]*? aria-labelledby=/), inReact('Feed') + inReact('Story'));
 // covers markup: alert
-ok('an alert is a section named by its title, its icon hidden, and a live one an alert', everywhere('Alert', /<section [^>]*role="region" aria-labelledby=\{titleId\}.*aria-hidden="true".*id=\{titleId\}/, /h\("section", \{ \.\.\.rest, role: "region", "aria-labelledby": titleId/, /<section role="region" aria-labelledby=/) && everywhere('Live message', /role="alert"/, /role: "alert"/, /<ds-live-message role="alert"/), inReact('Alert') + inReact('Live message'));
+ok('an alert is a section named by its title, its icon hidden, and a live one an alert', everywhere('Alert', /<section [^>]*role="region" aria-labelledby=\{[^}]*titleId[^}]*\}.*aria-hidden="true".*id=\{titleId\}/, /h\("section", \{ \.\.\.rest, role: "region", "aria-labelledby": [^}]*titleId/, /<section role="region"[^\n]*? aria-labelledby=/) && everywhere('Live message', /role="alert"/, /role: "alert"/, /<ds-live-message role="alert"/), inReact('Alert') + inReact('Live message'));
 // covers markup: breadcrumbs
 ok('breadcrumbs are a named navigation holding a list of items, the current link aria-current="page" and no other', everywhere('Trail of pages', /<nav [^>]*aria-label=\{label.*role="list".*role="listitem".*role="listitem"/, /role: "list".*role: "listitem"/s, /role="list".*role="listitem"/s)
   && everywhere('Crumb', /aria-current=\{current \? "page" : undefined\}/, /"aria-current": current \? "page" : null/, /\$current \? ' aria-current=/) && /current /.test(inReact('Trail of pages')), inReact('Trail of pages') + inReact('Crumb'));
@@ -246,7 +246,7 @@ ok('a popover\'s box, whose page states no role, is given none', !/role=/.test(i
 const unsaidKind = { ...library['Page link'] };
 PROJECTS.recordSettings(unsaidKind, { ...HOUSE, elements });
 const bare0 = toReact(unsaidKind, 'page-link', { naming: CLASS, library: {} }), none0 = toReact(PROJECTS.recordSettings({ ...library['Page link'] }, { ...HOUSE, elements, componentKinds: { 'Page link': { kind: 'none', part: null, name: null, states: [] } } }), 'page-link', { naming: CLASS, library: {} });
-ok('a component with no row is written as one the row says is of no kind, but for the one gap that says so', bare0.replace('/*\n * frontend-build: its kind: no Component kinds row for Page link\n */\n', '') === none0 && bare0 !== none0, bare0 + none0);
+ok('a component with no row is written as one the row says is of no kind, but for the one gap that says so', bare0.replace(' * frontend-build: its kind: no Component kinds row for Page link\n', '') === none0 && bare0 !== none0, bare0 + none0);
 
 /* ── a table, its rows and cells ── */
 // covers markup: table

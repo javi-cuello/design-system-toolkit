@@ -1,6 +1,6 @@
 /* The element tree every framework's markup is written from: `build`, one contract's parts, attributes and states.
    Reached through to-markup.mjs only. */
-import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, pointerModesOf, turnedParts, scrollBoxes, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf, layerElement, popoverOf, cellOf, ofTable, nativeKeys, formOf, hostedCell, hostCellOf, columnsUnsaid, rowGroupsOf, rolesOf } from './to-code.mjs';
+import { HOUSE, disabledValues, settingsOfContract, namer, partsOf, pointerWordsOf, pointerWithOf, heldOf, entryOf, boundRoleOf, controlOf, childrenOf, partSeg, copyOf, selectorOf, pseudoClasses, focusDrawnAt, focusable, takesFocus, pointerModesOf, turnedParts, scrollBoxes, pointerAt, checkedKey, entryProps, disabledKey, nativeOf, wrappedOf, CHECKED, choiceOf, layerElement, popoverOf, cellOf, ofTable, nativeKeys, formOf, hostedCell, hostCellOf, columnsUnsaid, rowGroupsOf, rolesOf } from './to-code.mjs';
 import { stacked, holdsAt, meets, placedOf, partName, variantDefaults, expand, foreignOpened, figmaWord } from './layers.mjs';
 import { IDENT } from '../shared/prop-attr.mjs';
 import { implicitRole } from '../shared/kb-facts.mjs';
@@ -241,7 +241,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
       // (and words of its own a variant gives it, a status label's "Incomplete" beside the props' words: a literal stays
       // one where it equals a prop's default too, as the design unbound the text there, so the caller's words do not
       // reach it)
-      return { code: saidBy(ownWords(words, swapped).map(([when, w]) => [when, swapped(w) ? ref(swapped(w).name) : lang.str(w)]), literal ? lang.str(e.content) : ref(first.name)).code };
+      // (`given`: drawn only where there are words. Figma's text property always has a default, so one with none was not
+      // recorded, derive's text-default gap, and the text's own box stands)
+      return { code: saidBy(ownWords(words, swapped).map(([when, w]) => [when, swapped(w) ? ref(swapped(w).name) : lang.str(w)]), literal ? lang.str(e.content) : ref(first.name)).code, given: [first, ...words.map(([, w]) => swapped(w))].every((x) => !x || x.default !== undefined) };
     }
     const code = byVariant(words.map(([when, w]) => ({ when, w })), ({ w }) => lang.str(w), lang.str(e.content || ''));
     return code ? { code } : { lit: e.content || '' };
@@ -456,7 +458,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
     if (!why) out.push(...states);
     out.push(...fixedOn(ask, el, [...has, ...out.map(([k]) => k)]));
     // focus: a part that is a tab stop of its own, or one its holder's script moves to, on an element a browser gives none
-    if (!why && ask.focus.length && !interactive(el) && !has.includes(tabKey) && ask.focus[0] !== 'active-descendant' && !(ask.focus[0] === 'roving' && holdsRoving(ask))) { const v = ask.focus[0] === 'self' ? 0 : -1; out.push([tabKey, { lit: jsx ? v : String(v) }]); }
+    if (!why && ask.focus.length && !focusable(el) && !has.includes(tabKey) && ask.focus[0] !== 'active-descendant' && !(ask.focus[0] === 'roving' && holdsRoving(ask))) { const v = ask.focus[0] === 'self' ? 0 : -1; out.push([tabKey, { lit: jsx ? v : String(v) }]); }
     if (!why) keysTold(id, ask, el);
     return out;
   };
@@ -510,7 +512,7 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
         // (one HTML allows in its parent alone says its role and focus itself: boundRoleOf)
         if (boundRoleOf(el)) return x;
         // (a step button, a native control its page gives no focus of its own: out of the tab order)
-        const still = interactive(el) && !ask.focus.length && !given.includes(tabKey) ? [[tabKey, { lit: jsx ? -1 : '-1' }]] : [];
+        const still = focusable(el) && !ask.focus.length && !given.includes(tabKey) ? [[tabKey, { lit: jsx ? -1 : '-1' }]] : [];
         // (the button its page says submits, a save: the placed one takes its type as an argument, where no prop has that name)
         if (el === 'button' && ask.element.value === el && ask.type.value && ask.type.value !== 'button' && !given.includes('type') && free([['type']]).length) { still.push(['type', { lit: ask.type.value }]); x = { ...x, own: [...x.own, 'type'] }; }
         // (a role its element has of itself is written by no attribute, so what this place makes of it is: a text field, a combobox)
@@ -633,6 +635,9 @@ export function build(c, folder, { naming, library = {}, jsx, lang = JS, setting
   const checked = role && checkedKey(c) && props.find((x) => x.key === checkedKey(c));
   // (an option focusable by script, tabindex -1, so its Focus variant's :focus-visible can match; the arrow keys its holder's)
   if (role) own.push(['role', { lit: role, firm: true }], ...(role === 'option' ? [[jsx ? 'tabIndex' : 'tabindex', { lit: jsx ? -1 : '-1', firm: true }]] : []), ...(checked ? [['aria-selected', { firm: true, code: lang.php ? `${ref(checked.name)} ? 'true' : 'false'` : `${ref(checked.name)} ? "true" : "false"` }]] : []));
+  // (a control whose focus the design does not draw keeps the browser's ring, which to-code leaves it: said)
+  const focusAt = focusDrawnAt(c, settings);
+  if ((entry || takesFocus(c, 'root', nativeOf(c))) && (!focusAt || focusAt.length)) gaps.push(`its focus: the design draws ${focusAt ? `it only where ${focusAt.map((w) => w.map(([k, v]) => `${k} is ${v}`).join(' and ')).join(', or ')}, so elsewhere` : 'none, so'} the browser's own ring shows: the design's to draw`);
   if (role === 'option') gaps.push(`its listbox's script moves focus and selection by the arrow keys, this one focusable by script alone (tabindex -1): APG listbox, knowledge/code/accessibility.md, *Composite widgets and roving tabindex*`);
   if (role) sayOff(own, ...nativeOff.map((x) => x.code), busyCode);
   if (offCode && control && !role) own.push(['disabled', { code: offCode, bool: true, firm: true }]);

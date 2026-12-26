@@ -9,7 +9,7 @@ import { drawnIn, drawnGrid, expand, variantDefaults, kebab, openForeign, swapsO
 import { holds, NOTE, MADE, outlineOf, strokeWidths, isRow, leavesFlow } from './css.mjs';
 import { blendToCss, vectorAsSvg, belowZero, clipsOverflow, CLEARED, UNCLIPPED } from './rules.mjs';
 import { cssName } from '../tokens/names.mjs';
-import { attrWords, propAttr } from '../shared/prop-attr.mjs';
+import { attrWords, propAttr, USABLE } from '../shared/prop-attr.mjs';
 import { cssWide } from '../shared/web-names.mjs';
 import { literalRe } from '../shared/code-names.mjs';
 import CSS_VALUES from './css-values.json' with { type: 'json' };
@@ -343,6 +343,30 @@ export function ringOf(c, when, id, e, a, t = HOUSE) {
 }
 // the focus state is the one the settings draw by a focus pseudo-class
 export const focusedAt = (c, when, t) => { const ps = pseudoClasses(t); return Object.entries(c.props).some(([k, p]) => p.role === 'interaction' && drawsFocus(ps[when[k]])); };
+/* A condition as code can ask it. A prop whose key code cannot use is never set by the markup (to-markup's unusable-name), so
+   it is at its default: asked at it, it always holds and is left out; asked at another value, never, null. */
+export const codeWhen = (c, when) => {
+  const all = Object.entries(when), odd = all.filter(([k]) => !USABLE.test(k));
+  return odd.some(([k, v]) => v !== ((c.props || {})[k] || {}).default) ? null : odd.length ? Object.fromEntries(all.filter(([k]) => USABLE.test(k))) : when;
+};
+/* Where a component's design draws its focus: null where nowhere, else what must hold beside the focus, a combination each
+   variant at a focus state that changes anything, none where one asks nothing more. Elsewhere the browser's own ring stands
+   (code-standard rule 40), which its sheet leaves standing and its markup says. */
+export const focusDrawnAt = (c, t) => {
+  const at = (c.props ? c.variants || [] : []).map((v) => ({ ...v, when: codeWhen(c, v.when || {}) })).filter((v) => v.when && focusedAt(c, v.when, t) && ['set', 'add', 'remove'].some((k) => Object.keys(v[k] || {}).length))
+    .map((v) => Object.entries(v.when).filter(([k]) => (c.props[k] || {}).role !== 'interaction'));
+  return !at.length ? null : at.some((w) => !w.length) ? [] : [...new Map(at.map((w) => [JSON.stringify(w), w])).values()];
+};
+/* Whether HTML's index says an element is interactive content: one a person works, which no role makes of a box
+   (code-standard rule 8), not one that takes focus (a <label>, an <img>: focusable). Interactive content is flow content (https://html.spec.whatwg.org/multipage/dom.html#interactive-content):
+   a <th>, which the index marks so under a condition and is no flow content, takes neither. */
+export const interactive = (el) => { const x = htmlContent().elements[el]; return !!x && ['interactive', 'flow'].every((k) => kindNames(x.categories).includes(k)); };
+/* Whether an element takes focus of its own, by the HTML Standard's list (html-content.mjs focusFrom). A condition the list sets
+   (an <a> with an href, an <input> not hidden) is kept there and not asked here: the element is named without its attributes. */
+export const focusable = (el) => Object.hasOwn(htmlContent().focusable, String(el));
+/* Whether a layer takes focus: its element does, or its kind makes it a stop or a script's to move to (kb-facts `focus`), or
+   it is an option. */
+export const takesFocus = (c, id, el) => focusable(el) || ((kindAsks(c).parts[id] || {}).focus || []).some((f) => f !== 'active-descendant') || (id === 'root' && boundRoleOf(controlOf(c)) === 'option');
 export function ringShape(c, when, id, e, a, t) {
   const focus = focusedAt(c, when, t);
   const b = e.border, x = e.absolute;

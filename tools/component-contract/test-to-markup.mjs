@@ -1307,25 +1307,25 @@ for (const c of Object.values(shapes)) PROJECTS.recordSettings(c, { ...HOUSE, el
   ok('a variant placing a held component at a key no library holds is said unread-library with that key; the held key says nothing',
     u.map((x) => `${x.at} ${x.key}`).join() === 'held K2' && /Held, which a variant places at another key, a component no library the project reads holds/.test(u[0].why) && out.includes(u[0].why), JSON.stringify(u)); }
 // (2026-12-17: a prop whose id is no name code can use, carbon's Aspect ratio `50% height` → `50Height`, threw and stopped the
-// whole leg; now no argument is written for it, nothing renamed, and it is said in the file's gap list as unusable-name)
+// whole leg, then was left out and said; clashes.json name-identifier: it is a quoted key now, its own name kept)
 { const c = PROJECTS.recordSettings({ component: 'Ratio', folder: 'ratio', props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' },
       '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height', figmaValues: ['No', 'Yes'] } },
     anatomy: { root: { kind: 'container', height: 100 } }, variants: [{ when: { '50Height': 'no' }, set: { 'root.height': 50 } }] }, HOUSE);
   let got = null, err = null;
   try { got = { keys: propsOf(c).map((x) => x.key).join(), u: unsaidOf(c, { Ratio: c }), react: toReact(c, 'ratio', { naming: CLASS }), el: toElement(c, 'ratio', { naming: ELEMENT }) }; } catch (e) { err = e; }
-  ok('a prop whose code name is no identifier is no argument and an unusable-name gap naming its Figma prop, in the file; nothing thrown, nothing renamed',
-    !err && got.keys === 'tone' && got.u.map((x) => `${x.kind} ${x.at}`).join() === 'unusable-name props.50Height' && /^50% height: its code name, "50Height", is no name code can use/.test(got.u[0].why)
-    && got.react.includes(got.u[0].why) && got.el.includes(got.u[0].why) && !/\b50Height\b(?!")/.test(got.react.replace(got.u[0].why, '')), err ? err.message : JSON.stringify(got && got.u)); }
-// (review of 34e44c67: a holder giving a placed component a value for a prop whose code name is unusable passes nothing,
-// so the placed one draws at its default; said at that instance, base or variant)
+  ok('a prop whose code name starts with a digit is an argument under its own name, a quoted key, bound to a name that is one; nothing said, nothing renamed',
+    !err && got.keys === 'tone,50Height' && !got.u.some((x) => x.kind === 'unusable-name') && got.react.includes('"50Height"?: ') && got.react.includes('"50Height": $50Height = "yes"') && got.react.includes('data-50-height={$50Height}')
+    && got.el.includes('"50Height": $50Height = "yes"') && got.el.includes('"data-50-height": $50Height'), err ? err.message : JSON.stringify(got)); }
+// (a holder gives it by that key: a spread in JSX, whose attribute's name starts as an identifier does; `_` first in a
+// snippet, whose data are variables)
 { const ratio = PROJECTS.recordSettings({ component: 'Ratio', folder: 'ratio', figma: { key: 'KR' }, props: { tone: { type: 'enum', values: ['a', 'b'], default: 'a', figma: 'Tone' },
       '50Height': { type: 'enum', values: ['no', 'yes'], default: 'yes', figma: '50% height', figmaValues: ['No', 'Yes'] } }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
   const card = PROJECTS.recordSettings({ component: 'Card', folder: 'card', props: { big: { type: 'boolean', default: false, figma: 'Big' } },
     anatomy: { root: { kind: 'container' }, ratio: { kind: 'instance', parent: 'root', component: 'Ratio', key: 'KR', with: { '50% height': 'No', Tone: 'b' } } },
-    variants: [{ when: { big: true }, set: { 'ratio.with': { '50% height#1:2': 'Yes' } } }] }, HOUSE);
-  const lib = { Ratio: ratio, Card: card }, u = unsaidOf(card, lib).filter((x) => x.kind === 'unusable-name');
-  ok('a value given a placed component for a prop whose code name is unusable is said at that instance, once',
-    u.map((x) => x.at).join() === 'ratio.with.50Height' && /Ratio's 50% height, given "No" here: its code name, "50Height", is no name code can use/.test(u[0].why), JSON.stringify(u)); }
+    variants: [{ when: { big: true }, set: { 'ratio.with': { '50% height': 'Yes', Tone: 'b' } } }] }, HOUSE);
+  const lib = { Ratio: ratio, Card: card }, r = toReact(card, 'card', { naming: CLASS, library: lib }), e = toElement(card, 'card', { naming: ELEMENT, library: lib }), k = toSnippet(card, 'card', { naming: KIRBY, library: lib }), own = toSnippet(ratio, 'ratio', { naming: KIRBY, library: lib });
+  ok('a value given a placed component for a prop whose code name starts with a digit is passed by that name, in each language',
+    !unsaidOf(card, lib).some((x) => x.kind === 'unusable-name') && r.includes('{...{ "50Height": big ? "yes" : "no" }}') && e.includes('"50Height": big ? "yes" : "no"') && k.includes("'_50Height' => ") && own.includes("$_50Height = $_50Height ?? 'yes';"), [r, e, k, own].join('\n')); }
 // (report 35b223f5: a value or a prop the placed component does not have was dropped unsaid, so it drew at its default)
 { const rec = (c) => PROJECTS.recordSettings(c, HOUSE);
   const badge = rec({ component: 'Badge', folder: 'badge', figma: { key: 'KB' }, props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size', figmaValues: ['SM', 'MD'] }, on: { type: 'boolean', default: false, figma: 'On' } }, anatomy: { root: { kind: 'container' } }, variants: [] });
@@ -1720,8 +1720,8 @@ ok('and to-code styles that input and its placeholder by the same selectors: the
       anatomy: { ...titled.anatomy, head: { kind: 'slot', parent: 'root', content: '{body}' }, 'head/words': { kind: 'text', parent: 'head', order: 0, content: '{heading}' } },
       variants: [{ when: { more: true }, add: { 'head/extra': { kind: 'text', parent: 'head', order: 1, content: 'Extra' } } }] };
     const el = toElement(held, 'panel', { naming: ELEMENT, library: {} }), re = toReact(held, 'panel', { naming: CLASS, library: {} }), kb = toSnippet(held, 'panel', { naming: KIRBY, library: {} });
-    ok('a slot\'s sample is drawn while the caller passes nothing', /body,\s*\(body == null\) && h\("span", \{ "data-part": "words" \},\s*heading\)/.test(el) && /\(body == null && \(more\)\) && h\("span", \{ "data-part": "extra" \}/.test(el), el);
-    ok('in React and a snippet too', /\{body == null && \(\s*<span className="ds-panel__words">\{heading\}<\/span>/.test(re) && /<\?php if \(\$slots->body\(\) == null\): \?>/.test(kb), re);
+    ok('a slot\'s sample is drawn while the caller passes nothing', /body,\s*\(body == null && \(heading != null && heading !== ""\)\) && h\("span", \{ "data-part": "words" \},\s*heading\)/.test(el) && /\(body == null && \(more\)\) && h\("span", \{ "data-part": "extra" \}/.test(el), el);
+    ok('in React and a snippet too', /\{body == null && \(heading != null && heading !== ""\) && \(\s*<span className="ds-panel__words">\{heading\}<\/span>/.test(re) && /<\?php if \(\$slots->body\(\) == null && \(\(string\) \$heading !== ''\)\): \?>/.test(kb), re);
     ok('the sample is mapped by its own selector, never skipped', toParity(held, 'panel', { naming: ELEMENT, library: {}, framework: 'web-components' }).layers['Body > Words'] === 'ds-panel > [data-part="head"] > [data-part="words"]');
     ok('a slot holding a sample says so to its reader', propsOf(held, {}).find((x) => x.key === 'body').sample === true && !propsOf(titled, {}).find((x) => x.key === 'title').sample); }
   // a variant that draws the slot elsewhere (a dialog's content moved to the root when immersive): that part shows the slot too

@@ -36,7 +36,8 @@ const COMPONENT = /^(render)?[A-Z]/;
 const jsName = apart((n) => JS_BOUND.has(n) || COMPONENT.test(n) || !parses(n));
 export const JS = {
   // (an event is bound with an underscore before it, so a prop that starts with one is bound apart from every event)
-  ref: (n) => (/^\$*_/.test(n) ? `$${n}` : jsName(n)), event: (n) => `_${n}`, str: JSON.stringify, framework: 'react',
+  // (and one that starts with a digit, which no variable does, its caller's key quoted)
+  ref: (n) => (/^\$*[_\p{N}]/u.test(n) ? `$${n}` : jsName(n)), event: (n) => `_${n}`, str: JSON.stringify, framework: 'react',
   own: new Set(['host']), bound: JS_BOUND, args: new Set(['type', 'className', 'style', 'onClick']), kept: new Set(),
 };
 // (what a generated file says at its top beside its imports: React's types and its own, the globals it reads)
@@ -70,16 +71,21 @@ export const langOf = (framework) => (framework === PHP.framework ? PHP : JS);
 /* A framework not known: no name of its own is asked for, only what the elements and the DOM keep. */
 export const UNSTATED = { framework: null, own: new Set(), kept: new Set() };
 /* Whether a snippet or a function can take a prop by this name. */
-export const passable = (n, lang) => !lang.kept.has(n) && !(lang.php && !/^[A-Za-z_]\w*$/.test(n));
+export const passable = (n, lang) => !lang.kept.has(n) && !(lang.php && !/^[A-Za-z_\x80-\u{10ffff}][\w\x80-\u{10ffff}]*$/u.test(n));
+/* A prop's name as the language can hold it: a snippet's data are variables, and none starts with a digit
+   (https://www.php.net/manual/en/language.variables.basics.php), so `2ndIcon` is `_2ndIcon` there; JavaScript's is a quoted key. */
+export const heldName = (n, lang) => (lang.php && /^[0-9]/.test(n) ? `_${n}` : n);
 
 /* What a prop's name would take from the elements it reaches, from the framework, or from the generated function:
    { name, of, on }, or null (code-standard rule 9). None for a prop that is that very attribute (a button's own disabled,
-   an input's placeholder and value). An element HTML does not have (a settings' misspelling) takes what every element does. */
+   an input's placeholder and value). Words are content as a slot is, so a text named Children is React's
+   own `children` (https://react.dev/reference/react-dom/components/common#common-props); a field's placeholder is an
+   attribute, and is not. An element HTML does not have (a settings' misspelling) takes what every element does. */
 export function takenFrom(x, elements, lang = JS) {
   if (lang.own.has(x.name)) return { name: x.name, of: 'the generated function', on: elements[0] };
   if (HANDLERS.has(x.name)) return { name: x.name, of: 'the DOM', on: elements[0] };
   if ((x.native && x.name === 'disabled') || x.input === x.name || (x.type === 'value' && x.name === 'value')) return null;
-  for (const el of elements) { const hit = clashOf(x.name, isElement(el) || el.includes('-') ? el : 'div', lang.framework, { content: x.type === 'node' }); if (hit) return hit; }
+  for (const el of elements) { const hit = clashOf(x.name, isElement(el) || el.includes('-') ? el : 'div', lang.framework, { content: x.type === 'node' || (x.type === 'string' && !x.input) }); if (hit) return hit; }
   return null;
 }
 

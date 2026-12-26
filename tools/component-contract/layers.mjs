@@ -190,7 +190,7 @@ export const camel = (s) => composed(s).trim().replace(new RegExp(`(?:${SEP.sour
    its number: a second Title's title_2), else its name camel-cased (is-open is isOpen). to-markup names each argument
    by its prop's id (propsOf) and every reader keys an argument by this, so the two agree; camel alone drops the
    underscore, and title_2 came back title2, a prop the design lacks. Tested by test-from-code.mjs. */
-export const argId = (s) => (/^[a-z][A-Za-z0-9]*(?:_\d+)?$/.test(String(s)) ? String(s) : camel(s));
+export const argId = (s) => (/^(?!\p{Lu})\p{L}[\p{L}\p{M}\p{N}]*(?:_\d+)?$/u.test(composed(s)) ? composed(s) : camel(s));
 /* Each prop's contract id, one rule for derive and the editor: its Figma name camel-cased. Two names that camel-case
    alike (a boolean `title` beside its text `↳ ✏️ title`, one community library's habit) would be one id, the second
    written over the first; the one that is not a boolean keeps the name, the boolean is `show<Name>`, and any still alike

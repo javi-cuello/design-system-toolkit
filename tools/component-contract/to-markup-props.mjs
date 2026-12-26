@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { partsOf, controlOf, nativeOf, wrappedOf, kindAsks, rolesOf, checkedKey, boundRoleOf, unsaidSettings, HOUSE, layerElement, cellOf, heldOf, entryOf, disabledKey, busyIn, settingsOfContract, pseudoClasses, combinations, pointerAt, isDrawing, MARKUP_BANNER as BANNER } from './to-code.mjs';
+import { interactive } from './component-facts.mjs';
 import { typeOfValue, PARAGRAPH_BREAK } from './rules.mjs';
 import { openForeign, camel, placedOf, partName, swapIn, bareProp, isProp, figmaNames, argId, expand, swapsOf, variantDefaults, everyLayer, booleanRoles, ownLayerId, slotLayerName } from './layers.mjs';
-import { IDENT } from '../shared/prop-attr.mjs';
+import { IDENT, USABLE } from '../shared/prop-attr.mjs';
 import { optionName, takes, isElement, VOID } from '../shared/web-names.mjs';
 import { htmlContent, kindNames } from './html-content.mjs';
 import { implicitRole } from '../shared/kb-facts.mjs';
-import { JS, PHP, phpStr, HANDLERS, passable, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
+import { JS, PHP, phpStr, HANDLERS, passable, heldName, takenFrom, mergedSwaps, literalRe } from '../shared/code-names.mjs';
 import { slotPartOf, swapOf, slotParts, sampled, keyOfSwap, heldByKey, twiceWhy, unkeyedWhy } from './to-markup-insides.mjs';
 import { snippetBase } from './to-markup-write.mjs';
 import { tiesOf } from './to-markup-ties.mjs';
@@ -108,10 +109,7 @@ const unnamedKind = (c, library) => {
   if (!ask.name.value.length) return !rule.accessibleNameRequired;
   return ask.name.value.includes('content') && rule.nameFrom.includes('contents') && ownParts(c).some((x) => { const m = x.e.kind === 'instance' && placedOf(library, x.e); return !!m && (!!titlePartOf(m) || !!controlOf(m)); });
 };
-/* Whether HTML's index says an element is interactive content: one a browser gives focus and keys, which no role gives a box
-   (code-standard rule 8). Interactive content is flow content (https://html.spec.whatwg.org/multipage/dom.html#interactive-content):
-   a <th>, which the index marks so under a condition and is no flow content, takes neither. */
-export const interactive = (el) => !!contentOf()[el] && ['interactive', 'flow'].every((k) => kindNames(contentOf()[el].categories).includes(k));
+export { interactive };
 /* Whether a <label> can name it, one of HTML's labelable elements. */
 export const labelable = (el) => !!contentOf()[el] && kindNames(contentOf()[el].categories).includes('labelable');
 export const roleRule = (role) => rolesOf().roles[role] || null;
@@ -432,7 +430,7 @@ export function emptyShape(c, id) {
    markup's header and the count read this list. `library`: the store by component name (none known, no placed
    component is taken to be another library's). Kinds:
    - element, checked-axis, text-entry, state-axis: a setting unsaid (to-code unsaidSettings);
-   - unusable-name: a prop whose id (its Figma name camel-cased, `50% height` → `50Height`) is no name code can use: no
+   - unusable-name: a prop whose id (its Figma name camel-cased, `a}b`) is no name code can use: no
      argument is written for it (propsOf), never one renamed, which is the project's to rule (2026-12-17);
    - no-such-prop, no-such-value: what this component gives a placed one that the placed one's contract does not have
      (lackOf), at the base, a variant or inside another placed one: not passed, so it draws at its default there;
@@ -475,7 +473,7 @@ export function unsaidOf(c, library = {}, lang = JS, settings = HOUSE) {
   const out = [...unsaidSettings(c)];
   // (a prop whose id is no name code can use: no argument is written for it (propsOf), so the component draws at its default
   // there; never renamed, as no setting names a prop's code name: its id is its Figma name camel-cased, layers.mjs propIds)
-  for (const [key, p] of Object.entries(c.props || {})) if (!IDENT.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (ASCII letters, digits, _ and $, not starting with a digit), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name starting with a letter gives one; frontend-build's to draw` });
+  for (const [key, p] of Object.entries(c.props || {})) if (!USABLE.test(key)) out.push({ at: `props.${key}`, kind: 'unusable-name', why: `${p.figma || key}: its code name, ${str(key)}, is no name code can use (letters, digits, _ and $), so no argument is written for it and the component draws at its default there; no setting names a prop's code name, which is its Figma name camel-cased (layers.mjs propIds): a Figma name of letters and digits gives one; frontend-build's to draw` });
   // (a prop whose name another has, or no caller can say, argsOf: no argument either, never renamed)
   const figmaOf = (x) => x.p.figma || x.key;
   for (const x of argsOf(c, library, lang, settings).left) out.push({ at: `props.${x.key}`, kind: x.by ? 'one-name' : 'unusable-name', why: x.by
@@ -673,9 +671,9 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
   // (code is the source where it is the library's own; code built from the design is read back under the source's names: readFrom)
   const out = [], own = namedByCode(c);
   for (const [key, p] of Object.entries(c.props || {})) {
-    // (a prop whose id is no name code can use, `50% height` camel-cased `50Height`, is no argument: never renamed here,
+    // (a prop whose id is no name code can use, `a}b`, is no argument: never renamed here,
     // which is the project's to rule, and said in the file's gap list, unsaidOf's unusable-name)
-    if (!IDENT.test(key)) continue;
+    if (!USABLE.test(key)) continue;
     // (each argument named as a reader keys it back, argId: a prop's id is its own name)
     const said = codeWord(c, p), word = said || argId(key);
     const base = { key, p, name: word, ...(said && { coded: true }), ...(word !== argId(key) && { renamed: argId(key) }) };
@@ -732,6 +730,7 @@ export function argsOf(c, library = {}, lang = JS, settings = HOUSE) {
   for (const n of callers) names.add(n);
   for (const x of out) if (callers.has(x.name) && !x.coded) { x.renamed = x.name; x.callerName = true; x.name = optionName(x.name, names); names.add(x.name); }
   // (two props under one name: the one code gave it keeps it, else the first; a name the language takes no argument by, none)
+  for (const x of out) { const to = heldName(x.name, lang); if (to !== x.name) { x.renamed = x.name; x.name = to; } }
   const left = [], drop = (x, by) => { left.push({ key: x.key, p: x.p, name: x.name, by }); out.splice(out.indexOf(x), 1); };
   for (const x of [...out]) if (x.type !== 'event' && !passable(x.name, lang)) drop(x, null);
   for (const x of [...out]) { const same = out.filter((y) => y.name === x.name), keep = same.find((y) => y.coded) || same[0]; if (x !== keep) drop(x, keep); }
@@ -878,7 +877,7 @@ export function lackOf(placed, fig, v, library = {}, lang = JS, settings = HOUSE
   const hit = Object.entries(placed.props || {}).find(([, p]) => isProp(fig, p.figma, figmaNames(placed.props))), name = hit ? hit[1].figma : bareProp(fig), given = `${placed.component}'s ${name}, given ${str(v)} here`, at = `${placed.component} draws at its default there; frontend-build's to draw`;
   if (!hit) return { at: name, kind: 'no-such-prop', why: `${given}: ${placed.component} has no prop of that name, so it is not passed and ${at}` };
   const [key, p] = hit;
-  if (!IDENT.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
+  if (!USABLE.test(key)) return { at: key, kind: 'unusable-name', why: `${given}: its code name, ${str(key)}, is no name code can use, so it is not passed and ${at}` };
   const left = (unpassed || argsOf(placed, library, lang, settings).left).find((x) => x.key === key);
   if (left) return { at: key, kind: left.by ? 'one-name' : 'unusable-name', why: `${given}: ${left.by ? `its code name, ${left.name}, is ${left.by.p.figma || left.by.key}'s` : `no caller can pass a prop named ${left.name}`}, so it is not passed and ${at}` };
   const has = p.type === 'enum' ? [...(p.figmaValues || []), ...(p.values || [])].some((x) => String(x) === String(v)) : p.type !== 'boolean' || /^(true|false)$/i.test(String(v));
