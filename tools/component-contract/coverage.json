@@ -15,7 +15,7 @@
     "agent": "each kind of change, from each start",
     "someoneElse": "picks a change of their own",
     "principles": [
-     "J"
+     "C"
     ]
    },
    "1.2": {
@@ -24,8 +24,8 @@
     "agent": "the other two show it, with no hand edit",
     "someoneElse": "follows one change to the end",
     "principles": [
-     "F",
-     "J"
+     "C",
+     "F"
     ]
    },
    "1.3": {
@@ -74,7 +74,8 @@
     "agent": "code, access and design-file checks",
     "someoneElse": "the person who receives it",
     "principles": [
-     "F"
+     "F",
+     "K"
     ]
    },
    "3.2": {
@@ -106,7 +107,6 @@
    }
   },
   "rules": {
-   "C": "one source for each fact is how the toolkit is kept: nobody who receives a component can see it",
    "E": "that the cause is fixed is said of our fixes, not of a change someone makes",
    "H": "its times are our own checks', never those of a person's change"
   },
