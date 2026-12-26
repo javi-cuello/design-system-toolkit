@@ -139,8 +139,8 @@ const WHOLE = 600000; // chosen (2026-12-24): all of them together, a third of t
    too and here no more than NEAR times that. One that is neither is run on both once more, in the other order, and its
    shorter time on each side is read. One that reads a frozen copy no land named, fails or never ends on either side, or
    is not in the record stays as it was judged, and so does each one the time for all of them, WHOLE, leaves none for. The lock's shares are not asked: it runs one step at a time.
-   `list`: bin/check --list. */
-export function notSlower(names, { here, there, list, record, run = runStep, tell = () => {}, clock = Date.now }) {
+   `list`: bin/check --list. `isNew`: a step `there` does not have. */
+export function notSlower(names, { here, there, list, record, isNew = null, run = runStep, tell = () => {}, clock = Date.now }) {
   const until = clock() + WHOLE, frozen = process.env.TOOLKIT_JUDGED_ROOT, out = [], s = (ms) => `${(ms / 1000).toFixed(1)} s`;
   if (names.length > MOST) { tell(`${names.length} steps over their time at once: none run again, each judged by its kept time`); return out; }
   const lines = list.split('\n').map((l) => l.split('\t').slice(1).map((f) => (f === '<frozen at run>' && frozen ? frozen : f)));
@@ -150,6 +150,13 @@ export function notSlower(names, { here, there, list, record, run = runStep, tel
     const within = allowed(record, name), most = Math.max(60000, within * 3);
     const fine = (x, y) => x <= within || (y > within && x <= y * NEAR);
     const time = (dir) => { let max = 0; for (const f of mine) { const left = until - clock(), ms = left > 0 ? run(dir, f, Math.min(most, left)) : null; if (ms === null) return null; max = Math.max(max, ms); } return max; };
+    // (a step the base's own check does not list has no time there: its shorter run here alone is held to its record)
+    if (isNew?.(name)) {
+      let a = time(here); if (a !== null && a > within) { const again = time(here); a = again === null ? null : Math.min(a, again); }
+      if (a !== null && a <= within) out.push(name);
+      tell(a === null ? `${name}: new here, and did not finish green when run again, or not in the time these runs have, so judged by its kept time` : `${name}: new here, over its kept time, and when run again ${a <= within ? 'within it' : 'over it still'} (${s(a)})`);
+      continue;
+    }
     let a = time(here), b = a === null ? null : time(there);
     if (a !== null && b !== null && !fine(a, b)) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
     if (a === null || b === null) { tell(`${name}: did not finish green when run again on both trees, or not in the time these runs have, so judged by its kept time`); continue; }

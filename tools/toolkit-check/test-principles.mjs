@@ -140,7 +140,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   back();
   { // a step over its kept time, run again and cleared, is no fault a changed counter lets go (a land was refused for one, 2026-12-25)
     const at = git('rev-parse', 'HEAD'), TIMES = `import fs from 'node:fs'; import path from 'node:path'; const root = process.argv[process.argv.indexOf('--root') + 1];
-console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', bad: Number(fs.existsSync(path.join(root, 'late'))) }]));`;
+console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', bad: Number(fs.existsSync(path.join(root, 'late'))) }, ...(fs.existsSync(path.join(root, 'added')) ? [{ file: 'bin/check', what: 's_suite tools/u.mjs', bad: 1 }] : [])]));`;
     put('standards/toolkit-standard.md', md([COUNTER.replace('A1', 'H3'), TEST]).replace('**A · Derived', '**H · Derived')); put('tools/count.mjs', TIMES);
     put('tools/toolkit-check/step-times.json', JSON.stringify({ margin: 1, steps: { 's_suite tools/t.mjs': 5000 } }));
     put('bin/check', `#!/bin/sh\n[ "$1" = --list ] && printf '1\\ts_suite\\ttools/t.mjs\\n'\nexit 0\n`); chmodSync(join(root, 'bin/check'), 0o755);
@@ -149,6 +149,9 @@ console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', ba
     put('tools/count.mjs', `${TIMES}\n// the same count`);
     green('…nor is it one that a changed counter lets go');
     ok('…and it is said to have run again', /H3: s_suite tools\/t\.mjs: over its kept time, and when run again within it/.test(run('--check').out), () => run('--check').out);
+    back(); git('clean', '-fdq'); put('added', ''); put('tools/toolkit-check/step-times.json', JSON.stringify({ margin: 1, steps: { 's_suite tools/t.mjs': 5000, 's_suite tools/u.mjs': 5000 } }));
+    put('bin/check', `#!/bin/sh\n[ "$1" = --list ] && printf '1\\ts_suite\\ttools/t.mjs\\n1\\ts_suite\\ttools/u.mjs\\n'\nexit 0\n`);
+    green('a step main does not have, over its kept time, is run again too, and is no fault within it (report a538cde1)');
     git('reset', '-q', '--hard', at); git('clean', '-fdq'); git('update-ref', 'refs/remotes/origin/main', at); }
   // …and so is one loosened through a file it imports, however far down; its reason stands in the counter's own file, for that counter alone
   { const at = git('rev-parse', 'HEAD'), MARKS = "export const marks = (t) => t.split('MARK').length - 1;", LAX = MARKS.replace("t.split('MARK').length - 1", '0'), FAR = COUNT.replace("fs.readFileSync(r + '/' + x, 'utf8').split('MARK').length - 1", "marks(fs.readFileSync(r + '/' + x, 'utf8'))").replace("import fs from 'node:fs';", "import fs from 'node:fs'; import { marks } from './near.mjs';"), WHY = `// counts less (${DAY}, A1): one mark alone is a heading, never a fault`;

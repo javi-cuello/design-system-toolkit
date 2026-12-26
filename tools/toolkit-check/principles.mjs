@@ -224,11 +224,11 @@ const TIMED = 'H3'; // its items are times kept of runs before this one: read ag
 function settle(root, dir, before, after, tell) {
   const items = after[TIMED]?.items, then = before[TIMED]?.items;
   if (!items || !then) return;
-  const was = new Map(then.map((i) => [keyOf(i), i])), over = items.filter((i) => i.bad && was.get(keyOf(i))?.bad === 0);
+  const was = new Map(then.map((i) => [keyOf(i), i])), over = items.filter((i) => i.bad && !was.get(keyOf(i))?.bad); // (a step this change adds is not on the base, and is run again here alone: report a538cde1)
   if (!over.length) return;
   link(mainOf(root), dir, null);
   const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
-  const fine = notSlower(over.map((i) => i.what), { here: root, there: dir, list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
+  const fine = notSlower(over.map((i) => i.what), { here: root, there: dir, isNew: (name) => !then.some((i) => i.what === name), list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
   for (const i of over) if (fine.includes(i.what)) Object.assign(i, { bad: 0, ranAgain: true });
 }
 /* The reports as they stand now, read by every count of this run: one opened or closed meanwhile (any session's) would
