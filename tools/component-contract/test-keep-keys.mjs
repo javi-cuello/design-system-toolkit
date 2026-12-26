@@ -71,6 +71,7 @@ try {
   });
 
   // the libraries' publishes, those of variables alone too
+  await ok('a library published since is drawn again, said with both publishes', () => { go({ redraw: true }); go(); assert.deepEqual(runs, [], 'control: at the same publish, kept'); again(go({ published: P(SAVES, 'p2') }), /library file L was published since \(p1, now p2\): tag/); });
   await ok('a project that names no library file has no publish to hold a drawing to: drawn again, said', () => { go({ redraw: true }); again(go({ published: {} }), /the project names no library file to read a published version of: tag/); });
   await ok('a version named or described in the library since is drawn again: a publish of variables alone adds one', () => {
     go({ redraw: true }); again(go({ published: P({ newest: '10', named: '10' }) }), /library file L has another version named or described since/);
