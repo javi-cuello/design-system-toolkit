@@ -1,5 +1,6 @@
 # History — design-standard
 
+- 1.8.2 (2026-12-26): rules 7 and 19 are measured on a built page (`tools/ui-check`), and 14 names the gate on its commit; what is left to a reader is said. No requirement changed.
 - 1.8.1 (2026-12-04): *What it does not govern* cites figma-standard rule 39 for visible focus (rule 31 covers distinct states only, and points to 39 for Focus); no rule changed.
 - 1.8.0 (2026-11-26): rule 21 by decree, moved from memory: a modal is centred on both axes, never pinned; one that jumps takes its largest state's height.
 - 1.7.0 (2026-11-16): rules 16–20 by decree, from the design, pattern and profile pages (toolkit-standard §D 21): one size step; an action names its scope; nothing changed silently; side by side then stacked; one documentation skeleton.

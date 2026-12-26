@@ -18,8 +18,8 @@
  * same key in its context document), never numbers in this file.
  *
  * What it does not check: whether the page matches its design (parity,
- * code-standard's Design-to-code), the document's structure and overflow
- * (tools/parity/pages.mjs), and the stylesheets (tools/css-lint). Those have
+ * code-standard's Design-to-code), the document's structure and what overflows
+ * a box at the widths a project names (tools/parity/pages.mjs), and the stylesheets (tools/css-lint). Those have
  * owners; this reads only what design-standard owns.
  *
  * A finding names its design-standard rule by number, unlike a Figma scanner's
@@ -31,6 +31,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch, newPage, attach, navigate, viewport, call, media, screenshot, findChrome } from '../shared/cdp.mjs';
+import { htmlNames } from '../shared/web-names.mjs';
+import { htmlContent } from '../component-contract/html-content.mjs';
 import { crashed, crashNote, allowFrom } from './trouble.mjs';
 
 import { realpathSync } from 'node:fs';
@@ -41,8 +43,13 @@ const CHROME = findChrome();
 /** The limits: the house's, under a project's own when one is named (projects.cjs interfaceLimits, their one reader). */
 export const limits = (project) => interfaceLimits(project || null);
 
+/* A section's headings, off HTML's own list of elements: an h1 names the page. */
+const HEADINGS = htmlNames().names.filter((n) => /^h[2-6]$/.test(n)).join(', ');
+/* What HTML always calls phrasing: words in a line, never a paragraph of their own. */
+const PHRASING = Object.entries(htmlContent().elements).filter(([n, e]) => /^[a-z]+$/.test(n) && e.categories.includes('phrasing')).map(([n]) => n).join(', ');
+
 /* Read in the page: each control the rules speak about, as plain data. */
-function survey() {
+function survey(HEADING, PHRASING) {
   const label = (el) => el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent.trim()) || el.getAttribute('name') || el.id || el.tagName.toLowerCase();
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const FACET = 'select, [role="group"], [role="radiogroup"]';
@@ -75,7 +82,59 @@ function survey() {
     if (!facets.length) return [];
     return [{ name: label(box), facetAfterSearch: facets.some((f) => q.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) }];
   });
-  return { groups, tablists, menus, bars };
+  // A heading, with the room above it and the room before its own text. Not measured: an h1 (no section stands above it),
+  // one straight under or over another heading, one with its text beside it, one under a picture, and one under a kicker (a
+  // line nearer to it than to what is above that line, so the line belongs to the heading). A heading in a row with a
+  // button, a count or an icon is measured from the row, since what follows the row is its text.
+  const near = (el, step) => { let x = el[step]; while (x && !shown(x)) x = x[step]; return x; };
+  const before = (el) => { for (let x = el; x && x !== document.body; x = x.parentElement) { const p = near(x, 'previousElementSibling'); if (p) return p; } return null; };
+  const gap = (a, b) => (a && b ? b.getBoundingClientRect().top - a.getBoundingClientRect().bottom : null);
+  const BESIDE = 'a[href], button, input, select, textarea, summary, [role="button"], img, picture, svg';
+  const texts = (x) => { const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (w.currentNode.data.trim()) out.push(w.currentNode.parentElement); return out; };
+  const small = (x) => x.matches(PHRASING) || ((x.matches(BESIDE) || x.querySelector(BESIDE)) && texts(x).every((p) => p.closest(BESIDE)));
+  const row = (h) => {
+    for (let b = h; b && b !== document.body; b = b.parentElement) {
+      const r = b.getBoundingClientRect(), by = [near(b, 'previousElementSibling'), near(b, 'nextElementSibling')].filter((x) => x && Math.min(r.bottom, x.getBoundingClientRect().bottom) - Math.max(r.top, x.getBoundingClientRect().top) > 1);
+      if (!by.length) return b;
+      if (!by.every(small)) return null;
+    }
+    return null;
+  };
+  const headings = [...document.querySelectorAll(HEADING)].filter(shown).flatMap((h) => {
+    const box = row(h); if (!box) return [];
+    let own = near(box, 'nextElementSibling');
+    for (let x = box.parentElement; !own && x && x.matches('header, hgroup'); x = x.parentElement) own = near(x, 'nextElementSibling');
+    const prev = before(box);
+    if (!own || !prev || own.matches(HEADING) || (own.firstElementChild && own.firstElementChild.matches(HEADING)) || prev.matches(HEADING + ', img, picture, svg, video')) return [];
+    const above = gap(prev, box), below = gap(box, own), kicker = gap(before(prev), prev);
+    if (above < 0 || below < 0 || (box.previousElementSibling === prev && (kicker === null || kicker > above))) return [];
+    return [{ name: h.textContent.trim(), above: Math.round(above), below: Math.round(below) }];
+  });
+  return { groups, tablists, menus, bars, headings };
+}
+
+/* Which boxes stand side by side, kept in the page before it narrows; then, narrow, how each pair stands. */
+function besides() {
+  window.__uiCheckBesides = [...document.querySelectorAll('body, body *')].filter((b) => /flex|grid/.test(getComputedStyle(b).display)).flatMap((box) => {
+    const k = [...box.children].filter((c) => c.getClientRects().length && ['static', 'relative'].includes(getComputedStyle(c).position)), out = [];
+    for (let i = 1; i < k.length; i++) {
+      const a = k[i - 1].getBoundingClientRect(), b = k[i].getBoundingClientRect();
+      if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1 && (b.left >= a.right - 1 || a.left >= b.right - 1)) out.push([k[i - 1], k[i]]);
+    }
+    return out;
+  });
+}
+function narrowed() {
+  const name = (el) => el.id || el.getAttribute('aria-label') || el.className || el.textContent.trim().slice(0, 40) || el.tagName.toLowerCase();
+  const pairs = (window.__uiCheckBesides || []).filter((p) => p.every((x) => x.isConnected && x.getClientRects().length)).flatMap(([x, y]) => {
+    const a = x.getBoundingClientRect(), b = y.getBoundingClientRect();
+    const over = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1;
+    return over || b.bottom <= a.top + 1 ? [{ first: name(x), second: name(y), over }] : [];
+  });
+  // (the page scrolls by the root's overflow, or by the body's where the root sets none, https://drafts.csswg.org/css-overflow-3/#overflow-propagation;
+  // hidden or clip, nobody can scroll it: what is cut off there is not judged here)
+  const [root, body] = [document.documentElement, document.body].map((x) => getComputedStyle(x).overflowX), fixed = /^(?:hidden|clip)$/.test(root === 'visible' ? body : root);
+  return { sideways: fixed ? 0 : document.scrollingElement.scrollWidth - document.documentElement.clientWidth, pairs };
 }
 
 /* Each tab chosen in turn, after the settle time: where its tab list sits, and
@@ -97,7 +156,7 @@ async function tabTops(tab, settle) {
       }, l, i, settle);
       if (top === null) break;
       tops.push(top);
-      views.push(await call(tab, survey));
+      views.push(await call(tab, survey, HEADINGS, PHRASING));
     }
     out.push({ name: lists[l].name, tops });
   }
@@ -117,6 +176,12 @@ export function judge(s, tops, L) {
     if (!m.choosable && !m.disabled) f.push(`design-standard rule 5: menu "${m.name}" offers nothing to choose and is not disabled`);
     if (m.hidden) f.push(`design-standard rule 5: menu "${m.name}" hides ${m.hidden} option(s); an option that leads nowhere is disabled, not hidden`);
     if (/^all\b(\s*\(\d+\))?$/i.test(m.first)) f.push(`design-standard rule 12: menu "${m.name}" opens on "${m.first}"; its first option names what "all" covers`);
+  }
+  for (const h of s.headings || []) if (h.below >= h.above)
+    f.push(`design-standard rule 7: heading "${h.name}" stands ${h.below}px from its own text and ${h.above}px from what is above it; it sits nearer to what it introduces`);
+  if (s.narrow) {
+    if (s.narrow.sideways > L.shiftTolerance) f.push(`design-standard rule 19: the page scrolls sideways by ${s.narrow.sideways}px at ${L.phoneWidth}px wide; what stands side by side becomes one column`);
+    for (const p of s.narrow.pairs) f.push(`design-standard rule 19: at ${L.phoneWidth}px wide "${p.second}" ${p.over ? 'lies over' : 'stands above'} "${p.first}", which comes first in the page; columns stack in reading order`);
   }
   for (const { name, tops: t } of tops) {
     const spread = Math.max(...t) - Math.min(...t);
@@ -161,7 +226,14 @@ export async function checkPages(urls, { project, width, shots, allow } = {}) {
         await navigate(tab, url, { until: 'networkIdle' });
         const broke = crashed(tab.trouble, allow);
         if (broke.length) { results.push({ url, error: crashNote(broke, 'while it loaded') }); continue; }
-        const s = await call(tab, survey);
+        const s = await call(tab, survey, HEADINGS, PHRASING);
+        // narrow, then wide again, before a tab is pressed: the page as it opens is what stacks
+        await call(tab, besides);
+        await viewport(tab, L.phoneWidth, L.viewportHeight);
+        await new Promise((r) => setTimeout(r, L.settleMs));
+        s.narrow = await call(tab, narrowed);
+        await viewport(tab, width || L.viewportWidth, L.viewportHeight);
+        await new Promise((r) => setTimeout(r, L.settleMs));
         const { tops, views, skipped } = await tabTops(tab, L.settleMs);
         // Every view a tab shows is judged; a finding met in two views is said once.
         const findings = [...new Set([s, ...views].flatMap((v, i) => judge(v, i ? [] : tops, L)))];

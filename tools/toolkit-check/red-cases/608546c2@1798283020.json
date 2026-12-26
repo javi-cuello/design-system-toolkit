@@ -1,0 +1,7 @@
+{
+ "report": "608546c2",
+ "at": 1798283020,
+ "test": "tools/ui-check/test-check.mjs",
+ "case": "rule 7: a heading as far from its text as from what is above it is found",
+ "red": "2026-12-26"
+}

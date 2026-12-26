@@ -1,6 +1,6 @@
 # Design standard — how an interface the toolkit builds or audits looks, behaves and reads, in a design file and in a built page
 
-**Version 1.8.1** — history in [`changelog/design-standard.md`](changelog/design-standard.md).
+**Version 1.8.2** — history in [`changelog/design-standard.md`](changelog/design-standard.md).
 
 **Scope.** The design of any interface a project or the toolkit itself puts in front of people: a documentation site, a dashboard, a tool, a screen drawn in Figma. Five areas, each owning one kind of decision: **UX** (what and why, across screens), **Interaction** (how it responds, in the moment), **Visual** (how it looks), **Content** (what it says) and **Accessibility** (who it works for). Above them sit the principles every area answers to; below them, **application profiles** say what a kind of product (documentation, dashboards, editorial reading, forms) must specify. A rule applies to a design file and to a built page alike; each says which it can be checked on. Project-agnostic by construction, like `code-standard.md`.
 
@@ -57,7 +57,7 @@ Good UX starts from the task someone came to do, asks for nothing twice, chooses
 
    *Applies to:* built page, and a design file drawn with no design to follow.
 
-   *Reviewed:* `skills/frontend-build/SKILL.md` "**No design file**" — before any page, site or artifact is built with no design to follow; `skills/frontend-build/SKILL.md` "Hold it to the whole of the knowledge" — at its audit.
+   *Checked:* `tools/project-check/test-loop.mjs` "an interface commit with no Knowledge: trailer" — that the commit names the knowledge pages. *Reviewed:* `skills/frontend-build/SKILL.md` "**No design file**" — before any page, site or artifact is built with no design to follow; `skills/frontend-build/SKILL.md` "Hold it to the whole of the knowledge" — at its audit.
 
 15. **A status has one name, one colour role and one icon across the product, listed in the context document.** Where a product shows statuses (a badge, a tag, a row's state), each status is named once, in the product's words, with the colour role and icon it always takes; a screen does not coin a status of its own.
 
@@ -176,11 +176,11 @@ Good visual design makes the most important thing the most visible, groups by pr
 
    *Why:* proximity is how a reader groups things before reading them; a heading as far from its paragraph as from the section above belongs to neither.
 
-   *Evidence:* 2026-10-11, the toolkit's docs site: the AI readiness page set 24px between a section heading and its paragraph, the same as between blocks; the maintainer read the heading as separated from its text. Tightened to the gap a section heading has elsewhere on the site. Supported by [Atlassian spacing](https://atlassian.design/foundations/spacing) (similar items share spacing) and [Carbon spacing](https://carbondesignsystem.com/elements/spacing/overview/). Maintainer-decreed 2026-10-11. **Needs a read.**
+   *Evidence:* 2026-10-11, the toolkit's docs site: the AI readiness page set 24px between a section heading and its paragraph, the same as between blocks; the maintainer read the heading as separated from its text. Tightened to the gap a section heading has elsewhere on the site. Supported by [Atlassian spacing](https://atlassian.design/foundations/spacing) (similar items share spacing) and [Carbon spacing](https://carbondesignsystem.com/elements/spacing/overview/). Maintainer-decreed 2026-10-11.
 
    *Applies to:* design file and built page.
 
-   *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the review of a page layout.
+   *Checked:* `tools/ui-check/test-check.mjs` "rule 7: a heading as far from its text as from what is above it is found" — on a built page, the room above the heading against the room below it, both taken from the row where a button, a count or an icon stands beside it. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — in a design file, and for what the check leaves out: an `h1`, a heading under a picture, under a line that belongs to it or next to another heading, and one with its text beside it.
 
 8. **A fixed set of attributes is columns, not a list in one cell.** When every row can have the same few attributes, each attribute gets its own column with a mark, so the reader scans down a column instead of parsing a sentence in every row.
 
@@ -221,7 +221,7 @@ Good visual design makes the most important thing the most visible, groups by pr
 
     *Applies to:* design file and built page.
 
-    *Reviewed:* `skills/frontend-build/SKILL.md` "Hold it to the whole of the knowledge" — at its audit; no script reads it.
+    *Checked:* `tools/ui-check/test-check.mjs` "rule 19: columns that stack in the wrong order, or one over the other, are found at phone width"; `tools/ui-check/test-check.mjs` "rule 19: a page that scrolls sideways at phone width is found" — on a built page, at the settings' `phoneWidth`; one whose overflow is hidden does not scroll, and what it cuts off is read at the audit. *Reviewed:* `skills/frontend-build/SKILL.md` "Hold it to the whole of the knowledge" — in a design file, at its audit.
 
 ---
 

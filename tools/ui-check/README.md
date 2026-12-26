@@ -9,6 +9,8 @@ node tools/ui-check/check.mjs http://localhost:4321/ --project <label> --shots /
 node tools/ui-check/axe.mjs   http://localhost:4321/ http://localhost:4321/about/
 ```
 
+`check.mjs` opens each page at desktop width, then at the settings' `phoneWidth`, where columns must stack in reading order and nothing scrolls sideways.
+
 Both exit 0 when clean and 1 with findings, each naming the rule it breaks. They exit 2 when a page could not be checked. A page that threw or logged a console error as it loaded counts as not checked: an error boundary logs one. A crash on a tab switch is a finding.
 
 | Option | What it does |

@@ -377,7 +377,8 @@
   /* every combination, as a reference sheet lays them out: headers nested, a dot or a cross a cell, the one chosen ringed */
   /* a margin, not a padding, off the card's edges: a frozen header sticks at the box's inner edge, and cells would show
      through a padding above it */
-  .ce-vgrid__scroll { overflow-x: auto; margin: var(--space-4) var(--space-16) var(--space-16); }
+  /* positioned, so a hidden name in a cell scrolls and is cut with its cell, never widens the page */
+  .ce-vgrid__scroll { position: relative; overflow-x: auto; margin: var(--space-4) var(--space-16) var(--space-16); }
   /* borders kept by each cell (separate, not collapsed): a collapsed border is the table's, and stays put while a frozen
      header moves over it */
   /* as wide as its cells, never squeezed below them nor stretched to the page's tables' full width: the box scrolls instead */

@@ -46,6 +46,27 @@ const good = write('good.html', `<style>@media (prefers-color-scheme: dark) { bo
 <div role="group" aria-label="Format">${'<button aria-pressed="false">B</button>'.repeat(6)}</div>
 <label>Country <select><option>Spain</option></select></label>
 <fieldset><legend>How did you hear?</legend>${['A','B','C','D','E'].map((x, i) => `<label><input type="radio" name="h"${i ? '' : ' checked'}> ${x}</label>`).join('')}</fieldset>`);
+// Rule 7 (a heading as far from its own text as from the section above) and rule 19 (columns that leave the page, swap or
+// overlap when narrow), each broken on one page and kept on another.
+const GAPS = 'h2, h3, p, ul { margin: 0 } p { line-height: 20px }';
+const far = write('far.html', `<style>${GAPS} h2 { margin: 24px 0 } h3 { margin: 30px 0 12px } .kicker + h2 { margin: 4px 0 12px } .kicker { margin-top: 40px }</style>
+<p>Intro.</p><h2>As far below as above</h2><p>Its text.</p><h3>Near its text</h3><p>Its text.</p><p class="kicker">Kicker</p><h2>Under a kicker</h2><p>Its text.</p><h2>No text of its own</h2><h3 style="margin:24px 0">Straight under it</h3><p>Its text.</p>`);
+const wrapped = write('wrapped.html', `<style>${GAPS} section { margin-top: 16px } header { margin-bottom: 20px }</style><p>Intro.</p><section><header><h2>In a header</h2></header><p>Its text.</p></section>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:24px"><div><h3>Card</h3><p style="margin-top:8px">Text</p></div><div><h3>Card two</h3><p style="margin-top:8px">Text</p></div></div>`);
+const COLS = (id, narrow, style = 'display:flex;gap:16px') => `<style>#${id} { ${style} } #${id} > * { flex: 1; min-height: 40px } @media (max-width: 600px) { ${narrow} }</style><div id="${id}"><div id="${id}-list">List</div><div id="${id}-preview">Preview</div></div>`;
+const narrow = write('narrow.html', COLS('swap', '#swap { flex-direction: column-reverse }') + COLS('over', '#over { display: block } #over-preview { margin-top: -20px }') + COLS('fine', '#fine { flex-direction: column }'));
+const wide = write('wide.html', '<div style="display:flex"><div style="width:400px;flex:none">A</div><div style="width:400px;flex:none">B</div></div>');
+const cut = ['html { overflow-x: hidden }', 'body { overflow-x: hidden }', 'html { overflow-x: clip }', 'html { overflow-x: auto } body { overflow-x: hidden; width: 900px }'].map((css, i) => write(`cut${i}.html`, `<style>${css}</style><div style="display:flex"><div style="width:400px;flex:none">A</div><div style="width:400px;flex:none">B</div></div>`));
+const ROW = (what, below, beside) => `<p>Text before.</p><p>More.</p><div style="display:flex;gap:8px;margin:16px 0 ${below}px"><h2>${what}</h2>${beside}</div><p>Its text.</p>`;
+const rows = write('rows.html', `<style>${GAPS}</style>${ROW('By a button', 60, '<button>Add</button>')}${ROW('By a count', 60, '<span>12</span>')}${ROW('By an icon link', 60, '<div><a href="#"><svg width="16" height="16"></svg></a></div>')}${ROW('Near its text', 8, '<button>Add</button>')}${ROW('Its text beside', 60, '<div><p>Its own text, beside it.</p></div>')}`);
+const [farR, wrappedR, narrowR, wideR, rowsR, ...cutR] = await checkPages([far, wrapped, narrow, wide, rows, ...cut]);
+const of = (r, rule) => (r.findings || [r.error]).filter((x) => x.includes(`rule ${rule}:`));
+ok('rule 7: a heading as far from its text as from what is above it is found; one near its text, one under a kicker, one with no text of its own and one straight under another heading are not', of(farR, 7).length === 1 && /"As far below as above" .*24px.*24px/.test(of(farR, 7)[0]));
+ok('rule 7: a heading in a header is measured to the section above and to the text after its header, and a card beside another is not measured against it', of(wrappedR, 7).length === 1 && /"In a header" .*20px.*16px/.test(of(wrappedR, 7)[0]));
+ok('rule 7: a heading in a row with a button, a count or an icon is measured from the row; one whose own text stands beside it is not', of(rowsR, 7).length === 3 && ['By a button', 'By a count', 'By an icon link'].every((h) => of(rowsR, 7).some((x) => x.includes(`"${h}" stands 60px from its own text and 16px`))), JSON.stringify(rowsR));
+ok('rule 19: a page whose sideways overflow is hidden does not scroll; one whose body alone is, under a root that scrolls, does', cutR.map((r) => of(r, 19).filter((x) => /scrolls sideways/.test(x)).length).join() === '0,0,0,1', JSON.stringify(cutR));
+ok('rule 19: columns that stack in the wrong order, or one over the other, are found at phone width; ones that stack in order are not', of(narrowR, 19).length === 2 && of(narrowR, 19).some((x) => /"swap-preview" .*above "swap-list"/.test(x)) && of(narrowR, 19).some((x) => /"over-preview" .*over "over-list"/.test(x)));
+ok('rule 19: a page that scrolls sideways at phone width is found, with by how much', of(wideR, 19).length === 1 && /sideways by \d+px at 390px/.test(of(wideR, 19)[0]));
 // report e8864f15: a page that threw, or whose error boundary logged, is not checked, never clean
 const threw = write('threw.html', '<script>throw new TypeError("boom on load")</script>');
 const bounded = write('bounded.html', '<script>console.error("The above error occurred in the <Form> component")</script>');
