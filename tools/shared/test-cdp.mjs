@@ -212,6 +212,7 @@ try {
   const dark = await tab.evaluate('matchMedia("(prefers-color-scheme: dark)").matches');
   await media(tab, { 'prefers-color-scheme': 'light' });
   ok('media sets what a media query answers', dark && await tab.evaluate('matchMedia("(prefers-color-scheme: light)").matches'));
+  ok('the browser has a mouse on every machine, so a hover rule is measured', await tab.evaluate('["(hover: hover)", "(any-hover: hover)", "(pointer: fine)"].every((q) => matchMedia(q).matches)'));
 
   await within(10_000, navigate(tab, `${SITE}/shot`), 'navigate shot');
   ok('screenshot without a clip is the viewport', JSON.stringify(pngSize(await screenshot(tab))) === '[375,500]');

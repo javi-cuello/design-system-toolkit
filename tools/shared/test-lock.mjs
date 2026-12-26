@@ -56,17 +56,19 @@ assert.equal(ro.stdout.trim(), 'unlocked', 'it runs');
 assert.match(ro.stderr, /running without it/, 'and says it ran unlocked');
 // two slots: two runs go side by side, a third waits for one of them
 const env2 = { ...env, TOOLKIT_LOCK_SLOTS: '2' };
-const t2 = Date.now();
-const s1 = spawn('node', [LOCK, '--run', 'slot one', '--', 'sleep', '3'], { env: env2 });
-const s2 = spawn('node', [LOCK, '--run', 'slot two', '--', 'sleep', '3'], { env: env2 });
-await until(() => spawnSync('node', [LOCK, '--who'], { env: env2, encoding: 'utf8' }).stdout.startsWith('2 of 2 slots held'));
-const s3 = spawnSync('node', [LOCK, '--run', 'third', '--', 'echo', 'third'], { env: env2, encoding: 'utf8', timeout: 20000 });
-// (timed from before the holders started: neither frees a slot until its 3 s sleep ends, so the third cannot end
-// sooner, however long the machine took to show both slots held; timed from that sight, a loaded land saw <1 s, 2026-12-19)
-assert.ok(Date.now() - t2 >= 3000, 'a third run waits while both slots are held');
-assert.match(s3.stderr, /waiting for slot (one|two)/, 'and names a holder');
-await Promise.all([s1, s2].map((s) => new Promise((r) => (s.exitCode !== null ? r() : s.on('close', r)))));
-assert.ok(Date.now() - t2 < 5500, 'the two ran side by side, not in turn');
+const held = path.join(process.env.TOOLKIT_LOCK_DIR, 'held'); fs.writeFileSync(held, '');
+const holds = (name) => spawn('node', [LOCK, '--run', name, '--', 'sh', '-c', `while [ -e "${held}" ]; do sleep 0.05; done`], { env: env2 });
+const s1 = holds('slot one'), s2 = holds('slot two');
+await until(() => spawnSync('node', [LOCK, '--who'], { env: env2, encoding: 'utf8' }).stdout.startsWith('2 of 2 slots held')); // side by side
+// (the holders keep their slots until the third has said it waits, never for a stated time: with 3 s each, a slow machine
+// started the third as a slot came free, and it had nobody to wait for: CI, 2026-12-26)
+const s3 = spawn('node', [LOCK, '--run', 'third', '--', 'echo', 'third'], { env: env2 });
+let s3Out = '', s3Err = ''; s3.stdout.on('data', (d) => { s3Out += d; }); s3.stderr.on('data', (d) => { s3Err += d; });
+await until(() => /waiting for slot/.test(s3Err));
+const early = s3Out; fs.rmSync(held);
+await Promise.all([s1, s2, s3].map((s) => new Promise((r) => (s.exitCode !== null ? r() : s.on('close', r)))));
+assert.match(s3Err, /waiting for slot (one|two)/, 'a third run waits while both slots are held, and names a holder');
+assert.ok(early === '' && s3Out === 'third\n', `it runs once one is let go: "${early}" then "${s3Out}"`);
 // checks and lands take slot 0 alone: a second waits for the first even with a slot free
 const { hold, release } = await import('./lock.mjs');
 // every slot let go first: a run's lock-holding child can outlive its 'close' by a moment, and a measure that finds

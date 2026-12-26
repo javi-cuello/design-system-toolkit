@@ -50,7 +50,10 @@ const orClosed = (ws, p, what, timeout = 90_000, end = Date.now() + timeout) => 
  */
 const FLAGS = ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', '--mute-audio',
   '--force-color-profile=srgb', '--disable-background-timer-throttling',
-  '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'];
+  '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+  // a mouse, whatever the machine has: with none (a Linux runner), `@media (hover: hover)` is false and no hover rule is
+  // measured (2026-12-26: four suites green on a Mac, red in CI). Blink's own numbers: hover 2, a fine pointer 4
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'];
 
 /*
  * Start a headless browser and return its DevTools `endpoint` and `close`.
