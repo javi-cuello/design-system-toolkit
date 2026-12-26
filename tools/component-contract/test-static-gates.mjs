@@ -41,6 +41,7 @@ const BREAKS = {
   'css:textBoxHeights': layer('  ds-card {\n    block-size: calc(var(--font-size) * var(--line-height));\n  }'),
   'css:anchorResets': layer('  ds-card > a {\n    text-decoration: none;\n  }'),
   'css:cornerShapeSmoothing': layer('  ds-card {\n    corner-shape: squircle;\n  }'),
+  'css:rootInScope': layer('  @scope (ds-card) {\n    :root[data-theme="dark"] .label {\n      color: red;\n    }\n  }'),
 };
 same('every css gate has its case', Object.keys(BREAKS).sort(), Object.keys(CSS_GATES).sort());
 same('each css-lint function said to read no sheet is one css-lint has', Object.keys(NOT_A_SHEET).filter((k) => typeof L[k] !== 'function'), []);

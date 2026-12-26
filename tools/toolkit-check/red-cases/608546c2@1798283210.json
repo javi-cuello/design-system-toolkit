@@ -1,0 +1,7 @@
+{
+ "report": "608546c2",
+ "at": 1798283210,
+ "test": "tools/css-lint/test-lint.mjs",
+ "case": "a project whose sheet reads a state on the document element inside @scope is red",
+ "red": "2026-12-26"
+}

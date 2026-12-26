@@ -262,6 +262,10 @@ if (S.markup) {
   else gate('a hook name reaches only its own', 39, null, 'no `compiled` or `compile`');
 }
 
+// code-standard rule 60, over each compiled sheet: a rule in a scope that reads a state on the document element
+if (S.compiled || S.compile) gate('no document element inside a scope', 60, S.compiled ? L.rootInScope(read(path.join(REPO, S.compiled))).map((s) => `${S.compiled}: ${s}`) : sources.flatMap((f) => L.rootInScope(compile(f)).map((s) => `${rel(f)}: ${s}`)));
+else gate('no document element inside a scope', 60, null, 'no `compiled` or `compile`');
+
 let failed = 0;
 for (const { name, rule, found, note, warned } of results) {
   if (found === null) { console.log(`note  ${name} (code-standard rule ${rule}) not run: ${note}`); continue; }

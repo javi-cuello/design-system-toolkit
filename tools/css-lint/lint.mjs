@@ -15,7 +15,7 @@
 import { cssFamily } from '../tokens/names.mjs';
 import { slug } from '../shared/slug.mjs';
 import { applies } from './media.mjs';
-import { selectorsOf } from '../shared/selectors.mjs';
+import { blank, selectorsOf } from '../shared/selectors.mjs';
 import SETTINGS from '../../standards/audit-settings.json' with { type: 'json' };
 
 /* Comments blanked, newlines kept, so a reported line still points right.
@@ -530,6 +530,22 @@ export const hookCollisions = (css, { layer = 'components' } = {}) => {
   }
   return [...new Set(out)];
 };
+
+/* Code-standard rule 60: inside `@scope` a selector is read from the scope's start down, so one that names the document
+   element matches nothing, even where the scope starts there (measured in Chrome, 2026-12-26). `:scope` or `&` anchors it
+   anywhere, and an argument (`:is(:root *)`) is matched from the document: neither is named. An `:is()` or `:where()` whose
+   every argument ends at the document element stands for it, and is (the same probe, `:is(:root)[data-x] .y`: nothing). */
+export const rootInScope = (css) => parse(css).rules.filter((r) => /@scope\b/.test(r.when)).flatMap(({ selector }) => {
+  const ROOT = /:root\b|(?<![\w.#:-])html\b(?!-)/;
+  let bare = selector.replace(/"[^"]*"|'[^']*'/g, (m) => blank(m)).replace(/\[[^\]]*\]/g, (m) => blank(m));
+  // (from the innermost out; the name in place of its brackets, the length kept, so what is read here is found in the selector)
+  for (let was; was !== bare;) { was = bare; bare = bare.replace(/(:(?:is|where))?\(([^()]*)\)/g, (m, of, args) => (of && args.split(',').every((a) => ROOT.test(a.trim().split(/[\s>+~]+/).pop())) ? ':root'.padEnd(m.length) : blank(m))); }
+  let from = 0;
+  return bare.split(',').flatMap((one) => {
+    const written = selector.slice(from, from + one.length).trim(); from += one.length + 1;
+    return ROOT.test(one) && !/:scope\b|&/.test(written) ? [written] : [];
+  });
+});
 
 /* Code-standard rule 21: a click handler that cancels the browser's navigation lets the
    modified clicks through — cmd, ctrl, shift, alt and the middle button open a

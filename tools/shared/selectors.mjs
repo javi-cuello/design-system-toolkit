@@ -29,3 +29,6 @@ export function selectorsOf() {
   };
   return { split, heavier, weightOf };
 }
+
+/** A stretch of text as spaces, its length kept, so what stands after it is found where it was. */
+export const blank = (s) => ' '.repeat(s.length);

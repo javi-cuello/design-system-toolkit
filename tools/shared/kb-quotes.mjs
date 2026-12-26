@@ -31,6 +31,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { blank } from './selectors.mjs';
 
 // a url may hold one level of balanced brackets: docs/(root)/theming.mdx
 const LINK = /\[((?:[^\][]|\[[^\]]*\])+)\]\((https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\)/g;
@@ -51,7 +52,6 @@ export function normalise(s) {
   return t.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-const blank = (s) => ' '.repeat(s.length);
 
 /** Every quote on the page with its candidate source urls (`urls: []` when none pairs). */
 export function extractQuotes(markdown, { lines: only = null } = {}) {

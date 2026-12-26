@@ -45,6 +45,24 @@ ok('code-standard rule 40: outline: none is named; outline: 0 is not', JSON.stri
 ok('code-standard rule 40: `outline-width: 0` alone is named too (it leaves style auto, which the browser paints at any width); a width that is not zero is not',
   JSON.stringify(L.outlineNone('a { outline-width: 0 }\nb { outline-width: 0px; }\nc\n  outline-width: 0\nd { outline-width: 0.5px }\ne { outline-width: 2px }\nf { --ring-outline-width: 0; --focus-outline: none }')) === '[1,2,4]');
 
+// the project's own run, over its compiled sheet: the gate is red with the selector, and passes once it is anchored
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'css-lint-scope-')), config = path.join(repo, 'styles.config.json');
+  fs.writeFileSync(config, JSON.stringify({ styles: { compiled: 'a.css' } }));
+  const scoped = (selector) => { fs.writeFileSync(path.join(repo, 'a.css'), `@layer c { @scope (body) { ${selector} { color: red } } }`); return spawnSync(process.execPath, [fileURLToPath(new URL('./check.mjs', import.meta.url)), '--config', config], { encoding: 'utf8' }).stdout; };
+  const red = scoped(':root[data-v] .y'), kept = scoped(':root[data-v] :scope .y');
+  ok('a project whose sheet reads a state on the document element inside @scope is red, with the selector; anchored by :scope it is not', /no document element inside a scope[\s\S]*a\.css: :root\[data-v\] \.y/.test(red) && /^ok +no document element inside a scope/m.test(kept));
+  fs.rmSync(repo, { recursive: true, force: true });
+}
+ok('code-standard rule 60: a :root or html selector inside @scope is named, whatever the scope starts at; one outside it, one anchored by :scope or &, and one only inside a function or an attribute are not',
+  JSON.stringify(L.rootInScope('@layer c { @scope (body) to (.dash) { :root[data-v] .y { a: b } .z, html[data-v] > body .z { a: b } @media (x) { html .q { a: b } } } } @scope (:root) { :root .r { a: b } }')) === JSON.stringify([':root[data-v] .y', 'html[data-v] > body .z', 'html .q', ':root .r'])
+  && L.rootInScope(':root[data-v] .y { a: b } @scope (body) { html[data-v] :scope .y { a: b } :root & .y { a: b } .y:is(:root *) { a: b } .y:not(:root[data-z] .y) { a: b } .html, [data-x="html"], my-html { a: b } }').length === 0);
+
+{ const said = (s) => L.rootInScope(`@scope (.c) { ${s} { a: b } }`).length;
+  ok('code-standard rule 60: an :is() or :where() that stands for the document element is named; one that only starts at it, or may be something else, is not',
+    [':is(:root)[data-v] .y', ':where(html) .y', ':is(:root, html) .y', ':where(:is(:root)) .y', ':is(body :root) .y', ':is(:root):has(.y) .y', ':is(:root[data-v="a,b"]) .y'].every((s) => said(s) === 1)
+    && [':is(:root *)', ':is(:root .y)', ':not(:root) .y', ':is(.a, :root) .y', ':scope :is(:root)', ':is(.html) .y', '.y:is(:root > .y)'].every((s) => said(s) === 0)); }
+
 ok('code-standard rule 48: a component that un-underlines is named', JSON.stringify(L.anchorResets('@layer c { .ds-a { color: inherit; text-decoration: none } .ds-a__b { a: b } }')) === '[".ds-a"]');
 
 const brace = ['@layer c {', '  .a {', '    width: 3px; /* here */', '    /* above, and the run under it */', '    height: 4px;', '    margin: 5px;', '', '    padding: 5px;',

@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.50.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.50.1** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -20,9 +20,9 @@
 
    *Why:* everything downstream — assistive technology, reader modes, search, the no-script path, the parity check — reads the document, not the rendering. A page whose meaning lives in its CSS has no meaning anywhere else.
 
-   *Evidence:* one project's plain pages rendered worse than browser defaults because the reset flattened headings (`h1–h6 { font: inherit }`, correct for components) and nothing restored a scale for content pages — the markup was right and still unreadable, which is the one failure this rule cannot catch alone; rule 7 is its other half. **Needs a read**, though a smoke test can assert the `h1` count and heading order.
+   *Evidence:* one project's plain pages rendered worse than browser defaults because the reset flattened headings (`h1–h6 { font: inherit }`, correct for components) and nothing restored a scale for content pages — the markup was right and still unreadable, which is the one failure this rule cannot catch alone; rule 7 is its other half.
 
-   *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the independent review of the change that touches it (the closing pass, `bin/closing`).
+   *Checked:* `tools/parity/test-pages.mjs` "a heading jump"; `tools/parity/test-pages.mjs` "an h1 outside main"; `tools/parity/test-pages.mjs` "an unnamed section" — on every page a project's parity run opens. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — lists as lists, `dl`, `details` and a wrapper no layout needs, at the independent review of the change that touches it (the closing pass, `bin/closing`).
 
 2. **DOM order is reading order.** A visual reorder (grid areas, `order`, absolute positioning) never changes the order a screen reader or the tab key meets content in. If the visual order must differ, the source is arranged for the reader and the stylesheet moves things.
 
@@ -147,9 +147,9 @@
 
     *Why:* nothing reports it. The selector is valid, the cascade has no complaint, the attribute really is set, and the only symptom is a control that does nothing. It cost four rounds of "the tab still doesn't work" before the scope was even suspected, because every obvious thing — the script, the attribute, the layer order, the source order of the two rules — checked out.
 
-    *Evidence:* the docs site's Text styles page shipped a Preview/Table toggle whose three rules sat in `@layer components`, inside `@scope (body) to (.dash)`, keyed on `:root[data-type-view]`. The script ran, the buttons took `aria-pressed`, the choice was remembered across reloads, and the view never changed. The sibling colour toggle worked only because its rules happen to live in a `@layer layout` block outside the scope — which is not a thing either file said. Fixed by moving the state onto the group being switched, so the selector became local and the question could not arise again; the same change collapsed three copies of one toggle into one component. **A checker could catch the narrow form** — a `:root` or `html` selector inside a `@scope` block whose root is not `:root` — and that is worth writing when a second instance appears, not before. **Needs a read** until then.
+    *Evidence:* the docs site's Text styles page shipped a Preview/Table toggle whose three rules sat in `@layer components`, inside `@scope (body) to (.dash)`, keyed on `:root[data-type-view]`. The script ran, the buttons took `aria-pressed`, the choice was remembered across reloads, and the view never changed. The sibling colour toggle worked only because its rules happen to live in a `@layer layout` block outside the scope — which is not a thing either file said. Fixed by moving the state onto the group being switched, so the selector became local and the question could not arise again; the same change collapsed three copies of one toggle into one component. A scope that starts at `:root` matches no plain `:root` selector either (read in Chrome, 2026-12-26): only `:scope`, `&` or a selector anchored by one reaches it.
 
-   *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the independent review of the change that touches it (the closing pass, `bin/closing`).
+   *Checked:* `tools/css-lint/test-lint.mjs` "code-standard rule 60: a :root or html selector inside @scope is named".
 
 ## Web components
 

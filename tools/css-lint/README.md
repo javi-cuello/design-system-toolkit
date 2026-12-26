@@ -1,14 +1,14 @@
 # CSS lint
 
-The rules of [code-standard](../../standards/code-standard.md) that a script can read in a project's source, without rendering a page. Each gate below holds one rule.
+The rules of [code-standard](../../standards/code-standard.md) that a script can read in a project's source, unrendered.
 
-The gates on sheets are in `lint.mjs`. Those on components are in `components.mjs`, read off each file's syntax tree. Whether a media query holds under reduced motion is read by `media.mjs`. The static gates of [component-contract](../component-contract/README.md) ask it too.
+The gates on sheets are in `lint.mjs`. Those on components are in `components.mjs`, read off each file's syntax tree. `media.mjs` reads whether a media query holds under reduced motion. The static gates of [component-contract](../component-contract/README.md) ask it too.
 
-`check.mjs` runs the gates over a project. The project states only facts, in `styles` in its `snapshot.config.json`. The script's header lists the keys. The `styles` gate of [tools/project-check](../project-check/README.md) calls it:
+`check.mjs` runs the gates over a project. The project states only facts, under `styles` in its `snapshot.config.json`. The script's header lists the keys. The `styles` gate of [tools/project-check](../project-check/README.md) calls it:
 
     node tools/css-lint/check.mjs --repo <dir>
 
-A codebase with no snapshot names its sheets in a file holding only `styles`, read from that file's folder. The toolkit's docs site does so:
+A codebase with no snapshot names its sheets in a file holding only `styles`, read from its folder:
 
     node tools/css-lint/check.mjs --config tools/docs-site/styles.config.json
 
@@ -35,6 +35,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 | a layout container is a component | 11 | no outside rule sets the max width a container component sets |
 | no declaration made to agree with a check | 42 | no height computed as a text's size times its line height |
 | a function never crosses to the client | 43 | no inline function from a server module to a client one |
+| no document element inside a scope | 60 | no `:root` or `html` in a selector inside `@scope`, but one anchored by `:scope` or `&` |
 | an element is defined once | 71 | `customElements.define` whose file never asks `customElements.get` for that very name |
 | a constructor leaves the element alone | 72 | no attribute or child of its own read or written there |
 | a boolean attribute is there or not | 73 | never compared with, or set to, `"true"` or `"false"` |
@@ -48,7 +49,7 @@ A codebase with no snapshot names its sheets in a file holding only `styles`, re
 
 This table is the one list of these gates: other files point here. Code-standard rule 15 needs the rendered page, so `tools/parity/pages.mjs` holds it.
 
-A gate with unnamed inputs prints *not run*, never *ok*. What the source cannot tell only warns. It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a gate).
+A gate without inputs prints *not run*, never *ok*. What the source cannot tell only warns. It exits 1 on any finding (`STYLES_ALL=1` lists every one, not the first 30 a gate).
 
 ## Test
 
@@ -56,4 +57,4 @@ A gate with unnamed inputs prints *not run*, never *ok*. What the source cannot 
 
 It feeds each gate a violation and the shape it must allow; `bin/check` runs it by discovery.
 
-A script's hide (code-standard rule 17) passes under one global `[hidden]` rule that beats every `display` in the sheet. Without one, its lines are listed as not run: the source does not say which element they hide. A control with no name at all is found on the rendered page, by [axe](../ui-check/README.md).
+A script's hide (code-standard rule 17) passes under one global `[hidden]` rule that beats every `display` in the sheet. Without one, its lines are listed as not run: the source does not say which element they hide. A nameless control is found on the rendered page, by [axe](../ui-check/README.md).
