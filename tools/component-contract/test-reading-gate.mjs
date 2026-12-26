@@ -416,7 +416,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   if (process.env.BREAK_BASE === 'unopened' && !head) { console.error('eval.mjs: Error: /p/specs/ax/figma.json does not parse: EMFILE: too many open files, open /p/specs/ax/figma.json'); process.exit(2); }
   // (MADE_BY_BASE: the base reads only contracts its own write.cjs made, which leaves its mark)
   if (process.env.MADE_BY_BASE && !head && !fs.existsSync(path.join(root, 'made-by-base'))) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
-  if (process.env.BREAK_BASE && !head) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
+  if (process.env.BREAK_BASE && !head && (!process.env.BREAK_ONLY || process.argv.includes(process.env.BREAK_ONLY))) { console.error('1 official contract(s) are not what their specs derive now (bx): derive.cjs changed since the store was written'); process.exit(2); }
   const refuse = Object.fromEntries(((head && process.env.REFUSE_HEAD !== undefined ? process.env.REFUSE_HEAD : process.env.REFUSE) || '').split(',').filter((x) => x.includes('=')).map((x) => x.split('=')));
   const said = {};
   for (const [c, k] of Object.entries(refuse)) if (acc[leg] && c in acc[leg]) { said[c] = { kind: k, message: \`\${c}: the mapping says no why\${head ? process.env.REFUSE_WORDS_HEAD || '' : ''}\` }; process.exitCode = 1; }
@@ -1051,6 +1051,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     fs.rmSync(uDir, { recursive: true, force: true });
     ok('a project whose routing does not parse, at the base too, is a skip naming it by alias, never a refusal of the land (report 37cce45b)', unreadGate.status === 77 && new RegExp(`^skip: ${aliasOf('u')}: its own data, which its base cannot read either `, 'm').test(unreadGate.stdout) && !/^refused:/m.test(unreadGate.stdout) && !/^u:/m.test(unreadGate.stdout) && !unreadGate.stdout.includes(uDir), said(unreadGate));
     ok('…and the other project is still judged', new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base`, 'm').test(unreadGate.stdout), said(unreadGate));
+    // (one project judged and another the base's code cannot read: a warning alone let the run end green, and a land's own copies went red on it, 2026-12-26)
+    const wDir = path.join(R, 'w'), wHome = path.join(wDir, 'figma-design-system');
+    fs.mkdirSync(path.join(wHome, 'round-trip'), { recursive: true });
+    fs.writeFileSync(path.join(wHome, 'design-system-context.md'), '# w\n');
+    fs.writeFileSync(path.join(wHome, 'round-trip', 'accepted.json'), JSON.stringify({ browser: { bx: 1 } }));
+    spawnSync('git', ['-C', wDir, 'init', '-q', '-b', 'main']); spawnSync('git', ['-C', wDir, 'add', '.']); spawnSync('git', ['-C', wDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'w']);
+    const warnedOne = gate({ ...bcache('warned-one'), BREAK_BASE: '1', BREAK_ONLY: 'w' });
+    fs.rmSync(wDir, { recursive: true, force: true });
+    ok('a run that judged one project and could not read another is no pass: it ends as a skip that counts the unread and names the run a land makes (report f8ab5f0c)', warnedOne.status === 77 && new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base`, 'm').test(warnedOne.stdout) && new RegExp(`^warn: ${aliasOf('w')}: `, 'm').test(warnedOne.stdout) && /^skip: 1 project\(s\) not judged, warned above: .*trial\.cjs freeze/m.test(warnedOne.stdout), said(warnedOne));
     // (the other side of it: a layout its base reads and this change cannot is this change's, red, never a skip)
     const vDir = path.join(R, 'v'), vHome = path.join(vDir, 'figma-design-system');
     fs.mkdirSync(path.join(vHome, 'round-trip'), { recursive: true });

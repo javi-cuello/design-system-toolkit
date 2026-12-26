@@ -1494,7 +1494,7 @@ async function judgeFrom(base, { repo, say, takes, word, older = null }) {
       if (r.judged || r.slow) word(task.name, !!r.slow);
       if (r.judged && !r.failed && !r.skipped) moved.push(task.name);
       if (r.failed) { if (r.layoutRed) layoutRed = true; else failed = true; }
-      // (a project the base cannot read is warned, neither judged nor a skip: the project's own)
+      // (a project the base cannot read is warned: the project's own; the run then ends as a skip, below)
       if (r.baseBroke) { warned++; return; }
       if (r.skipped || !r.judged) skippedAny = true;
       if (r.browserSkip && task.browserMoved) browserUnjudged.push(task.name);
@@ -1539,6 +1539,8 @@ async function judgeFrom(base, { repo, say, takes, word, older = null }) {
   // (what is owed is not among what is read here: still owed (checkRegistered says it), and this change is judged in the next pass)
   if (older && !tasks.length && !outsideJudged && !skippedAny) return 0;
   if (!judged && !outsideJudged) { say(`skip: no project with accepted self, second or browser readings could be judged here${warned ? ` (${warned} warned above: the base cannot read it)` : ''}`); return 77; }
+  // (never a pass over a project nobody read: a skip is green to the land, and the run's last line says it, report f8ab5f0c)
+  if (warned && !skippedAny) { say(`skip: ${warned} project(s) not judged, warned above: the base cannot read ${warned === 1 ? 'it' : 'them'}; the rest as at the base${process.env.TOOLKIT_JUDGED_ROOT ? '' : '. These are the live folders: a land judges frozen copies, re-derived (node tools/shared/trial.cjs freeze, then bin/check --step s_reading_gate <its folder>)'}`); return 77; }
   if (skippedAny) { say(`skip: not judged, each said above: ${[skippedProjects && `${skippedProjects} project(s) or root(s)`, unjudgedComponents && `${unjudgedComponents} component(s)`, outsideSkipped && `${outsideSkipped} outside librar${outsideSkipped === 1 ? 'y' : 'ies'}`].filter(Boolean).join(' and ')}; the rest as at the base`); return 77; }
   return 0;
 }
