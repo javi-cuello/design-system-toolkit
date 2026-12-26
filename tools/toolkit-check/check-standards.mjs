@@ -34,7 +34,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // STANDARDS_ROOT points the check at another tree, which is how its tests run it.
 const ROOT = process.env.STANDARDS_ROOT || countRoot(REPO);
 const FIX = process.argv.includes("--fix");
-const { fenced, homes } = createRequire(import.meta.url)(join(REPO, "tools/snapshot/projects.cjs"));
+const { fenced, homes, ASKED } = createRequire(import.meta.url)(join(REPO, "tools/snapshot/projects.cjs"));
 const problems = [], healed = [], skipped = [];
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
 const has = (rel) => existsSync(join(ROOT, rel));
@@ -449,8 +449,10 @@ for (const { label, doc } of projectDocs) {
   const ruleOf = (desc) => [...String(desc || "").matchAll(/([a-z]+-standard rule \d+)/g)].map((m) => m[1]);
   // A routed component library with no settings entry is audited by nobody's rules.
   const removed = [], empty = [];
+  // (a setting its library is asked to state itself, answered in the house's words or some of them: an answer, no override and no copy)
+  const answers = (k, v, house) => ASKED.includes(k) && (same(v, house) || (!!v && Array.isArray(v) === Array.isArray(house) && Object.keys(v).length > 0 && Object.entries(v).every(([x, said]) => (Array.isArray(house) ? house.includes(said) : typeof house === "object" && same(said, house[x])))));
   for (const [fk, lib] of Object.entries(settings.libraries || {})) {
-    for (const sec of SECTIONS) for (const [k, v] of Object.entries(lib[sec] || {})) if (defaults[sec] && k in defaults[sec] && !same(v, defaults[sec][k]))
+    for (const sec of SECTIONS) for (const [k, v] of Object.entries(lib[sec] || {})) if (defaults[sec] && k in defaults[sec] && !same(v, defaults[sec][k]) && !answers(k, v, defaults[sec][k]))
       for (const r of ruleOf((keys[sec] || {})[k])) if (!declared.has(r)) owed.set(r, (owed.get(r) || []).concat(`${sec}.${k}`));
     for (const [k, v] of Object.entries(lib.optionOrder || {})) if (defaults.optionOrder && k in defaults.optionOrder && !same(v, defaults.optionOrder[k]))
       for (const r of ruleOf(keys.optionOrder[k] || keys.optionOrder["<axis name>"])) if (!declared.has(r)) owed.set(r, (owed.get(r) || []).concat(`optionOrder.${k}`));
@@ -458,7 +460,7 @@ for (const { label, doc } of projectDocs) {
     for (const k of Object.keys(lib)) if (!(k in keys.library)) problems.push(`${at}: library key ${k} is not in audit-keys`);
     for (const sec of SECTIONS) for (const k of Object.keys(lib[sec] || {})) {
       if (!(k in (keys[sec] || {}))) problems.push(`${at}: ${sec}.${k} is not in audit-keys`);
-      else if (defaults[sec] && k in defaults[sec] && same(lib[sec][k], defaults[sec][k])) removed.push([fk, sec, k, `${at}: ${sec}.${k} restates the house default`]);
+      else if (defaults[sec] && k in defaults[sec] && same(lib[sec][k], defaults[sec][k]) && !answers(k, lib[sec][k], defaults[sec][k])) removed.push([fk, sec, k, `${at}: ${sec}.${k} restates the house default`]);
     }
     for (const k of Object.keys(lib.optionOrder || {})) {
       const house = (defaults.optionOrder || {})[k];

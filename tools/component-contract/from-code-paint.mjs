@@ -10,7 +10,7 @@ import { cssName } from '../tokens/names.mjs';
 import { atProps, glyphKeywordByDesign, keywordFill, iconColour, setsColour, markInherits, insidePlaced, ringRadius, variantDefaults, expand } from './from-code-boxes.mjs';
 import { once, px2, nameBorrowed, sayUntold, borderGradient, strokeProps, lineEdge, keepsRing, browserRing, outlineRules, BROWSER_RING, outlineIsOwn, writtenAs, shadeIn, shadowLayers, shadowsWithPlaces, ringStrokes, blurLayers, filterRead, isolatedBlend, textParts, sharedOnce, withBlurs, booleansOf, visibilityOf, visibleAgrees, codeStyled, shadowLengths, castBound, styleUnsaid, videoPaint, svgStroke, mixRead, mixedPaint } from './from-code-looks.mjs';
 import { axesUnsaid, typeBound, sharesStated, TYPE_VARS } from './from-code-type.mjs';
-import { INSTANCE_CSS, outlineIsRing, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, labelGlyphs, propNames, joinedNames } from './from-code-props.mjs';
+import { INSTANCE_CSS, outlineIsRing, boundText, placedEcho, declaredKeys, labelSlots, slotSaid, declaredLost, labelGlyphs, propNames, joinedNames } from './from-code-props.mjs';
 import { boxFillKept, ownColourIds, ownGlyphColour, markColourInside, modesInside, heldIn, heldOn } from './from-code-marks.mjs';
 import { ownPaddingRead, paddingRead, markOwn, selectorParts, iconHere, markOwnOnly, squareCorner, opacityRead, windingOf, placedOver, boxPadding, joinedPropKeys, booleansAsEnumValues, swapReading, designKeyOf, designSetsColour, dropAround, swapKeyOf, dropOwnGlyph, propSwapped, swappedMark, sameWhen, axisNames } from './from-code-parts.mjs';
 import { instanceWrites, anyWrites, ownImage, drawnShape, asShape, placedHere, paddingCss, wholeShadowStyle, figmaNamesOf, wrapGlyph, withsOf, isToken, zeroTokens, zeroKin, undrawnLayer, stackLikeDesign, stackPaths, seeThroughIn } from './from-code-figma.mjs';
@@ -594,8 +594,9 @@ export function takeDesignNames({
       const kids = (o, id) => Object.entries(o).filter(([, e]) => e.parent === id);
       // a code prop the mapping joins to a design prop of another name takes the design's key, name and values (joinedPropKeys)
       // (self: first the key the code's own label gives each argument its markup renamed: declaredKeys, declared)
+      const labels = L.figmaOf ? (L.figmaOf(name) || {}).props : null;
       if (L.self && L.figmaOf && declaredKeys(fromCode, (L.figmaOf(name) || {}).renamed)) declared.add('prop-keys');
-      joinedPropKeys(fromCode, figmaContract.props, (side.map || {}).props, { notes, add: (k) => A.add('joined-prop', k) });
+      joinedPropKeys(fromCode, figmaContract.props, (side.map || {}).props, { notes, add: (k) => A.add('joined-prop', k), said: labels });
       // a code boolean that is a value of one of the design's enums (a button's Loading, which the design draws as
       // State=Loading): the enum takes the value, and the boolean goes; a combination the design cannot draw (loading
       // while hovered) goes with it. Matched by name, where the code's enum lacks the value and nothing else is named so
@@ -649,6 +650,7 @@ export function takeDesignNames({
           if (sk === k && slotSaid(p, sp)) continue;
           // (once per prop, not per field its rename moves)
           A.add('design-prop-for-words', `props.${sk}`);
+          notes.push(...declaredLost(p, sp, labels, 'design-prop-for-words'));
           if (sk === k) { fromCode.props[k] = { ...sp, code: p.code, ...(p.required && { required: true }) }; continue; }
           delete fromCode.props[k];
           fromCode.props[sk] = { ...sp, code: p.code, ...(p.required && { required: true }) };
@@ -657,8 +659,9 @@ export function takeDesignNames({
           continue;
         }
         delete fromCode.props[k];
-        fromCode.props[fk] = { type: 'string', code: p.code, default: fp.default };
+        fromCode.props[fk] = { type: 'string', code: p.code, default: fp.default, ...(p.required && { required: true }) };
         A.add('design-prop-for-words', `props.${fk}`);
+        notes.push(...declaredLost(p, fromCode.props[fk], labels, 'design-prop-for-words'));
         const swap = (x) => JSON.parse(JSON.stringify(x).split(`"{${k}}"`).join(`"{${fk}}"`));
         fromCode.anatomy = swap(fromCode.anatomy); fromCode.variants = swap(fromCode.variants);
       }

@@ -532,6 +532,16 @@ export function labelSlots(props, said = {}) {
   }
   return named;
 }
+/* What the code's module says of a prop (`p` as read, `said` its label's props by argument) that the design's own by an
+   assist (`took`, the prop the reading goes on with; `rule`) says otherwise, a line each, for the reading's notes: a
+   declared reading is never lost in silence. A text's name is none lost where the assist leaves it unnamed, as propNames
+   gives it the label's after. Tested by test-from-code-run.mjs. */
+export function declaredLost(p, took, said, rule) {
+  const label = p.code && Object.hasOwn(said || {}, p.code) ? said[p.code] : null, name = typeof label === 'string' ? label : (label || {}).slot;
+  const was = { figma: name, ...(label && typeof label === 'object' && Object.fromEntries(SLOT_SAID.map((f) => [f, label[f]]))) };
+  return Object.entries(was).filter(([f, v]) => v !== undefined && JSON.stringify(v) !== JSON.stringify(took[f]) && !(f === 'figma' && typeof label === 'string' && took.figma === undefined))
+    .map(([f, v]) => `${p.code}: the code's module says its ${f === 'figma' ? 'design name' : f} is ${JSON.stringify(v)}, and the reading takes the design's, ${took[f] === undefined ? 'which says none' : JSON.stringify(took[f])} (${rule})`);
+}
 /* Whether a read slot holds every field of the design's slot `sp` but the code prop the reading keeps (labelSlots'). */
 export const slotSaid = (p, sp) => Object.entries(sp).every(([f, v]) => f === 'code' || JSON.stringify(p[f]) === JSON.stringify(v));
 

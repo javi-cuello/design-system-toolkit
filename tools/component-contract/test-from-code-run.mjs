@@ -28,6 +28,30 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
   const read = (kind) => run.placedPropsOf({ A: assistsOf(), C: { forwarded: new Map() }, L: { carriedAttr: (k) => k.toLowerCase() }, official: new Map([['item', item]]), props: {}, raw: [], figmaContract: null, swapSpelling: spell })('i', { slug: 'item', attrs: { rulekind: kind }, glyphs: [], layerGlyphs: [] }).w['Rule kind'];
   ok('a hidden layer\'s swap, carried on its element by the component\'s name, is read as the design spells it, as a drawn one is; a name the library does not hold stands as written', read('Rules/Flat/Inset') === 'Flat/Inset' && read('Flat/Inset') === 'Flat/Inset' && read('Elsewhere/Dot') === 'Elsewhere/Dot', [read('Rules/Flat/Inset'), read('Elsewhere/Dot')]); }
 
+// Report: 1c0af3e0 — an assist on a prop was excused by its mark alone, and a declared reading an assist took over went unsaid
+{ const B = await import('./from-code.mjs'), { takeDesignNames } = await import('./from-code-paint.mjs'), proofs = B.assistProofs || (() => ({})), pageOf = B.codeProps || (() => new Map());
+  const read = () => ({ props: { checked: { type: 'boolean', default: false, code: 'checked' }, busy: { type: 'boolean', default: false, code: 'busy' }, status: { type: 'string', code: 'status' }, showStatus: { type: 'boolean', default: true, code: 'status' }, body: { type: 'slot', code: 'body' } },
+    anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root', content: '{status}' }, inner: { kind: 'slot', parent: 'root', content: '{body}' } },
+    variants: [{ when: { checked: true }, set: { 'root.radius': 4 } }, { when: { showStatus: false }, remove: ['label'] }, { when: { busy: false, checked: true }, set: { 'root.gap': 2 } }] });
+  const args = { checked: { type: 'boolean' }, busy: { control: 'boolean' }, status: { type: 'string' }, body: {} }, now = { selected: { code: 'checked' }, loading: { code: 'busy' }, showStatus: { code: 'status' }, words: { code: 'body' } };
+  const marks = { 'joined-prop': ['props.selected', 'props.loading'], 'empty-shows': ['props.showStatus', 'props.gone.type'], 'design-prop-for-words': ['props.words'], 'design-swaps': ['props.other'] };
+  const said = proofs(marks, now, pageOf(read(), args)), kinds = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).map(([k, l]) => [k, l.map((x) => x.from).join()])));
+  ok('what proves an assist on a prop is kept beside it: the code\'s declaration, what the page draws otherwise with it off its default, and where its words are drawn; none found is said as none',
+    kinds(said) === '{"props.gone":"","props.loading":"code","props.selected":"code,moves","props.showStatus":"code,moves,words","props.words":"code,words"}' && JSON.stringify(said['props.selected'][1]) === '{"from":"moves","prop":"checked","parts":["root"]}', JSON.stringify(said));
+  ok('…with no declaration where the host does not say the code\'s props (a mapping\'s `controls`): only what the page draws', kinds(proofs(marks, now, pageOf(read(), null))) === '{"props.gone":"","props.loading":"","props.selected":"moves","props.showStatus":"moves,words","props.words":"words"}', '');
+  // (planted: a module's label says one thing of an argument and the design another)
+  const take = (fromCode, design, labels, map = {}) => { const A = assistsOf(), notes = []; takeDesignNames({ name: 'x', L: { governed: true, self: true, m: {}, value: String, figmaOf: () => ({ props: labels }) }, official: new Map(), settings: {}, figmaContract: design, contracts: [], ownIcon: new Set(), boxKept: new Set(), boxGone: new Set(), inherited: new Set(), A, notes, keyOfPlaced: {}, keyFromCode: {}, declared: new Set(), base: { drawn: {} }, fromCode, compare: [], side: { map: { props: map } } }); return { notes, by: A.out(), props: fromCode.props }; };
+  const root = { root: { kind: 'container' } }, slotted = (key, kind = 'slot') => ({ component: 'X', props: { [key]: kind === 'slot' ? { type: 'slot', figma: 'Content', settings: { minChildren: 2 } } : { type: 'string', figma: 'Label', default: 'Go' } }, anatomy: { ...root, box: { kind, parent: 'root', content: `{${key}}` } }, variants: [] });
+  const code = (kind = 'slot') => ({ component: 'X', props: { body: { type: 'slot', code: 'body', required: true } }, anatomy: { ...root, box: { kind, parent: 'root', content: '{body}' } }, variants: [] });
+  const lost = (r, rule, ...words) => r.by[rule] && r.notes.filter((x) => x.includes(rule) && words.every((w) => x.includes(w))).length === 1;
+  const other = take(code(), slotted('body'), { body: { slot: 'Content', settings: { minChildren: 1 } } }), named = take(code(), slotted('content'), { body: { slot: 'Body' } }), text = take(code('text'), slotted('label', 'text'), { body: { slot: 'Body' } });
+  const flag = take({ component: 'X', props: { on: { type: 'boolean', default: false, code: 'on' } }, anatomy: { ...root }, variants: [] }, { component: 'X', props: { selected: { type: 'boolean', default: false, figma: 'Selected' } }, anatomy: { ...root }, variants: [] }, { on: 'Checked' }, { selected: { arg: 'on', values: { true: true, false: false } } });
+  ok('a reading the module declares and an assist takes over is said, with both: a slot\'s settings, a slot\'s name, a text\'s, a joined prop\'s',
+    lost(other, 'design-prop-for-words', 'settings', '"minChildren":1', '"minChildren":2') && lost(named, 'design-prop-for-words', '"Body"', '"Content"') && lost(text, 'design-prop-for-words', '"Body"') && lost(flag, 'joined-prop', '"Checked"', '"Selected"'), JSON.stringify([other, named, text, flag]));
+  ok('…a text keeps that the code requires it, as a slot does', text.props.label.required === true && named.props.content.required === true, JSON.stringify([text.props, named.props]));
+  const same = take(code(), slotted('content'), { body: { slot: 'Content' } }), later = take({ ...code('text'), props: { body: { type: 'string', code: 'body' } } }, slotted('label', 'text'), { body: 'Text' });
+  ok('…and nothing where the two agree, or the module\'s name is the one the reading ends with', same.by['design-prop-for-words'] && !same.notes.length && later.props.label.figma === 'Text' && !later.notes.length, JSON.stringify([same, later])); }
+
 // Report: d701cae8 — an element's direction was asked again at each value read of it, 440 commands for 12 answers
 { const asked = [], given = [];
   // (the page: #row runs right to left, #root left to right)
@@ -138,13 +162,14 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
         channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
           emit: (e, d) => { if (e === 'updateStoryArgs') args = { ...args, ...d.updatedArgs }; else if (e !== 'forceRemount') return; if (pending && e === 'forceRemount') return location.reload(); pending = true; setTimeout(() => { (e === 'forceRemount' ? mount : draw)(); (on.storyRendered || []).forEach((f) => f()); setTimeout(() => { pending = false; }, 50); }, 5); } } };
     </script></body></html>`;
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mounted-')), tree = (name) => ({ name, type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] });
     // (the CLI holds the measuring lock: one of this case's own, never the real one)
     const locks = path.join(home, 'locks'); fs.mkdirSync(locks);
     // one component read from its story: `names` its props; its contract, and how many pages the reading opened
     const readStory = async (label, names, design = { props: {}, variants: [] }) => {
       const types = Object.fromEntries(names.map((k) => [k, ENUMS[k] ? { options: ENUMS[k], control: { type: 'select' }, table: k === 'edge' ? {} : { defaultValue: { summary: ENUMS[k][0] } }, type: { name: 'enum' } } : { control: { type: 'boolean' }, table: { defaultValue: { summary: 'false' } }, type: { name: 'boolean' } }]));
       let pages = 0;
+      const drawnAs = design.axes ? Object.entries(design.axes).flatMap(([k, v]) => Object.keys(v).map((o) => `${k}=${o}`)) : ['Box'];
       const site = createServer((q, r) => { if (q.url.startsWith('/iframe.html')) pages++; r.setHeader('content-type', 'text/html'); r.end(q.url.startsWith('/iframe.html') ? story(types) : ''); });
       await new Promise((res) => site.listen(0, '127.0.0.1', res));
       const repo = path.join(home, label), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
@@ -154,12 +179,12 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
         put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
         put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
         put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# ${label}\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P' } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-        put(path.join(repo, 'parts', 'box', 'parity.mjs'), "export const parity = { storyId: 's', root: '.box', variants: { Box: {} } };\nexport default parity;\n");
+        put(path.join(repo, 'parts', 'box', 'parity.mjs'), "export const parity = { storyId: 's', root: '.box', " + (design.axes ? 'axes: ' + JSON.stringify(design.axes) : 'variants: { Box: {} }') + " };\nexport default parity;\n");
         put(path.join(comps, 'box', 'contract.json'), { contract: 1, component: 'Box', props: design.props, anatomy: { root: { kind: 'container', width: design.width || 40, height: 20, background: '#010203' } }, variants: design.variants });
-        put(path.join(comps, 'box', 'figma.json'), { name: 'Box', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'Box', type: 'COMPONENT', w: 40, h: 20, sizing: 'FIXED/FIXED', children: [] }] });
+        put(path.join(comps, 'box', 'figma.json'), { name: 'Box', id: '1:1', page: 'P', description: '', props: Object.fromEntries(Object.entries(design.axes || {}).map(([k, v]) => [k, { type: 'VARIANT', default: Object.keys(v)[0], options: Object.keys(v) }])), key: 'k1', default: tree(drawnAs[0]), variants: drawnAs.map(tree) });
         const r = await new Promise((res) => { const p = spawn(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', label, 'box'], { env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: locks } }); let err = ''; p.stderr.on('data', (d) => { err += d; }); p.stdout.on('data', (d) => { err += d; }); p.on('close', (status) => res({ status, err })); });
         const find = (d) => fs.existsSync(d) ? fs.readdirSync(d, { recursive: true }).filter((f) => /from-code[\\/]box\.json$/.test(f)).map((f) => path.join(d, f))[0] : null, out = find(path.join(repo, 'figma-design-system'));
-        return { pages, why: r.err.slice(-1500), ...(out && { contract: JSON.parse(fs.readFileSync(out, 'utf8')).contract }) };
+        return { pages, why: r.err.slice(-1500), ...(out && (({ contract, assisted, stated }) => ({ contract, assisted, stated }))(JSON.parse(fs.readFileSync(out, 'utf8')))) };
       } finally { site.close(); }
     };
     try {
@@ -188,6 +213,10 @@ const ok = (what, cond, more = '') => { n++; if (!cond) failed++; console.log(`$
       // (short review of 2026-12-23: the room one value was read in stayed on the page for the next, whose design states none)
       const room = await readStory('room', ['size', 'late'], { width: 'hug', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm' }, late: { type: 'boolean', default: false } }, variants: [{ when: { size: 'lg' }, set: { 'root.width': 404 } }] });
       ok('the width one value is read in is gone from the page before the next one mounts', !!room.contract && of(room, 'size').length === 1 && !of(room, 'late').length, JSON.stringify([(room.contract || {}).variants, room.why]));
+      // (report 1c0af3e0, end to end: a story's `open` the mapping joins to the design's Selected)
+      const joined = await readStory('joined', ['open', 'size'], { props: { selected: { type: 'boolean', default: false, axis: true, figma: 'Selected' } }, variants: [{ when: { selected: true }, set: { 'root.height': 80 } }],
+        axes: { Selected: { False: {}, True: { open: true } } } });
+      ok('a prop the mapping joins to the design\'s keeps what proves it: the story declares it, and the page draws it otherwise', JSON.stringify([(joined.assisted || {})['joined-prop'], (joined.stated || {})['props.selected']]) === '[["props.selected"],[{"from":"code","prop":"open"},{"from":"moves","prop":"open","parts":["root"]}]]', JSON.stringify([joined.assisted, joined.stated, joined.contract, joined.why]));
       // what it costs: no page more, each value mounted anew on the one it is open on
       const [plain, quiet] = [await readStory('plain', ['size']), await readStory('quiet', ['tag'])];
       ok('…on the page the story is open on, no reload for a value', quiet.pages === plain.pages, JSON.stringify([plain.pages, quiet.pages, got.pages]));

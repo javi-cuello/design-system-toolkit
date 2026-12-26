@@ -7,7 +7,7 @@
   ],
   "recount": {
    "from": 73,
-   "to": 78,
+   "to": 79,
    "was": {
     "atlassian": 96.6,
     "carbon": 100,
@@ -16,13 +16,13 @@
     "p-e8ec34ce": 100
    },
    "now": {
-    "atlassian": 96.6,
-    "carbon": 96.6,
+    "atlassian": 100,
+    "carbon": 100,
     "material3": 96.6,
     "p-e812d57e": 100,
-    "p-e8ec34ce": 96.2
+    "p-e8ec34ce": 98.1
    },
-   "readWith": "p-e812d57e (31 of 31) and p-e8ec34ce (51 of 53), over the components each has accepted: read on copies, their contracts and tokens built again by the code counted and the audit settings of report 66bddea2 on; neither is live in the projects, whose own folders read less until they are"
+   "readWith": "2026-12-26, strictly the same of the components counted: atlassian 30 of 30, carbon 30 of 30, material3 29 of 30, p-e812d57e 31 of 31, p-e8ec34ce 52 of 53 (these two over the components each has accepted); on copies, their contracts and tokens built again by the code counted. material3 is read at the code landed with this record; the other four one change to the writer before it, which writes each of their components the same, byte for byte, in web components, React and snippets"
   },
   "criteria": [
    {
@@ -304,7 +304,7 @@
   ],
   "recount": {
    "from": 73,
-   "to": 78,
+   "to": 79,
    "was": {
     "atlassian": 96.6,
     "carbon": 100,
@@ -313,13 +313,13 @@
     "p-e8ec34ce": 100
    },
    "now": {
-    "atlassian": 96.6,
-    "carbon": 96.6,
+    "atlassian": 100,
+    "carbon": 100,
     "material3": 96.6,
     "p-e812d57e": 100,
-    "p-e8ec34ce": 96.2
+    "p-e8ec34ce": 98.1
    },
-   "readWith": "p-e812d57e (31 of 31) and p-e8ec34ce (51 of 53), over the components each has accepted: read on copies, their contracts and tokens built again by the code counted and the audit settings of report 66bddea2 on; neither is live in the projects, whose own folders read less until they are"
+   "readWith": "2026-12-26, strictly the same of the components counted: atlassian 30 of 30, carbon 30 of 30, material3 29 of 30, p-e812d57e 31 of 31, p-e8ec34ce 52 of 53 (these two over the components each has accepted); on copies, their contracts and tokens built again by the code counted. material3 is read at the code landed with this record; the other four one change to the writer before it, which writes each of their components the same, byte for byte, in web components, React and snippets"
   },
   "criteria": [
    {

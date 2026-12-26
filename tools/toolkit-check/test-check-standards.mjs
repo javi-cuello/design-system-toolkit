@@ -296,6 +296,14 @@ ok("a project restating an interface default is refused", /interface\.maxSegment
 ok("…and an unregistered interface key", /interface\.typo is not in audit-keys/.test(uiOut));
 d = tree({ settings: UI, scanner: "const a = L.maxSegments;", project: fence("audit-settings", { interface: { maxSegments: 6 }, libraries: { K: { name: "Lib", tokens: { semantic: "S" } } } }) });
 ok("…and one that differs owes its Overrides line", /interface\.maxSegments differs from the house default/.test(run(d).stdout));
+// 2026-12-26: to-code asks a library for these in its own words, and a line that said them was refused as the house's again: S3's exit could not be met.
+const HOUSE = { disabledAxis: "Disabled", busyStates: ["Loading", "Busy"], pseudoClasses: { Hover: ":hover", Focus: ":focus-visible" }, sizeAxis: "Size" };
+const ASKS = { ...SETTINGS, "audit-defaults": { ...SETTINGS["audit-defaults"], variants: HOUSE }, "audit-keys": { ...SETTINGS["audit-keys"], library: { ...SETTINGS["audit-keys"].library, variants: "x" }, variants: { disabledAxis: "x", busyStates: "busy (figma-standard rule 1)", pseudoClasses: "drawn (figma-standard rule 1)", sizeAxis: "x" } } };
+const said = (variants) => run(tree({ settings: ASKS, scanner: "f(L.stateAxis, L.disabledAxis, L.busyStates, L.pseudoClasses, L.sizeAxis);", project: fence("audit-settings", { libraries: { K: { name: "Lib", variants } } }) })).stdout;
+const own = said({ disabledAxis: "Disabled", busyStates: ["Loading"], pseudoClasses: HOUSE.pseudoClasses });
+ok("a setting the contract asks a library to state is its answer in the house's words, all or some of them", !/restates the house default|differs from the house default/.test(own), own);
+ok("…any other setting that says the house's value is still refused", /variants\.sizeAxis restates the house default/.test(said({ sizeAxis: "Size" })));
+ok("…and one of those that says what the house does not still owes its Overrides line", /variants\.busyStates differs from the house default/.test(said({ busyStates: ["Loading", "Waiting"] })) && /variants\.pseudoClasses differs from the house default/.test(said({ pseudoClasses: { Hover: ":active" } })) && /variants\.busyStates differs/.test(said({ busyStates: [] })) && /variants\.busyStates differs/.test(said({ busyStates: { a: "Loading" } })));
 // 2026-10-11: a knowledge page links only public URLs and paths that resolve in the repo (toolkit-standard §D 21).
 d = tree({ files: { "knowledge/ui/a.md": "# A\n\nSee [b](b.md#the-x), [bad anchor](b.md#nope), [c](../../standards/missing.md), [mine](/Users/me/notes.md) and [web](https://example.com).\n", "knowledge/ui/b.md": "# B\n\n## The X\n" } });
 const kOut = run(d).stdout;

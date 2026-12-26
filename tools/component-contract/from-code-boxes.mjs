@@ -883,6 +883,34 @@ export function assistsOf() {
   return { add, take, out };
 }
 
+/* What proves each assist that reads a design prop off a code prop (report 1c0af3e0: the rule's mark alone excused a wrong
+   reading): the kinds of fact, of codeProps' (`from`), any one of which bears out what that assist claims. A prop joined
+   by the mapping is one the code declares, or one the page draws otherwise with; a boolean said by a text left empty is
+   one the page draws otherwise with, whatever is declared; words that fill a part are drawn there. */
+export const PROOFS = { 'joined-prop': ['code', 'moves'], 'empty-shows': ['moves'], 'design-prop-for-words': ['words'] };
+/* The place a reading keeps that proof at (its `stated`), for the path an assist is marked at: its prop's; else null. */
+export const proofAt = (at) => (/^props\.[^.]+/.exec(at) || [null])[0];
+/* What is known of each code prop (its `code`) before the design's names are taken: { from: 'code' } where the host says
+   the code declares it (`argTypes`, null where only the mapping lists the props: controlsApi); { from: 'moves', parts }
+   the parts the page draws otherwise where it is off its default; { from: 'words', parts } those its words, or what fills
+   its slot, are drawn in. A map by code prop. Tested by test-from-code-run.mjs. */
+export function codeProps(reading, argTypes) {
+  const out = new Map(), layers = [reading.anatomy || {}, ...(reading.variants || []).map((v) => v.add || {})].flatMap((o) => Object.entries(o)), ids = (l) => [...new Set(l)].sort(byCodePoint);
+  for (const prop of new Set(Object.values(reading.props).map((p) => p.code).filter(Boolean))) {
+    const mine = Object.entries(reading.props).filter(([, p]) => p.code === prop);
+    const off = (v) => mine.some(([k, p]) => k in (v.when || {}) && String(v.when[k]) !== String(p.default));
+    const moves = ids((reading.variants || []).filter(off).flatMap((v) => [...Object.keys(v.set || {}).map((k) => k.split('.')[0]), ...Object.keys(v.add || {}), ...(v.remove || [])]));
+    const words = ids(layers.filter(([, e]) => e && mine.some(([k]) => e.content === `{${k}}`)).map(([id]) => id));
+    out.set(prop, [...(argTypes && Object.hasOwn(argTypes, prop) ? [{ from: 'code', prop }] : []), ...(moves.length ? [{ from: 'moves', prop, parts: moves }] : []), ...(words.length ? [{ from: 'words', prop, parts: words }] : [])]);
+  }
+  return out;
+}
+/* The proof of each prop an assist of PROOFS is marked at (`assisted`, assistsOf's), by its place (proofAt): what
+   codeProps knows of the code prop that prop ended on (`props`), none found said as [], so a reading that looked is told
+   from one taken before any did. Tested by test-from-code-run.mjs. */
+export const assistProofs = (assisted, props, known) => Object.fromEntries([...new Set(Object.keys(PROOFS).flatMap((rule) => (assisted[rule] || []).map(proofAt)).filter(Boolean))].sort(byCodePoint)
+  .map((at) => [at, known.get((props[at.slice('props.'.length)] || {}).code) || []]));
+
 const inPercent = (v) => typeof v === 'string' && new RegExp(`^${NUMBER}%$`).test(v);
 /* The room a contract's root is drawn in, across: its own width, else what its canvas says of the room: a fill came to
    the whole of it, a root in per cent to that share of it (at the two decimals a reading keeps); null where none is said. */

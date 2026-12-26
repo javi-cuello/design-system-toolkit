@@ -90,7 +90,8 @@ export const disabledKey = (c, t = HOUSE) => {
    refused by name. A value the library rules (stateValues) is what its ruling says, never what the house's own list calls
    it: only a busyStates the library states makes it busy, and the two together are a gap (unsaidSettings). The markup and unsaidSettings both read it here. */
 const wordKey = (v) => String(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-const statedIn = (t, key) => (t.stated || []).includes(key);
+// (only of a setting on the one list of those asked for, so what is asked is what check-standards lets a library say)
+const statedIn = (t, key) => { if (!PROJECTS.ASKED.includes(key)) throw new Error(`${key} is asked of a library, and projects.cjs ASKED does not list it`); return (t.stated || []).includes(key); };
 export const busyIn = (c, t = HOUSE) => {
   const b = t.busyStates ?? [];
   if (typeof b !== 'string' && !Array.isArray(b)) throw new Error(`audit-settings variants.busyStates is ${JSON.stringify(b)}: give a list of state names`);

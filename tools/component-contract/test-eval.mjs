@@ -205,8 +205,14 @@ ok('a component measured since the accept is held until accepted; one that came 
       const wave = { at: 'label.textDecorationStyle', library: null, drawn: 'wavy' };
       ok('…one CSS has a property for only with the declaration it came from', store({ plugin: '0.100.0' }, said, wave) === null && store({ plugin: '0.100.0' }, { 'label.textDecorationStyle': css('wavy') }, wave) === 'field-unwalked', null);
       fs.rmSync(root, { recursive: true, force: true }); }
-    ok('…each assist a reading marks has its own kind, on any leg; one no kind names has none',
-      [['design-zero-token', 'zero-token-assisted'], ['empty-shows', 'empty-prop-assisted'], ['joined-prop', 'joined-prop-assisted'], ['design-prop-for-words', 'worded-prop-assisted'], ['design-entry-text', 'entry-text-assisted'], ['made-up', null]].every(([assisted, kind]) => kindOn({ at: 'props.more', assisted }, 'self') === kind), null);
+    // (report 1c0af3e0: an assist on a prop is its kind only with what proves it, kept at the prop: never by its mark alone)
+    const proof = (from, at = 'props.more') => ({ [at]: [{ from, prop: 'more' }] }), RIGHT = [['joined-prop', 'code', 'joined-prop-assisted'], ['joined-prop', 'moves', 'joined-prop-assisted'], ['empty-shows', 'moves', 'empty-prop-assisted'], ['design-prop-for-words', 'words', 'worded-prop-assisted']];
+    ok('…each assist a reading marks has its own kind, on any leg, a prop\'s with what proves it; one no kind names has none',
+      [['design-zero-token', null, 'zero-token-assisted'], ...RIGHT, ['design-entry-text', null, 'entry-text-assisted'], ['made-up', 'code', null]].every(([assisted, from, kind]) => ['self', 'browser'].every((leg) => kindOn({ at: 'props.more', assisted }, leg, from && proof(from)) === kind))
+      && kindOn({ at: 'props.more.default', assisted: 'empty-shows' }, 'browser', proof('moves')) === 'empty-prop-assisted', null);
+    const wrong = RIGHT.flatMap(([assisted, from]) => [null, {}, { 'props.more': [] }, proof(from, 'props.other')].map((s) => [assisted, s])).concat([['empty-shows', proof('code')], ['design-prop-for-words', proof('code')], ['design-prop-for-words', proof('moves')], ['joined-prop', proof('words')]])
+      .map(([assisted, s]) => [assisted, s, kindOn({ at: 'props.more', assisted }, 'browser', s), rowKinds(where, 'gone', [{ at: 'props.more', assisted }], [], 'browser', s)[0]]).filter(([, , a, b]) => a !== null || b !== null);
+    ok('…never by its mark alone: none kept, none found, another prop\'s, or one that proves another assist', !wrong.length, JSON.stringify(wrong));
   }
   // (a part scaled with a box of three such texts, 50 in the design and 48.6 in code: the rounding and a true narrowing read
   // the same where no text of the code was measured, so the row is named and never a gap that is set aside)
@@ -343,6 +349,14 @@ ok('a component measured since the accept is held until accepted; one that came 
     for (const extra of [{ cursor: 'pointer' }, { flexShrink: 3 }]) { const [k, v] = Object.entries(extra)[0], old = at({}, extra), kept = at({ stated: { [`root.${k}`]: [{ from: 'css', value: String(v), computed: String(v) }] } }, extra), none = at({ stated: {} }, extra);
       ok(`a reading with no \`stated\` and a ${k} only the code states is refused as old under a pin; one that keeps it, or keeps none, is judged`, old.rows.length === 1 && /before a reading kept the declaration/.test(old.stale) && kept.rows.length === 1 && !kept.stale && !none.stale, JSON.stringify([old, kept, none])); }
     ok('…and an old reading with no such row stands', !at({}, {}).stale && !at({}, { background: 'C/b' }).stale);
+    // (and one whose assist on a prop says nothing of what proves it: old; one that looked and found none is judged)
+    const marked = ['joined-prop', 'empty-shows', 'design-prop-for-words'].map((rule) => [{ assisted: { [rule]: ['props.a'] } }, { stated: {}, assisted: { [rule]: ['props.a'] } }, { stated: { 'props.a': [] }, assisted: { [rule]: ['props.a.default'] } }].map((more) => /before a reading kept what proves an assist/.test(at(more, {}).stale || '')));
+    ok('a reading that marks an assist on a prop and says nothing of its proof is refused as old under a pin; one that says it found none is judged', JSON.stringify(marked) === JSON.stringify(Array(3).fill([true, true, false])) && !at({ assisted: { 'design-swaps': ['props.a'] } }, {}).stale, JSON.stringify(marked));
+    { const legs = (more) => { for (const l of ['self', 'self2']) { const d = path.join(home, 'round-trip', l, 'from-code'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, ...more, contract: c, asFigma: c })); }
+        const f = path.join(home, 'round-trip', 'taken.json'), was = fs.existsSync(f) ? fs.readFileSync(f) : null; fs.writeFileSync(f, JSON.stringify({ self: { tag: { hash: hashOf(c) } }, second: { tag: { hash: hashOf(c) } } }));
+        const { self, second } = measure(where).legs; if (was) fs.writeFileSync(f, was); else fs.rmSync(f); for (const l of ['self', 'self2']) fs.rmSync(path.join(home, 'round-trip', l), { recursive: true }); return [self.tag.stale || null, second.tag.stale || null]; };
+      const old = legs({ assisted: { 'joined-prop': ['props.a'] } }), kept = legs({ assisted: { 'joined-prop': ['props.a'] }, stated: { 'props.a': [] } });
+      ok('…on the self and second legs too', /before a reading kept what proves an assist/.test(old[0]) && /before a reading kept what proves an assist|its first reading is stale/.test(old[1]) && !kept[0] && !kept[1], JSON.stringify([old, kept])); }
     fs.writeFileSync(path.join(home, 'parity', 'from-code', 'tag.json'), JSON.stringify({ of: hashOf(c), chrome: 158, reader: 'r1', asFigma: c })); }
   { const { readerCode } = await import('./from-code.mjs');
     ok('from-code\'s reader hash covers its import closure less the run gates, and skipping the generators gives the self leg\'s', /^[0-9a-f]{40}$/.test(readerCode()) && readerCode() === readerCode() && readerCode(['to-markup.mjs', 'to-code.mjs']) !== readerCode()); }
@@ -1595,6 +1609,7 @@ ok('a panel\'s accept replaces its own components and keeps every other\'s', JSO
   const { createHash } = await import('node:crypto');
   const today = createHash('sha1').update(definitionSource()).digest('hex');
   ok('DEFINITIONS: today\'s hash is the highest version\'s; a change to the rule adds a version with its hash', DEFINITIONS[DEFINITION_VERSION] === today, `now ${today}: add version ${DEFINITION_VERSION + 1} with this hash`);
+  ok('DEFINITIONS: …and what excuses an assist, its kinds, the proof each asks and how it is asked', ['"joined-prop","joined-prop-assisted"', '"joined-prop":["code","moves"]', '!PROOFS[r.assisted]', 'ASSIST_KINDS.has(r.assisted)'].every((x) => definitionSource().includes(x)));
   ok('DEFINITIONS: every version\'s hash distinct, so a change cannot reuse a version', new Set(Object.values(DEFINITIONS)).size === Object.keys(DEFINITIONS).length);
   ok('DEFINITIONS: the source holds the inputs, the complement, the guess rule, the gaps and the stale rules', ['design-room', 'design-shape', 'function assistClass', 'function gapOf', 'pointer-only-part', 'browserMoved', 'readerMoved', 'drawnMoved'].every((w) => definitionSource().includes(w)));
   const legs = { self: { a: { rows: [], assisted: {} }, b: { rows: [], assisted: { 'text-align': ['t'] } }, c: { rows: [{ at: 'name', library: 'x', drawn: 'y' }], assisted: {} }, d: { rows: [], assisted: {}, stale: 'its inputs changed since' }, e: { skipped: 'not read' } },

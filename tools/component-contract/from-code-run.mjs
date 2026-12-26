@@ -11,7 +11,7 @@ import { ringSettings } from './to-code.mjs';
 import { toParity, hiddenSwap } from './to-markup.mjs';
 import { LINES_CSS, writtenNowrap, linesFromCss, growsDown, autoResizeOf, lengthPx, gridFromSheet, placedModes } from './rules.mjs';
 import { writeReport } from '../shared/output.mjs';
-import { fieldsStated, statedOut, readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
+import { fieldsStated, statedOut, codeProps, assistProofs, readerCode, roomGiven, assistsOf, isSlot, slotMark, drawnAtZero, swappedLayers, rootBelowHost, hostIn, expand, variantDefaults, looseSelector, paintsAsBox, turnOf, laidOutOf, laidOutRect, wordsDrawn, withStated, changedPaths, atProps, showsNothing, drawnByCode } from './from-code-boxes.mjs';
 import { once, librarySettings, tokenTable, namedLayers, layerNames, colouredIn, designCombo, boxSelector, scrollSelector, sayUntold, lengthAt, snappedOffset, flowSelector, mappingArgs, namedBy, designedNames, placeRings, inheritedDisabled, readCleared, colourKept, scratchOf, readInOrder, valuesOffDefault, combinationsToRead, readCombinations } from './from-code-looks.mjs';
 import { firstsStanding, figmaNameIn, booleanProp, slotProp, emptyShows, unsetSlots, onlyInCode, startArgs, emptiedArgs, stateHidden, subjectOf, forcedFocus, modeKeysOf, keepsName, placedAxes, axisDefault, shownRead, swapsRead, propSwaps, asDesignSwaps, dropPlaced, axisSlots } from './from-code-props.mjs';
 import { markGlyph, heldRead } from './from-code-marks.mjs';
@@ -878,6 +878,8 @@ export async function main() {
     // another library's instance the markup drew open, read back as that instance: its component, key and props as the
     // markup says them
     const foreignIds = foreignAsInstance(fromCode);
+    // (what the code and the page say of each code prop, before the design's names are taken: assistProofs)
+    const known = codeProps(fromCode, story.declared ? null : story.argTypes);
     // where a governed mapping gives the design's layers: a slot the code fills with words where the design draws
     // a text is the design's text prop, under its name and with its sample (a slot has no default of its own);
     // an enum with the design's values lists them in the design's order, its own default kept
@@ -946,6 +948,7 @@ export async function main() {
     // (a glyph the project's faces lack, drawn in a face of this machine's: the project's fact, said; the sizes of the text
     // around it are this machine's face's)
     for (const x of RUN.lacking) { const said = `a glyph the project's faces lack, so drawn in this machine's face, and the text around it sized by that face: ${x}`; once(notes, said); }
+    const proofs = assistProofs(A.out(), fromCode.props, known), kept = { ...(!self && statedOut(stated)), ...proofs };
     const report = { at: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...(figmaContract && { of: (await import('./official.mjs')).hashOf(storedOf.get(name)) }), chrome: (await import('../shared/cdp.mjs')).installedChrome(), ...(!L.self && READER && { reader: READER }),
       // (the combinations left unread, as a number: none now, every one the design draws is read; eval.mjs holds any predicted)
       unread: 0, selfCheck: bad.length ? { notRebuilt: bad } : heldOut ? `every render rebuilt, ${heldOut} combination(s) of four props or more among them, each read: ${heldOut - fourLayers} rebuilt by the layers, ${fourLayers} kept as layers of their own, each from one read` : 'every render rebuilt, but fewer than four props vary: nothing was left unread to check the layers against',
@@ -955,7 +958,7 @@ export async function main() {
       a11y: [...a11y.values()],
       // (every field taken from the design, by rule: eval.mjs counts a component holding one the same only as assisted)
       // (and the same with what could not be read, in the one shape a translator counts its gaps in: unstatedOf)
-      ...(!self && { stated: statedOut(stated) }), assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
+      ...((!self || Object.keys(proofs).length) && { stated: kept }), assisted: A.out(), unstated: unstatedOf(fromCode, { notes, gaps: shaped.gaps, assisted: A.out() }), declared: [...declared].sort(), contract: fromCode, asFigma: shaped.contract, ...(ownIcons.length && { ownIcons }),
       // (a compared library's joins as read, the person's exceptions among them; each design prop no join reached, listed and
       // never guessed; and every design value not rendered, by prop: eval.mjs leaves those combinations uncounted)
       ...(figmaContract && !L.governed && joinsOf(figmaContract, (side.map || {}).props, fromCode, L.m || {})), ...(L.built && { built: L.built }) };

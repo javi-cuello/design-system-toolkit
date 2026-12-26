@@ -7,6 +7,7 @@ import { byCodePoint } from '../shared/output.mjs';
 import { variantDefaults, expand } from './from-code-boxes.mjs';
 import { paddingCss } from './from-code-figma.mjs';
 import { autoSized } from './from-code-places.mjs';
+import { declaredLost } from './from-code-props.mjs';
 const req = createRequire(import.meta.url);
 
 /* The selectors of a list, each as written and as its compounds in order (`.a > .b:where([x="1 2"]) .c` → .a,
@@ -412,8 +413,8 @@ export function booleansAsEnumValues(reading, design, axes = null, add = () => {
    self leg's styleOption to Style): it takes the design's key and name, and its values the design's, in the prop and every
    variant's \`when\`; the join is the person's, not a guess. `joins` is the map's props (design key to arg, `{ arg, values }`,
    or for an enum whose values are the same words on both sides the arg alone). Each prop joined is said through `add`, a
-   value the design has no option for through `notes`. Changes `reading` in place. Tested by test-from-code.mjs. */
-export function joinedPropKeys(reading, design, joins = {}, { notes = [], add = () => {} } = {}) {
+   value the design has no option for, and a name the code's module says otherwise (`said`, declaredLost), through `notes`. Changes `reading` in place. Tested by test-from-code.mjs. */
+export function joinedPropKeys(reading, design, joins = {}, { notes = [], add = () => {}, said = null } = {}) {
   for (const [fk, fp] of Object.entries(design)) {
     // (a join the rule found with the design's values as they are is said by its arg alone, external.mjs effectiveProps:
     // an enum's values the same words on both sides; read as those values only where each is spelled exactly as one of
@@ -444,6 +445,7 @@ export function joinedPropKeys(reading, design, joins = {}, { notes = [], add = 
     if (fp.type === 'enum') { np.values = fp.values.filter((v) => cp.values.some((w) => to(w) === v)); np.default = to(cp.default); }
     else if (to(cp.default) !== undefined) np.default = to(cp.default);
     reading.props = Object.fromEntries(Object.entries(reading.props).map(([x, q]) => (x === k ? [fk, np] : [x, q])));
+    notes.push(...declaredLost(cp, np, said, 'joined-prop'));
     // (a borrowing once per prop joined, however many variants its rename moves)
     add(`props.${fk}`);
     for (const v of reading.variants) if (k in v.when) { const w = to(v.when[k]); v.when = Object.fromEntries(Object.entries(v.when).map(([x, y]) => (x === k ? [fk, w === undefined ? y : w] : [x, y]))); }
