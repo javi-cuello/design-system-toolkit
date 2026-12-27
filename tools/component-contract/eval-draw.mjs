@@ -16,7 +16,7 @@ import { hiddenFromPublishing, contractLibrary } from './layers.mjs';
 import { closureOf } from './site.mjs';
 import { accountSpent, ACCOUNT_RC, readTaken, readTimes, noteTaken, noteTimes } from './eval-causes.mjs';
 import { drawingMoved } from './eval-compare.mjs';
-import { figmaInputs, publishedMoved, unseenSince, drawnSetOf } from './eval-today.mjs';
+import { figmaInputs, publishedMoved, scratchNow, unseenSince, drawnSetOf } from './eval-today.mjs';
 import { toolkitCommit } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -214,10 +214,20 @@ const toFigma = (args) => { try { return { out: execFileSync(process.execPath, [
 const UNSEEN = 'not seen by it: a publish of a library whose file the store does not name';
 const NONE_YET = 'no drawing of it recorded'; // why a first drawing is drawn
 
+/* The components Figma never publishes that those asked for place, in this file alone (draw, below), and not asked for
+   themselves: what a run of some components adds to itself, and asks the file about beside them (scratchFor). None where all
+   are asked for (`only` empty). The closure is over the asked and hidden ones, so it never passes through a published one. */
+export function placedParts(where, only, all = contracts(where)) {
+  const held = all.filter((x) => x.contract && (only.includes(x.folder) || hiddenFromPublishing(x.contract.component)));
+  return [...closureOf(contractLibrary(held.map(({ folder, contract }) => [folder, contract])), only)].filter((f) => !only.includes(f) && held.some((x) => x.folder === f));
+}
+/* Whether what a run of `only` would keep still stands in the file it draws into (scratchNow), the private parts it adds
+   to itself (placedParts) asked about with the rest: one not asked about is never kept (draw). */
+export const scratchFor = (where, into, only, how) => scratchNow(where, into, [...only, ...placedParts(where, only)], how);
 /* contract → to-figma → the scratch file → the snapshot's walk and derive → contract, per component: to-figma's own
    --verify reads it back and writes <component>.roundtrip.json beside the contract it was given. The library file's keys
    are looked up once for the run (to-figma --lookup); each step's time is logged and noted (timesFile: the machine's, apart from taken.json and the project's folder). A
-   component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps that reading, unless it is stale, kept no walked drawing, places (at any depth) a component drawn again in this run,
+   component whose contract, inputs (figmaInputs) and file drawn into are its last drawing's keeps that reading, unless it is stale, kept no walked drawing, places (at any depth) a component drawn again in this run or a private part drawn again since it was,
    its set no longer stands in the file drawn into (`scratch`, scratchNow's answer), or a library was published since it was
    drawn, or that is unknown (`published`, publishedNow's answer); the caller reads both once, and each drawing records
    its publishes. A file that could not be read stops the run before anything is drawn, returning 'unread': keeping
@@ -258,25 +268,25 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
   // (a run of some components, --panel or --held-out, draws first the hidden ones they place, transitively: no other file
   // can import one, https://help.figma.com/hc/en-us/articles/360039238193, so it is placed from its own drawing here, and a
   // panel run that drew none placed a 24 px frame where a library's _Label stood, 2026-12-11)
-  // (on the first pass only: the retry of what went unanswered draws its own, the hidden ones drawn already. Never kept
-  // unchanged: a drawing of one made in the library's own file sits on another page, Round trip · _Label, which no
-  // drawing in another file finds)
+  // (on the first pass only: the retry of what went unanswered draws its own, the hidden ones settled already. Each is held
+  // to the same rules as one asked for: one that stands unchanged in this file is placed as it stands, and one last drawn
+  // in the library's own file, on another page, Round trip · _Label, is drawn here, by the file it was drawn into)
   // (reached through an asked or a hidden one alone: a published one between, a Button holding a _Label, is placed from the
   // library with its insides, and its hidden part is never placed from here)
-  const isHidden = (f) => all.some((x) => x.folder === f && x.contract && unpublished(x.contract));
-  // (the closure over the asked and hidden ones alone, so it never passes through a published one; site.mjs's closureOf is
-  // the browser read's own code, left as it is)
-  const passable = Object.fromEntries(Object.entries(lib).filter(([, c]) => only.includes(c.folder) || isHidden(c.folder)));
-  const placedHidden = new Set(only.length && retry ? [...closureOf(passable, only)].filter((f) => !only.includes(f) && isHidden(f)) : []);
-  if (placedHidden.size) { only = [...only, ...placedHidden]; console.log(`added to the run, drawn first: ${[...placedHidden].join(', ')}, the private part(s) the components asked for place (no other file can import one, so each is placed from its drawing here, stamped with its key)`); }
-  // the private parts a component places (through private ones alone, as placedHidden's): one whose own drawing went
+  const placedHidden = retry ? placedParts(where, only, all) : [];
+  if (placedHidden.length) { only = [...only, ...placedHidden]; console.log(`added to the run, before what places them: ${placedHidden.join(', ')}, the private part(s) the components asked for place (no other file can import one, so each is placed from its drawing here, stamped with its key)`); }
+  // the private parts a component places: one whose own drawing went
   // unanswered this pass is drawn again after the rest, so a component placing it is drawn after it too, never before it
   // from a drawing of it that may hold no stamp (a stand-in frame where the part stood: report a8508840's first redraw)
-  const partsOf = (f) => [...closureOf(Object.fromEntries(Object.entries(lib).filter(([, c]) => c.folder === f || isHidden(c.folder))), [f])].filter((g) => g !== f && isHidden(g));
+  const partsOf = (f) => placedParts(where, [f], all);
   // what each drawing is drawn from, taken as the run starts: a reading taken from other ones reads stale (measure)
   const from = figmaInputs(where, only, settings, undefined, { into });
   const taken = readTaken(where.projectDir).figma || {}, drawnAt = readTimes(where.projectDir).figma || {};
   const reading = (folder) => path.join(dir, `${folder}.roundtrip.json`);
+  const walkedSet = (folder) => { try { return drawnSetOf(JSON.parse(fs.readFileSync(reading(folder), 'utf8'))); } catch { return null; } };
+  // (which drawing of each private part a component was placed with, by its set's id: a part drawn again is another set, and
+  // what places it keeps the old one until it is drawn too, in this run or, that one cut short or not asking for it, the next)
+  const placedWith = (folder) => Object.fromEntries(partsOf(folder).map((g) => [g, (walkedSet(g) || {}).id || null]));
   const asked = order.filter(({ folder }) => !only.length || only.includes(folder));
   // which are kept, decided for all before any is drawn: one whose own drawing is unchanged, until a component it places
   // is drawn again, whichever comes first in the order (to a fixed point)
@@ -285,18 +295,18 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
     const t = taken[folder];
     if (redraw) return '--redraw';
     if (!t) return NONE_YET;
-    if (placedHidden.has(folder)) return 'a private part a component asked for places';
-    let back = null; try { back = JSON.parse(fs.readFileSync(reading(folder), 'utf8')); } catch { /* none */ }
     // (by what it would draw and the walk alone: the rest is measured at each report. A reading that kept no walked
     // drawing names no set to look for in the file, so it is never kept. Kept only where the read answered that its set
     // stands: one it was not asked about is drawn again, unless this run's own first pass drew it, after the read)
-    const set = drawnSetOf(back);
+    const set = walkedSet(folder);
     if (t.kept) return 'its last drawing was not finished or not read back';
     if (t.into !== into) return `last drawn into ${t.into ? `another file (${t.into})` : 'a file not recorded'}`;
     if (t.hash !== hashOf(contract)) return 'its contract changed since';
     const moved = drawingMoved(t.drawnFrom, from[folder]);
     if (moved) return moved;
     if (!set) return 'its reading kept no walked drawing';
+    const other = Object.entries(placedWith(folder)).find(([g, id]) => (t.parts || {})[g] !== id);
+    if (other) return `it places ${other[0]}, ${(t.parts || {})[other[0]] ? 'drawn again since' : 'and which drawing of it was not recorded'}`;
     return publishedMoved(t.published, published, { saves: t.saves, into }) || (ownDraw(folder) || (scratch && scratch.why) ? null : !scratch ? 'the file drawn into was not read in this run' : scratch.stands[set.id] === true ? null : scratch.stands[set.id] || `whether it is still in ${into} was not checked`);
   };
   const ownDraw = (f) => !!redrawn && redrawn.has(f), kept = new Set();
@@ -420,7 +430,7 @@ export function draw(where, label, into, only, { retry = true, redraw = false, r
       // (a lookup in the library file that went unanswered is what it was drawn from, so the reading is stale by it;
       // what the lookup did not find is kept beside it: to-figma's own lines)
       const said = (k) => ((d.out.match(new RegExp(`^lookup ${k}: (.*)$`, 'm')) || [])[1]);
-      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, published: Object.keys(publishedAt).length ? publishedAt : null, saves: Object.keys(savesAt).length ? savesAt : null, unfound: said('unfound'), toolkit: toolkitCommit() });
+      noteTaken(where.projectDir, 'figma', folder, contract, false, { drawnFrom: { ...from[folder], ...(said('unanswered') && { lookup: said('unanswered') }) }, into, published: Object.keys(publishedAt).length ? publishedAt : null, saves: Object.keys(savesAt).length ? savesAt : null, unfound: said('unfound'), toolkit: toolkitCommit(), parts: partsOf(folder).length ? placedWith(folder) : null });
       noteTimes(where.projectDir, 'figma', folder, { at: new Date().toISOString(), times: { ...times, ...(runLookup != null && { runLookup }) } });
       if (drawnNow) drawnNow.add(folder);
       if (redrawn) redrawn.add(folder);

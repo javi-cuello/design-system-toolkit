@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { draw } from './eval-draw.mjs';
+import { draw, placedParts, scratchFor } from './eval-draw.mjs';
 import { publishedMoved, publishedNow } from './eval-today.mjs';
 import { drawSettings, packWalked } from './to-figma.mjs';
 import { nodesStand } from './rest-read.mjs';
@@ -31,12 +31,12 @@ try {
     fs.writeFileSync(path.join(where.paths.components, f, 'contract.json'), JSON.stringify({ contract: 1, component, props: {}, anatomy, variants: [] }));
   }
   const file = path.join(R, 'round-trip', 'taken.json'), reading = (f) => path.join(R, 'round-trip', `${f}.roundtrip.json`);
-  let runs = [];
+  let runs = [], turn = ''; // (`turn`: what a set drawn again adds to its id, as Figma gives each drawing its own)
   const fake = (args) => {
     const f = args[args.indexOf('--folder') + 1];
     if (args.includes('--lookup')) { fs.writeFileSync(args[args.indexOf('--lookup') + 1], '{}'); return { ok: true, out: 'keys looked up once\n' }; } // not-shared: a stand-in writing where the code under test asks, a temp folder
     if (args.includes('--run')) { runs.push(f); return { ok: true, out: `${f}: drawn in 1.0s\n` }; }
-    fs.writeFileSync(reading(f), JSON.stringify({ rows: [], combinations: 1, geometry: [], walked: packWalked({ id: `1:${f}`, variants: [{ id: `1:${f}/v` }] }) }));
+    fs.writeFileSync(reading(f), JSON.stringify({ rows: [], combinations: 1, geometry: [], walked: packWalked({ id: `1:${f}${turn}`, variants: [{ id: `1:${f}${turn}/v` }] }) }));
     return { ok: true, out: `${f} as drawn, against the library's own: the same over 1 combination(s), geometry the same\n` };
   };
   const go = ({ only = ['tag'], into = 'F', ...o } = {}) => { const said = [], log = console.log; console.log = keeps(said); runs = []; try { draw(where, 'x', into, only, { run: fake, settings: S, published: P(), scratch: HOLDS, ...o }); } finally { console.log = log; } return said.join('\n'); };
@@ -60,9 +60,29 @@ try {
   await ok('drawn again where its reading kept no walked drawing', () => { go({ redraw: true }); fs.writeFileSync(reading('tag'), JSON.stringify({ rows: [] })); again(go(), /its reading kept no walked drawing: tag/); });
   await ok('drawn again where the file drawn into was not read in this run', () => { go({ redraw: true }); again(go({ scratch: null }), /the file drawn into was not read in this run: tag/); });
   await ok('--redraw keeps none, whatever stands', () => { go(); go(); assert.deepEqual(runs, []); again(go({ redraw: true }), /1 drawn again, --redraw: tag/); });
-  await ok('a private part a component asked for places is drawn again though its own drawing stands, and then what places it', () => {
-    go({ only: ['card', 'dot'], redraw: true }); go({ only: ['card', 'dot'] }); assert.deepEqual(runs, [], 'control: both asked for, both kept');
-    const said = go({ only: ['card'] }); assert.deepEqual(runs, ['dot', 'card'], said); assert.match(said, /a private part a component asked for places: dot/); assert.match(said, /it places dot, drawn in this run: card/);
+  // (2026-12-26, an exit review of the scratch stage: the part was drawn again at every run of what places it, and that with it)
+  const card = (o = {}) => go({ only: ['card'], ...o }), fresh = () => { go({ only: ['card', 'dot'], redraw: true }); go({ only: ['card', 'dot'] }); assert.deepEqual(runs, [], 'control: both asked for, both kept'); };
+  await ok('a private part a component asked for places is kept where it stands unchanged, and what places it', () => { fresh(); const said = card(); assert.deepEqual(runs, [], said); assert.match(said, /^dot: unchanged since/m); assert.match(said, /^card: unchanged since/m); });
+  for (const [name, move, why] of [
+    ['gone from the file', () => card({ scratch: { stands: { '1:card': true, '1:dot': 'no longer in the file' }, version: 'v1' } }), /drawn again, no longer in the file: dot/],
+    ['changed', () => { const t = JSON.parse(fs.readFileSync(file, 'utf8')); t.figma.dot.hash = 'other'; fs.writeFileSync(file, JSON.stringify(t)); return card(); }, /drawn again, its contract changed since: dot/],
+    ['last drawn in another file', () => { const t = JSON.parse(fs.readFileSync(file, 'utf8')); t.figma.dot.into = 'G'; fs.writeFileSync(file, JSON.stringify(t)); return card(); }, /drawn again, last drawn into another file \(G\): dot/],
+    ['whose last drawing went unanswered', () => { const t = JSON.parse(fs.readFileSync(file, 'utf8')); t.figma.dot.kept = true; fs.writeFileSync(file, JSON.stringify(t)); return card(); }, /not finished or not read back: dot/],
+  ]) await ok(`a private part ${name} is drawn, and then what places it`, () => { fresh(); const said = move(); assert.deepEqual(runs, ['dot', 'card'], said); assert.match(said, why); assert.match(said, /it places dot, drawn in this run: card/); });
+  // (review, 2026-12-27: the part drawn again by one run, what places it asked for by the next, stayed on the old part)
+  const redrawDot = (o = {}) => { fresh(); turn = '+'; try { return go({ only: ['dot'], redraw: true, ...o }); } finally { turn = ''; } };
+  await ok('what places a private part another run drew again is drawn, once', () => { redrawDot(); assert.deepEqual(runs, ['dot']); const said = card(); assert.deepEqual(runs, ['card'], said); assert.match(said, /drawn again, it places dot, drawn again since: card/); card(); assert.deepEqual(runs, []); });
+  await ok('…and where one run was cut short between the two', () => {
+    fresh(); turn = '+'; try { assert.throws(() => go({ only: ['card', 'dot'], redraw: true, run: (a) => { if (a.includes('--run') && a.includes('card')) throw new Error('cut'); return fake(a); } }), /cut/); } finally { turn = ''; }
+    const said = go({ only: ['card', 'dot'] }); assert.deepEqual(runs, ['card'], said); assert.match(said, /it places dot, drawn again since: card/); });
+  await ok('…and where which drawing of the part it was placed with was never recorded', () => { fresh(); const t = JSON.parse(fs.readFileSync(file, 'utf8')); assert.deepEqual(t.figma.card.parts, { dot: '1:dot' }); assert.equal('parts' in t.figma.dot, false); delete t.figma.card.parts; fs.writeFileSync(file, JSON.stringify(t)); const said = card(); assert.deepEqual(runs, ['card'], said); assert.match(said, /it places dot, and which drawing of it was not recorded: card/); });
+  await ok('the file is asked about the private parts a run adds, through private ones alone, and about none it does not place', () => {
+    assert.deepEqual(placedParts(where, ['card']), ['dot']); assert.deepEqual(placedParts(where, ['tag']), []); assert.deepEqual(placedParts(where, ['card', 'dot']), []); assert.deepEqual(placedParts(where, []), []);
+  });
+  await ok('…asked in one read, by the sets drawn, and a part the read did not answer for is drawn again', async () => {
+    fresh(); const asked = async (only) => { let ids = []; const back = await scratchFor(where, 'F', only, { token: 't', read: async (o) => { ids = o.sets.map((x) => x.id).sort(); return { stands: Object.fromEntries(ids.map((id) => [id, true])), version: 'v1' }; } }); return [ids.join(), back]; };
+    const [ids, scratch] = await asked(['card']); assert.equal(ids, '1:card,1:dot'); card({ scratch }); assert.deepEqual(runs, [], 'both answered for, both kept'); assert.equal((await asked(['tag']))[0], '1:tag');
+    const said = card({ scratch: { stands: { '1:card': true }, version: 'v1' } }); assert.deepEqual(runs, ['dot', 'card'], said);
   });
   await ok('a scratch file another project claims stops the run at its first drawing, the last reading put back', () => {
     go({ only: ['card', 'dot', 'tag'], redraw: true }); const was = fs.readFileSync(reading('dot'), 'utf8'), tried = [];

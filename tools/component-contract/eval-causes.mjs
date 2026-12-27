@@ -44,7 +44,8 @@ const writeWhole = (file, value) => { const tmp = `${file}.${process.pid}`; fs.w
 /* When each reading was taken, of which contract: <home>/round-trip/taken.json, { self|second|figma: { <component>: { hash,
    kept?, inputs?, own?, reader?, chrome?, toolkit? } } }: a self or second reading also the hash of its inputs (selfInputs),
    of the project's own inputs alone (selfKeys `own`), of the reader's code (readerCode) and the Chrome major it was read
-   under; every reading the toolkit commit it was read on (`toolkit`, its pin: said where a push holds it to it). */
+   under; every reading the toolkit commit it was read on (`toolkit`, its pin: said where a push holds it to it). A figma
+   one also what draw() keeps it by (eval-draw.mjs): `into`, `drawnFrom`, `published`, `saves`, `parts`. */
 const takenFile = (home) => path.join(home, 'round-trip', 'taken.json');
 /* A reading's own key: its content less what every run changes (its date and seconds; shared/output.mjs writeReport's
    volatile fields), as readTwice compares two passes; null with no reading. What a repeat mark and a round line bind to. */

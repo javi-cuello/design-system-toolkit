@@ -2289,17 +2289,17 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
   const log = console.log; console.log = () => {};
   try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
   ok('draw: a run of some components draws first the hidden ones they place, transitively, each after those it places, and no other (none through a published one, placed from the library with its insides)', order.join() === 'd-pip,c-dot,a-card', order);
-  // (review: the retry pass of what went unanswered adds none again, and one added is never kept unchanged)
+  // (review: the retry pass of what went unanswered adds none again)
   order.length = 0; console.log = () => {};
   try { draw(where, 'x', 'F', ['a-card'], { run: fake, retry: false, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
   ok('…not on the retry pass, which draws only what went unanswered', order.join() === 'a-card', order);
   order.length = 0; console.log = () => {};
   try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
-  ok('…and one added is drawn again, its own drawing on a page a drawing here may not find', order.includes('c-dot') && order.includes('d-pip'), order);
+  ok('…and one added is drawn again where its reading kept no walked drawing to look for in the file, as one asked for is', order.includes('c-dot') && order.includes('d-pip'), order);
   // (report a8508840: a scoped run names the parts it adds, in the log)
   { const lines = []; order.length = 0; console.log = (l) => lines.push(String(l));
     try { draw(where, 'x', 'F', ['a-card'], { run: fake, settings: drawSettings({ libKey: 'L', lib: {} }) }); } finally { console.log = log; }
-    ok('…and the parts it adds are said in the log, by folder', lines.some((l) => /^added to the run, drawn first: (c-dot, d-pip|d-pip, c-dot), the private part/.test(l)), lines); }
+    ok('…and the parts it adds are said in the log, by folder', lines.some((l) => /^added to the run, before what places them: (c-dot, d-pip|d-pip, c-dot), the private part/.test(l)), lines); }
   // (report a8508840: a private part whose drawing went unanswered is drawn again after the rest, and the component that
   // places it after it, never before it from an unstamped drawing; unanswered again, the component is not drawn at all)
   { const silentDot = (n) => { let left = n; return (args) => (args.includes('--run') && args[args.indexOf('--folder') + 1] === 'c-dot' && left-- > 0 ? (order.push('c-dot'), { ok: false, out: 'refused: an import went unanswered\nunanswered: ["Spacing/24 (no answer)"]\n' }) : fake(args)); };

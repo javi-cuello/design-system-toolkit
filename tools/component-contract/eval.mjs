@@ -79,9 +79,9 @@ import { UNDRAWN } from './geometry.mjs';
 import { mechanisms, nearest, stageCauses, PHASE_DETAIL_MAX, phaseLines, guardLabels, readingKeysNow, reportView, readTaken } from './eval-causes.mjs';
 import { staleContracts, rewriteHint, panelNames, unknownNames, withPlaced, staleTokens, behindRefusal, walkVersion, measure, reportScope, counts } from './eval-compare.mjs';
 import { pickPanel, ledgerSets, librarySets, figmaRoundLines, drawLedger, figmaBase, roundSaid, report, accessibilityOf, accessibilityLine, diff, scoped, causesOf, staleOf, acceptOutcome, setLines, checkOutcome } from './eval-report.mjs';
-import { drawScreens, draw } from './eval-draw.mjs';
+import { drawScreens, draw, scratchFor } from './eval-draw.mjs';
 import { answer } from '../shared/output.mjs';
-import { publishedNow, scratchNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt, onOwnRoute, otherRoutes, keepRoute } from './eval-today.mjs';
+import { publishedNow, noteScratch, figmaStaleToday, standing, staleToday, figmaToday, precheckRefusals, todayBuilt, onOwnRoute, otherRoutes, keepRoute } from './eval-today.mjs';
 import { rankReadings, drawTargets, adoptAll, serviceForDraw, startService, claimedPorts, PROJECTS_USAGE, openLog, asyncStepRunner, exitOnSignals, drawAll, projectsOptions, runAll, stepRunner, heldOutRefused, holdsLock, shortRead, routeTaken, cloudFallBack, roundsFile, toolkitCommit, REFRESH_LEGS, refresh, readSelf, readTwice, uncheckedLegs, reportRound, mutateVerdict } from './eval-legs.mjs';
 const req = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -561,8 +561,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const t0 = Date.now(), drawnNow = new Set(), redrawn = new Set(), undrawn = new Map();
     // (each library's last publish, read once for the run: a drawing made at another is never kept, publishedMoved)
     const published = await publishedNow(where, label);
-    // (and whether what would be kept still stands in the file drawn into, scratchNow)
-    const scratch = redraw ? null : await scratchNow(where, into, argv);
+    // (and whether what would be kept still stands in the file drawn into, the private parts this run adds among it)
+    const scratch = redraw ? null : await scratchFor(where, into, argv);
     // (a draw that throws still clears what it kept and stops its session, below, before the error goes on)
     let thrown = null, ended = null; const codeBefore = process.exitCode;
     try {
