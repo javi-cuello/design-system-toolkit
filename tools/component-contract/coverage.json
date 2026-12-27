@@ -920,6 +920,15 @@
     "kb:design-a11y.inclusive-design.2",
     "kb:design-a11y.inclusive-design.4"
    ]
+  },
+  {
+   "date": "2026-12-27",
+   "reason": "stage S16: runtime behaviour no contract field holds yet: which disabled items a set keeps reachable, refusing a change on a read-only checkbox, switch or select, and where focus goes when the focused element is disabled, hidden or removed; stage S16 (P6 Behaviour, each component works by mouse, keyboard and form) is where each gets its case",
+   "cells": [
+    "kb:code-a11y.composite-widgets-and-roving-tabindex.14",
+    "kb:code-a11y.selection-controls-past-the-native-set.16",
+    "kb:code-a11y.focus-management.11"
+   ]
   }
  ],
  "scenarios": {
