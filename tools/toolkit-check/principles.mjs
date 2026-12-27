@@ -217,8 +217,8 @@ const SAID = 5; // of one counter's findings, those printed; the rest are counte
 export const holds = (src, text) => { for (let i = -1; (i = src.indexOf(text, i + 1)) >= 0;) if (!/^\w/.test(text) || !/\w/.test(src[i - 1] || '')) return true; return false; };
 /* What got worse between two counts, item by item. `was`: the ids the base's list had. `has(file, text)`: this tree
    holds the file, with the text in it. `now(file)`: its path here, where it was renamed. `from`: what the base is called. `tell`: handed each part
-   neither tree could measure, or only this one: that is no worse, and is said. One the base had a number for is red. */
-export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {}, from = 'origin/main' } = {}) {
+   neither tree could measure, or only this one: that is no worse, and is said. `most`: how many of a counter's findings are named before the rest are counted. One the base had a number for is red. */
+export function worse(before, after, { was = Object.keys(before), has = () => true, now = (f) => f, tell = () => {}, from = 'origin/main', most = SAID } = {}) {
   const out = [];
   for (const [id, a] of Object.entries(after)) {
     const b = before[id];
@@ -233,7 +233,7 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
     // (one its file alone names went with that file; one with a name of its own is said wherever it was)
     const gone = [...old].filter(([key, i]) => !here.has(key) && !has(now(i.file), i.text) && (i.id || has(now(i.file)))).map(([key, i]) => (i.id ? `${key} (${now(i.file)})` : key));
     if (gone.length) tell(`${id}: ${gone.length} no longer counted, gone from the file that held ${gone.length > 1 ? 'them' : 'it'}: ${gone.slice(0, SAID).join(', ')}${gone.length > SAID ? ` and ${gone.length - SAID} more` : ''}`);
-    out.push(...bad.slice(0, SAID), ...(bad.length > SAID ? [`${id}: and ${bad.length - SAID} more`] : []));
+    out.push(...bad.slice(0, most), ...(bad.length > most ? [`${id}: and ${bad.length - most} more`] : []));
   }
   return out;
 }
@@ -318,7 +318,7 @@ async function letGo(root, base, then, after, { from = 'origin/main', tell = () 
    not here. `bad`: every part of that list this one lost, and every item worse. A stage's exit gives `at` and its name,
    `from`: only the parts with a number are its, and one its start's list lacks is compared all the same where this
    tree's counter gives that tree a number; with none, it is new. */
-export async function against(root, { at = null, from, list, after, tell, record = null }) {
+export async function against(root, { at = null, from, list, after, tell, record = null, most }) {
   const base = baseTree(root, at);
   if (!base) return null;
   const has = (file, text) => { const f = path.join(root, file); return fs.existsSync(f) && (!text || holds(fs.readFileSync(f, 'utf8'), text)); };
@@ -327,7 +327,7 @@ export async function against(root, { at = null, from, list, after, tell, record
     const then = at && !fs.existsSync(path.join(base.dir, LIST)) ? [] : renumbered(listOf(base.dir), list, base.now, tell), same = git(root, 'rev-parse', 'HEAD') === base.sha && !git(root, 'status', '--porcelain'), before = same ? after : await counts(base.dir, { code: root, list, sha: base.sha, record }), numbered = (l) => (at ? l.map((p) => ({ ...p, parts: p.parts.filter((x) => x.id) })) : l);
     const listed = countersOf(then).map((c) => c.id), was = at ? [...new Set([...listed, ...Object.keys(before).filter((id) => !before[id].why)])] : listed;
     if (!at && !record) settle(root, base.dir, before, after, tell); // (a stage's exit holds no lock to run a step again under)
-    return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from }), ...await letGo(root, base, then, after, { from, tell, record })] };
+    return { sha: base.sha, was, before, bad: [...lost(numbered(then), numbered(list), base.now, tell, from), ...worse(before, after, { was, has, now: base.now, tell, from, most }), ...await letGo(root, base, then, after, { from, tell, record })] };
   } finally { base.clear(); }
 }
 

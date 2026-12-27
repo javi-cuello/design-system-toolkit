@@ -358,11 +358,15 @@ export function readReview(text, { list = principleList(), statements = null, fi
   return out;
 }
 export const errorLine = (e) => `line ${e.n}, "${e.line.slice(0, 120)}": ${e.why}`;
-/* A plan's review of `stage` → { block: { at, date, body, first: its body's first line } | null, errors }: what no block holds and would else go unsaid, a
+/* What a principles review may hold beside its answers: `<counter>: moved by <sha> — <why it is not this stage's>` and `Its commits: <shas>|none`,
+   each shown and on a line of its own. They are the exit's to hold to the facts (status.mjs movedBy), and stand blank in the body. */
+const BESIDE = /^(?:[A-Z]\d+: moved by\b|Its commits:)/;
+/* A plan's review of `stage` → { block: { at, date, body, first: its body's first line, beside: those lines } | null, errors }: what no block holds and would else go unsaid, a
    heading of its own that does not read, and an answer that stands in no block, under any heading but another stage's review. */
 export function reviewBlock(text, stage, title = REVIEW) {
   const kind = title === REVIEW ? 'review' : 'sweep', answers = (l) => answersOne(l) || (title === SWEEP && AREA.test(l));
   const lines = shownLines(text), blocks = [], errors = [], inside = new Set(), of = new RegExp(`(?<![\\w-])${stage}(?!\\w)`, 'i'), own = (h) => (blockNamed(h) === title && of.test(h)) || (new RegExp(`^${title}`, 'i').test(h) && !/(?<![\w-])S\d/.test(h));
+  const beside = (l) => title === REVIEW && !l.hid && BESIDE.test(l.text.trim());
   const strays = (l) => (title === REVIEW ? answersOne(l) : AREA.test(l) && /\bclean\b|\bleft\b|\bread by\b/i.test(l)); // ("docs: …" opens a note too)
   const err = (l, why) => errors.push({ n: l.n, line: l.raw.trim(), why, id: sets(l.raw)[0] || '' });
   const ends = (i, depth) => { const k = lines.findIndex((x, j) => { const g = j > i && !x.hid && x.text.match(HEADING); return !!g && g[1].length <= depth && !answers(g[2]); }); return k < 0 ? lines.length : k; };
@@ -374,7 +378,9 @@ export function reviewBlock(text, stage, title = REVIEW) {
     if (!own(h[2])) return;
     if (l.hid) return void err(l, `a ${kind} inside ${l.hid}, where nothing is an answer`);
     if (!m || m[1] !== title || Number.isNaN(Date.parse(m[4]))) return void err(l, `a ${kind}'s heading is "### ${title} of ${stage} at <commit> (<yyyy-mm-dd>)"`);
-    blocks.push({ at: m[3], date: m[4], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => x.raw).join('\n') });
+    // (what follows its label holds no second answer: the line stands blank in the body, and that one would be lost)
+    for (const x of lines.slice(i + 1, end)) if (beside(x) && /(?<![\w-])(?:[A-Z]\d*\W{0,4}\s(?:met|not met|moved by)\b|Its commits:)|\bnot met\b|(?<!\w)\d+\.\d+: (?:true|false|not shown)\b/i.test(x.text.trim().replace(BESIDE, ''))) err(x, 'two answers on one line: write each on its own');
+    blocks.push({ at: m[3], date: m[4], first: l.n + 1, body: lines.slice(i + 1, end).map((x) => (beside(x) ? '' : x.raw)).join('\n'), beside: lines.slice(i + 1, end).filter(beside).map((x) => x.text.trim()) });
   });
   const [got, ...more] = blocks;
   // (one read and the others not would hide what those say, whichever is taken)
@@ -533,14 +539,15 @@ export const heldStage = (id) => heldName(fold(events()).get(id));
    and "not met" then stands only on an open report held for one of `stages`. `diff`, the [from, to] an exit's review
    read: "met" then speaks for the whole principle `id`. It stands where each of its numbers (`now`, principles.mjs's at
    this commit) holds no bad item, and on what shows it: a counter of its own that has a number, a test the list names for
-   one of its parts, or a test or a line that diff touched. A part nothing here can measure holds no letter back and shows none met. */
-export function judged(said, { trees, stages = [], report = reportState, held = null, diff = null, id = '', now = {} }) {
+   one of its parts, or a test or a line that diff touched. A part nothing here can measure holds no letter back and shows none met.
+   `excused`: the numbers the review set at another commit's door, by facts that hold (status.mjs movedBy). */
+export function judged(said, { trees, stages = [], report = reportState, held = null, diff = null, id = '', now = {}, excused = [] }) {
   if (said.startsWith(UNREAD)) return said;
   const cited = citations(said, trees), wrong = cited.find((c) => c.why);
   if (wrong) return wrong.why;
   if (diff && !/^not/i.test(said)) {
     const parts = trees.flatMap((t) => listOf(t)).filter((p) => p.id === id).flatMap((p) => p.parts), ids = [...new Set(parts.map((x) => x.id).filter(Boolean))], tests = new Set(parts.map((x) => x.test)), read = {};
-    const bad = ids.filter((x) => now[x]?.n !== 0 && !nowhere(now[x]));
+    const bad = ids.filter((x) => !excused.includes(x) && now[x]?.n !== 0 && !nowhere(now[x]));
     if (bad.length) return `says met, and ${bad.map((x) => `${x} is ${say(now[x])}`).join(', ')}: "${id}: not met — report <id>"`;
     const own = (said.match(/\b[A-Z]\d+\b/g) || []).filter((x) => ids.includes(x) && now[x].n === 0);
     if (own.some((x) => now[x].of > 0)) return '';

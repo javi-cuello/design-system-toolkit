@@ -17,9 +17,9 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 |---|---|
 | `bin/check` | The toolkit's own check: the standards, the scanners and every test a skill or tool ships. Run it before and after a change. The pre-push hook runs it too. |
 | `bin/worktree <work>` | Makes or reopens the worktree for one piece of work, and prints its folder. Work is done there, never in main. It refuses a session a third front unless its plan carries `Deviation (<today>): <why>`, and any past 30 unlanded commits (§D 28). A front is the session's worktree with unlanded commits, not marked parked in the plan. The cap needs `CLAUDE_CODE_SESSION_ID` and counts only worktrees `bin/worktree` made. |
-| `bin/status [--plan <file>]` | Prints a staged plan's status tables from stored readings: its stages, fronts, legs, and each exit count's move. A stage with no stored measure says "not measured". |
+| `bin/status [--plan <file>]` | Prints a staged plan's tables from stored readings: its stages, fronts, legs, and each exit count's move. A stage with no stored measure says "not measured". |
 | `bin/status --exit <stage> --sweep "<counts>"` | Runs that stage's exit command, the backticked text in its Exit cell, and logs its code with the sweep's counts by kind. The plan gate takes a stage as done only on a logged 0. It refuses with no closed list, a listed report open, or no principles and mission review and sweep (§D 28). |
-| `bin/status --progress [--plan <file>]` | Draws the plan's `## Progress` rows as a table. |
+| `bin/status --progress [--plan <file>]` | Draws the plan's `## Progress` rows, and the milestones of the phase in work. |
 | `bin/status --counts <stage>` | Prints each criterion's start, and the toolkit sample's number at the first and newest lands. |
 | `bin/status --machines` | Lists project origins' `wip/*` branches holding commits main lacks. Exits 1 while any. |
 | `bin/status --due` | Lists the reports this session must handle before its checkout: its claims, and those routed to it unclaimed. Exits 1 while any. |
@@ -27,9 +27,9 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/train ready · run --max --min --now --watch --plan · measure --stopped · stop · status · next --rank · claim · unclaim · replanned` | Lands reviewed branches together. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
 | `bin/get [--list] <folder>` | Takes one tool from the toolkit, with every folder it uses. |
-| `bin/closing` | The end-of-work pass: what is left uncommitted, unpushed or behind origin, and the questions no script can answer. |
+| `bin/closing` | The end-of-work pass: what is left uncommitted, unpushed or behind origin, and the questions no script answers. |
 | `bin/state init <url>` | Shares the reports log and each project's memory between machines through a private git repo. Also `link` (moves this machine's reports log and each project's memory into that repo and links them back), `sync` (`--if-changed`), `clone` and `status`. |
-| `bin/report open …` | Files a gap a project found in a toolkit tool, for the toolkit to fix. `bin/report list` shows the open ones. Its other subcommands, `claim · release · hold · route · triage · confirm · close · migrate`, are each said in the header of tools/claude-hooks/reports.mjs. |
+| `bin/report open …` | Files a gap a project found in a toolkit tool, for the toolkit to fix. `bin/report list` shows the open ones. Its other subcommands, `claim · release · hold · route · triage · confirm · close · migrate`, are in the header of tools/claude-hooks/reports.mjs. |
 | `bin/review` | The periodic independent review, run without the maintainer. |
 | `bin/audit <project> [fileKey]` | Runs the session's stages of a project's Figma audit from a Claude session, with no API key. |
 | `bin/deploy <project> --public` or `--password` | Publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). |

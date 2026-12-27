@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { putIn } from './fixtures/checks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-')));
@@ -150,6 +151,57 @@ ok('a bar past 100% is clamped, never thrown', (() => { try { return /███�
 const exits = path.join(state, 'toolkit-stage-exits.jsonl');
 const exitsIn = () => (fs.existsSync(exits) ? fs.readFileSync(exits, 'utf8').split('\n').filter(Boolean).filter((l) => !JSON.parse(l).kind) : []); // (the log keeps each stage's list of reports too)
 ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { const r = run('--exit', 'S0'); return r.status === 2 && /--sweep/.test(r.stderr) && !exitsIn().length; })());
+// the list a plan leaves for later (<plans>/<plan>/later.md) refuses only the exit of the plan that owns it, whose Source
+// line names the plan's folder: from its stored reading (later-readings.tsv, the last reading), when an item is past its
+// count and not put off, when a signal went unread, when there is none, or when it predates what it reads (the toolkit's
+// HEAD, the last commit to later.md: in a real repo, a later commit to another file of the plan folder does not stale it,
+// one to later.md does); a fresh clean one passes, and a plan that does not own the list is not refused for it. Nothing
+// is run to read the list (report dc622bcf): a later.py there that would write a marker never does
+{ const wow = path.join(tmp, 'wow'), marker = path.join(tmp, 'later-ran'), kept = fs.existsSync(exits) ? fs.readFileSync(exits, 'utf8') : null;
+  fs.mkdirSync(wow, { recursive: true }); fs.writeFileSync(path.join(wow, 'later.md'), '# Later\n');
+  const later = new Date(Date.now() + 180000), commit = (file, text, at = later, dir = wow) => { fs.writeFileSync(path.join(dir, file), text); const g = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', env: { ...env, GIT_AUTHOR_DATE: at.toISOString(), GIT_COMMITTER_DATE: at.toISOString() } }); g('add', file); return g('commit', '-qm', file).status; };
+  spawnSync('git', ['init', '-q', wow]); commit('later.md', '# Later\n', new Date('2026-01-01T00:00:00Z'));
+  // (the toolkit here is a repo of one file: what comes after the list, its own numbers among it, is not this case's)
+  const small = path.join(tmp, 'small'); fs.mkdirSync(small); spawnSync('git', ['init', '-q', small]); commit('a', 'a', new Date('2026-01-02T00:00:00Z'), small);
+  fs.writeFileSync(path.join(wow, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
+  const owner = path.join(tmp, 'plan-owner.md'); fs.writeFileSync(owner, fs.readFileSync(plan, 'utf8').replace('# Plan\n', '# Plan\nSource: ~/Projects/toolkit-state/plans/wow/plan.md\n')); // machine-path: a plan's text, read by nothing outside the case
+  const now = new Date().toLocaleString('sv').slice(0, 16).replace(' ', 'T');
+  const stored = (n, when = now) => fs.writeFileSync(path.join(wow, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\nL2\t${when}\tW0.6\t5\t0.1\thand\t\nreading\t${when}\tW0.6\t${n}\t0.2\thand\t\n`);
+  const exit = (p) => spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--plan', p, '--exit', 'S0', '--sweep', 'none found'], { encoding: 'utf8', env: { ...env, TOOLKIT_STATUS_WAIVERS_ROOT: small } });
+  const refused = (r) => /later\.md (has|was)/.test(r.stderr);
+  stored(1); const past = exit(owner);
+  ok('the owning plan\'s exit is refused on an item past its count, its reading printed, nothing logged', past.status === 2 && /plans\/wow\/later\.md has 1 item\(s\) past its count/.test(past.stderr) && /the list plans\/wow leaves for later, as read [^\n]+:\n {2}L2 {4}5/.test(past.stdout) && !exitsIn().length, past.stdout + past.stderr);
+  const other = exit(plan);
+  ok('a plan that does not own the list is not refused for it', !refused(other) && !/plans\/wow leaves for later/.test(other.stdout), other.stdout + other.stderr);
+  fs.rmSync(path.join(wow, 'later-readings.tsv')); const missing = exit(owner);
+  ok('the owning plan\'s exit is refused with no stored reading', missing.status === 2 && /plans\/wow\/later\.md has no stored reading/.test(missing.stderr) && !exitsIn().length, missing.stdout + missing.stderr);
+  stored(0, '2020-01-01T00:00'); const stale = exit(owner);
+  ok('the owning plan\'s exit is refused on a clean reading older than the toolkit\'s HEAD', stale.status === 2 && /was last read at 2020-01-01T00:00, before the last change it reads/.test(stale.stderr) && !exitsIn().length, stale.stdout + stale.stderr);
+  fs.writeFileSync(path.join(wow, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\nL6\t${now}\tW0.6\tnot read: no count\t0.1\thand\t\nreading\t${now}\tW0.6\tnot read: L6\t0.2\thand\t\n`); const unread = exit(owner);
+  ok('the owning plan\'s exit is refused on a reading with a signal unread', unread.status === 2 && /plans\/wow\/later\.md was last read with a signal unread \(not read: L6\)/.test(unread.stderr) && !exitsIn().length, unread.stdout + unread.stderr);
+  stored(0); const fresh = exit(owner);
+  ok('a fresh clean reading passes the owning plan\'s exit', !refused(fresh) && /0 past its count and not put off/.test(fresh.stdout), fresh.stdout + fresh.stderr);
+  // (in a real repo: commits dated after the reading's minute, as a reading stored or a state sync would be; what a passing
+  // exit logged is set back first, so each is asked afresh)
+  const back = () => (kept === null ? fs.rmSync(exits, { force: true }) : fs.writeFileSync(exits, kept)); back();
+  const kept0 = commit('later-readings.tsv', fs.readFileSync(path.join(wow, 'later-readings.tsv'), 'utf8')), byOther = exit(owner);
+  ok('a commit to another file of the plan folder after the reading does not stale it', kept0 === 0 && !refused(byOther), byOther.stdout + byOther.stderr);
+  back();
+  const kept1 = commit('later.md', '# Later\n\nL7\n'), bySignal = exit(owner);
+  ok('a commit to later.md after the reading stales it', kept1 === 0 && bySignal.status === 2 && /before the last change it reads/.test(bySignal.stderr) && !exitsIn().length, bySignal.stdout + bySignal.stderr);
+  // (whose list it is: a Source line in bold or in a list, or the plan file's own place in that folder)
+  stored(1); const inside = path.join(wow, 'plan.md'), held = (r) => r.status === 2 && /plans\/wow\/later\.md has 1 item/.test(r.stderr), body = fs.readFileSync(owner, 'utf8');
+  for (const at of ['**Source:** ', '- Source: ', '**Source**: ']) { fs.writeFileSync(owner, body.replace('Source: ', at)); const r = exit(owner); ok(`a plan whose Source line is written "${at.trim()}" owns its list`, held(r), r.stdout + r.stderr); back(); }
+  fs.writeFileSync(owner, body.replace('plans/wow/plan.md', 'plans/wow')); { const r = exit(owner); ok('…and one that names the folder alone, no slash after it', held(r), r.stdout + r.stderr); } back();
+  fs.copyFileSync(plan, inside); { const r = exit(inside); ok('a plan file in the plan\'s own folder owns its list', held(r), r.stdout + r.stderr); } back(); fs.rmSync(inside);
+  fs.writeFileSync(owner, body.replace(/Source: .*\n/, '') + '\n# Log\n- Source: ~/x/plans/wow/plan.md\n'); { const r = exit(owner); ok('…never one its log alone names', !refused(r), r.stdout + r.stderr); } back(); fs.writeFileSync(owner, body);
+  // (a list git cannot date is not known to be older than its reading)
+  stored(0, new Date(Date.now() + 600000).toLocaleString('sv').slice(0, 16).replace(' ', 'T')); { const r = exit(owner); ok('a clean reading after the last commit to later.md passes', !refused(r), r.stdout + r.stderr); } back();
+  fs.appendFileSync(path.join(wow, 'later.md'), 'L8\n'); { const r = exit(owner), o = exit(plan); ok('a later.md changed and not committed refuses its owner\'s exit, and no other plan\'s', r.status === 2 && /later\.md is not saved in git as it stands/.test(r.stderr) && !refused(o), r.stdout + r.stderr + o.stderr); } back();
+  fs.rmSync(path.join(wow, '.git'), { recursive: true }); { const r = exit(owner); ok('…and so does one in no repo', r.status === 2 && /later\.md is not saved in git as it stands/.test(r.stderr), r.stdout + r.stderr); } back();
+  ok('nothing is run to read a list left for later', !fs.existsSync(marker));
+  fs.rmSync(wow, { recursive: true }); fs.rmSync(owner);
+  back(); } // (what a passing exit logged, if anything, is not this case's)
 // a stage's work is reviewed against the principles before it exits (§D 0): a small tree with a list of its own
 const kit = path.join(tmp, 'kit'), DAY = (d) => `${d}T12:00:00+00:00`;
 env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; delete env.CLAUDE_CODE_BRIDGE_SESSION_ID;
@@ -186,7 +238,7 @@ const refusedExit = (name, re, stage = 'S0', not = null) => { const r = run('--e
   ok('an exit is refused while a criterion of its record has no command, or it has no record; nothing logged', blind.status === 2 && /bytes: no command reads it/.test(blind.stderr) && none.status === 2 && /no record of its criteria/.test(none.stderr) && !exitsIn().length, blind.stderr + none.stderr);
   // (cc7db4ed: one plan's record of its stages refused every other plan's exit)
   ok('a plan with no stage in the record is not refused for having none', !/no record of its criteria/.test(other.stderr), other.stderr); }
-{ const r = refusedExit('no review: refused, nothing logged, and the block to write said once, whole', new RegExp(`holds no review of S0's work[^]*### Principles review of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nA: …\\nB: …\\n$`));
+{ const r = refusedExit('no review: refused, nothing logged, and the block to write said once, whole', new RegExp(`holds no review of S0's work[^]*### Principles review of S0 at ${landed}[0-9a-f]* \\(\\d{4}-\\d\\d-\\d\\d\\)\\nA: …\\nB: …\\n\\(where a commit that is not S0's moved a number\\) <counter>: moved by <sha on main> — <why it is not S0's>\\n\\(and with it\\) Its commits: <every commit on main that holds work of S0, whoever signed it, or none>\\n$`));
   ok('…once', r.stderr.split('### Principles review').length === 2 && r.stderr.split('<letter>: met').length === 2, r.stderr);
   ok('each principle\'s number at the stage\'s start and now, one with none said so', /A · Derived: A1 0 → 0\n {2}B · Same: no number/.test(r.stdout), r.stdout); }
 // (the person, 2026-12-24: "all needs to be rechecked for loose ends and hacks before exiting a phase")
@@ -292,7 +344,7 @@ git(['checkout', '-q', '.']);
   ];
   const wrong = PAIRS.map(([name, start, now, red, line], i) => {
     const tree = path.join(tmp, `pair-${i}`), g = (on, ...a) => { const r = spawnSync('git', ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: DAY(on), GIT_AUTHOR_DATE: DAY(on) } }); assert.equal(r.status, 0, r.stderr); };
-    const put = (f, body) => { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.writeFileSync(path.join(tree, f), body); };
+    const put = putIn(tree);
     put('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).map((x) => ({ file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
     g('2026-12-01', 'init', '-q');
     for (const [{ side, unlisted }, on] of [[start, '2026-12-01'], [now, '2026-12-10']]) {
@@ -722,16 +774,6 @@ const noPlan = spawnSync(process.execPath, [path.join(HERE, 'status.mjs')], { en
   ok('re-validation: a stage made current shows unvalidated, with what it lacks', /current: S1, unvalidated\)/.test(un) && /unvalidated: a "Revalidated/.test(un) && un.split('\n').every((l) => [...l].length < 80), un);
   fs.writeFileSync(rp, P('S1', `Revalidated (${today}): aim: a; needs: S0 done; exit: ran, before: 1; size: 1; moved: none; holds\nTokens (${today}): models: sonnet; parallel: none; trimmed: tail; clears: between pieces; budget: 200k\nReports of S1 (closed ${today}): none\n`));
   ok('re-validation: written, the stage is no longer unvalidated', /current: S1\)/.test(show()) && !/unvalidated/.test(show()), show());
-}
-// --progress: the plan's work items as one table, what the hooks ask a session to show (claude-hooks/progress.mjs)
-{
-  const pp = path.join(tmp, 'progress.md'), show = (body) => { fs.writeFileSync(pp, body); return spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--progress', '--plan', pp], { encoding: 'utf8', env }); };
-  const r = show(`# Plan\n\n## Progress\n- the screens | 60% | the person\n- ${'a long item '.repeat(12)} | 5% | ${'something else '.repeat(8)}\n- landed | 100%\n\n# Log\n## Progress\n- old | 1% |\n`), ls = r.stdout.trim().split('\n');
-  ok('progress table: a bar a row, a line between every row, all of one width under 80 columns', r.status === 0 && ls.length === 9 && /│ the screens +│ ██████░░░░ +60% │ the person/.test(r.stdout) && /│ landed +│ ██████████ 100% │/.test(r.stdout) && !/old/.test(r.stdout) && ls.filter((l) => l.startsWith('├')).length === 3 && ls.every((l) => [...l].length === [...ls[0]].length && [...l].length < 80), r.stdout + r.stderr);
-  const bad = show('# Plan\n\n## Progress\n- one | 40% |\n- two soon\n');
-  ok('progress table: a line it cannot read is named, exit 2', bad.status === 2 && /│ one /.test(bad.stdout) && /two soon/.test(bad.stderr), bad.stderr);
-  const none = show('# Plan\n');
-  ok('progress table: a plan with no rows is refused with the shape to write', none.status === 2 && none.stdout === '' && /no rows under "## Progress"; write each as/.test(none.stderr), none.stderr);
 }
 ok('no plan named and no session: refused', noPlan.status === 2 && /plan/.test(noPlan.stderr));
 

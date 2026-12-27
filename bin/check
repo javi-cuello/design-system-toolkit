@@ -1023,6 +1023,7 @@ tools/shared/test-phases.mjs                                     -
 tools/shared/test-status.mjs                                     -
 tools/shared/test-status-checkout.mjs                            -
 tools/shared/test-status-ends.mjs                                -
+tools/shared/test-status-progress.mjs                            -
 tools/shared/test-work-metrics.mjs                               -
 tools/skill-evals/test-eval.mjs                                  -
 tools/skill-evals/test-figma.mjs                                 -

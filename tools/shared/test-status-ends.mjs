@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ok, passed } from './fixtures/checks.mjs';
+import { ok, passed, putIn } from './fixtures/checks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-status-ends-')));
 const state = path.join(tmp, 'state'), kit = path.join(tmp, 'kit'), exits = path.join(state, 'toolkit-stage-exits.jsonl'), store = path.join(state, 'reports.jsonl');
@@ -207,6 +207,65 @@ git('init', '-q');
   const meets = (lines) => { fs.writeFileSync(plan, PLAN(lines)); return spawnSync(process.execPath, [path.join(HERE, 'status.mjs'), '--meets', 'S1', '--projects', 'ghost'], { encoding: 'utf8', env: { ...env, TOOLKIT_EXIT_PLAN: plan, TOOLKIT_EXIT_STAGE: 'S0' } }).stdout; };
   { const bare = meets(''), none = meets(LIST('none')); ok('--meets under an exit waits for the listed ones alone, the others said', /1 report\(s\) open on the tools these legs run[^]*aaaa0001/.test(bare) && !/open on the tools these legs run/.test(none) && /1 open report\(s\) on the tools these legs run not on S0's list stay open[^]*aaaa0001/.test(none), bare + none); }
   ok('…and for one that is listed', /1 report\(s\) open on the tools these legs run[^]*aaaa0001/.test((fresh(), meets(LIST('aaaa0001'))))); }
+
+// a number another's commit moved is set at that commit's door by the review, `<counter>: moved by <sha> — <why>`, and refuses nothing:
+// held to facts alone, the sha's place on main, its time and its signature, and to the review's own "Its commits:" line
+{ const { cells } = await import('../component-contract/coverage.mjs'), { COMPONENTS, A11Y_PAGES } = await import('./kb-facts.mjs');
+  const S = '0000bbbb-1111', tree = path.join(tmp, 'idle'), plan = path.join(state, `toolkit-plan-${S}.md`), talk = path.join(tmp, 'talks', 'p', `${S}.jsonl`), other = 'd1d1d1d1d1';
+  const on = (d) => `${d.length > 2 ? d : `2026-12-${d}`}T12:00:00+00:00`, g = (d, ...a) => { const r = spawnSync('git', ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: on(d), GIT_COMMITTER_DATE: on(d) } }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const put = putIn(tree);
+  const by = (d, who, what = 'work') => { g(d, 'add', '-A'); g(d, 'commit', '-q', '--allow-empty', '-m', `${what}${who ? `\n\nClaude-Session: https://claude.ai/code/session_${who}` : ''}`); return g(d, 'rev-parse', '--short', 'HEAD'); };
+  const LIST = ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '  - It is read. *Checked:* `tools/test-count.mjs` "of".', '', '### 1 · One', ''].join('\n');
+  // each case its own tree: a first commit on the 1st, the stage before this one exited on the 5th, another session's commit that makes a number worse on the 10th
+  const doc = path.join(tmp, 'doc'), judge = ({ then = () => {}, said = (sha) => `A1: moved by ${sha} — it came with the other's work\nIts commits: none`, more = '', exited = '2026-12-05T00:00:00Z', start = '0', now = '1', since = '2026-12-05', a = 'met — tools/test-count.mjs' } = {}) => {
+    fs.rmSync(tree, { recursive: true, force: true }); fs.rmSync(exits, { force: true }); fs.mkdirSync(tree);
+    put('standards/toolkit-standard.md', LIST); put('tools/test-count.mjs', '// a case\n'); put('data/a', '0');
+    // (the round trip's statements are another plan's; the smallest tree they read in)
+    put('tools/component-contract/capabilities.json', '[]'); put('tools/component-contract/css-properties.json', '{"properties":["color"]}'); put(`${COMPONENTS}/switch.md`, '# Switch\n'); for (const f of Object.values(A11Y_PAGES)) put(f, '# A\n');
+    put('tools/contract-editor/serve.mjs', ''); put('bin/check', ''); put('tools/component-contract/coverage.json', JSON.stringify({ mission: { plan: 'Another plan', goals: { 1: 'x' }, statements: { 1.1: { says: 'it arrives' } }, stages: {} }, scenarios: {}, waiting: Object.fromEntries([...cells(tree).keys()].map((k) => [k, ['1.1']])), waivers: [{ date: '2026-12-01', reason: 'later', cells: [...cells(tree).keys()] }] }));
+    put('tools/count.mjs', `import fs from 'node:fs'; const r = process.argv[process.argv.indexOf('--root') + 1] + '/data'; console.log(JSON.stringify(fs.readdirSync(r).filter((x) => fs.readFileSync(r + '/' + x, 'utf8') !== 'skip').map((x) => ({ ...(x[0] === 'n' && { id: 'thing ' + x }), file: 'data/' + x, bad: Number(fs.readFileSync(r + '/' + x, 'utf8')) }))));\n`);
+    g('01', 'init', '-q', '-b', 'main'); if (start !== '0') put('data/b', start); const early = by('01', 'theirs'); put('data/b', now); const moved = by('10', 'theirs'), own = then({ put, by, g });
+    const at = g('10', 'rev-parse', '--short', 'HEAD');
+    fs.mkdirSync(path.dirname(talk), { recursive: true }); fs.writeFileSync(talk, '{"bridgeSessionId":"cse_mine"}\n');
+    reader(other, '2099-01-01T00:00:00Z', `sweep of S0 at ${at}: ${AREAS.join(', ')}`, AREAS.map((a) => `${a}: clean`));
+    fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), `${JSON.stringify({ plan, stage: 'S0', since, title: 'Plan', first: !exited })}\n`); if (exited) fs.writeFileSync(exits, `${JSON.stringify({ stage: 'S9', code: 0, at: exited, plan, title: 'Plan', command: 'true' })}\n`);
+    fs.writeFileSync(plan, `${PLAN(`Reports of S0 (closed 2026-12-25): none\n${more}`)}# Log\n### Exit sweep of S0 at ${at} (2026-12-25)\n${AREAS.map((a) => `${a}: clean — read by agent ${other}: the whole diff of it`).join('\n')}\n### Principles review of S0 at ${at} (2026-12-25)\nA: ${a}\n${said ? said(moved, { early, own }) : ''}\n`);
+    env.TOOLKIT_STATUS_WAIVERS_ROOT = tree; const r = exit(plan); env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; return { ...r, moved }; };
+  const LINE = (sha, its = 'none') => `A1: moved by ${sha} — it came with the other's work\nIts commits: ${its}`;
+  const holds = (name, r, why = /./) => ok(name, r.status === 2 && /says met, and A1 is 1 of 2/.test(r.stderr) && /A1: newly bad: data\/b/.test(r.stderr) && why.test(r.stderr), r.all);
+  const passes = (name, r, its = 'none') => ok(name, r.status === 0 && r.stdout.includes(`A1 is 1 of 2, said by the review to be moved by ${r.moved}, not checked, and not held against S0: it came with the other's work`) && /not held against S0: A1: newly bad: data\/b/.test(r.stdout) && new RegExp(`Its commits: ${its}`).test(r.stdout), r.all);
+  passes('a number another\'s commit moved is printed with that commit, and refuses nothing', judge());
+  holds('with no such line it holds, as before', judge({ said: null }));
+  holds('…and so it does where the review does not say which commits are the stage\'s', judge({ said: (sha) => LINE(sha).split('\n')[0] }), /excuses nothing: the review has no one line "Its commits: /);
+  holds('…where the commit is signed by a session of the plan', judge({ then: (t) => t.by('11', 'mine'), said: (_, { own }) => LINE(own) }), /excuses nothing: [0-9a-f]+ is signed by a session of this plan/);
+  holds('…where the review names it as the stage\'s own, whoever signed it', judge({ said: (sha) => LINE(sha, sha) }), /excuses nothing: [0-9a-f]+ is on its "Its commits" line/);
+  holds('…where it is not on main', judge({ then: (t) => t.g('11', 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'aside').slice(0, 9), said: (_, { own }) => LINE(own) }), /excuses nothing: [0-9a-f]+ is not on main/);
+  holds('…where main had it before the stage began', judge({ said: (_, { early }) => LINE(early) }), /excuses nothing: [0-9a-f]+ was on main before S0 began/);
+  holds('…and where the line gives no reason', judge({ said: (sha) => `A1: moved by ${sha}\nIts commits: none` }), /excuses nothing: it is not "<counter>: moved by <sha> — <why/);
+  holds('…where nobody signed it', judge({ then: (t) => t.by('11', ''), said: (_, { own }) => LINE(own) }), /excuses nothing: [0-9a-f]+ is signed by no session/);
+  { const r = judge({ start: '1' }); ok('…where the number is no worse than when the stage began', r.status === 2 && /says met, and A1 is 1 of 2/.test(r.stderr) && /excuses nothing: A1 is no worse than when S0 began/.test(r.stderr), r.all); }
+  { const id = 'd0e0d0e3', at = Date.now(), store = path.join(state, 'reports.jsonl'), kept = fs.existsSync(store) ? fs.readFileSync(store, 'utf8') : null;
+    fs.writeFileSync(store, [{ at, kind: 'open', v: 2, id, tool: 't', where: 'w', repro: 'r', expected: 'e', actual: 'a', project: 'p', head: 'h' }, { at, kind: 'claim', id, session: 's' }, { at, kind: 'hold', id, session: 's', why: 'stage S1: built there', proven: 'a → b', plans: ['plan.md'] }].map((x) => `${JSON.stringify(x)}\n`).join(''));
+    const open = { start: '1', then: (t) => { t.put('data/c', '1'); return t.by('11', 'theirs'); }, said: (_, { own }) => LINE(own) }, met = judge(open), not = judge({ ...open, a: `not met — report ${id}` }), bare = judge({ ...open, a: `not met — report ${id}`, said: null });
+    ok('a number not at 0 when the stage began: "met" is refused for what was open then', met.status === 2 && /says met, and A1 is 2 of 3/.test(met.stderr) && !/excuses nothing/.test(met.stderr), met.all);
+    ok('…"not met" by its held report passes, the new fault set at the other\'s door', not.status === 0 && /not held against S0: A1: newly bad: data\/c/.test(not.stdout), not.all);
+    ok('…and with no such line the new fault holds it', bare.status === 2 && /- A1: newly bad: data\/c/.test(bare.stderr), bare.all);
+    if (kept === null) fs.rmSync(store); else fs.writeFileSync(store, kept); }
+  { const two = (its) => judge({ then: (t) => { t.put('data/c', '1'); return t.by('11', 'mine'); }, said: (sha, { own }) => LINE(sha, its(own)) }), r = two((own) => own), hid = two(() => 'none');
+    ok('a new fault in a file the stage\'s own commit changed is held, whatever another moved', r.status === 2 && /- A1: newly bad: data\/c: in data\/c, which a commit on its "Its commits" line changed, so it is S0's/.test(r.stderr) && /not held against S0: A1: newly bad: data\/b/.test(r.stdout), r.all);
+    { const n = judge({ then: (t) => { t.put('data/n', '1'); return t.by('11', 'mine'); }, said: (sha, { own }) => LINE(sha, own) }); ok('…and so is one with a name of its own, by the file it is in', n.status === 2 && /- A1: newly bad: thing n: in data\/n, which a commit/.test(n.stderr), n.all); }
+    ok('…and the review answers for a commit it leaves off that line', hid.status === 0, hid.all); }
+  { const r = judge({ then: (t) => { for (const x of 'cdefgh') t.put(`data/${x}`, '1'); return t.by('11', 'theirs'); } }); ok('every new fault of a number is let go, past the five a land names', r.status === 0 && (r.stdout.match(/not held against S0: A1: newly bad/g) || []).length === 7, r.all); }
+  for (const more of ['B · Same: not met', 'B is not met', '1.1: false']) { const r = judge({ said: (sha) => LINE(sha).replace('work\n', `work ${more}\n`) }); ok(`…nor one written another way: "${more}"`, r.status === 2 && /two answers on one line/.test(r.stderr), r.all); }
+  { const r = judge({ then: (t) => { t.put('data/a', 'skip'); t.by('10', 'theirs'); } }); ok('an excused number that let an item go is still held for that', r.status === 2 && /A1: no longer counted, though data\/a is still here/.test(r.stderr) && /not held against S0: A1: newly bad/.test(r.stdout), r.all); }
+  { const r = judge({ then: (t) => t.by('11', 'theirs'), said: (sha, { own }) => `A1: moved by ${own} — a second cause\n${LINE(sha)}` }); ok('two commits named for one number are both printed', r.status === 0 && (r.stdout.match(/A1 is 1 of 2, said by the review to be moved by/g) || []).length === 2, r.all); }
+  { const r = judge({ said: (sha) => LINE(sha).replace("work\n", 'work B: not met — report d0e0d0e2\n') }); ok('a second answer on such a line is refused, never lost', r.status === 2 && /two answers on one line/.test(r.stderr), r.all); }
+  // (no exit before it: from the plan's first commit in its own git)
+  const late = { exited: '', more: 'Source: ~/x/plans/doc/plan.md\n' }; fs.mkdirSync(doc); fs.writeFileSync(path.join(doc, 'plan.md'), '# The plan\n');
+  holds('…and where no exit came before and the plan is in no git', judge(late), /excuses nothing: when S0 began is not on record/);
+  for (const a of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'one']]) spawnSync('git', ['-C', doc, ...a], { env: { ...process.env, GIT_AUTHOR_DATE: on('06'), GIT_COMMITTER_DATE: on('06') } });
+  passes('…but one made after the plan\'s first commit is excused', judge(late));
+  { const r = judge({ ...late, since: '2026-12-11', then: (t) => { t.put('data/c', '1'); return t.by('12', 'theirs'); } }); ok('…and not one the stage\'s start already held', r.status === 2 && /excuses nothing: [0-9a-f]+ was on main before S0 began/.test(r.stderr), r.all); } }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 passed();

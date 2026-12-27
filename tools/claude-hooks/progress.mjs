@@ -5,33 +5,100 @@
  * Written 2026-12-24: the person asked three times why a long run had stopped showing its progress ("they do only under
  * request and should happen by itself"). The table was a line in their rules, held only by the session's memory.
  *
- * The rows are the plan's (stages.mjs progressRows), the drawing bin/status's (progressTable). What the person was last
+ * The rows are the plan's (progressOf), the drawing bin/status's (progressTables). What the person was last
  * shown is read from the session's own replies in its transcript, never from a mark, so a table handed over and not
  * shown is still due.
  */
 import fs from 'node:fs';
-import { hasTranscript } from './state-dir.mjs';
+import path from 'node:path';
+import { hasTranscript, plansDir } from './state-dir.mjs';
 import { tail, TAIL } from './economy.mjs';
 import { person } from './stop-items.mjs';
-import { planDone, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from './stages.mjs';
+import { planDone, progressRows, currentStages, stageRows, cellOf, shown as shownText, headText, PROGRESS_HEAD, PROGRESS_SHAPE } from './stages.mjs';
 
 // chosen 2026-12-24 with the person's third ask: a table at least each hour of work, and when a row moved this many points
 const SHOW_EVERY = 3600 * 1000;
 const MOVED = 10;
 
-/* The last progress table in a text, its rows { item, pct }, or null: a box or markdown table under PROGRESS_HEAD, in any
-   letter case. */
-export function tableIn(text) {
-  let rows = null, inside = false;
-  for (const l of String(text || '').split('\n').map((x) => x.trim())) {
-    if (inside && /^(├|\|[\s:|-]+$)/.test(l)) continue;
-    const c = /^[│|]/.test(l) ? l.replace(/^[│|]|[│|]$/g, '').split(/[│|]/).map((x) => x.replace(/\*\*/g, '').trim()) : null;
-    if (c && c.join('|').toLowerCase() === PROGRESS_HEAD.join('|').toLowerCase()) { rows = []; inside = true; continue; }
-    if (!c) inside = false;
-    const pct = inside && (c[1] || '').match(/(\d+)\s*%/);
-    if (pct) rows.push({ item: c[0], pct: Number(pct[1]) });
+/* The columns of both tables the person is shown: the phases, and the milestones of the phase in work. */
+export const TABLE_HEAD = ['Phase', 'Done', ...PROGRESS_HEAD.slice(1)], MILESTONE_HEAD = ['Milestone', ...TABLE_HEAD.slice(1)];
+/* A cell's text as it is drawn: a "│" would read as a border, and a tab or another control character breaks the frame. */
+export const drawnText = (s) => String(s).replace(/│/g, '|').replace(/[\p{Cc}\u2028\u2029]/gu, ' ');
+const PHASE = /^[A-Z]{1,3}\d+[a-z]?$/, COUNT = /^(\d+)(?: of |\/)(\d+)$/, NONE = /^([—–-]?|no|not started)\.?$/i, FULL = /^(done\.?$|\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d))/i;
+/* A progress line's item as it is shown: "W1, 0 of 13: The route" is { id: W1, item: "W1 The route", done: "0/13" }.
+   An item with no count has none. */
+function named(item) {
+  const m = item.match(/^(.*?),\s*(\d+)(?: of |\/)(\d+)(?:\s+[\w-]+)?\s*(?::\s*(.*))?$/), front = m ? m[1] : item.split(/[\s:,]/)[0], rest = m?.[4] || '';
+  const id = PHASE.test(front) ? front : '';
+  return { id, item: !m ? item : !rest ? front : `${front}${id ? '' : ':'} ${rest}`, done: m ? `${m[2]}/${m[3]}` : '' };
+}
+/* A milestone's name: its text to the end of the first clause. The plan writes the whole of the work in that cell. */
+const nameOf = (text) => text.split(/[.:;](?=\s|$)/)[0].trim();
+/* The milestones of the phase `id`: the rows whose number starts with it, of each table headed "No. | Milestone".
+   Its Done cell is a count, an ISO date, evidence after it or none, or "done" (100%), or "no", "not started" or nothing (0%).
+   Any other text there has no bar, and is named as unread. A table with no Done column says neither.
+   A row numbered under another (W1.2.1, W1.2a) is its sub-item, shown while that one is in work. */
+function milestonesOf(text, id) {
+  const all = [], unread = [];
+  let head = null;
+  for (const l of shownText(text).split('\n').map((x) => x.trim())) {
+    if (!l.startsWith('|')) { head = null; continue; }
+    const c = l.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((x) => x.trim().replace(/\\\|/g, '|'));
+    if (!head) { head = /^no\.?$/i.test(c[0]) && /^milestone$/i.test(c[1] || '') ? c.map((x) => x.toLowerCase()) : []; continue; }
+    const no = c[0].replace(/[*`]/g, '');
+    if (!head.length || !no.startsWith(`${id}.`)) continue;
+    // (a "|" inside a cell moves the ones after it: its Done would be read from another column)
+    if (c.length > head.length || !c[1]) { unread.push(l.slice(0, 80)); continue; }
+    const at = (name) => (head.includes(name) ? c[head.indexOf(name)] || '' : null), done = at('done'), said = done?.replace(/[*`]/g, '').trim(), n = said?.match(COUNT);
+    const pct = n ? (Number(n[2]) ? Math.min(100, (100 * n[1]) / n[2]) : null) : NONE.test(said) ? 0 : FULL.test(said) ? 100 : null;
+    if (done !== null && pct === null) unread.push(`${no}'s Done, "${said.slice(0, 60)}" (write a count, "<yyyy-mm-dd>: <evidence>", "done" or "not started")`);
+    all.push({ no, item: `${no} ${nameOf(c[1])}`, done: n ? `${n[1]}/${n[2]}` : done === null || pct === null ? '' : pct ? '1/1' : '0/1', pct, waits: at('waits on') || '' });
   }
-  return rows?.length ? rows : null;
+  const parent = (r) => all.find((p) => p !== r && r.no.startsWith(p.no) && /^(\.\d+|[a-z])$/.test(r.no.slice(p.no.length)));
+  const under = (r) => {
+    const its = all.filter((x) => parent(x) === r).map(under), n = its.filter(([x]) => x.pct === 100).length;
+    // (counted from its sub-items while its own Done is empty)
+    const self = its.length && r.done === '0/1' ? { ...r, done: `${n}/${its.length}`, pct: (100 * n) / its.length } : r;
+    return [self, ...(self.pct === 100 ? [] : its.flat().map((x) => ({ ...x, item: `└ ${x.item.replace(/^└ /, '')}` })))];
+  };
+  const rows = all.filter((r) => !parent(r)).flatMap(under);
+  // (what a finished one waited on, it waits on no more)
+  return { rows: rows.map((r) => ({ item: r.item, done: r.done, pct: r.pct, waits: r.pct === 100 ? '' : r.waits })), unread };
+}
+/* The document a plan's "Source:" line names, by its path under plans/ ("wow/plan.md"), else ''. The line may be bold or a list item.
+   It is read in the plan's head alone: a line of its log is history. */
+export const sourceOf = (text) => (/^[ \t>*_+-]*Source[*_]*:[^\n]*?\bplans\/((?:[\w-][\w.-]*\/)*(?:[\w-][\w.-]*)?)/m.exec(shownText(headText(text))) || [])[1]?.replace(/\.+$/, '') || '';
+/* What a plan says of its progress → { rows, milestones, unread, missed }: its "## Progress" lines, and the milestones of the phase in work.
+   `unread` holds the lines that did not read, `missed` the milestones that did not.
+   The phase in work is the one its "Current stage:" line names, by id or in its row ("S26 W0 Ready"), else the first not finished.
+   Milestones stand in the plan, or in the document its Source line names (plans/<plan>/<file>.md). */
+export function progressOf(text) {
+  const { rows, unread } = progressRows(text), phases = rows.map((r) => ({ ...r, ...named(r.item) })), stages = stageRows(text);
+  const said = currentStages(text).flatMap((s) => [s, ...String(cellOf(stages.find((r) => r.id === s), 'stage') || '').split(/[\s*`]+/)]);
+  const phase = phases.find((r) => r.id && said.includes(r.id)) || phases.find((r) => r.id && r.pct < 100);
+  let got = phase ? milestonesOf(text, phase.id) : { rows: [], unread: [] };
+  const source = phase && !got.rows.length && sourceOf(text);
+  if (source && source.endsWith('.md')) try { got = milestonesOf(fs.readFileSync(path.join(plansDir(), source), 'utf8'), phase.id); } catch (e) { got = { rows: [], unread: [`the milestones of ${phase.id}, in plans/${source}: ${e.code || e.message}`] }; }
+  return { rows: phases, milestones: got.rows, unread, missed: got.unread };
+}
+
+/* The progress tables in a text as one list, its rows { item, pct }, or null. They are box or markdown tables, in any letter case,
+   under TABLE_HEAD or MILESTONE_HEAD, or under PROGRESS_HEAD as they were drawn before. Of a row shown twice the last counts.
+   A row's further lines are the rest of its name. A line is split at the border it starts with: a "|" in a box's cell is text. */
+export function tableIn(text) {
+  const rows = [], heads = [PROGRESS_HEAD, TABLE_HEAD, MILESTONE_HEAD].map((h) => h.join('|').toLowerCase());
+  let inside = 0, last = null; // (`inside`: the column its percent stands in)
+  for (const l of String(text || '').split('\n').map((x) => x.trim())) {
+    if (inside && /^(├|\|[\s:|-]+$)/.test(l)) { last = null; continue; }
+    const c = l[0] === '│' ? l.replace(/^│|│$/g, '').split('│') : l[0] === '|' ? l.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((x) => x.replace(/\\\|/g, '|')) : null;
+    if (c) c.forEach((x, i) => { c[i] = x.replace(/\*\*/g, '').trim(); });
+    const head = c ? heads.indexOf(c.join('|').toLowerCase()) : -1;
+    if (head >= 0 || !c) { inside = head < 0 ? 0 : head === 0 ? 1 : 2; last = null; continue; }
+    if (!inside) continue;
+    const pct = (c[inside] || '').match(/(\d+)\s*%/);
+    if (pct) rows.push(last = { item: c[0], pct: Number(pct[1]) }); else if (last && c[0]) last.item += ` ${c[0]}`;
+  }
+  return rows.length ? rows.filter((r, i) => !rows.slice(i + 1).some((x) => x.item === r.item)) : null;
 }
 
 /* What the session last showed: { rows, worked }, the table's rows (null when none was shown in the last SHOW_EVERY of
@@ -63,9 +130,9 @@ export function lastShown(file, now) {
   }
 }
 
-/* Why the table is due, one clause each; none when it is not. A shown name may be cut (…) to the table's
-   width, or wrapped: its first line is the start of the row's. */
-const sameItem = (row, shown) => { const [a, b] = [row, shown.replace(/\s*(…|\.\.\.)$/, '')].map((x) => x.toLowerCase().replace(/[`*]/g, '').trim()); return a === b || (b.length >= 8 && a.startsWith(b)); };
+/* Why the table is due, one clause each; none when it is not. A shown name may be cut (…) by a session, or be the start of the row's.
+   Spaces are left out: a word broken over two lines is read with one in it. */
+const sameItem = (row, shown) => { const [a, b] = [row, shown.replace(/\s*(…|\.\.\.)$/, '')].map((x) => drawnText(x).toLowerCase().replace(/[`*\s]/g, '')); return a === b || (b.length >= 8 && a.startsWith(b)); };
 function dueWhy(rows, shown) {
   if (shown.worked >= SHOW_EVERY) return ['no progress table shown in the last hour of work'];
   if (!shown.rows) return [];
@@ -84,15 +151,15 @@ function dueWhy(rows, shown) {
 export async function ask({ plan, transcript, now, last = '' }) {
   const text = fs.readFileSync(plan, 'utf8');
   if (planDone(text)) return {};
-  const { rows, unread } = progressRows(text), here = tableIn(last);
+  const { rows, milestones, unread, missed } = progressOf(text), here = tableIn(last);
   let shown;
   try { shown = here ? { rows: here, worked: 0 } : lastShown(transcript, now); } catch (e) { return { unread: `Whether the person was shown the progress table is not judged: this session's transcript was not read (${String(e?.message ?? e).split('\n')[0]}).` }; }
   const why = dueWhy(rows, shown);
-  const odd = unread.length ? `Not read under "## Progress" in ${plan}, so not in the table (write each as "${PROGRESS_SHAPE}"): ${unread.join(' / ')}` : '';
+  const odd = [unread.length && `Not read under "## Progress" in ${plan}, so not in the table (write each as "${PROGRESS_SHAPE}"): ${unread.join(' / ')}`, missed.length && `Milestones not read, so not in the table: ${missed.join(' / ')}`].filter(Boolean).join('\n');
   if (!why.length) return odd ? { unread: odd } : {};
   const lead = `The person is owed the progress table (toolkit-standard §D 28): ${why.join('; ')}.`;
   const bad = odd && `\n${odd}`;
   if (!rows.length) return { due: `${lead} The plan has no rows to draw: under a "## Progress" heading in the head of ${plan}, write one line a work item, "${PROGRESS_SHAPE}", then show the person the table \`bin/status --progress --plan ${plan}\` draws, in a code block, in your next text.${bad}` };
-  const { progressTable } = await import('../shared/status.mjs');
-  return { due: `${lead} Update any row under "## Progress" in ${plan} that moved (\`bin/status --progress --plan ${plan}\` draws it again), then show this table to the person, in its code block, in your next text:\n\`\`\`\n${progressTable(rows)}\n\`\`\`${bad}` };
+  const { progressTables } = await import('../shared/status.mjs');
+  return { due: `${lead} Update any row under "## Progress" in ${plan} that moved (\`bin/status --progress --plan ${plan}\` draws it again), then show this table to the person, in its code block, in your next text:\n\`\`\`\n${progressTables(rows, milestones)}\n\`\`\`${bad}` };
 }

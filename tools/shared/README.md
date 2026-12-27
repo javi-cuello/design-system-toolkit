@@ -72,7 +72,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `phases.mjs` | phase targets |
 | `land-counts.mjs` | each gate's number, by land (`bin/status --counts <stage>`) |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--progress` draws progress rows; `--due` lists reports owed |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--progress` draws phases and milestones; `--due` lists reports owed |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |

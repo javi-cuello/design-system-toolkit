@@ -943,25 +943,25 @@ test('the first call in a front\'s worktree is told the plan\'s rulings that nam
 /* The progress table a long session owes the person (progress.mjs, toolkit-standard §D 28). Each case's own transcript:
    an entry every five minutes of `worked`, so its work is that long, a table shown `ago` minutes before the end. */
 const progressCase = async (t, { worked = 65, shown = null, ago = 10, rows = ['one | 40% | a ruling', 'two | 90% |'], plan = '', name }) => {
-  const { progressTable } = await import('../shared/status.mjs');
+  const { progressTables } = await import('../shared/status.mjs');
   const session_id = `test-${process.pid}-${Date.now()}-progress-${name}`, now = Date.now();
   const files = { plan: path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-plan-${session_id}.md`), transcript: path.join(process.env.TOOLKIT_STATE_DIR, `${session_id}.jsonl`), mark: path.join(os.tmpdir(), `toolkit-progress-${session_id}`), stopped: path.join(os.tmpdir(), `toolkit-progress-stop-${session_id}`) };
   const write = (r) => fs.writeFileSync(files.plan, plan || `# Plan: x\n\n## Progress\n${r.map((x) => `- ${x}`).join('\n')}\n`);
   if (plan !== null) write(rows);
   const said = (m, text) => JSON.stringify({ type: 'assistant', timestamp: new Date(now - m * 60000).toISOString(), message: { content: [{ type: 'text', text }] } });
   const L = [];
-  for (let m = worked; m >= 0; m -= 5) L.push(said(m, 'working'), ...(shown && m === ago ? [said(m, `Here it is.\n\`\`\`\n${progressTable(shown)}\n\`\`\``)] : []));
+  for (let m = worked; m >= 0; m -= 5) L.push(said(m, 'working'), ...(shown && m === ago ? [said(m, `Here it is.\n\`\`\`\n${progressTables(shown)}\n\`\`\``)] : []));
   fs.writeFileSync(files.transcript, L.join('\n') + '\n');
   t.after(() => { for (const f of Object.values(files)) { try { fs.chmodSync(f, 0o600); } catch { /* not there */ } fs.rmSync(f, { force: true }); } });
   const send = (mode, extra) => { const r = spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify({ session_id, cwd: TOOLKIT, transcript_path: files.transcript, ...extra }), encoding: 'utf8', env: { ...process.env, TOOLKIT_RULES: 'off', TOOLKIT_VALIDATE: 'off', TOOLKIT_CLOSING: 'off', TOOLKIT_LOOSE: '' } }); return JSON.parse(r.stdout || '{}'); };
-  return { ...files, write, table: progressTable, call: (extra = {}) => send('edit', { tool_name: 'Read', tool_input: { file_path: '/nowhere/x.md' }, ...extra }).hookSpecificOutput?.additionalContext || '', prompt: () => send('prompt', { prompt: 'next' }), stop: (extra = {}) => send('stop', { last_assistant_message: 'Done for now.', ...extra }) };
+  return { ...files, write, table: progressTables, call: (extra = {}) => send('edit', { tool_name: 'Read', tool_input: { file_path: '/nowhere/x.md' }, ...extra }).hookSpecificOutput?.additionalContext || '', prompt: () => send('prompt', { prompt: 'next' }), stop: (extra = {}) => send('stop', { last_assistant_message: 'Done for now.', ...extra }) };
 };
 const ONE = { item: 'one', pct: 40, waits: 'a ruling' }, TWO = { item: 'two', pct: 90, waits: '' };
 
 test('progress table: due after an hour of work with none shown, handed over once in ten minutes', async (t) => {
   const c = await progressCase(t, { name: 'hour' });
   const text = c.call();
-  assert.match(text, /owed the progress table[\s\S]*│ one +│ ████░░░░░░ +40% │ a ruling/, 'progress table: due after an hour of work with none shown');
+  assert.match(text, /owed the progress table[\s\S]*│ one +│ +│ ████░░░░░░ 40% +│ a ruling/, 'progress table: due after an hour of work with none shown');
   assert.equal(c.call(), '', 'not again within ten minutes');
   fs.utimesSync(c.mark, new Date(Date.now() - 11 * 60000), new Date(Date.now() - 11 * 60000));
   assert.match(c.call(), /owed the progress table/, 'still not shown: handed over again after ten minutes');
@@ -981,7 +981,7 @@ test('progress table: shown ten minutes ago, due only for a row that moved ten p
   assert.match(c.call(), /"three" is new/, 'a new row is due');
   const long = 'a work item whose name is far longer than the whole width of the table it is drawn in, to its end';
   const cut = await progressCase(t, { name: 'cut', rows: [`${long} | 40% |`], shown: [{ item: long, pct: 40, waits: '' }] });
-  assert.equal(cut.call(), '', 'a name cut to the width is the same row');
+  assert.equal(cut.call(), '', 'a name over several lines is the same row');
 });
 
 test('progress table: never for a subagent, a session with no plan or a done plan', async (t) => {

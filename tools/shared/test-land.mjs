@@ -846,5 +846,28 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   const when = fs.readFileSync(asked, 'utf8').trim().split('\n');
   assert.ok(quick() > q0 && runs() > n0, r.out); assert.equal(when[0], `${q0} ${n0}`, 'before the quick check'); assert.equal(when.at(-1), `${quick()} ${n0}`, 'before the full one, the quick one done'); }
 
+// the list each plan leaves for later (<plans>/<plan>/later.md) is printed at every landing from its stored reading, the
+// last one in later-readings.tsv, with its age, and refuses nothing: a plan with an item past its count, or with no
+// reading, is a warning line. Nothing in a plan folder is run (report dc622bcf): a later.py there that would write a
+// marker never does
+{ const plans = path.join(tmp, 'later-plans'), L = wt('later'), was = process.env.TOOLKIT_PLANS_DIR, marker = path.join(tmp, 'later-ran');
+  const plan = (name, tsv) => { const d = path.join(plans, name); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'later.md'), '# Later\n');
+    fs.writeFileSync(path.join(d, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
+    if (tsv) fs.writeFileSync(path.join(d, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\n${tsv}`); };
+  const row = (item, n, when = '2026-12-27T17:56') => `${item}\t${when}\tW0.6\t${n}\t0.1\thand\t\n`;
+  process.env.TOOLKIT_PLANS_DIR = plans;
+  try {
+    plan('a', row('L1', 9, '2026-12-27T16:00') + row('reading', 1, '2026-12-27T16:00') + row('L1', 0) + row('L2', 5) + row('reading', 1));
+    plan('b');
+    edit(L, 'c.txt', 'later1\n');
+    const r = await quiet(() => land(L));
+    assert.equal(r.code, 0, r.out); assert.equal(remoteHas('c.txt'), 'later1', 'an item past its count refuses no land');
+    assert.match(r.out, /the list plans\/a leaves for later, as read 2026-12-27T17:56 by hand, [^\n]+ ago \(later-readings\.tsv\):\n {2}L1 {4}0\n {2}L2 {4}5\n {2}1 past its count and not put off/, 'its last reading, with its age');
+    assert.ok(!/L1 {4}9/.test(r.out), 'an earlier reading is not shown');
+    assert.match(r.out, /warning: plans\/a\/later\.md: 1 item\(s\) past its count/, 'a plan past its count is warned of');
+    assert.match(r.out, /warning: plans\/b\/later\.md has no stored reading/, 'a plan with no reading is warned of');
+    assert.ok(!fs.existsSync(marker), 'nothing in a plan folder is run');
+  } finally { process.env.TOOLKIT_PLANS_DIR = was; } }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-land: passed');

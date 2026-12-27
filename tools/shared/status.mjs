@@ -52,15 +52,20 @@
  *                                            short read of all that came after it, clean at the stage's last
  *                                            commit (sweepOf). Where the plan closes the stage's list of reports (stages.mjs stageList),
  *                                            only those on it refuse the exit; the others are printed, and counted on the log's line. A stage whose exit is
- *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed
+ *                                            already logged 0 is not asked again; after a logged 0 it names the checkout owed.
+ *                                            Where the plan owns a list left for later (it stands in plans/<plan>/, or its Source line names that folder,
+ *                                            which holds later.md), that list's stored reading is printed and refuses the exit
+ *                                            while an item is past its count and not put off, a signal went unread, or the
+ *                                            reading is missing or predates the toolkit's HEAD or the last commit to later.md (state-dir.mjs laterList);
+ *                                            nothing is run to read that list, and one git cannot date refuses too
  *   bin/status --checkout <stage>[,<stage>] [--plan <file>]   what the stages' work left behind (phase-checkout.mjs): eight
  *                                            lines, each clean, left by name, carried to a stage still to run, or "not read".
  *                                            Clean, with each stage's exit logged 0, it is recorded beside the exits
  *                                            (stages.mjs logCheckout), and the stages that need them may open. Exit 0
  *                                            clean, 1 something left or an exit not logged, 2 a line not read
  *
- *   bin/status --progress [--plan <file>]    the plan's work items as one table (stages.mjs progressRows: its "## Progress"
- *                                            lines), what the hooks ask a session to show the person (claude-hooks/progress.mjs);
+ *   bin/status --progress [--plan <file>]    the plan's phases or work items (its "## Progress" lines), and under them the milestones
+ *                                            of the phase in work, where it has any (claude-hooks/progress.mjs progressOf): what the hooks ask a session to show the person (claude-hooks/progress.mjs);
  *                                            exit 2 with no rows, or with a line there it could not read
  *
  * The plan is the session's (state-dir.mjs planPath, by CLAUDE_CODE_SESSION_ID) unless --plan names one. Projects are
@@ -74,12 +79,14 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { planPath } from '../claude-hooks/state-dir.mjs';
-import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordTree, REPORTS_SHAPE, OFF_SHAPE, progressRows, PROGRESS_HEAD, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
+import { planPath, plansDir, laterList, laterShown } from '../claude-hooks/state-dir.mjs';
+import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordTree, REPORTS_SHAPE, OFF_SHAPE, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
+import { progressOf, sourceOf, drawnText, TABLE_HEAD, MILESTONE_HEAD } from '../claude-hooks/progress.mjs';
 import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { LINES } from '../claude-hooks/gates.mjs';
 import { TRAILER, linesOf, sessionNamed, sessionsOf, signedOf, unnamed } from './phase-checkout.mjs';
 import { listOf, counts, worse, against, oneStore, calledThen } from '../toolkit-check/principles.mjs';
+import { keyOf } from './count.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
 import { openAmong, storeUnread, storePath, lines as reportLines } from '../claude-hooks/reports.mjs';
@@ -114,14 +121,31 @@ export const MEASURES = {
 };
 const WIDTH = 79; // every table line under 80 columns: the maintainer's rule for tables in a reply
 
-/* A box-drawn table no wider than `max`: the widest column not `kept` (by index) is cut (…) until it fits. */
-export function render(head, rows, max = WIDTH, kept = []) {
-  const len = (s) => [...String(s)].length, cut = (s, w) => (len(s) > w ? [...String(s)].slice(0, w - 1).join('') + '…' : String(s));
-  const w = head.map((h, i) => Math.max(len(h), ...rows.map((r) => len(r[i]))));
+/* The columns a text takes in a terminal: two for a wide character (East Asian, an emoji), none for a mark on the one before it. */
+const WIDE = /\p{Emoji_Presentation}|\uFE0F|[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{20000}-\u{3FFFD}]/u, letters = new Intl.Segmenter();
+const lettersOf = (s) => [...letters.segment(String(s))].map((x) => x.segment);
+const columns = (s) => lettersOf(s).reduce((n, c) => n + (WIDE.test(c) ? 2 : /^[\p{M}\p{Cf}]+$/u.test(c) ? 0 : 1), 0);
+/* A cell's text over as many lines as its column asks, broken at spaces, a longer word where it must be. A nested row's lines stand under its name. */
+function folded(text, w) {
+  const out = [], under = String(text).startsWith('└ ') ? '  ' : '';
+  let line = '';
+  const next = () => { out.push(line); line = under; };
+  for (const word of String(text).split(' ')) {
+    if (line.trim() && columns(`${line} ${word}`) > w) next(); else if (line.trim()) line += ' ';
+    for (const c of lettersOf(word)) { if (columns(line + c) > w) next(); line += c; }
+  }
+  return [...out, line];
+}
+/* A box-drawn table no wider than `max`: the widest column not `kept` (by index) is cut (…) until it fits.
+   `wide`, every row the widths are taken from, makes two tables one width. With it no cell is cut: a long one goes on over more lines. */
+export function render(head, rows, max = WIDTH, kept = [], wide = null) {
+  const len = columns, cut = (s, w) => { const all = lettersOf(s); if (len(s) <= w) return String(s); while (len(all.join('')) > w - 1) all.pop(); return `${all.join('')}…`; };
+  const w = head.map((h, i) => Math.max(len(h), ...(wide || rows).map((r) => len(r[i]))));
   while (w.reduce((a, b) => a + b, 0) + 3 * w.length + 1 > max) { const free = w.map((x, i) => (kept.includes(i) ? -1 : x)), i = free.indexOf(Math.max(...free)); if (w[i] <= 4) break; w[i]--; }
   const line = (l, m, r) => l + w.map((x) => '─'.repeat(x + 2)).join(m) + r;
-  // padded by what is shown (code points), as the widths were counted: padEnd counts UTF-16 units
-  const row = (r) => '│' + r.map((c, i) => { const t = cut(c, w[i]); return ` ${t}${' '.repeat(w[i] - len(t))} `; }).join('│') + '│';
+  // padded by the columns it takes, as the widths were counted: padEnd counts UTF-16 units
+  const drawn = (r) => '│' + r.map((t, i) => ` ${t}${' '.repeat(w[i] - len(t))} `).join('│') + '│';
+  const row = (r) => { const cells = r.map((c, i) => (wide ? folded(c, w[i]) : [cut(c, w[i])])); return Array.from({ length: Math.max(...cells.map((c) => c.length)) }, (_, k) => drawn(cells.map((c) => c[k] || ''))).join('\n'); };
   return [line('┌', '┬', '┐'), row(head), line('├', '┼', '┤'), rows.map(row).join('\n' + line('├', '┼', '┤') + '\n'), line('└', '┴', '┘')].filter(Boolean).join('\n');
 }
 /* A line of prose under a table, broken at spaces into lines under 80 columns, the rest indented. */
@@ -135,8 +159,11 @@ export const wrap = (text, max = WIDTH) => {
 };
 // (floored, the cells and the number: a share under a whole-number target never shows it, 94.96 is 94%, and a full bar is 100%)
 export const bar = (pct, n = 10) => { pct = Math.min(100, Math.max(0, pct)); const f = Math.floor((pct / 100) * n + 1e-9); return '█'.repeat(f) + '░'.repeat(n - f) + ` ${String(Math.floor(pct + 1e-9)).padStart(3)}%`; };
-/* The progress table: a row a work item, its bar never cut. */
-export const progressTable = (rows) => render(PROGRESS_HEAD, rows.map((r) => [r.item, bar(r.pct), r.waits]), WIDTH, [1]);
+/* The progress tables: the plan's phases, and under them, as wide, the milestones of the one in work, where it has any. */
+export function progressTables(rows, milestones = []) {
+  const drawn = (r) => [r.item, r.done || '', r.pct === null ? '' : bar(r.pct).replace(/ +/, ' '), r.waits].map(drawnText), sets = [[TABLE_HEAD, rows], [MILESTONE_HEAD, milestones]].filter(([, x]) => x.length).map(([head, x]) => [head, x.map(drawn)]);
+  return sets.map(([head, x]) => render(head, x, WIDTH, [1, 2], [...sets.map(([h]) => h), ...sets.flatMap(([, x]) => x)])).join('\n\n');
+}
 
 /* The projects with a rounds ledger, each with the last panel line per leg: a held-out line (`set`) left out, a line
    under an older definition than the leg's newest left out (two definitions never compare), and a draw's line
@@ -474,8 +501,11 @@ function mainAt(git, ms) {
    logged, on the day the stage became current. By the commits' own dates where the reflog does not reach. `before`: as lastExit's. */
 function stageStart(text, plan, stage, git, before = '') {
   const at = lastExit(text, plan, stage, { before }) || (currentStages(text).includes(stage) ? `${becameCurrent(plan, stage)}T00:00:00` : '');
-  return at ? mainAt(git, Date.parse(at)).sha || git('rev-list', '-1', '--first-parent', `--before=${at}`, 'HEAD') : '';
+  return at ? mainHeld(git, at) : '';
 }
+const mainHeld = (git, at) => mainAt(git, Date.parse(at)).sha || git('rev-list', '-1', '--first-parent', `--before=${at}`, 'HEAD');
+/* When a plan was first committed in its own git, a rename followed: its file, else the document its Source line names; '' in none. */
+const planFirst = (text, plan) => [plan, sourceOf(text) && path.join(plansDir(), sourceOf(text))].filter((f) => f && fs.existsSync(f)).map((f) => fs.realpathSync(f)).map((f) => gitIn(path.dirname(f))('log', '--follow', '--format=%cI', '--', path.basename(f)).split('\n').pop()).find(Boolean) || '';
 /* Whose a commit is, by the plan's own sessions (phase-checkout.mjs signedOf), never by the commit that was read: → { by, why }. One no
    session signed is not known to be another's, so it is the stage's; where the plan's sessions cannot be told every one is, and `why` says it. */
 function workers(text, plan) {
@@ -592,6 +622,25 @@ function sweepRead(text, plan, stage, root) {
   const said = got && `full read at ${got.at}; ${after(got.at).filter((c) => c.its).length} commit(s) of its work after it, in short reads; ${others} commit(s) of other sessions after the last read, in none`;
   return { full: got ? judged(true) : [], said, others, refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nOne full read: fresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or, all on that one line, "<area>: <n> left, <find>; <find>". What they find is fixed and landed. Then a short read: one more fresh reader, sent "sweep of ${stage} at <the last commit> since <the full read's>", the word "fixes" and each find, word for word, reads that diff alone, whatever is in it, and reports "fixes: clean" or "fixes: <n> left, <find>; <find>"; what it finds is fixed and only that diff read again. Write in the plan, under "# Log"${got ? ', in the one block' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${got?.at || now} (${got?.date || new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}\n(an area with finds) <area>: ${LEFT_BY}\n(after the full read, where it found anything or a commit came after it) fixes at ${now}: ${SWEPT_BY}` : '' };
 }
+/* The numbers a review sets at another commit's door (moves.mjs BESIDE) → { excused: { <counter>: [what is printed] }, open: [<counter>], why: each such line that excuses nothing, touched: the files the stage's own commits changed }.
+   Facts alone are asked, and what the commit moved is none of them. The number is in `red`, worse than when the stage began. One that was not 0 then (`was`) had something open already: its new faults are let go, save one in a file of `touched`, and it is in `open`, so its letter still says not met, by its report. The commit is on main, and was not when the stage began: at the exit before it, or with none, at the plan's first commit, and never one the numbers' own start (`from`) already held.
+   A session that is not the plan's signed it, and the review's one "Its commits:" line does not name it. Whether that line is whole is its reviewer's to answer for. */
+function movedBy(beside, text, plan, stage, git, now, red, was, from) {
+  const excused = {}, why = [], main = git('rev-parse', '--verify', '--quiet', 'origin/main') || 'HEAD', at = lastExit(text, plan, stage) || planFirst(text, plan), first = at && mainHeld(git, at);
+  const full = (x) => git('rev-parse', '--verify', '--quiet', `${x}^{commit}`), within = (x, tip) => !!full(x) && git('merge-base', full(x), tip) === full(x);
+  const own = beside.filter((l) => l.startsWith('Its commits:')), its = own.length === 1 && /^Its commits: (none|[0-9a-f]{7,40}(,? [0-9a-f]{7,40})*)$/.test(own[0]) ? own[0].slice(13).match(/\b[0-9a-f]{7,40}\b/g) || [] : null;
+  const signer = (sha) => signedOf(sessionsOf(text, plan), linesOf(text).signs)(git('log', '-1', `--format=${TRAILER}`, sha));
+  for (const l of beside.filter((x) => !own.includes(x))) {
+    const [, id, sha, said] = l.match(/^([A-Z]\d+): moved by ([0-9a-f]{7,40}) — (\S.*)$/) || [], far = its?.find((x) => !within(x, main));
+    let no; try {
+      no = !id ? 'it is not "<counter>: moved by <sha> — <why it is not this stage\'s>"' : !its ? 'the review has no one line "Its commits: <shas>|none"' : far ? `"Its commits" names ${far}, which is not on main`
+        : !red.has(id) ? `${id} is no worse than when ${stage} began` : !within(sha, main) ? `${sha} is not on main` : !first ? `when ${stage} began is not on record: no exit before it, and its plan is in no git` : within(sha, first) || (from && within(sha, from)) ? `${sha} was on main before ${stage} began`
+          : signer(sha) !== false ? `${sha} is signed by ${signer(sha) ? 'a session of this plan' : 'no session'}` : its.some((x) => full(x) === full(sha)) ? `${sha} is on its "Its commits" line` : '';
+    } catch (e) { no = e.message; }
+    if (no) why.push(`"${l}" excuses nothing: ${no}`); else (excused[id] ||= []).push(`${id} is ${now[id].n} of ${now[id].of}, said by the review to be moved by ${sha}, not checked, and not held against ${stage}: ${said}`);
+  }
+  return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched: Object.keys(excused).length ? [...new Set((its || []).flatMap((x) => git('show', '-m', '--first-parent', '--format=', '--name-only', x).split('\n')).filter(Boolean))] : [] };
+}
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
 async function principlesReview(text, plan, stage, root) {
@@ -601,26 +650,33 @@ async function principlesReview(text, plan, stage, root) {
   // the numbers, by this tree's counters, counted once: a "met" is held to them, and they are compared with the start's below
   const numbered = listOf(root), now = await counts(root, { list: numbered, record: [] }); // (a reading not kept is made, as a land's is)
   const { block: got, errors } = reviewBlock(text, stage), at = got && git('rev-parse', '--verify', '--quiet', `${got.at}^{commit}`);
-  why.push(...errors.map(errorLine));
+  // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
+  const from = stageStart(text, plan, stage, git), told = [];
+  let start = null, uncounted = '';
+  try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l), record: [], most: Infinity }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { uncounted = e.message.trim().split('\n')[0]; }
+  // (a value that is worse, and no other red line of its counter: an item let go, or a count changed, is no value a commit moved)
+  const worst = start ? start.bad : worse({}, now, { was: [] }), value = (l) => (l.match(/^([A-Z]\d+): (?:worse, |newly bad: )/) || [])[1];
+  const { excused, open, why: unmoved, own, touched } = movedBy(got?.beside || [], text, plan, stage, git, now, new Set(worst.map(value)), (id) => start?.before[id]?.n ?? 'not measured', from);
+  told.unshift(...Object.values(excused).flat(), ...own);
+  why.push(...errors.map(errorLine), ...unmoved);
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
     why.push(...unlanded('review', got, at, git, workers(text, plan)));
-    const gaps = principleGaps(principleAnswers(got.body, list, got.first), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [stageStart(text, plan, stage, git) || `${at}^`, at] : null, now }, list);
+    const gaps = principleGaps(principleAnswers(got.body, list, got.first), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [from || `${at}^`, at] : null, now, excused: Object.keys(excused).filter((id) => !open.includes(id)) }, list);
     if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
   }
   const mission = await statementsOf(got, stage, root, text, list); why.push(...mission.why);
   const write = why.length > 0;
-  // the start's, by the same counters, compared item by item as a land's are (principles.mjs)
-  const from = stageStart(text, plan, stage, git), told = [];
   if (!from) why.push(`where ${stage} began is not known, so its numbers are compared with nothing: no other stage of this plan has a logged exit, and ${stage} is not its "Current stage:"`);
-  let start = null;
-  try { start = from ? await against(root, { at: from, from: 'the start', list: numbered, after: now, tell: (l) => told.push(l), record: [] }) : null; if (from && !start) throw new Error(`no commit ${from}`); } catch (e) { why.push(`the principles' numbers were not counted at its start: ${e.message.trim().split('\n')[0]}`); }
+  if (uncounted) why.push(`the principles' numbers were not counted at its start: ${uncounted}`);
   const n = (c) => c?.n ?? 'not measured', at0 = (id) => (start && !start.was.includes(id) ? 'new' : n(start?.before[id]));
-  const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
   const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));
-  for (const l of start ? start.bad : worse({}, now, { was: [] })) why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
+  // (judged by the item's own file, whatever it is called. A file that holds every item of a counter, as bin/check does H3's, makes each of them the stage's: held, never let go)
+  const itsOwn = (l) => { const key = l.replace(/^[A-Z]\d+: (?:worse, [^:]*|newly bad): /, ''); return touched.find((f) => f === now[value(l)].items.find((i) => keyOf(i) === key)?.file); };
+  for (const l of worst) if (excused[value(l)] && itsOwn(l)) why.push(`${l}: in ${itsOwn(l)}, which a commit on its "Its commits" line changed, so it is ${stage}'s`); else if (excused[value(l)]) told.push(`not held against ${stage}: ${l}`); else why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
+  const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
   return { held: mission.held, said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}\n${mission.said}`,
-    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}, in plain text and with nothing else before the next heading:\n${reviewHead(stage, git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD'), new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.asks].join('\n')}` : ''}` : '' };
+    refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}, in plain text and with nothing else before the next heading:\n${reviewHead(stage, git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD'), new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.asks].join('\n')}\n(where a commit that is not ${stage}'s moved a number) <counter>: moved by <sha on main> — <why it is not ${stage}'s>\n(and with it) Its commits: <every commit on main that holds work of ${stage}, whoever signed it, or none>` : ''}` : '' };
 }
 
 /* What the reports say, or exit 2 with why they were not read: a hold whose stage log or plan cannot be read is no verdict. */
@@ -705,10 +761,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (a.includes('--progress')) {
     const file = opt('--plan') || (process.env.CLAUDE_CODE_SESSION_ID ? planPath(process.env.CLAUDE_CODE_SESSION_ID) : null);
     let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
-    const { rows, unread } = progressRows(text);
-    if (rows.length) console.log(progressTable(rows));
+    const { rows, milestones, unread, missed } = progressOf(text);
+    if (rows.length) console.log(progressTables(rows, milestones));
     if (unread.length || !rows.length) console.error(`status: ${unread.length ? `not read under "## Progress": ${unread.join(' / ')}` : 'the plan\'s head has no rows under "## Progress"'}; write each as "${PROGRESS_SHAPE}"`);
-    process.exit(unread.length || !rows.length ? 2 : 0);
+    if (missed.length) console.error(`status: milestones not read: ${missed.join(' / ')}`);
+    process.exit(unread.length || missed.length || !rows.length ? 2 : 0);
   }
   const quiet = a.includes('--exit') || a.includes('--checkout'); // (their own answer alone)
   // the train's line above the tables (train.mjs summaryLine): fronts ready, the last batch, the measure, a re-plan due
@@ -780,6 +837,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (toolkit-standard §D 10; the person, 2026-12-15: "implement this on the plan"): its row and its sections
     const unsourced = unresearched(stageText(text, stage));
     if (unsourced.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${unsourced.length} line(s) settle a gap with no source cited; research each (the API's docs, the published code, the spec) and cite its URL on the line, or reword it as still open (§D 10)\n${unsourced.slice(0, 20).map((h) => `  line ${h.line} ("${h.phrase}"): ${h.text.slice(0, 120)}`).join('\n')}`); process.exit(2); }
+    // the list a plan leaves for later refuses only the exit of the plan that owns it: another plan's is not this stage's to
+    // take in or put off, and a land only prints it. Ownership: that folder of plans/ holds later.md, and the plan file
+    // stands in it or its head's Source line names it (progress.mjs sourceOf). Nothing is run to read the list (report dc622bcf):
+    // its stored reading is read (state-dir.mjs laterList), and refuses while an item is past its count and not put off,
+    // while a signal went unread, while there is none, or while it predates what it reads, so an old clean
+    // reading cannot pass. A reading is stale only when what it reads changed after it: the toolkit tree's HEAD, and the
+    // last commit touching the plan's later.md (its signals). Nothing else in the plan folder counts, so the commit that
+    // stores a reading, or a state sync, does not stale it. `when` is to the minute, so a commit in the reading's own
+    // minute is not counted after it
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+    const owned = [path.relative(real(plansDir()), real(file)), sourceOf(text)].filter((p) => p && p[0] !== '.').map((p) => p.split('/')[0]).find((d) => fs.existsSync(path.join(plansDir(), d, 'later.md')));
+    if (owned) {
+      const r = laterList(owned), { table } = laterShown(r);
+      if (table) console.log(table);
+      // (null where git did not answer: a time not known is never an old one)
+      const asked = (d, ...a) => { const r = spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; }, ct = (d, ...only) => Number(asked(d, 'log', '-1', '--format=%ct', ...only)) * 1000;
+      const at = path.join(plansDir(), owned), head = ct(recordTree(), 'HEAD'), list = asked(at, 'status', '--porcelain', '--', 'later.md') === '' && ct(at, 'HEAD', '--', 'later.md'), newest = Math.max(head, list);
+      const local = (ms) => new Date(ms).toLocaleString('sv').slice(0, 16).replace(' ', 'T');
+      const why = r.missing ? 'has no stored reading (later-readings.tsv)' : r.unread ? `was last read with a signal unread (${r.unread})` : r.past ? `has ${r.past} item(s) past its count and not put off at its last reading: take each in, or have the person put it off, under its "Taken in, or put off"` : !list ? 'is not saved in git as it stands, so whether its reading covers it is not known: commit it' : !head ? 'is read against the toolkit\'s HEAD, which git did not give' : !(r.at >= Math.floor(newest / 60000) * 60000) ? `was last read at ${r.when}, before the last change it reads, the toolkit's HEAD or later.md's last commit (${local(newest)}), so that reading does not cover it` : '';
+      if (why) { console.error(`status: ${stage}'s exit is refused, nothing logged: plans/${owned}/later.md ${why}; then read it again with its later.py, in its owning session`); process.exit(2); }
+    }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the
     // plan's own session, by the id in its file name
     const tree = recordTree(), list = await readReports(() => stageList(text, stage, file, { tree }));

@@ -1,0 +1,7 @@
+{
+ "report": "8e22ae42",
+ "at": 1798397784,
+ "test": "tools/shared/test-status-progress.mjs",
+ "case": "a long cell goes on over more lines of its row, and none is cut",
+ "red": "2026-12-27"
+}

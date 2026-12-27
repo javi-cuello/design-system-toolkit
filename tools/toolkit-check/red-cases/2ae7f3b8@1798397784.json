@@ -1,0 +1,7 @@
+{
+ "report": "2ae7f3b8",
+ "at": 1798397784,
+ "test": "tools/shared/test-status-progress.mjs",
+ "case": "a row at 100% that still waits on something is named, exit 2, and never drawn full",
+ "red": "2026-12-27"
+}

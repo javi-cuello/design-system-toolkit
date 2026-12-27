@@ -26,6 +26,9 @@
  * uncommitted files there overlap: said), and each landed worktree whose branch has not moved since it was queued is
  * reset to the landed commit. Which commits are new is asked of git by content (git cherry), so a branch landed
  * before and committed on since brings only its new commits. Merge commits are not replayed: their parents' are.
+ * Before the quick check, the list each plan leaves for later is printed from its stored reading, with its age
+ * (state-dir.mjs laterList), and a warning line for a plan with an item past its count or with no reading: it refuses
+ * nothing, and nothing in a plan folder is run (report dc622bcf, settled by running nothing).
  */
 import { record, QUICK } from './work-metrics.mjs';
 import fs from 'node:fs';
@@ -44,6 +47,7 @@ import { createRequire } from 'node:module';
 import { openTitle } from '../toolkit-check/check-parallel.mjs';
 import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
+import { laterPlans, laterList, laterShown } from '../claude-hooks/state-dir.mjs';
 import crypto from 'node:crypto';
 
 const { gitIn: git } = createRequire(import.meta.url)('./quiet-git.cjs');
@@ -842,6 +846,11 @@ async function landRun(from, target, { again = false, after = null } = {}) {
   tryGit(main, 'fetch', '-q', 'origin');
   const why = ownMessagesWhy(main, tryGit(main, 'rev-parse', '--verify', '-q', 'origin/main').out, sha);
   if (why) { say(`${branch} not queued: ${why}`); return 1; }
+  // the list each plan leaves for later, printed at every landing from its stored reading with its age (state-dir.mjs
+  // laterList): it refuses no land, a plan past its count or with no reading is a warning line, and only the owning plan's
+  // exit refuses on it (status.mjs --exit). Nothing in a plan folder is run (report dc622bcf, settled by running nothing)
+  let plans = []; try { plans = laterPlans(); } catch (e) { say(`warning: the lists left for later were not read: ${e.message}`); }
+  for (const p of plans) try { const { table, warning } = laterShown(laterList(p)); if (table) say(table); if (warning) say(`warning: ${warning}`); } catch (e) { say(`warning: the list plans/${p} leaves for later was not read: ${e.message}`); }
   // the quick check first, on the commit merged with main (a temporary worktree), in the lock's short slot: a branch it finds red
   // never waits for the lock and a full check to be told so (2026-11-24: two lands red on quick steps after 13 minutes each)
   // beside it, stale dashboards are restarted (the main checkout's check-services --heal: those they run from), outside

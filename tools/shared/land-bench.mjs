@@ -13,6 +13,9 @@ export async function landBench(tmp) {
   process.env.TOOLKIT_ROUND_TRIP_ROOTS = path.join(tmp, 'round-trip-roots');
   process.env.TOOLKIT_PROJECTS_ROOT = path.join(tmp, 'no-projects'); fs.mkdirSync(process.env.TOOLKIT_PROJECTS_ROOT);
   process.env.TOOLKIT_JUDGED_DIR = path.join(tmp, 'judged');
+  // the plans are this run's own, none with a list left for later unless a case writes one: a land prints every plan's
+  // stored reading (state-dir.mjs laterList), and the real plans' would make its output the machine's
+  process.env.TOOLKIT_PLANS_DIR = path.join(tmp, 'plans');
   process.env.TOOLKIT_LOCK_SLOTS = '1'; // one run at a time, what these cases measure
   process.env.TOOLKIT_LAND_AFTER_POLL = '30'; process.env.TOOLKIT_LAND_AFTER_MAX = '300'; // (--after: polled fast, given up soon)
   delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH;
