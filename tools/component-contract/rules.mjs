@@ -566,7 +566,7 @@ export function autoResizeOf(width, height, nowrap = false, grows = false) {
    Null where it is in the flow. */
 /* Corner smoothing (Figma's 0–1, iOS-like at 0.6) is written to CSS as nothing: the corner is the radius alone, its token.
    Figma's smoothed corner is an arc joined to its sides by Bézier curves (figma-fact:smoothing-not-superellipse). Which
-   CSS drawing comes closest to it turns on the room the box leaves (figma-fact:smoothing-drawn-closest-by-radius,
+   CSS drawing comes closest to it turns on the smoothing and the room the box leaves (figma-fact:smoothing-drawn-closest-by-radius,
    figma-fact:smoothing-capped-by-side), which a stylesheet cannot know. So smoothing is a design-only finish (capabilities.json corner-smoothing,
    figma-only): to-code writes none, from-code reads none back, and the library keeps the design's value. */
 

@@ -366,6 +366,8 @@ if (isMain) {
     bad.push(...(base ? base.bad : ['not compared: no origin/main here to count from; git fetch origin main', ...worse({}, now, { was: [], tell: console.log })]));
     // (the tree as it was before and after: one written to while it was counted is no commit's)
     if (tree) { const rest = await counts(root, { list: [{ parts: gates.rest }] }); if (cleanTree(root) === tree) leave(tree, { ...now, ...rest }); }
+    // (the worse lines under a heading of their own, apart from the ones only told above it, which look the same: report 52c1773e)
+    if (bad.length) console.log(`— worse or wrong (${bad.length}):`);
     for (const b of bad) console.log(b);
     const parts = list.flatMap((p) => p.parts), of = (k) => parts.filter((x) => x[k]).length;
     console.log(`${Object.keys(now).length} number(s), ${bad.length} worse or wrong${base ? ` against ${base.sha.slice(0, 9)}` : ''}; of ${parts.length} parts ${of('test')} are held by a test and ${of('none')} by no check`);

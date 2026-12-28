@@ -639,7 +639,9 @@ function movedBy(beside, text, plan, stage, git, now, red, was, from) {
     } catch (e) { no = e.message; }
     if (no) why.push(`"${l}" excuses nothing: ${no}`); else (excused[id] ||= []).push(`${id} is ${now[id].n} of ${now[id].of}, said by the review to be moved by ${sha}, not checked, and not held against ${stage}: ${said}`);
   }
-  return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched: Object.keys(excused).length ? [...new Set((its || []).flatMap((x) => touchedNow(git, x)))] : [] };
+  let touched = [];
+  if (Object.keys(excused).length) try { touched = [...new Set((its || []).flatMap((x) => touchedNow(git, x)))]; } catch (e) { why.push(`the files its own commits changed cannot be told, so no fault in them can be let go: ${e.message}`); }
+  return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */

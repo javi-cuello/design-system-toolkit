@@ -148,6 +148,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   // a counter changed with the tree: main's own reads this tree too, and what only the new one lets go is said and needs its reason
   const LOOSE = COUNT.replace("split('MARK').length - 1", "split('MARK').length > 2 ? 1 : 0"), DAY = git('log', '-1', '--format=%as');
   put('tools/count.mjs', LOOSE);
+  ok('the worse lines stand under a heading of their own, apart from those only told', /^— worse or wrong \(\d+\):$[^]*^A1: counted by a changed counter/m.test(run('--check').out), () => run('--check').out);
   red('a counter loosened until an old fault is gone is red', /^A1: counted by a changed counter: 1 → 0, data\/a the first it lets go[^]*counts less \(<date>, A1\): <why>/m);
   put('data/b', 'MARK');
   red('…and so is a new fault it no longer sees', /^A1: counted by a changed counter: 2 → 0/m);

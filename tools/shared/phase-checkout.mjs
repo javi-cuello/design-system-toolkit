@@ -91,10 +91,11 @@ export function signedOf(sessions, signs = []) {
   if (!ids.size) throw new Error(unnamed('', ''));
   return (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids.has(i)) : null; };
 }
-/* The files commit `x` changed, by the names they have at HEAD: each later rename followed, commit by commit. Read with -z, or git quotes a name that is not ASCII. */
+/* The files commit `x` changed, by the names they have at HEAD: each later rename followed, commit by commit. Read with -z, or git
+   quotes a name that is not ASCII. A git call that fails throws (git.must): a silence here would let the stage's own fault go. */
 export function touchedNow(git, x) {
-  const names = new Set(git('show', '-m', '--first-parent', '--format=', '--name-only', '-z', x).split('\0').filter(Boolean));
-  const later = git('log', '--reverse', '--topo-order', '--find-renames', '--diff-filter=R', '--name-status', '--format=', '-z', `${x}..HEAD`).split('\0').filter(Boolean);
+  const names = new Set(git.must('show', '-m', '--first-parent', '--format=', '--name-only', '-z', x).split('\0').filter(Boolean));
+  const later = git.must('log', '--reverse', '--topo-order', '--find-renames', '--diff-filter=R', '--name-status', '--format=', '-z', `${x}..HEAD`).split('\0').filter(Boolean);
   for (let i = 0; i < later.length; i += 3) if (names.delete(later[i + 1])) names.add(later[i + 2]);
   return [...names];
 }

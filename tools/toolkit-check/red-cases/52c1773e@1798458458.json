@@ -1,0 +1,7 @@
+{
+ "report": "52c1773e",
+ "at": 1798458458,
+ "test": "tools/toolkit-check/test-principles.mjs",
+ "case": "the worse lines stand under a heading of their own, apart from those only told",
+ "red": "2026-12-28"
+}
