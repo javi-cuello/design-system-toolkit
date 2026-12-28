@@ -972,6 +972,7 @@ tools/project-check/test-split-decisions.mjs                     -
 tools/service/test-supervisor.mjs                                -
 tools/shared/test-count.mjs                                      -
 tools/shared/test-figma-route.mjs                                -
+tools/shared/test-plan-gaps.mjs                                  -
 tools/toolkit-check/test-code-size.mjs                           -
 tools/toolkit-check/test-figma-doors.mjs                         -
 tools/toolkit-check/test-generated-now.mjs                       -

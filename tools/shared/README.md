@@ -34,6 +34,7 @@ node tools/shared/facts.mjs --count [--root <dir>]                 # how many re
 node tools/shared/sync-kind-rule.mjs                               # write the kind rule into the components scanner, which runs in Figma; --check: exit 1 when it differs
 node tools/shared/kb-restated.mjs --check                         # every [required] knowledge line points at an owner; --count: those with none
 node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatement candidates on knowledge lines changed since <rev> (review.md point 7)
+node tools/shared/plan-gaps.mjs <plan folder> --final              # before a plan is put to the person: each gap whose way is only an idea, each line still open
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
 ```
 
@@ -57,6 +58,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `cases.mjs` | a test's cases, printed and counted |
 | `count.mjs` | a check's items |
 | `gaps.mjs` | what a source left unsaid |
+| `plan-gaps.mjs` | a plan's gaps |
 | `hash.mjs` | SHA-256 |
 | `scratch-repo.mjs` | a test's git repo |
 | `tally.mjs` | case counts |
@@ -90,7 +92,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
 | `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
-| `dependents.mjs` | the files that read a changed file, by distance |
+| `dependents.mjs` | a changed file's readers, by distance |
 | `import-closure.mjs` | the files a module runs through |
 | `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |

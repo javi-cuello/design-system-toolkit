@@ -372,6 +372,7 @@
   "s_suite tools/shared/test-slug.mjs": 189,
   "s_suite tools/shared/test-stale-self.mjs": 2805,
   "s_suite tools/shared/test-phases.mjs": 204,
+  "s_suite tools/shared/test-plan-gaps.mjs": 6700,
   "s_suite tools/shared/test-status-checkout.mjs": 18000,
   "s_suite tools/shared/test-status-ends.mjs": 39000,
   "s_suite tools/shared/test-status-progress.mjs": 2100,

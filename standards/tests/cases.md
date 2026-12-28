@@ -4,6 +4,8 @@ Cases for the standards themselves, not for any one skill (toolkit-standard §C 
 
 Three scripts live in this directory, all run from the repo root: `check-frontmatter.sh` (clause F), `check.sh` (skills, plugins, markdown shape and each standard's scope line, delegating clause F), and `scan-clause-d.py` (clause D's shapes; `bin/check` is red on one). Rules, citations, histories and settings are `tools/toolkit-check/check-standards.mjs`'s, run by `bin/check`.
 
+**Walked: 2026-12-28, for toolkit-standard 2.147.0** — a plan's gaps are shown to close before it is put to the person (S47): `node tools/shared/test-plan-gaps.mjs` 119 passed.
+
 **Walked: 2026-12-26, for toolkit-standard 2.145.3** — a stage opens finite, its exit can end, and its sweep is held to the facts (S46): `node tools/shared/test-status-ends.mjs` 87 passed. `node --test tools/claude-hooks/test-stages.mjs` 24 passed, `node tools/shared/test-status-checkout.mjs` 61 passed.
 
 **Walked: 2026-12-24, for toolkit-standard 2.140.0** — honest words pass, admissions stop: `node tools/claude-hooks/test-loose-ends.mjs` 83 passed (eleven honest sentences, each refused before, pass; an admission of each sort is still refused). The hunt's answer in JSON: `node --test tools/claude-hooks/test-gates.mjs` 90 passed (words after a fix, a broken object and a second reviewer's odd heading are said back; a file changed after the review is asked for; a path with brackets and a space is read; a row is withdrawn).
@@ -556,3 +558,8 @@ Assert also: a full read with finds waits for one fresh reader of the whole diff
 Assert also: a shared plan is answered the same whoever asks; a list line in any mark of its own is read or said; another project's gone plan holds nothing; a git call that failed refuses.
 Assert also: a find left out of the plan, a session the plan does not name, a commit replayed before the reader was asked and pushed after, more work after the full read than in it, and a ruling written nowhere are each told by the reader's line, the plan's sessions, main's reflog, the lines changed and the ruling's own line.
 Walked: node tools/shared/test-status-ends.mjs — 87 passed; the stage's opening, node --test tools/claude-hooks/test-stages.mjs — 24 passed.
+
+## S47 · A plan is put to the person only when each gap's way to close it was shown to work — WALKED 2026-12-28
+Fixture: made-up plan folders, each a gaps table, a trials table and drafts, or some of them left out.
+Assert: refused by its line at any time: a standing off the closed list or no Standing column, an id on two rows, a row with more or fewer cells than its header, a last cell that is not a list of trials (`T2–T4`, `t3`, `T3 (unlike T2)`), a table of another heading beside them or, headed Gap, in a file of its own, a missed trial with no gap row. With `--final` too: a gap whose way is an idea or its maker's count, a draft of another shape, a line of the newest draft still open (a trial that only gives a number excuses a line that names no other trial), no gaps table, no draft. The same plan with its way judged met passes, and so do an empty gaps table, a table inside a code fence, a folder named as a file, "a user who has not yet signed in", and a trial that only gives a number, its gap counted apart.
+Walked: node tools/shared/test-plan-gaps.mjs — 119 passed.
