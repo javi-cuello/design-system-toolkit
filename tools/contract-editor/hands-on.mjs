@@ -1,5 +1,8 @@
 // The mouse and the keyboard on a page in headless Chrome, as a person's hands: `mouse(type, x, y)`, `key(name, modifiers)` a
-// key pressed and let go, `type(text)`, `ctrlZ(shift)`; where they go, `box(selector)`; and what the page answers, `js(expression)`. For test-editor.mjs.
+// key pressed and let go, `type(text)`, `ctrlZ(shift)`; where they go, `box(selector)`; and what the page answers, `js(expression)`. `waitedFor(expression)` waits
+// and never throws: one that ran out is said by `caseText(name)`, the words of the case after it. For test-editor.mjs.
+import { waitFor } from '../shared/cdp.mjs';
+
 export function handsOn(tab) {
   const js = (expr) => tab.evaluate(expr);
   const box = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top, bottom: r.bottom }; })()`);
@@ -12,5 +15,9 @@ export function handsOn(tab) {
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, modifiers });
   };
   const type = (text) => tab.send('Input.insertText', { text });
-  return { js, box, ctrlZ, mouse, key, type };
+  // (dropped, its error left the next case to fail under a wrong cause)
+  const ranOut = [];
+  const waitedFor = (expression, { on = tab, ...how } = {}) => waitFor(on, expression, how).catch((e) => { ranOut.push(e.message); });
+  const caseText = (name) => { const late = ranOut.splice(0); return late.length ? `${name} (before it: ${late.join('; ')})` : name; };
+  return { js, box, ctrlZ, mouse, key, type, waitedFor, caseText };
 }

@@ -2,13 +2,13 @@
 // neither is told so, every value offered. Handed the page and the helpers of test-editor.mjs, which runs them.
 import { waitFor } from '../shared/cdp.mjs';
 
-export async function drawnCases({ js, key, tab, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName }) {
+export async function drawnCases({ js, key, tab, waitedFor, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName }) {
   const apply = async (change) => { await js(`document.querySelector('[data-view="props"]').click()`); await js(`(() => { const t = document.querySelector('[data-json]'); const c = JSON.parse(t.value), [b] = Object.keys(c.props).filter((k) => c.props[k].type === 'boolean'), vs = c.props.size.values; (${change})(c, b, vs); t.value = JSON.stringify(c, null, 2); t.dispatchEvent(new Event('input')); })()`); await js(`document.querySelector('[data-json-apply]').click()`); };
   const offered = async () => {
     await js(`document.querySelector('[data-view="anatomy"]').click()`); await js(`document.querySelector('[data-parts] [data-edit]').click()`);
     await js(`(() => { const s = document.querySelector('[data-part-dialog] [data-switch=${JSON.stringify(JSON.stringify(flagName)).slice(1, -1)}]'); if (!s.checked) { s.checked = true; s.dispatchEvent(new Event('change')); } })()`);
     await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').click()`);
-    await waitFor(tab, `document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 }).catch(() => {});
+    await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 });
     const got = await js(`[[...document.querySelectorAll('.ce-picker__pop:popover-open [role=option]')].length, !!document.querySelector('[data-part-dialog] [data-drawn-unknown]')]`);
     await key('Escape'); await closePart(); return got;
   };

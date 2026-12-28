@@ -65,7 +65,7 @@ const ours = (f) => /(?:\.(?:contract|proposal)(?: \(\d+\))?\.json|\.build(?: \(
 const listed = () => (existsSync(theirs) ? readdirSync(theirs) : []);
 const theirsBefore = new Set(listed());
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok  ' + name); };
+const ok = (name, cond) => { n++; const text = caseText(name); assert.ok(cond, text); console.log('ok  ' + name); };
 const shot = async (name) => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, name + '.png'), Buffer.from(await screenshot(tab), 'base64')); }; // not-shared: only with SHOTS set, a folder the caller names
 // the tree opens one level deep; a check that reaches a deeper part opens it all first
 const expandAll = () => js(`(() => { const b = document.querySelector('[data-fold-all]'); if (b && !b.parentElement.hidden && b.textContent === 'Expand all') b.click(); })()`);
@@ -79,7 +79,9 @@ const dropPart = async (name) => {
 };
 const json = async () => JSON.parse(await js(`document.querySelector('[data-json]').value`));
 const keys = async () => Object.keys((await json()).props);
-const { js, box, ctrlZ, mouse, key, type } = handsOn(tab);
+const { js, box, ctrlZ, mouse, key, type, waitedFor, caseText } = handsOn(tab);
+{ const name = 'a wait that runs out is said in the text of the case after it, once'; await waitedFor?.('false', { timeout: 200 });
+  assert.deepEqual([caseText?.('x'), caseText?.('x')], ['x (before it: waited 0.2s for false)', 'x'], name); n++; console.log('ok  ' + name); }
 const fromMenu = async (item) => { await js(`document.querySelector('[data-figma-menu]').click()`); await js(`[...document.querySelectorAll('#figma-menu button')].find((b) => b.firstChild.textContent === ${JSON.stringify(item)}).click()`); };
 const dialogOpen = () => js(`document.querySelector('[data-dialog]').open`);
 const inDialog = (sel) => `document.querySelector('[data-dialog] ${sel}')`;
@@ -108,7 +110,7 @@ const atDefaults = () => js(`(() => { const c = JSON.parse(document.querySelecto
   return !!b && Object.entries(JSON.parse(b.dataset.combo)).every(([k, v]) => { const p = c.props[k]; return v === (p.default ?? (p.type === 'boolean' ? false : p.values[0])); }); })()`);
 const closePart = async () => {
   if (!(await js(`(() => { const d = document.querySelector('[data-part-dialog]'); if (d.open) d.querySelector('[data-part-done]').click(); return true; })()`))) return;
-  await waitFor(tab, `!!document.activeElement.closest('[data-parts]')`, { timeout: 3000 }).catch(() => {});
+  await waitedFor(`!!document.activeElement.closest('[data-parts]')`, { timeout: 3000 });
 };
 const setPartName = async (name) => { await js(`${insp('[data-name]')}.focus(); ${insp('[data-name]')}.select()`); await type(name); };
 // a picker among the part's rows, worked as a person would: its button, then the option by its words, or the token it sets
@@ -284,7 +286,7 @@ try {
   // taken out, so the steps after build the anatomy themselves
   await dropPart('Label');
   await js(`${row('Label')}.querySelector('[data-edit]').click()`);
-  await waitFor(tab, `!!${inDialog('[data-name]')}`, { timeout: 2000 }).catch(() => {});
+  await waitedFor(`!!${inDialog('[data-name]')}`, { timeout: 2000 });
   ok('with no part taking its words, its dialog has no Shown only when: a choice that would change nothing', await js(`!/Shown only when/.test(document.querySelector('[data-dialog]').textContent)`));
   await cancel();
   c = await json();
@@ -515,7 +517,7 @@ try {
   await selectPart('Label');
   ok('a text with no words says so under its rows, and in the tree', /needs its words/.test(await js(`${insp('[data-field-error]')}.textContent`)) && await js(`!!document.querySelector('[data-parts] [data-invalid]')`));
   await js(`${insp('[data-picker="Inside"]')}.click()`);
-  await waitFor(tab, `document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 }).catch(() => {});
+  await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 });
   ok('a short list opens with no search, the list taking the keys and saying which option is active', await js(`(() => { const p = document.querySelector('.ce-picker__pop:popover-open'); const l = p.querySelector('[role=listbox]'); return p.querySelector('[role=combobox]').hidden && document.activeElement === l && !!document.getElementById(l.getAttribute('aria-activedescendant')); })()`));
   await key('Escape');
   await pickIn('Text property', 'Label');
@@ -524,7 +526,7 @@ try {
   const swatches = await js(`!!document.querySelector('.ce-picker__pop:popover-open .ce-swatch')`);
   if (swatches) {
     // the focus moves in on the popover's toggle, a task after the click
-    await waitFor(tab, `document.activeElement.matches('.ce-picker__pop:popover-open :is([role=combobox], [role=listbox])')`, { timeout: 3000 }).catch(() => {});
+    await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open :is([role=combobox], [role=listbox])')`, { timeout: 3000 });
     ok('a token picker opens on its search when its list is too long to scan, else on the list, with a swatch beside each colour', await js(`(() => { const n = document.querySelectorAll('.ce-picker__pop:popover-open [role=option]').length; return document.activeElement.matches(n > 15 ? '.ce-picker__pop:popover-open [role=combobox]' : '.ce-picker__pop:popover-open [role=listbox]'); })()`));
     await shot('5a-picker');
     ok('the picker stays inside the window', await js(`(() => { const r = document.querySelector('.ce-picker__pop:popover-open').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`));
@@ -536,7 +538,7 @@ try {
     // the start of each word, in any order, finds it: "war bac" finds Background/warning
     const words = first.split('/').slice(-2).map((w) => w.slice(0, 3).toLowerCase()).reverse().join(' ');
     await js(`${insp('[data-picker="Colour"]')}.click()`);
-    await waitFor(tab, `document.activeElement.matches('.ce-picker__pop:popover-open [role=combobox]')`, { timeout: 3000 }).catch(() => {});
+    await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open [role=combobox]')`, { timeout: 3000 });
     await js(`(() => { const s = document.querySelector('.ce-picker__pop:popover-open [role=combobox]'); s.value = ${JSON.stringify(words)}; s.dispatchEvent(new Event('input')); })()`);
     ok(`a search of words in any order ("${words}") finds the name holding them all`, await js(`[...document.querySelectorAll('.ce-picker__pop:popover-open [role=option]')].some((o) => o.dataset.value === ${JSON.stringify(first)})`));
     await key('Escape');
@@ -609,7 +611,7 @@ try {
   // the preview hidden, Code sits near the window's right edge, only Preview after it
   await js(`document.querySelector('[data-json-toggle]').click()`);
   await js(`document.querySelector('[data-code-menu]').click()`);
-  await waitFor(tab, `!!document.querySelector('#code-menu[data-placed]')`, { timeout: 3000 }).catch(() => {});
+  await waitedFor(`!!document.querySelector('#code-menu[data-placed]')`, { timeout: 3000 });
   ok('a menu off a button at the window\'s edge opens inside the window', await js(`(() => { const r = document.querySelector('#code-menu').getBoundingClientRect(), b = document.querySelector('[data-code-menu]').getBoundingClientRect(); return innerWidth - b.right < 200 && r.left >= 0 && r.right <= innerWidth; })()`));
   await key('Escape');
   await js(`document.querySelector('[data-json-toggle]').click()`);
@@ -809,11 +811,11 @@ try {
   // a shape: a rectangle or an ellipse, its fill, border and a rectangle's corners
   {
     await js(`document.querySelector('[data-part-block="graphic"]').click()`);
-    await waitFor(tab, `!!document.querySelector('[data-part-dialog] [data-choice="shape-rectangle"]')`, { timeout: 2000 }).catch(() => {});
+    await waitedFor(`!!document.querySelector('[data-part-dialog] [data-choice="shape-rectangle"]')`, { timeout: 2000 });
     const fields = () => js(`[...document.querySelectorAll('[data-part-dialog] [data-picker]')].map((x) => x.dataset.picker).join('|') + '|' + document.querySelector('[data-part-dialog] [data-inspector]').innerText`);
     ok('a Shape block adds a rectangle, with its fill, border and corners', await js(`document.querySelector('[data-part-dialog] [data-choice="shape-rectangle"]')?.checked`) && /\bFill\|/.test(await fields()) && /Border/.test(await fields()) && /Corners/i.test(await fields()));
     await js(`document.querySelector('[data-part-dialog] [data-choice="shape-ellipse"]').click()`);
-    await waitFor(tab, `document.querySelector('[data-part-dialog] [data-choice="shape-ellipse"]')?.checked`, { timeout: 2000 }).catch(() => {});
+    await waitedFor(`document.querySelector('[data-part-dialog] [data-choice="shape-ellipse"]')?.checked`, { timeout: 2000 });
     ok('an ellipse has no corners', !/Corners/i.test(await fields()));
     await js(`document.querySelector('[data-part-dialog] [data-part-done]').click()`);
     const g = Object.values((await json()).anatomy).find((x) => x.kind === 'graphic');
@@ -903,13 +905,13 @@ try {
   await js(`(() => { const s = document.querySelector('[data-part-dialog] [data-switch=${JSON.stringify(JSON.stringify(flagName)).slice(1, -1)}]'); s.checked = true; s.dispatchEvent(new Event('change')); })()`);
   const sizeName = await js(`(() => { const c = JSON.parse(document.querySelector('[data-json]').value); return c.props.size.figma || 'size'; })()`);
   await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').click()`);
-  await waitFor(tab, `document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 }).catch(() => {});
+  await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 });
   ok('a prop\'s values open as a list with no search, the list taking the keys', await js(`(() => { const p = document.querySelector('.ce-picker__pop:popover-open'); return p.querySelector('[role=combobox]').hidden && document.activeElement === p.querySelector('[role=listbox]') && !!document.getElementById(document.activeElement.getAttribute('aria-activedescendant')); })()`));
   ok('a combination Figma does not draw is never offered in the modal, and a switch moves the others to one it does', await js(`(() => { const o = [...document.querySelectorAll('.ce-picker__pop:popover-open [role=option]')]; return o.length > 0 && !o.some((x) => x.dataset.value === ${JSON.stringify(small)}); })()`)
     && (await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').textContent`)).trim().toLowerCase() !== small);
   await key('Escape');
   await closePart();
-  await drawnCases({ js, key, tab, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName });
+  await drawnCases({ js, key, tab, waitedFor, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName });
   await js(`document.querySelector('[data-view="props"]').click()`);
   await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(was)}; t.dispatchEvent(new Event('input')); })()`);
   await js(`document.querySelector('[data-json-apply]').click()`);
@@ -967,12 +969,12 @@ try {
     // tabs handed it to and fro, for ever or until their uids met by chance, an edit made meanwhile lost to the echo (CI, 2026-11-22)
     for (const t of [tab, two]) await t.evaluate(`window.heard = 0; addEventListener('storage', (e) => { try { if (Array.isArray(JSON.parse(e.newValue))) window.heard++; } catch { /* not a JSON draft: not counted */ } })`);
     await named(two, was + ' Two');
-    await waitFor(tab, `JSON.parse(document.querySelector('[data-json]').value).component === ${JSON.stringify(was + ' Two')}`).catch(() => {});
+    await waitedFor(`JSON.parse(document.querySelector('[data-json]').value).component === ${JSON.stringify(was + ' Two')}`);
     ok('a draft edited in another tab is shown here as it is now', (await json()).component === was + ' Two');
     await new Promise((r) => setTimeout(r, 300));
     ok('and drawn here, it is not written back to that tab', await js(`window.heard`) === 1 && await two.evaluate(`window.heard`) === 0);
     await named(tab, was);
-    await waitFor(two, `JSON.parse(document.querySelector('[data-json]').value).component === ${JSON.stringify(was)}`).catch(() => {});
+    await waitedFor(`JSON.parse(document.querySelector('[data-json]').value).component === ${JSON.stringify(was)}`, { on: two });
     ok('and an edit here is shown there', await two.evaluate(`JSON.parse(document.querySelector('[data-json]').value).component`) === was);
     ok('the one draft kept once', await js(count) === kept);
     await two.evaluate(`document.querySelector('[data-new]').click()`);
@@ -1485,7 +1487,7 @@ try {
       await dropDraft();
       await waitFor(tab, `document.querySelector('[data-component]').value === 'Badge'`, { timeout: 5000 });
       await js(`history.back()`);
-      await waitFor(tab, `document.querySelector('[data-component]').value === 'Button'`, { timeout: 5000 }).catch(() => {});
+      await waitedFor(`document.querySelector('[data-component]').value === 'Button'`, { timeout: 5000 });
       ok('Back opens the component opened before', await js(`document.querySelector('[data-component]').value`) === 'Button');
       // what a variant adds, and what is not drawn, said as briefly as they hold
       await navigate(tab, url + '?component=Contact%20card&tab=variants');
@@ -1561,7 +1563,7 @@ try {
       await navigate(tab, url + '?component=Button&tab=anatomy');
       await waitFor(tab, `!!document.querySelector('[data-parts] .ce-row')`);
       await js(`[...document.querySelectorAll('[data-parts] .ce-row')].find((r) => r.querySelector('.ce-row__name')?.textContent === 'Content').querySelector('.ce-row__main').click()`);
-      await waitFor(tab, `!!document.querySelector('[data-switch="Show icon"]')`, { timeout: 3000 }).catch(() => {});
+      await waitedFor(`!!document.querySelector('[data-switch="Show icon"]')`, { timeout: 3000 });
       const drawn = () => js(`document.querySelectorAll('.ce-stage .ce-pv').length`);
       const was = await drawn();
       await js(`document.querySelector('[data-switch="Show icon"]').click()`);
@@ -1578,7 +1580,7 @@ try {
       await dropDraft();
       await js(`document.querySelector('[data-view="anatomy"]').click()`);
       await js(`[...document.querySelectorAll('[data-parts] .ce-row')].find((x) => x.querySelector('.ce-row__name')?.textContent === 'Dot').querySelector('.ce-row__main').click()`);
-      await waitFor(tab, `!!document.querySelector('[data-switch="Show dot"]')`, { timeout: 3000 }).catch(() => {});
+      await waitedFor(`!!document.querySelector('[data-switch="Show dot"]')`, { timeout: 3000 });
       const dot = () => js(`(() => { const e = document.querySelector('.ce-stage [title^="Dot"]'); return e ? getComputedStyle(e).opacity : null; })()`);
       ok('a part off by default is drawn as any part, its switch On', await dot() === '1' && await js(`document.querySelector('[data-switch="Show dot"]').checked`));
       await js(`document.querySelector('[data-switch="Show dot"]').click()`);
@@ -1597,11 +1599,11 @@ try {
     await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(JSON.stringify(pill))}; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-json-apply]').click(); })()`);
     await dropDraft();
     await js(`document.querySelector('[data-view="variants"]').click()`);
-    await waitFor(tab, `!!document.querySelector('[data-variants] [data-with-booleans]')`, { timeout: 3000 }).catch(() => {});
+    await waitedFor(`!!document.querySelector('[data-variants] [data-with-booleans]')`, { timeout: 3000 });
     const cells = () => js(`document.querySelectorAll('[data-variants] [data-combo]').length`);
     ok('the grid crosses the variants alone, with a switch to include the on/off properties', await cells() === 2 && await js(`document.querySelector('[data-with-booleans]')?.checked === false`));
     await js(`document.querySelector('[data-with-booleans]').click()`);
-    await waitFor(tab, `document.querySelectorAll('[data-variants] [data-combo]').length === 4 && document.activeElement.matches('[data-with-booleans]')`, { timeout: 2000 }).catch(() => {});
+    await waitedFor(`document.querySelectorAll('[data-variants] [data-combo]').length === 4 && document.activeElement.matches('[data-with-booleans]')`, { timeout: 2000 });
     ok('switched on, Show icon is crossed too, focus kept on the switch', await cells() === 4 && await js(`document.activeElement.matches('[data-with-booleans]')`));
     await js(`[...document.querySelectorAll('[data-variants] button[data-combo]')].find((b) => { const m = JSON.parse(b.dataset.combo); return m.showIcon === false && m.feedback === 'warning'; }).click()`);
     ok('a cell with Show icon off lists the icon as absent', await js(`[...document.querySelectorAll('.ce-vchanges [data-change]')].some((r) => /icon/i.test(r.textContent) && /Absent/.test(r.textContent))`));
@@ -1619,7 +1621,7 @@ try {
     await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(JSON.stringify(pill))}; t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-json-apply]').click(); })()`);
     await js(`document.querySelector('[data-view="anatomy"]').click()`);
     await selectPart('Dot');
-    await waitFor(tab, `!!document.querySelector('[data-stage] [data-pv][data-selected]')`, { timeout: 2000 }).catch(() => {});
+    await waitedFor(`!!document.querySelector('[data-stage] [data-pv][data-selected]')`, { timeout: 2000 });
     const on = (name) => js(`(() => { const uid = [...document.querySelectorAll('[data-parts] .ce-row[data-uid]')].find(x => x.querySelector('.ce-row__name').textContent === '${name}').dataset.uid; const r = document.querySelector('[data-stage] [data-pv="' + uid + '"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.left }; })()`);
     const order = async () => { const a = (await json()).anatomy; return ['label', 'dot', 'box'].sort((x, y) => (a[x].order ?? 0) - (a[y].order ?? 0)).join(); };
     const d = await on('Dot'), l = await on('Label');
@@ -1629,10 +1631,10 @@ try {
         ok('a part dragged on the stage follows the pointer, and takes the place it is over as it goes, the others making room', await js(`(() => { const s = document.querySelector('[data-stage] [data-carried]'); if (!s) return false; const r = s.getBoundingClientRect(); return !s.previousElementSibling?.matches('[data-pv]') && Math.abs(r.left + r.width / 2 - ${l.l + 3}) < r.width; })()`));
         await key('Escape'); await mouse('mouseReleased', l.l + 3, d.y);
       });
-      await waitFor(tab, `!document.querySelector('[data-carried]')`, { timeout: 2000 }).catch(() => {});
+      await waitedFor(`!document.querySelector('[data-carried]')`, { timeout: 2000 });
       ok('Escape slides it back, nothing moved', await order() === 'label,dot,box' && !(await js(`!!document.querySelector('[data-carried]')`)));
       await drag(() => mouse('mouseReleased', l.l + 3, d.y));
-      await waitFor(tab, `/Moved Dot/.test(document.querySelector('[data-status]').textContent)`, { timeout: 2000 }).catch(() => {});
+      await waitedFor(`/Moved Dot/.test(document.querySelector('[data-status]').textContent)`, { timeout: 2000 });
       ok('let go, it settles there, and says so', await order() === 'dot,label,box' && /Moved Dot before Label/.test(await js(`new Promise(r => requestAnimationFrame(() => r(document.querySelector('[data-status]').textContent)))`)));
     }
     await closePart();
@@ -1650,7 +1652,7 @@ try {
     const settings = () => js(`document.querySelector('[data-settings]').click()`);
     const escape = () => js(`(() => { const d = document.querySelector('[data-dialog]'), e = new Event('cancel', { cancelable: true }); if (d.dispatchEvent(e)) d.close(); })()`);
     const under = (f) => js(`(() => { const i = ${inDialog(`[data-field="${f}"]`)}; const e = i && document.getElementById((i.getAttribute('aria-describedby') || '').split(' ').pop()); return i && i.getAttribute('aria-invalid') === 'true' && e && i.nextElementSibling === e ? e.textContent : ''; })()`);
-    const answered = (sel) => waitFor(tab, `!!document.querySelector('${sel}')`, { timeout: 5000 }).catch(() => {});
+    const answered = (sel) => waitedFor(`!!document.querySelector('${sel}')`, { timeout: 5000 });
     // each request counted and held until let go; `reply` answers in the server's place
     const hold = (reply = null) => js(`(() => { const f = window.__fetch = window.__fetch || window.fetch; window.__asked = []; window.fetch = (u, o) => { if (String(u) !== 'sync') return f(u, o); window.__asked.push(JSON.parse(o.body)); return new Promise((go) => { window.__go = () => go(${reply ? `new Response(${JSON.stringify(JSON.stringify(reply))})` : 'f(u, o)'}); }); }; })()`);
     const go = () => js(`window.__go()`);
@@ -1710,7 +1712,7 @@ try {
     await hold({ ok: true, output: 'Scratch file set to abcdefghij12.' });
     await settings(); await set('scratch', 'abcdefghij12'); await save();
     const waited = await dialogOpen();
-    await go(); await waitFor(tab, `!document.querySelector('[data-dialog]').open`, { timeout: 5000 }).catch(() => {});
+    await go(); await waitedFor(`!document.querySelector('[data-dialog]').open`, { timeout: 5000 });
     ok('a setting the server takes closes the dialog once it has', waited && !(await dialogOpen()));
     // the library component updated: its dialog waits as the others do
     await hold({ ok: false, output: 'Badge has changed in the library' });
@@ -1738,7 +1740,7 @@ try {
     }
     // a new component drawn: what the drawing left out is said above its last line, so all of it is shown
     // (into the scratch file, kept by the server itself in this run's own project)
-    await free(); await settings(); await set('scratch', 'abcdefghij12'); await save(); await waitFor(tab, `!document.querySelector('[data-dialog]').open`, { timeout: 5000 }).catch(() => {});
+    await free(); await settings(); await set('scratch', 'abcdefghij12'); await save(); await waitedFor(`!document.querySelector('[data-dialog]').open`, { timeout: 5000 });
     await js(`document.querySelector('[data-nav-list] [data-open="Badge"]').click()`); await dropDraft(); await js(`document.querySelector('[data-edit-draft]').click()`);
     for (const [what, reply, said] of [['drawn is', { ok: true }, 'Badge drawn in Figma'], ['not drawn is', { ok: false }, 'Not drawn in Figma']]) {
       await hold({ ...reply, output: 'not drawn: a prop\nChip timed: 2 s' });
@@ -1761,7 +1763,7 @@ try {
     await js(`document.querySelector('[data-settings]').click()`);
     await js(`(() => { const i = ${inDialog('[data-scratch]')}; i.value = 'abcdefghij12'; i.dispatchEvent(new Event('input')); })()`);
     await save();
-    await waitFor(tab, `!!document.querySelector('[data-dialog] [data-field-error]')`, { timeout: 3000 }).catch(() => {});
+    await waitedFor(`!!document.querySelector('[data-dialog] [data-field-error]')`, { timeout: 3000 });
     ok('with no library in the context document, a scratch file is refused as it is saved, saying what to add, and this browser keeps none', /names no library/.test(await js(`document.querySelector('[data-dialog] [data-field-error]')?.textContent || ''`)) && await js(`!Object.keys(localStorage).some((k) => /:scratch:/.test(k))`));
   }
   if (process.env.SHOTS) {

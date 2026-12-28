@@ -1,0 +1,7 @@
+{
+ "report": "314edbc1",
+ "at": 1798450720,
+ "test": "tools/contract-editor/test-editor.mjs",
+ "case": "a wait that runs out is said in the text of the case after it, once",
+ "red": "2026-12-28"
+}
