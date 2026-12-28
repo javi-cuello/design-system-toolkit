@@ -1,14 +1,17 @@
 # bin/check divided over several machines, the trial of it: the same steps as check.yml, each in one part
 # (tools/toolkit-check/check-part.mjs deals them), and one closing job, `whole`, green only where every step of the list ran
-# in one part and passed. It gates nothing. It runs on the trial branch alone, so main keeps its one whole run.
+# in one part and passed. It gates nothing: plan wow's W1.1 times it beside check.yml's one whole run, on main's tip and on
+# demand, and `whole` writes the run's turn, from its start to its own end, in the run's summary.
 name: check in parts
 
 on:
   push:
-    branches: [worktree-check-in-parts]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read # (the run's own start, read by `whole` for its turn)
 
 concurrency:
   group: check-parts-${{ github.ref }}
@@ -96,3 +99,11 @@ jobs:
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
           test "${{ needs.part.result }}" = success
           bin/check --list --no-fix --part=0/1 | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"
+      - name: the run's turn, from its start to here
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .run_started_at)
+          took=$(( $(date -u +%s) - $(date -u -d "$start" +%s) ))
+          echo "check in parts: ${took} s from the run's start to its closing job's end, at ${{ github.sha }}" | tee -a "$GITHUB_STEP_SUMMARY"
