@@ -469,7 +469,7 @@ const pathsAsServed = (paths) => paths.map((p) => (p && typeof p.data === 'strin
 const PX_FIELD = /(^|\.)(radius|topLeft|topRight|bottomRight|bottomLeft|width|height|minWidth|maxWidth|minHeight|maxHeight|gap|crossGap|offset|top|end|bottom|start|x|y|blur|spread|weight)$/;
 
 /* An effect's layers with its blurs after its shadows, the shadows in their order, then a layer blur, then a background
-   blur: the one order code can hold them in (css.mjs writes a blur as its own property). Tested by test-from-code.mjs. */
+   blur: the one order code can hold them in (css.mjs writes a blur as its own property). Tested by test-from-code-emptied.mjs. */
 export const blursLast = (ls) => [...ls.filter((l) => !/_BLUR$/.test((l && l.type) || '')), ...ls.filter((l) => l && l.type === 'LAYER_BLUR'), ...ls.filter((l) => l && l.type === 'BACKGROUND_BLUR')];
 /* A token's value at a part, for the compare to hold a raw value to (roundTrip's `tokens`, the snapshot's tokens.json):
    the value the token holds in the mode in force there (the nearest of the part and its parents in `A`, the design

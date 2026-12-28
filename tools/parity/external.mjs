@@ -1438,7 +1438,7 @@ export async function authoredOwn(tab, selector, property, cache = null) {
 }
 /* An inherited property's value as the rule that states it wrote it, on the element or the nearest ancestor that does, a
    value that is one var() followed to what it is set to: { value, at }, `at` the level that states it (0 the element); null
-   where none does or a var() is set nowhere. Tested by test-from-code.mjs (sharesStated). */
+   where none does or a var() is set nowhere. Tested by test-from-code-walk.mjs (sharesStated). */
 export async function authoredStated(tab, selector, property, cache = null) {
   const levels = await matchedLevels(tab, selector, cache), said = levels && throughInherit(levels, property, undefined, { unwritten: true });
   if (!said || said.at < 0) return null;

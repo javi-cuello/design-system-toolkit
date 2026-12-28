@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-// tools/component-contract/from-code.mjs: the pure parts of reading a contract from code.
+// tools/component-contract/from-code.mjs: the pure parts of reading a contract from code (test-from-code-walk, -rules, -turned, -placed, -emptied and -text read pages in Chrome).
 import { isDeepStrictEqual } from 'node:util';
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
 import { thrown, twoOptions, within } from './fixtures/cases.mjs';
 import { pxOf, boxed, saysNothing, styleOf, laidOut, put, styledAt, attrsOf, inputOf, walkOf } from './fixtures/page-stand-ins.mjs';
-import { onPage } from './fixtures/on-page.mjs';
 import { stackBox as box, stacksAt as z, fixedTrack as track } from '../shared/fixtures/placed.mjs';
 import { always, itself } from '../shared/fixtures/answers.mjs';
 
@@ -20,321 +19,21 @@ import { sharedNames, discover } from '../tokens/build-tokens.mjs';
 import { createRequire } from 'node:module';
 const { expand, byComponentName } = createRequire(import.meta.url)('./derive.cjs');
 import { drawn as toCodeDrawn, toCss } from './to-code.mjs';
-// (this suite runs from-code.mjs's CLI, which holds the measuring lock: a lock of its own, so its children never queue on
-// the real one, where each waiter's want note kept the land's short reads off the measuring slots, report 48ec009a)
-import { parted } from '../shared/part.mjs';
-const { mine } = parted();
-{ const os = await import('node:os'), fs = await import('node:fs'), path = await import('node:path');
-  if (!process.env.TOOLKIT_LOCK_DIR) process.env.TOOLKIT_LOCK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'from-code-lock-'));
-  const { lockDir } = await import('../shared/lock.mjs'), { execFileSync } = await import('node:child_process');
-  const real = execFileSync('git', ['-C', path.dirname(new URL(import.meta.url).pathname), 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
-  assert.notEqual(fs.realpathSync(lockDir()), fs.realpathSync(real), 'the suite\'s from-code runs take a lock of their own, never the real measuring lock'); }
 import { propsOf } from './to-markup-props.mjs';
 import { judge } from '../parity/external.mjs';
 
-// a video and a coded list as the walk finds them on a page of a project's own, which to-code writes neither of (written
-// with no browser to run it, 2026-12-23: what each comes to is held by the cases on videoPaint and listSpacingSaid above)
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs'), { isDeepStrictEqual } = await import('node:util');
-  await onPage('walk a page with a video and a list in', async (tab) => {
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .hero { display: flex; flex-direction: column; width: 400px } video { width: 320px; height: 180px; object-fit: cover; background: #102030 } ul { margin: 0; padding: 0; list-style: none } li + li { margin-top: 8px }</style><div id="stage"><div class="hero"><video><source src="none.mp4"><p>No video here</p></video><ul><li>One</li><li>Two</li></ul><a href="https://example.com/">More</a><a>Here</a></div></div>' });
-    const raw = await walkPage(walkOf(call, tab, '.hero'));
-    const video = (raw || []).find((e) => e.video), list = (raw || []).find((e) => (e.unsaid || []).some((w) => /stand 8px apart/.test(w)));
-    ok('a video is walked as a layer of its own, its fit and its box\'s colour with it and none of its fallback words a part; a list says the space its items\' margins make',
-      !!video && video.kind === 'container' && JSON.stringify(video.video) === '{"objectFit":"cover","objectPosition":"50% 50%"}' && /16, 32, 48/.test(video.background) && !raw.some((e) => e.parent === video.id) && !!list, JSON.stringify(raw));
-    const words = (w) => (raw || []).find((e) => e.kind === 'text' && e.content === w) || {};
-    // covers from-code: hyperlink
-    ok('a text that is itself a link says where it goes, as a run of one does; an <a> with no href is no link (HTML §4.5.1)', isDeepStrictEqual(words('More').hyperlink, { type: 'URL', value: 'https://example.com/' }) && words('Here').content === 'Here' && !('hyperlink' in words('Here')), JSON.stringify(raw));
-  });
-}
 // a list's li the design does not draw goes, though the page says it may shrink (2026-12-23: read since then, it kept it)
-if (mine()) { const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
+{ const { dropWrappers = always([]) } = await import('./from-code-paint.mjs'), design = { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root' } };
   const at = (li, item = {}) => ({ root: { kind: 'container' }, li: { kind: 'container', parent: 'root', order: 2, width: 'hug', ...li }, item: { kind: 'instance', parent: 'li', order: 0, flexShrink: 0, ...item } });
   const run = (a, said = always(false)) => [dropWrappers(a, design, said), a], [gone, left] = run(at({ flexShrink: 1 })), [, plain] = run(at({}));
   ok('a wrapper the design does not draw is dropped though it may shrink, its layer in its place giving way as it did', gone.join() === 'li' && !left.li && left.item.parent === 'root' && left.item.order === 2 && left.item.flexShrink === 1 && !('flexShrink' in plain.item), JSON.stringify([gone, left, plain]));
   ok('…never one that styles anything, a variant speaks of, or whose size is not its layer\'s', [run(at({ background: 'C/a' })), run(at({ flexShrink: 1 }), () => true), run(at({ width: 90 }, { width: 40 }))].every(([g, a]) => !g.length && a.li));
 }
-// a textarea scrolls by the browser's own sheet: the scroll is the component's where a rule of its author's says how either
-// axis overflows; and a text entry the design draws as a box is that box, its words a text in it (2026-12-23)
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
-  await onPage('read whose a scroll is in', async (tab) => {
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 40px; background: #eee } .asked { overflow: auto } .axis { overflow-y: scroll } .logical { overflow-block: auto } .box { overflow: auto }</style><div id="stage"><div class="bar"><textarea class="bare">A</textarea><textarea class="asked">B</textarea><textarea class="axis">C</textarea><textarea class="logical">D</textarea><div class="box"><p style="height: 90px">E</p></div></div></div>` });
-    const walked = (more = {}) => PAGE.walkPage(walkOf(call, tab, '.bar', more));
-    const raw = await walked();
-    await ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
-    const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
-    const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c };
-    ok("a textarea's scroll is the browser's where no rule of its author's says how it overflows", !of('bare').missing && !('overflowDirection' in of('bare')) && !('overflow' in of('bare')), JSON.stringify(of('bare')));
-    ok('…and the component\'s where one does, on both axes, on one or by a logical word, as a box\'s is', ['asked', 'axis', 'logical', 'box'].every((c) => !of(c).missing && of(c).overflowDirection), JSON.stringify(['asked', 'axis', 'logical', 'box'].map(of)));
-    ok('…with no mark of the asking left on a part', !raw.some((e) => 'scrollAsked' in e), JSON.stringify(raw));
-    // (the page as each design draws the entry: a box holding one text, two, none, and a text itself)
-    const page = '<!doctype html><style>.f { display: flex } .f input { width: 90px; height: 24px; color: rgb(1, 2, 3) }</style><div id="stage"><div class="f"><input value="Ada"></div></div>';
-    const entry = async (held, kind = 'container') => { await navigate(tab, 'http://round-trip.test/', { html: page });
-      return walked({ named: [['.f input', 'field', kind]], drawnHere: () => ({ root: { kind: 'container' }, field: { kind, parent: 'root' }, ...Object.fromEntries(held.map((id) => [id, { kind: 'text', parent: 'field' }])) }), L: { tab, container: '#stage', instancePattern: null, root: '.f' }, rootAt: '.f' }); };
-    const one = await entry(['field/value']), two = await entry(['field/value', 'field/hint']), none = await entry([]), plain = await entry([], 'text');
-    const words = (r) => r.filter((e) => e.content === 'Ada'), box = (r) => r.find((e) => e.id === 'field') || {};
-    ok('a text entry the design draws as a box is that box, its words the one text the design holds in it, by its id', box(one).kind === 'container' && words(one).length === 1 && words(one)[0].id === 'field/value' && words(one)[0].parent === 'field' && words(one)[0].entryNamed === true && words(one)[0].entryOf === 'field' && /1, 2, 3/.test(words(one)[0].color), JSON.stringify(one));
-    ok('…under a name of its own where the design holds several texts in the box, or none: which one they are is not said', [two, none].every((r) => box(r).kind === 'container' && words(r).length === 1 && words(r)[0].id === 'field/text' && !('entryNamed' in words(r)[0])), JSON.stringify([two, none]));
-    ok('…and one the design draws as a text is that text, with nothing in it', box(plain).kind === 'text' && words(plain).length === 1 && words(plain)[0].id === 'field', JSON.stringify(plain));
-  });
-}
-// which of two parts out of the flow paints on top is read from all that stacks each, a wrapper that is no part included
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
-  await onPage('read what paints over what', async (tab) => {
-    const orders = async (inside, said = false) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar { position: relative; width: 90px; height: 90px } .bar__a, .bar__b { position: absolute; inset: 0; background: #eee } dialog { padding: 0; border: 0 }</style><div id="stage"><div class="bar">${inside}</div></div>` });
-      await call(tab, () => { const d = document.querySelector('dialog'); if (d) d.showModal(); return true; });
-      const raw = await walkPage(walkOf(call, tab, '.bar', { partClass: '^bar__(.+)$' }));
-      const parts = raw.filter((e) => e.parent === 'root').sort((x, y) => x.order - y.order); return said ? parts.flatMap((e) => e.unsaid || []).join() : parts.map((e) => e.id).join(); };
-    const A = '<div class="bar__a"></div>', B = '<div class="bar__b" style="z-index: 1"></div>';
-    const got = [await orders(`<div style="display: contents">${A}</div>${B}`), await orders(`<div style="position: relative; z-index: 2">${A}</div>${B}`), await orders(`<dialog>${A}</dialog><div class="bar__b" style="z-index: 5"></div>`)];
-    // covers from-code: css-z-index
-    ok('in Chrome a part in a wrapper of z-index 2 is read over a sibling of z-index 1, one in a wrapper that stacks nothing under it, and a modal dialog over a z-index 5 beside it', got.join(' ') === 'div,b b,div b,dialog', JSON.stringify(got));
-    // covers from-code: css-z-index
-    const lost = [await orders(`<div class="bar__a" style="display: ruby; position: relative">a</div>${B}`, true), await orders(`${A}${B}`, true)];
-    ok('…and where the page does not say what stacks one of two parts, that is said, never left out', /^which of .* paints on top: what stacks one of them is not recorded/.test(lost[0]) && lost[1] === '', JSON.stringify(lost));
-    // covers from-code: css-z-index
-    const rest = '<div class="bar__b" style="position: relative">b</div><div class="bar__c" style="display: ruby">c</div>', up = '<div class="bar__a" style="position: relative; z-index: 3">a</div>';
-    const beside = [await orders(`${up}${rest}`, true), await orders(`<div style="position: relative; z-index: 3"><div class="bar__a" style="position: relative">a</div></div>${rest}`, true), await orders(`${up}<div class="bar__c" style="display: ruby">c</div>`, true)];
-    ok('…and a part that paints out of its place is said beside one whose stacking is not told, by its own z-index or its wrapper\'s', beside.every((w) => /`z-index: 3`: it stacks out of its place/.test(w)), JSON.stringify(beside));
-  });
-}
-// a field, a select and a picture are cut by the browser's own sheet, an input's by !important: what each computes to is
-// no word of the component's, and its author's hidden computes to clip there too (2026-12-23)
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), PAGE = await import('./from-code-page.mjs'), { ownClips } = await import('./from-code-places.mjs'), X = await import('../parity/external.mjs');
-  await onPage('read whose a cut is in', async (tab) => {
-    const PICTURE = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/%3E';
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>.bar > * { width: 60px; height: 20px; background: #eee } .cut { overflow: hidden } .one { overflow-x: hidden } .logical { overflow-inline: hidden; overflow-block: clip } .token { --o: hidden; overflow: var(--o) } .shown { --o: visible; overflow: var(--o) } .past { overflow: clip; overflow-clip-margin: 4px }</style><div id="stage"><div class="bar"><input class="bare"><input class="cut"><input class="one"><input class="logical"><input class="token"><input class="shown"><select class="pick"><option>A</option></select><img class="pic" alt="" src="${PICTURE}"><div class="cut box">B</div><div class="past">C</div></div></div>` });
-    const raw = await PAGE.walkPage(walkOf(call, tab, '.bar'));
-    // (as the run asks it, once the walk is done)
-    await ownClips(raw, { ...X, call, tab, styles: new Map(), styledAt });
-    const ids = await call(tab, () => Object.fromEntries([...document.querySelectorAll('.bar > *')].map((n) => [n.className, n.getAttribute('data-contract-id')])));
-    const of = (c) => raw.find((e) => e.id === ids[c]) || { missing: c }, cut = (c) => of(c).missing || of(c).overflow || null, margin = (c) => (of(c).unsaid || []).some((w) => /overflow-clip-margin/.test(w));
-    ok('a cut the browser forces on an input or a select is not the component\'s: none is read where no rule of its own cuts both axes', isDeepStrictEqual(['bare', 'one', 'shown', 'pick'].map(cut), [null, null, null, null]), JSON.stringify(raw));
-    ok('…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word', isDeepStrictEqual(['cut', 'token', 'cut box', 'past'].map(cut), Array(4).fill('hidden')), JSON.stringify(raw));
-    ok('…and so is one cut by the two logical words alone', cut('logical') === 'hidden', JSON.stringify(of('logical')));
-    ok('…the margin the browser cuts a select or a picture at is no line of the component\'s', !of('pick').missing && !of('pic').missing && !margin('pick') && !margin('pic'), JSON.stringify([of('pick'), of('pic')]));
-    ok('…and one its author writes is still said', margin('past'), JSON.stringify(of('past')));
-    ok('…with nothing the asking needed left on a part or the page', !raw.some((e) => 'clipAsked' in e) && await call(tab, () => !document.querySelector('.bar [style]')), JSON.stringify(raw));
-  });
-}
-// what a page of a project's own says that no order holds, or against the window: each said with its value (2026-12-23)
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { walkPage, readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
-  await onPage('walk a page with a stacked and a fixed box in', async (tab) => {
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { margin: 0 } .bar { position: fixed; inset: auto 0 0 0; z-index: 9; display: flex; cursor: pointer } .bar > * { width: 40px; height: 20px } .up { position: relative; z-index: 3 } .pin { position: fixed; top: 8px } .alone { position: relative; z-index: 4 } .bar > .grow { width: auto; flex: 1 1 200px } .tiles { display: grid; grid-template-columns: 16px 16px; gap: 8px 4px }</style><div id="stage"><div class="bar"><div class="up">A</div><div class="plain"><b class="alone">B</b></div><div class="pin">C</div><div class="grow">D</div><div class="tiles"><i>E</i><i>F</i></div></div></div>' });
-    const walked = (more = {}) => walkPage(walkOf(call, tab, '.bar', {}, more));
-    const raw = await walked(), again = await walked();
-    const root = (raw || []).find((e) => e.parent == null) || {}, by = (w) => (raw || []).find((e) => e.content === w) || {}, says = (e, re) => (e.unsaid || []).some((w) => re.test(w));
-    // covers from-code: css-z-index css-cursor
-    ok('a child whose z-index paints it out of its order says so, one its order holds does not, and a root says its own', says(by('A'), /`z-index: 3`/) && !says(raw.find((e) => e.id === 'div_2') || {}, /z-index/) && says(root, /`z-index: 9`/), JSON.stringify(raw));
-    ok('an only child\'s z-index is said: no order can hold it', says(by('B'), /`z-index: 4`/), JSON.stringify(raw));
-    // (what a walk leaves on the page, a mark or a class, would show in the next one)
-    ok('one page walked twice gives the same bytes', !!raw && JSON.stringify(again) === JSON.stringify(raw), JSON.stringify([raw, again]));
-    // (and its sizes from the sheet, the walk before them each time)
-    const sized = async () => { const parts = await walked(), notes = [], shown = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[data-contract-id]')].map((n) => [n.getAttribute('data-contract-id'), [getComputedStyle(n).display, getComputedStyle(n.parentElement).display]])));
-      await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw: parts, styles: new Map(), readCut: async () => {}, lengthOf: pxOf, mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown, insets: {} }); return { parts, notes }; };
-    const once = await sized(), twice = await sized(), grid = ((once.parts.find((e) => (e.layout || {}).direction === 'grid') || {}).layout || {}).grid || {}, grown = once.parts.find((e) => e.content === 'D') || {};
-    ok('a page with a grid and a part that grows from a basis, walked and sized twice, gives the same bytes: the grid\'s gaps read, the part a fill and its basis said', JSON.stringify(once) === JSON.stringify(twice) && grid.rowGap === 8 && grid.columnGap === 4 && grown.width === 'fill' && once.notes.some((w) => w.startsWith(`${grown.id}: width`) && /`flex-basis: 200px`/.test(w)), JSON.stringify([once, twice]));
-    ok('a cursor is the part\'s that sets it, never what it holds', root.cursor === 'pointer' && !raw.some((e) => e !== root && e.cursor), JSON.stringify(raw));
-    ok('a root and a part fixed against the window say so', /position: fixed/.test(root.unfixed || '') && /position: fixed/.test(by('C').unfixed || ''), JSON.stringify(raw));
-    // a cursor the page gives every element of the part's kind is the element's, no statement of the component's
-    // (from-code bareCursor): apart from one its own class sets, by what the page gives and no list of tags
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>button { cursor: pointer } button:disabled { cursor: not-allowed } .grab { cursor: grab } output { cursor: help } .bar > * { width: 40px; height: 20px }</style><div id="stage"><div class="bar"><button class="go" data-x="1">Go</button><button disabled>Off</button><button class="grab">Drag</button><output>Kind</output><input type="radio" name="one" checked></div></div>' });
-    const page = () => call(tab, () => [document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, ''), document.querySelector('input').checked]);
-    const was = await page(), kinds = await walked(), left = await page(), bare = await walked({ codeOnly: true });
-    const cursors = (parts) => ['Go', 'Off', 'Drag', 'Kind'].map((w) => { const e = (parts || []).find((x) => x.content === w) || {}; return [e.cursor, e.elementCursor]; });
-    ok('a button\'s cursor from the page\'s own button rule is the element\'s, not the component\'s', isDeepStrictEqual(cursors(kinds)[0], [undefined, 'pointer']), JSON.stringify(kinds));
-    ok('a disabled button\'s cursor from the page\'s own rule is the element\'s too', isDeepStrictEqual(cursors(kinds)[1], [undefined, 'not-allowed']), JSON.stringify(kinds));
-    ok('a cursor a part\'s own class sets on a button stays the component\'s', isDeepStrictEqual(cursors(kinds)[2], ['grab', undefined]), JSON.stringify(kinds));
-    ok('any element\'s own cursor is told by what the page gives it, whatever its tag', isDeepStrictEqual(cursors(kinds)[3], [undefined, 'help']), JSON.stringify(kinds));
-    ok('a contract from code alone takes the cursor a class sets, never the element\'s nor its mark', isDeepStrictEqual(cursors(bare), [[undefined, undefined], [undefined, undefined], ['grab', undefined], [undefined, undefined]]), JSON.stringify(bare));
-    ok('asking for an element\'s own cursor leaves the page as it was, a radio\'s choice with it', isDeepStrictEqual(was, left) && left[1] === true, JSON.stringify([was, left]));
-    // (inherited through an element that is no part, a list's wrapper here: the cursor is that element's, the page's or its class's)
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>ul { margin: 0; padding: 0 } li { display: block; cursor: help } .hold { cursor: grab } b { display: block; height: 20px }</style><div id="stage"><ul class="bar"><li><b>Page</b></li><li class="hold"><b>Class</b></li></ul></div>' });
-    const inside = await walked(), through = ['Page', 'Class'].map((w) => { const e = (inside || []).find((x) => x.content === w) || {}; return [e.parent, e.cursor, e.elementCursor]; });
-    ok('a cursor a part inherits from an element that is no part is told by what sets it: the page\'s own rule is the element\'s, a class\'s is said', isDeepStrictEqual(through, [['root', undefined, 'help'], ['root', 'grab', undefined]]), JSON.stringify(inside));
-    // (the page's body has a cursor of its own: an element's rule is told from what it would inherit where it stands)
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>body { cursor: default } button { cursor: pointer } .handle { cursor: grab } .close { cursor: default } .press { cursor: pointer } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="handle"><b class="close">Close</b><b>Held</b><button>Plain</button><button class="press">Press</button></div></div></div>' });
-    const wasIn = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nested = await walked(), nestedLeft = await call(tab, () => document.documentElement.outerHTML.replace(/ data-contract-[a-z]+="[^"]*"/g, '')), nestedBare = await walked({ codeOnly: true }), one = (parts, w) => (parts || []).find((x) => x.content === w) || {}, saidOn = (parts, w) => (one(parts, w).unsaid || []).filter((x) => /^`cursor: /.test(x));
-    ok('a cursor a class sets back to the page\'s own, inside a part with another, stays the component\'s', [nested, nestedBare].every((l) => one(l, 'Close').cursor === 'default' && !('elementCursor' in one(l, 'Close'))) && !('cursor' in one(nested, 'Held')) && one(nested, 'Plain').elementCursor === 'pointer', JSON.stringify(nested));
-    ok('a class\'s cursor equal to the one the page gives the element is said, once; the element\'s alone is not', [nested, nestedBare].every((l) => saidOn(l, 'Press').length === 1 && !saidOn(l, 'Plain').length && !saidOn(l, 'Close').length) && one(nested, 'Press').elementCursor === 'pointer', JSON.stringify([nested, nestedBare]));
-    // (a cursor the page gives everything, `*`, is no class's: none is said on a part that names no class of its own)
-    await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>* { cursor: default } button { cursor: help } .card { cursor: pointer } .press { cursor: help } .bar * { height: 20px }</style><div id="stage"><div class="bar"><div class="card"><b>Bare</b><b class="other">Other</b><button class="press">Press</button></div></div></div>' });
-    const every = await walked();
-    ok('a cursor only the page\'s rule for everything sets is not said to be a class\'s; one a class sets apart from it is', ['Bare', 'Other'].every((w) => one(every, w).elementCursor === 'default' && !saidOn(every, w).length) && saidOn(every, 'Press').length === 1, JSON.stringify(every));
-    ok('asking what an element inherits leaves the page as it was', wasIn === nestedLeft, JSON.stringify([wasIn, nestedLeft]));
-  });
-}
-// a value the reader has no field for is read as the browser takes it or said, never taken as another: a basis its content
-// gives (css-flexbox-1 §7.2.1: `content` is the item's content, its width not asked), a basis written before the growth
-// (§7.1: either order), a keyword a var() gives (css-variables-1 §3), the prefixed name of `stretch` (css-sizing-4,
-// stretch-fit sizing) and a text's declarations (css-text-4, css-writing-modes-4 §5.1, SVG 2 text-rendering)
-if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read declarations in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs'), { textTypeSource, TEXT_READ } = await import('./from-code-type.mjs');
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint)), row = 'display: flex', width = 'width: 120px';
-      const sizesOf = async (cells, css = '') => {
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } ${css}</style>${cells.map(([up, own], k) => `<div data-contract-up="v${k}" style="${up}"><b data-contract-id="v${k}" style="${own}"><i style="display: block; width: 30px; height: 10px"></i></b></div>`).join('')}` });
-        const seen = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), s = getComputedStyle(b); return { box: [r.width, r.height], shown: [s.display, getComputedStyle(b.parentElement).display] }; }));
-        const notes = [], raw = seen.map(({ box }, k) => ({ id: `v${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'row' }, box }));
-        await readSizes({ authoredWidth, call, L: { tab }, notes, A: { add() {} }, raw, styles: new Map(), lengthOf: (v) => (/^\d+px$/.test(v) ? parseFloat(v) : null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(seen.map((x, k) => [`v${k}`, x.shown])), insets: {} });
-        return { drawn: seen.map((x) => x.box), raw, notes };
-      };
-      const based = await sizesOf([[row, `flex-basis: content; ${width}`], [row, `flex: 0 0 content; ${width}`], [row, `flex: 0 0 max-content; ${width}`], [row, `flex: 0 0 auto; ${width}`], [`${row}; flex-direction: column`, `flex: 0 0 content; ${width}; height: 50px`]]);
-      ok('in Chrome, a basis its content gives leaves the size along the flow unasked, the size across it kept, and one of auto takes it; each reads so',
-        JSON.stringify(based.drawn.map((b) => b[0])) === '[30,30,30,120,120]' && based.drawn[4][1] === 10 && JSON.stringify(based.raw.map((e) => [e.width, e.height]).map(([w, h], k) => (k === 4 ? [w, h] : w))) === '["hug","hug","hug",120,[120,"hug"]]', JSON.stringify(based));
-      const first = await sizesOf([[row, 'flex: 24px 0 0'], [row, 'flex: 0 0 24px'], [row, 'flex: 24px 1 0']]);
-      ok('…a basis written before the growth and the shrink is the basis: 24px 0 0 is 24 and does not grow', JSON.stringify(first.raw.map((e) => e.width)) === '[24,24,"fill"]' && first.drawn[0][0] === first.drawn[1][0], JSON.stringify(first));
-      const filled = await sizesOf([['width: 200px', 'display: block; width: -webkit-fill-available'], ['height: 90px', 'display: block; height: -webkit-fill-available'], ['width: 200px', `display: block; ${width}; width: -moz-available`]]);
-      ok('…the prefixed stretch fills, nothing said of it, and a prefix Chrome does not know is dropped for the width before it, as it draws',
-        filled.drawn[0][0] === 200 && filled.drawn[1][1] === 90 && filled.drawn[2][0] === 120 && filled.raw[0].width === 'fill' && filled.raw[1].height === 'fill' && filled.raw[2].width === 120 && !filled.notes.length, JSON.stringify(filled));
-      const named = await sizesOf([['display: var(--none, flex)', 'flex: 1'], ['display: var(--d)', 'flex: 1'], [`${row}; flex-direction: var(--c)`, `flex: 0 0 40px; ${width}`], [row, 'display: var(--none, flex); flex-direction: var(--c)'], ['display: var(--d); align-items: var(--s)', 'display: block'], ['display: var(--b, flex)', 'display: block; flex: 1']], ':root { --d: flex; --c: column; --s: start; --b: block }');
-      ok('…a keyword a var() gives, set or fallen back to, is the one the page computes: the flow, its direction and its alignment',
-        JSON.stringify(named.raw.map((e) => [e.width, e.height])) === '[["fill","fill"],["fill","fill"],[120,40],["hug","fill"],["hug","hug"],["fill","hug"]]' && named.raw[3].layout.direction === 'column', JSON.stringify(named));
-      // (the type of each text as the page gives it: textTypeOf, handed in as the walk hands it)
-      const typesOf = (html) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${html}` }).then(() => call(tab, `() => [...document.querySelectorAll('[data-t]')].map((n) => (${textTypeSource()})(n, getComputedStyle(n), {}))`));
-      const all = [['text-orientation', 'upright'], ['text-rendering', 'geometricprecision'], ['text-align-last', 'center'], ['text-justify', 'none'], ['text-autospace', 'normal']];
-      const said = await typesOf(`<p data-t>a</p><button data-t>a</button>${all.map(([p, v]) => `<p data-t style="${p}: ${v}">a</p>`).join('')}`);
-      ok('…a text\'s declarations the contract has no field for are each said, and a text with none says nothing',
-        said.slice(0, 2).every((t) => !t.unsaid) && all.every(([p, v], k) => (said[k + 2].unsaid || []).join() === `\`${p}: ${v}\`: the contract has no word for it`), JSON.stringify(said.map((t) => t.unsaid)));
-      // covers from-code: line-height-percent
-      const lines = await typesOf('<div data-t style="font-size: 20px; line-height: 150%">a<p data-t style="font-size: 10px">b</p><p data-t style="font-size: 10px; line-height: 150%">c</p></div><div style="font-size: 20px; line-height: 1.5"><p data-t style="font-size: 10px">d</p></div>');
-      ok('a line height in per cent is that share of the element\'s own font size, and what inherits it takes the length it came to, where a bare number is taken again of its own size (CSS 2.2 §10.8.1)',
-        JSON.stringify(lines.map((t) => [t.size, t.lineHeight])) === '[[20,30],[10,30],[10,15],[10,15]]', JSON.stringify(lines));
-      const { sharesStated } = await import('./from-code-type.mjs'), { leadingOf } = await import('./rules.mjs'), { authoredStated } = await import('../parity/external.mjs'), stated = async (html, of = leadingOf) => { const types = await typesOf(html); const out = []; for (const [k, t] of types.entries()) out.push(of(await sharesStated(t, authoredStated, tab, `[data-t="${k}"]`))); return out.join(); };
-      const own = ['line-height: 1.5', 'line-height: 150%', 'line-height: 1.5em', 'line-height: var(--a)', 'line-height: var(--none, 1.5)', 'font: 10px/1.5 serif', 'line-height: 15px', 'line-height: normal', ''];
-      const up = ['line-height: 1.5', 'line-height: 150%', 'line-height: var(--a)', 'line-height: 15px'];
-      const got = await stated(`<style>body { --a: var(--b); --b: 1.5; font-size: 10px }</style>${own.map((css, k) => `<p data-t="${k}" style="${css}">a</p>`).join('')}${up.map((css, k) => `<div style="${css}"><p data-t="${own.length + k}">a</p></div>`).join('')}`);
-      ok('…and is told by the rule that states it: a number, own or inherited, through its custom properties or the font shorthand, a percentage or an em of the text\'s own size, inherited too where nothing between sets another; px stay px', got === '150%,150%,150%,150%,15,150%,15,0,0,150%,150%,150%,15', got);
-      const resized = ['line-height: 1.5', 'line-height: 150%'].map((css, k) => `<div style="font-size: 20px; ${css}"><p data-t="${k}" style="font-size: 10px">a</p></div>`).join('');
-      const sized = await stated(resized);
-      ok('…what inherits a percentage at another size has the length it came to, a number still its share', sized === '150%,30', sized);
-      // covers from-code: letter-spacing-percent letter-spacing-px
-      const track = (t) => t.tracking ?? (parseFloat(t.own['letter-spacing']) || 0), set2 = ['letter-spacing: 0.02em', 'letter-spacing: -0.05em', 'letter-spacing: var(--a)', 'letter-spacing: 0.4px', 'letter-spacing: 0.02rem', 'letter-spacing: normal', ''];
-      const spaced = await stated(`<style>body { --a: var(--b); --b: 0.02em; font-size: 20px } p { margin: 0 }</style>${set2.map((css, k) => `<p data-t="${k}" style="${css}">a</p>`).join('')}<div style="letter-spacing: 0.02em"><p data-t="7">a</p><p data-t="8" style="font-size: 40px">a</p></div>`, track);
-      ok('a letter spacing in em is told by the rule that states it, of the text\'s own size, wherever no other size is set between; px, and an em taken of another size, stay px', spaced === '2%,-5%,2%,0.4,0.32,0,0,2%,0.4', spaced);
-      // (one value of each text- property the type reads, none its default; the words' own line cap, alignment and shadow are read by linesFromCss and the walk)
-      const set = { 'text-decoration-line': 'line-through', 'text-decoration-style': 'wavy', 'text-decoration-color': 'red', 'text-decoration-thickness': '3px', 'text-decoration-skip-ink': 'none', 'text-underline-offset': '4px', 'text-indent': '9px', 'text-wrap-style': 'balance', 'text-transform': 'uppercase' };
-      const asked = TEXT_READ.filter((p) => p.startsWith('text-')), read = await typesOf(['', ...asked.map((p) => `${p}: ${set[p]}`)].map((css) => `<p data-t style="text-decoration-line: underline; ${css}">a</p>`).join(''));
-      const silent = asked.filter((p, k) => JSON.stringify(read[k + 1]) === JSON.stringify(read[0]));
-      ok('every text property left out of what is said changes the type that is read, but the three read beside it', silent.sort().join() === 'text-align,text-overflow,text-shadow', silent.join());
-    } finally { await browser.close(); }
-  }
-}
 
-// browser-fact:percent-height-resolves: the heights Chrome draws are what sizeFromCss says of the same declarations: hug at the
-// content's 10, a share at that share of the parent, a fill at the whole of it
-if (mine()) { const { navigate, call } = await import('../shared/cdp.mjs'), { sizeFromCss } = await import('./rules.mjs');
-  await onPage('draw a height in per cent in', async (tab) => {
-    const row = { display: 'flex' }, grid = { display: 'grid', 'grid-template-columns': 'auto auto' }, css = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join('; ');
-    const ups = [row, { ...row, 'align-items': 'center' }, { display: 'block' }, grid, { ...grid, 'align-items': 'start' }], heights = ['50%', 'calc(50% - 4px)', '100%'];
-    const under = [['', '50%'], ['height: 160px', '50%'], ['', 'calc(50% + 10px)'], ['height: 160px', 'calc(50% + 10px)']].flatMap(([outer, height]) => [row, { display: 'block' }].map((up) => [outer, { ...up, height }]));
-    const cells = [...ups.map((up) => ['', up]), ...under].flatMap(([outer, up]) => heights.map((height) => ({ outer, up, height })));
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${cells.map((c) => `<div style="${c.outer}"><div style="${css(c.up)}"><b style="display: block; width: 20px; height: ${c.height}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div></div>`).join('')}` });
-    const drawn = await call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height]));
-    const read = cells.map((c, i) => ({ ...c, own: drawn[i][0], of: drawn[i][1], ...sizeFromCss('height', { display: 'block', height: c.height }, c.up) }));
-    const share = (c) => (c.height === '100%' ? c.of : c.of / 2 - (/calc/.test(c.height) ? 4 : 0));
-    const plain = read.slice(0, ups.length * heights.length), pct = read.slice(plain.length);
-    ok('in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each',
-      plain.every((c) => (c.up.display === 'grid' ? c.own === share(c) && (c.lossy ? /calc/.test(c.height) : c.value === (c.height === '100%' ? 'fill' : c.height)) : c.own === 10 && c.value === 'hug' && !c.lossy)), JSON.stringify(plain));
-    ok('…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell',
-      pct.every((c) => c.own === (c.outer ? share(c) : 10) && c.value === 'hug' && c.lossy.includes(`\`${c.height}\``)), JSON.stringify(pct));
-    // a parent with no height of its own that what holds it stretches has one: read whole, as readSizes does
-    const { readSizes } = await import('./from-code-page.mjs'), { authoredWidth } = await import('../parity/external.mjs');
-    const holds = [row, { ...row, 'flex-wrap': 'wrap' }, grid, { ...row, 'align-items': 'start' }, { ...grid, 'align-items': 'start' }, { ...row, 'flex-direction': 'column' }, { display: 'block' }].flatMap((o) => ['', 'margin-block: auto', 'align-self: start'].map((own) => [css(o), own]));
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50% }</style>${holds.map(([o, own], k) => `<div style="${o}"><div data-contract-up="p${k}" style="${own}"><b data-contract-id="p${k}"><i style="height: 10px"></i></b></div><i style="height: 80px"></i></div>`).join('')}` });
-    const tall = await call(tab, () => [...document.querySelectorAll('b')].map((b) => b.getBoundingClientRect().height)), raw = holds.map((_, k) => ({ id: `p${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, tall[k]] }));
-    await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(raw.map((e) => [e.id, ['block', 'block']])), insets: {} });
-    ok('in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so',
-      tall.filter((h) => h === 40).length === 3 && raw.every((e, k) => e.height === (tall[k] === 40 ? '50%' : 'hug')), JSON.stringify(raw.map((e, k) => [holds[k], tall[k], e.height])));
-    // …and one that has its height any other way: Chrome is asked whether the share resolves, never a list of layouts
-    const col = 'display: flex; flex-direction: column', given = { grown: [`${col}; height: 160px`, 'flex: 1 1 0'], 'grown in a column its content sizes': [col, 'flex: 1 1 0'], 'pinned top and bottom': ['position: relative; height: 160px', 'position: absolute; top: 0; bottom: 0'], 'pinned at the top alone': ['position: relative; height: 160px', 'position: absolute; top: 0'], 'a share of a stated height': ['height: 160px', 'height: 50%'], 'a share of no height': ['', 'height: 50%'], 'by a ratio': ['', 'aspect-ratio: 1; width: 80px'], 'a least height alone': ['', 'min-height: 80px'], 'its content': ['', ''] };
-    const names = Object.keys(given), at = Object.fromEntries(names.map((k, i) => [k, i]));
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px } b { display: block; width: 20px; height: 50%; padding: 3px; min-height: 4px; max-height: 300px; transition: height 1s }</style>${Object.values(given).map(([o, own], k) => `<div style="${o}"><div data-contract-up="g${k}" style="${own}"><b data-contract-id="g${k}"${k % 2 ? ' style="color: red"' : ''}><i style="height: 10px"></i></b></div><i style="height: 20px"></i></div>`).join('')}` });
-    const page = () => call(tab, () => [...document.querySelectorAll('b')].map((b) => [b.getBoundingClientRect().height, b.parentElement.getBoundingClientRect().height, b.getAttribute('style'), b.getAnimations().length]));
-    const before = await page(), parts = names.map((_, k) => ({ id: `g${k}`, kind: 'container', parent: 'box', order: k, layout: { direction: 'column' }, box: [20, before[k][0]] }));
-    await readSizes({ authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: parts, styles: new Map(), lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: Object.fromEntries(parts.map((e) => [e.id, ['block', 'block']])), insets: {} });
-    const is = (k) => parts[at[k]].height, whole = ['grown', 'grown in a column its content sizes', 'pinned top and bottom', 'a share of a stated height', 'by a ratio'], none = ['pinned at the top alone', 'a share of no height', 'a least height alone', 'its content'];
-    ok('in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was',
-      whole.every((k) => before[at[k]][0] === before[at[k]][1] / 2 && is(k) === '50%') && none.every((k) => before[at[k]][0] === 16 && is(k) === 'hug') && JSON.stringify(await page()) === JSON.stringify(before), JSON.stringify([names.map((k) => [k, ...before[at[k]], is(k)]), await page()]));
-    // a part that fills the height of its row up to a cap, as css.mjs writes it by what the row says of itself: as tall as
-    // the row or its cap, where Figma stands it, but that a row hugging its content holds a capped one at its start
-    const { declarations } = await import('./css.mjs'), aligns = { start: 'flex-start', center: 'center', end: 'flex-end' };
-    const caps = ['hug', 60].flatMap((height) => Object.keys(aligns).flatMap((crossAlign) => [40, 200].flatMap((cap) => ['container', 'instance'].map((kind) => ({ height, crossAlign, cap, kind }))))).map((c) => {
-      const { decls, unread } = declarations({ kind: c.kind, width: 20, height: 'fill', maxHeight: c.cap, layout: { direction: 'column' } }, { holds: true, row: true, flow: true, up: { height: c.height, layout: { direction: 'row', crossAlign: c.crossAlign } } }, { token: itself });
-      return { ...c, own: Object.fromEntries(decls), unread, row: { display: 'flex', 'align-items': aligns[c.crossAlign], ...(c.height === 60 && { height: '60px' }) } }; });
-    await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>* { box-sizing: border-box } i { display: block; width: 10px }</style>${caps.map((c) => `<div style="${css(c.row)}"><b style="${css(c.own)}"><i style="height: 10px"></i></b><i style="height: 60px"></i></div>`).join('')}` });
-    const stood = await call(tab, () => [...document.querySelectorAll('b')].map((b) => { const r = b.getBoundingClientRect(), u = b.parentElement.getBoundingClientRect(); return [r.height, r.top - u.top]; }));
-    const moved = (c) => c.height === 'hug' && c.crossAlign !== 'start';
-    ok('in Chrome, a part that fills its row\'s height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said',
-      caps.every((c, i) => stood[i][0] === Math.min(60, c.cap) && stood[i][1] === (moved(c) ? 0 : (60 - stood[i][0]) * { start: 0, center: 0.5, end: 1 }[c.crossAlign]) && (sizeFromCss('height', c.own, c.row).value === 'fill')
-        && c.unread.some((u) => /^maxHeight /.test(u)) === moved(c)), JSON.stringify(caps.map((c, i) => [c.height, c.crossAlign, c.cap, c.kind, ...stood[i], c.own, c.unread])));
-  });
-}
-// the fields only a page shows, read whole from one component the toolkit writes: grid-gap strokes-in-layout max-width
-// align-left-center-right align-justified css-color-mix shadow-on-text mixed-ranges; and a text's link, which its sheet
-// says is the markup's to hold (css.mjs), so none is read here and a project's own page above reads one
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
-  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'page-fields-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-    put(path.join(repo, 'styles', 'fonts.css'), [400, 700].map((w) => `@font-face { font-family: "Inter"; font-weight: ${w}; src: url(inter-${w}.ttf); }\n`).join(''));
-    for (const weight of [400, 700]) put(path.join(repo, 'styles', `inter-${weight}.ttf`), face('Inter', { advance: 500, weight }));
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --ink-shade: #102030; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Ink: { modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Ink/Shade': '#102030' } } } } });
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const box = (order, more) => ({ kind: 'container', parent: 'root', order, layout: { direction: 'row' }, width: 100, height: 20, ...more });
-    const text = (order, content, more) => ({ kind: 'text', parent: 'root', order, content, type: 'literal 16/24 regular Inter', typography: 'literal 16/24 regular Inter', color: '#000000', width: 200, height: 24, ...more });
-    const cast = { layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#ff0000' }] }, link = { type: 'URL', value: 'https://example.com/' };
-    const track = { type: 'FIXED', value: 40 }, runs = [{ start: 0, end: 3, typography: 'literal 16/24 regular Inter' }, { start: 3, end: 9, typography: 'literal 16/24 bold Inter' }];
-    const anatomy = { root: { kind: 'container', layout: { direction: 'column' }, width: 400 },
-      cells: box(0, { layout: { direction: 'grid', grid: { rows: 1, columns: 2, rowSizes: [{ type: 'FIXED', value: 20 }], columnSizes: [track, track], rowGap: 12, columnGap: 8 } } }),
-      ringed: box(1, { border: { color: '#ff0000', width: 2, inLayout: true } }),
-      capped: box(2, { width: 'fill', maxWidth: 320 }),
-      mixed: box(3, { background: { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 } }),
-      two: box(4, { background: 'color-mix(in oklab, #ff0000 50%, #0000ff)' }),
-      left: text(5, 'Left', { textAlign: 'start' }), middle: text(6, 'Middle', { textAlign: 'center' }), right: text(7, 'Right', { textAlign: 'end' }), even: text(8, 'Even', { textAlign: 'justify' }),
-      points: box(12, { cursor: 'pointer' }), tall: text(13, 'Tall', { writingMode: 'vertical-rl', width: 'hug', height: 'hug' }),
-      line: box(14, { width: 400 }), mark: { kind: 'graphic', parent: 'line', order: 4, icon: '#ff0000', width: 16, height: 16, flexShrink: 1 }, gives: box(0, { parent: 'line', width: 60, flexShrink: 1 }), keeps: box(1, { parent: 'line', width: 60 }), stays: box(2, { parent: 'line', width: 'fill', flexShrink: 0 }), quarter: box(3, { parent: 'line', width: '25%' }), spun: box(5, { parent: 'line', width: 20, height: 30, rotation: 90, flexShrink: 1 }), held: box(6, { parent: 'line', width: 20, height: 30, rotation: 90 }),
-      cast: text(9, 'Cast', { shadow: cast }), link: text(10, 'Link', { hyperlink: link }), runs: text(11, 'One words', { styledTextSegments: runs }) };
-    // (a state of its own too, so what a forced pointer leaves behind would show in a second reading)
-    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', axis: true, role: 'interaction', pointer: ['hover'], figma: 'State', figmaValues: ['Rest', 'Hover'] } }, anatomy, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }, { when: { state: 'hover' }, set: { 'root.background': '#dddddd' } }] });
-    const kidsOf = (up) => Object.entries(anatomy).filter(([, p]) => p.parent === up).map(([id, p]) => ({ name: id[0].toUpperCase() + id.slice(1), type: p.kind === 'text' ? 'TEXT' : p.kind === 'graphic' ? 'VECTOR' : 'FRAME', w: p.width === 'fill' ? 320 : p.width, h: p.height, ...(p.kind === 'text' ? { text: p.content } : kidsOf(id).length && { children: kidsOf(id) }) }));
-    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' }, State: { type: 'VARIANT', values: ['Rest', 'Hover'], default: 'Rest' } }, key: 'k1', default: { name: 'On=False, State=Rest', type: 'COMPONENT', w: 400, h: 300, sizing: 'FIXED/HUG', children: kidsOf('root') }, variants: ['Rest', 'Hover'].flatMap((x) => ['False', 'True'].map((on) => ({ name: `On=${on}, State=${x}` }))) });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a page\'s fields in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const read = () => spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const r = read();
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, of = (id) => a[id] || {};
-      const wrong = [['grid-gap', [((of('cells').layout || {}).grid || {}).rowGap, ((of('cells').layout || {}).grid || {}).columnGap], [12, 8]],
-        ['strokes-in-layout', of('ringed').border, { color: 'rgba(255, 0, 0, 1)', width: 2, inLayout: true }],
-        ['max-width', of('capped').maxWidth, 320],
-        ['align-left-center-right', ['left', 'middle', 'right'].map((id) => of(id).textAlign), ['start', 'center', 'end']],
-        ['align-justified', of('even').textAlign, 'justify'],
-        ['css-color-mix, a token at an opacity', of('mixed').background, { type: 'SOLID', color: 'Ink/Shade', opacity: 0.4 }],
-        ['css-color-mix, two colours', [typeof of('two').background, /two: background `color-mix\((in oklab, )?rgb\(255, 0, 0\).*two colours mixed/.test(JSON.stringify(j && j.notes))], ['string', true]],
-        ['shadow-on-text', of('cast').shadow, { layers: [{ ...cast.layers[0], color: 'rgba(255, 0, 0, 1)' }] }],
-        ['hyperlink, the markup\'s', [of('link').content, of('link').hyperlink], ['Link', undefined]],
-        ['css-cursor', [of('points').cursor, of('left').cursor], ['pointer', undefined]],
-        ['css-logical-direction', [of('tall').writingMode, of('left').writingMode], ['vertical-rl', undefined]],
-        ['css-flex-basis-shrink', ['line/gives', 'line/keeps', 'line/stays', 'line/quarter', 'line', 'line/mark'].map((id) => of(id).flexShrink), [1, undefined, 0, undefined, undefined, 1]],
-        ['css-flex-basis-shrink, a part turned a quarter', ['line/spun', 'line/held'].map((id) => [of(id).rotation, of(id).flexShrink]), [[90, 1], [90, undefined]]],
-        ['a share along the flow', of('line/quarter').width, '25%'],
-        ['mixed-ranges', of('runs').styledTextSegments, runs]].filter(([, got, want]) => !isDeepStrictEqual(got, want));
-      // (when it was read and how long that took, `at` and `seconds`, are the run's and not the page's)
-      const bytes = (x) => JSON.stringify({ ...x, at: null, seconds: null }); fs.rmSync(out, { force: true }); const twice = read();
-      ok('one page read twice by the whole reader, its hover forced each time, gives the same contract and the same notes, byte for byte', !!j && ((j.contract.props.state || {}).pointer || []).join() === 'hover' && JSON.stringify(j.contract.variants).includes('221, 221, 221') && twice.status === 0 && fs.existsSync(out) && bytes(JSON.parse(fs.readFileSync(out, 'utf8'))) === bytes(j), JSON.stringify([twice.status, twice.stderr.slice(-400), j && fs.existsSync(out) && Object.entries(JSON.parse(fs.readFileSync(out, 'utf8'))).filter(([k, v]) => !['at', 'seconds'].includes(k) && JSON.stringify(v) !== JSON.stringify(j[k])).map(([k, v]) => [k, v, j[k]])]).slice(0, 1200));
-      // covers from-code: grid-gap strokes-in-layout max-width align-left-center-right align-justified shadow-on-text mixed-ranges
-      ok('a page\'s grid gaps, laid out stroke, maximum, alignments, mixed colours, text shadow and mixed parts read back as the contract states them', r.status === 0 && !wrong.length, JSON.stringify([r.status, wrong, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
 
 // a centred stroke read back as css.mjs draws one of a width not whole: an inset and an outer ring of one colour and one
 // spread, the stroke twice that spread (a spinner's 1.4933 arc read 1 off a snapped outline, 2026-11-28)
-if (mine()) { const C = 'rgb(23, 43, 77)';
+{ const C = 'rgb(23, 43, 77)';
   const r = centreRing(['rgb(0, 0, 0) 0px 2px 4px 0px', `${C} 0px 0px 0px 0.74665px inset`, `${C} 0px 0px 0px 0.74665px`]);
   // covers from-code: stroke-center
   ok('an inset and an outer ring of one colour and spread are a centred stroke of twice the spread', JSON.stringify(r) === `{"colour":"${C}","width":1.4933,"used":[1,2]}`, JSON.stringify(r));
@@ -343,7 +42,7 @@ if (mine()) { const C = 'rgb(23, 43, 77)';
 // a value a control takes as `inherit` is read as its parent's as written, none where the parent writes none: to-code's
 // box-less host passes its holder's place to its control so (a notification's close button, pinned top and end, read
 // stretched on both axes off its `inset: inherit`, 2026-12-20)
-if (mine()) { const { authoredWidth } = await import('../parity/external.mjs');
+{ const { authoredWidth } = await import('../parity/external.mjs');
   const sel = '[data-contract-id="close"] > :first-child';
   const cache = new Map([[sel, [[{ cssProperties: [{ name: 'position', value: 'inherit' }, { name: 'left', value: 'inherit' }, { name: 'right', value: 'inherit' }, { name: 'inline-size', value: 'inherit' }] }],
     [{ cssProperties: [{ name: 'position', value: 'absolute' }, { name: 'right', value: '0px' }] }], [{ cssProperties: [{ name: 'left', value: '9px' }] }]]]]);
@@ -356,7 +55,7 @@ if (mine()) { const { authoredWidth } = await import('../parity/external.mjs');
 // …by any name the parent writes it under: a holder writes its place logically (inset-inline-end), its control takes
 // `inset: inherit` (right); an inherited property past a parent that writes none; the word in any case; and every reader
 // of a written value follows it alike (review of 64195a16c, 2026-12-20)
-if (mine()) { const { authoredWidth, authoredValue, authoredSide, varChain } = await import('../parity/external.mjs');
+{ const { authoredWidth, authoredValue, authoredSide, varChain } = await import('../parity/external.mjs');
   const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
   const sel = '[data-contract-id="close"] > :first-child';
   const cache = new Map([[sel, [L({ right: 'inherit', top: 'INHERIT', 'margin-left': 'inherit', color: 'inherit', 'padding-left': 'Inherit', width: 'inherit', 'inline-size': 'inherit' }),
@@ -374,7 +73,7 @@ if (mine()) { const { authoredWidth, authoredValue, authoredSide, varChain } = a
 }
 // an ancestor's logical sides by its own direction, not the element's: a left-to-right holder's inset-inline-end is its
 // right, though the control inside runs right to left; a right-to-left holder's is its left
-if (mine()) { const { authoredWidth, authoredSide } = await import('../parity/external.mjs');
+{ const { authoredWidth, authoredSide } = await import('../parity/external.mjs');
   const L = (o) => [{ cssProperties: Object.entries(o).map(([name, value]) => ({ name, value })) }];
   const sel = '.c';
   const ltr = new Map([[sel, [L({ direction: 'rtl', right: 'inherit', left: 'inherit', 'padding-right': 'inherit' }), L({ direction: 'ltr', 'inset-inline-end': '5px', 'padding-inline-end': '6px' })]]]);
@@ -388,7 +87,7 @@ if (mine()) { const { authoredWidth, authoredSide } = await import('../parity/ex
   const logical = new Map([[sel, [L({ direction: 'rtl', 'inset-inline-end': 'inherit' }), L({ direction: 'ltr', right: '7px' })]]]);
   ok('…and an inherited logical side by the parent\'s direction, not the element\'s', await authoredWidth(null, sel, 'inset-inline-end', { raw: true, cache: logical }) === '7px'); }
 // the logical side's physical name by direction, through values.mjs shorthandOf's one map; any other name as it is
-if (mine()) { const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
+{ const { physicalSide, INHERITED_CSS } = await import('../parity/external.mjs');
   ok('a logical side is its physical longhand by direction', physicalSide('inset-inline-end') === 'right' && physicalSide('inset-inline-end', true) === 'left' && physicalSide('margin-block-start') === 'margin-top'
     && physicalSide('padding-inline-start', true) === 'padding-right' && physicalSide('border-inline-start-width') === 'border-left-width');
   ok('…and any other name is itself', physicalSide('border-inline-start') === 'border-inline-start' && physicalSide('width') === 'width' && physicalSide('inset-inline') === 'inset-inline');
@@ -397,7 +96,7 @@ if (mine()) { const { physicalSide, INHERITED_CSS } = await import('../parity/ex
     && !['width', 'border-color', 'text-decoration-color', 'text-overflow', 'opacity'].some((x) => INHERITED_CSS.test(x))); }
 // the props a mark says the component it marks is given (to-markup's data-with), read as that instance's, each
 // variant's as its set; a mark that stayed a graphic keeps none (a search's base at Large and Expanded, 2026-12-10)
-if (mine()) { const { markWithRead } = await import('./from-code.mjs');
+{ const { markWithRead } = await import('./from-code.mjs');
   const r = { anatomy: { root: { kind: 'container' }, base: { kind: 'instance', component: '_Base', with: { Size: 'L' }, markWith: { Size: 'L', Expanded: 'True' } }, g: { kind: 'graphic', markWith: { A: '1' } } },
     variants: [{ when: { size: 'medium' }, set: { 'base.markWith': { Size: 'M', Expanded: 'True' }, 'g.markWith': { A: '2' } } }] };
   markWithRead(r);
@@ -431,7 +130,7 @@ if (mine()) { const { markWithRead } = await import('./from-code.mjs');
 // an outside stroke beside an effect, as css.mjs draws one: box-shadow's first layer, an outer ring of the stroke's
 // width, beside a clear outline of that width at offset 0 (for forced colours) — read back as the stroke, never as one
 // more shadow (a library's toggle item at focus read its clear outside stroke as a second ring, 2026-12-10)
-if (mine()) { const { outsideRing } = await import('./from-code.mjs');
+{ const { outsideRing } = await import('./from-code.mjs');
   const C = 'rgb(15, 98, 254)', T = 'rgba(0, 0, 0, 0)', forced = { style: 'solid', width: '1px', colour: T, offset: '0px' };
   const r = outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], forced);
   ok('an outer ring first beside a clear outline of its width at offset 0 is an outside stroke', JSON.stringify(r) === `{"colour":"${T}","width":1,"used":[0]}`, JSON.stringify(r));
@@ -440,7 +139,7 @@ if (mine()) { const { outsideRing } = await import('./from-code.mjs');
     !outsideRing([`${T} 0px 0px 0px 1px`, `${C} 0px 0px 0px 2px`], null) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, offset: '-1px' }) && !outsideRing([`${T} 0px 0px 0px 2px`], forced)
     && !outsideRing([`${T} 0px 0px 0px 1px inset`], forced) && !outsideRing([`${T} 0px 0px 4px 1px`], forced) && !outsideRing([`${T} 0px 0px 0px 1px`], { ...forced, colour: C })); }
 // a box-shadow no style draws, read back as the layers css.mjs drew it from (2026-11-28)
-if (mine()) { const { cssShadows } = await import('../parity/external.mjs');
+{ const { cssShadows } = await import('../parity/external.mjs');
   const s = await shadowLayers(cssShadows('rgba(0, 0, 0, 0.25) 0px 1px 3px 2px inset, rgb(1, 2, 3) 0px 2.5px 6px 0px'), async (c) => (c.startsWith('rgba') ? 'Shadow/inner' : c));
   // covers from-code: drop-shadow inner-shadow shadow-spread
   ok('a box-shadow no style draws is its layers, each its type, offset, blur, spread and named colour',
@@ -448,13 +147,13 @@ if (mine()) { const { cssShadows } = await import('../parity/external.mjs');
 // each layer's colour named by that layer alone: a layer carries where it stands in the computed box-shadow (`at`), so
 // a ring's token beside it (the knob's focus stroke, var(--focus), white in a dark mode) never names an inner shadow
 // written #ffffff (carbon slider, 2026-12-18)
-if (mine()) { const { cssShadows } = await import('../parity/external.mjs');
+{ const { cssShadows } = await import('../parity/external.mjs');
   const asked = [];
   const s = await shadowLayers(cssShadows('rgb(255, 255, 255) 0px 0px 0px 3px inset').map((l) => ({ ...l, at: 1 })), async (c, l) => { asked.push(l && l.at); return c; });
   ok('a shadow layer\'s colour is asked with the layer, where it stands among the box-shadow\'s layers',
     asked.join() === '1' && s.layers[0].color === 'rgb(255, 255, 255)' && !('at' in s.layers[0]), JSON.stringify([asked, s])); }
 // …and the page keeps that place when it takes ring 0 as the border: the knob's two layers leave the inner shadow at 1 of 2
-if (mine()) { const { shadowDrops } = await import('./from-code.mjs');
+{ const { shadowDrops } = await import('./from-code.mjs');
   const knob = ['rgb(255, 255, 255) 0px 0px 0px 2px inset', 'rgb(255, 255, 255) 0px 0px 0px 3px inset'];
   const d = shadowDrops(knob, (p, i) => i === 0);
   ok('the layers left once a ring is taken as the border keep where each stood among the computed ones, and none left is null',
@@ -462,18 +161,18 @@ if (mine()) { const { shadowDrops } = await import('./from-code.mjs');
     && JSON.stringify(shadowDrops(['a', 'b', 'c'], (p, i) => i === 1).shadowAt) === '{"at":[0,2],"of":3}', JSON.stringify(d)); }
 // …and main keeps each layer's token in its place: `at` (where a layer stands, top first) is put on the layers as
 // box-shadow lists them, before shadowLayers reverses them into Figma's order, so each Figma layer asks for its own token
-if (mine()) { const { shadowsWithPlaces } = await import('./from-code.mjs');
+{ const { shadowsWithPlaces } = await import('./from-code.mjs');
   const css = 'rgb(255, 0, 0) 0px 0px 0px 2px inset, rgb(0, 0, 255) 0px 0px 0px 3px inset', tokens = ['--ring', '--inner'];
   const placed = await shadowsWithPlaces(css, { at: [0, 1], of: 2 }), s = await shadowLayers(placed, async (c, l) => tokens[l.at]);
   ok('each Figma shadow layer gets the token of its own box-shadow layer: the places attach top first, before the reverse into Figma\'s order; none known, none attached',
     placed.map((l) => l.at).join() === '0,1' && s.layers.map((l) => l.color).join() === '--inner,--ring' && s.layers.map((l) => l.spread).join() === '3,2'
     && (await shadowsWithPlaces(css, null)).every((l) => l.at == null), JSON.stringify([placed, s])); }
 // a border-image as css.mjs paints a gradient stroke, read back as that gradient paint (2026-11-28)
-if (mine()) { const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
+{ const g = await borderGradient({ image: 'linear-gradient(90deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)', w: 40, h: 20 }, async (c) => (c === 'rgb(255, 0, 0)' ? 'Brand/start' : c));
   // covers from-code: stroke-gradient bound-gradient-stop
   ok('a border-image gradient is the stroke\'s gradient paint, each stop named', g && g.type === 'GRADIENT_LINEAR' && g.stops[0].color === 'Brand/start' && g.stops[1].color === 'rgb(0, 0, 255)' && (await borderGradient({ image: 'url(x.png)', w: 1, h: 1 }, async (c) => c)) === null, JSON.stringify(g)); }
 // box-shadow's top-first list read back in Figma's order, bottom first; a style matched the same way round (2026-11-28)
-if (mine()) { const { cssShadows, shadowKey } = await import('../parity/external.mjs');
+{ const { cssShadows, shadowKey } = await import('../parity/external.mjs');
   const css = 'rgb(0, 0, 255) 0px 2px 0px 2px, rgb(255, 0, 0) 0px 2px 0px 2px';
   const s = await shadowLayers(cssShadows(css), async (c) => c);
   const style = { name: 'Stack', layers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(255 0 0)' }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 0, spread: 2, color: 'rgb(0 0 255)' }] };
@@ -484,7 +183,7 @@ if (mine()) { const { cssShadows, shadowKey } = await import('../parity/external
 // a line's square cap read back as css.mjs draws it: its edge's box shadowed half the edge's width along the line each
 // way in the edge's colour (a caret 16 tall inked 17, 2026-11-28); a lone shadow, one across the line, another colour's
 // or an inset one is no cap
-if (mine()) { const C = 'rgb(103, 80, 164)';
+{ const C = 'rgb(103, 80, 164)';
   const v = lineCap([0, 0, 0, 1], C, [`${C} 0px -0.5px 0px 0px`, ` ${C} 0px 0.5px 0px 0px`]);
   const h = lineCap([2, 0, 0, 0], C, ['rgb(0, 0, 0) 0px 2px 4px 0px', `${C} -1px 0px 0px 0px`, `${C} 1px 0px 0px 0px`]);
   ok('a line\'s edge shadowed half its width along it each way is its square cap, those layers taken', JSON.stringify(v) === '{"cap":"square","used":[0,1]}' && JSON.stringify(h) === '{"cap":"square","used":[1,2]}', JSON.stringify([v, h]));
@@ -495,7 +194,7 @@ if (mine()) { const C = 'rgb(103, 80, 164)';
   ok('…and a line keeps the cap read', JSON.stringify(kept.border) === '{"color":"c","width":1,"cap":"square"}', JSON.stringify(kept.border)); }
 // a line's stroke is its one leading edge, and its size across that edge 0 even where the box counts the edge in (a
 // line scaled with its parent, sized 0%, read off a box one edge tall)
-if (mine()) { const scaled = lineEdge({ kind: 'graphic', width: 80, height: 1, border: { color: 'c', width: [1, 0, 0, 0], dash: 'dashed' } }, [1, 0, 0, 0], [1, 0, 0, 0]);
+{ const scaled = lineEdge({ kind: 'graphic', width: 80, height: 1, border: { color: 'c', width: [1, 0, 0, 0], dash: 'dashed' } }, [1, 0, 0, 0], [1, 0, 0, 0]);
   ok('a line read off a box its edge makes tall is no tall: its stroke the edge, its height 0', scaled.height === 0 && scaled.width === 80 && JSON.stringify(scaled.border) === JSON.stringify({ color: 'c', width: 1, dash: 'dashed' }));
   const box = lineEdge({ kind: 'graphic', width: 80, height: 3, border: { color: 'c', width: [1, 0, 0, 0] } }, [1, 0, 0, 0], [1, 0, 0, 0]);
   ok('a box taller than its one edge is no line: its height and stroke stay as read', box.height === 3 && Array.isArray(box.border.width));
@@ -504,7 +203,7 @@ if (mine()) { const scaled = lineEdge({ kind: 'graphic', width: 80, height: 1, b
 // a placed icon's colour the code only inherits (currentColor, no rule of the sheet's) is dropped unless the design sets
 // one for it: a library's EpicObject places Epic, an icon the library holds no contract for, whose glyph inside is purple
 // in its own drawing; that is Epic's own, not this design's, so the inherited black is no override to compare
-if (mine()) { const epic = { anatomy: { root: { kind: 'container' }, sVG: { kind: 'container', parent: 'root' }, 'sVG/icon': { kind: 'instance', parent: 'sVG', component: 'Epic', key: 'k1' },
+{ const epic = { anatomy: { root: { kind: 'container' }, sVG: { kind: 'container', parent: 'root' }, 'sVG/icon': { kind: 'instance', parent: 'sVG', component: 'Epic', key: 'k1' },
     'sVG/icon/icon': { kind: 'container', parent: 'sVG/icon' }, 'sVG/icon/icon/glyph': { kind: 'graphic', parent: 'sVG/icon/icon', background: 'color/icon/accent/purple' } }, variants: [] };
   const held = byComponentName([{ component: 'Epic', figma: { key: 'k1' }, anatomy: { root: { kind: 'container' } } }]);
   ok('a colour inside an icon the library holds no contract for is its own: the design sets none for the placed icon',
@@ -646,7 +345,7 @@ ok('a value takes the token its field offers that holds it: a background among t
   && designTokenFor('text', '#5e0007', table, null, null, offered).token === 'Color/Text/Feedback/Danger/primary' && designTokenFor('space', 7, table, null, null, offered).value === 7);
 // 2026-12-03: a stroke drawn as an inset shadow takes its token from the shadow alone, never from a border that draws
 // nothing (a disabled row's native <button>, its reset's border colour a text token of the stroke's value in another mode)
-if (mine()) { const { strokeProps } = await import('./from-code.mjs');
+{ const { strokeProps } = await import('./from-code.mjs');
   ok('a stroke\'s token is asked of the properties that draw it: a CSS border\'s own, else the inset shadow\'s alone',
     JSON.stringify(strokeProps({ color: 'x', width: [0, 0, 0, 3], sides: {} }, 'colour')) === '["box-shadow:colour"]'
     && JSON.stringify(strokeProps({ color: 'x', width: 3, align: 'outside' }, 'width')) === '["box-shadow:width-out"]'
@@ -654,7 +353,7 @@ if (mine()) { const { strokeProps } = await import('./from-code.mjs');
     // (a stroke on its start or end side alone is written there as css.mjs writes it, border-inline-start or -end: its colour read there)
     && ['border-inline-start', 'border-inline-end'].every((p) => strokeProps({ color: 'x', width: [0, 1, 0, 1], inLayout: true }, 'colour').includes(p))
     && JSON.stringify(strokeProps({ color: 'x', width: [0, 1, 0, 0], inLayout: true }, 'width', 'right')) === '["border-right-width","box-shadow:width"]'); }
-if (mine()) { const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
+{ const gap = [['Link/gap', 4.800000190734863, null, 'Link', [4.199999809265137, 4.800000190734863]], ['Link/gapWide', 4.809999942779541, null, 'Link']];
   const both = [cssName('Link', 'Link/gapWide'), cssName('Link', 'Link/gap')];
   // covers from-code: var-float
   ok('the token the code wrote holds the value read to two decimals: Figma\'s 4.800000190734863 is the 4.8 read back, 4.9 is not; of two the code wrote, 4.8 is the one that holds it, never the 4.81 beside it',
@@ -670,7 +369,7 @@ ok('the token the code wrote wins over the field\'s guess, where it holds the va
 // 2026-11-28: two libraries' collections holding one name at other values are written with their collection (the token
 // build's sharedNames, from a real build of this snapshot): the property the sheet writes for each names the token, at the
 // value of the collection it was written from, and not at the other's
-if (mine()) { const t = { collections: {
+{ const t = { collections: {
     Theme: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(11 18 40 / 0.14)' } }, alias: {} },
     Legacy: { remote: true, modes: ['Light'], values: { Light: { 'border/default': 'rgb(9 30 66 / 0.14)' } }, alias: {} } } };
   const { mkdtempSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
@@ -715,7 +414,7 @@ ok('a collection lists a name it holds only in a mode other than the one read, w
     const r = t.find((x) => x[0] === 'Copied gap'); return t.length === 2 && t[0][0] === 'Gap 1' && !!r && r[1] === undefined && r[4].length === 1 && r[4][0] === 2; })());
 // (review: tokenTable's rows with no value at the read mode change no colour a style layer is held to: shadeIn gives such a
 // row's values in the modes it has, as for a valued row, never an undefined, and a layer bound to no row keeps its own)
-if (mine()) { const { shadeIn } = await import('./from-code.mjs');
+{ const { shadeIn } = await import('./from-code.mjs');
   const table = [['Ink', '#111111', null, 'Palette', ['#111111', '#eeeeee']], ['Copy ink', undefined, null, 'Remote', ['#111111']]];
   const l = (name) => ({ color: '#111111', ...(name && { bound: { color: { name } } }) });
   ok('shadeIn: a valued row its every mode, an unvalued one the modes it has, no undefined; bound to no row or none, its own',
@@ -730,7 +429,7 @@ ok('a property that ends in two tokens\' words names neither; only a token\'s ow
 // 2026-12-21: another library's copy under a name of its own, equal in every mode, is left out by the build and written as
 // its holder's property; that property names both, and the design's own name at the part is the one read, never another
 // token of the same value
-if (mine()) {
+{
   const slugs = { Base: 'base', 'Copy (remote)': 'copy-remote', 'Copy (remote)\0⚠️ Space/1': { slug: 'base', name: 'Space/1' } };
   const t = [['Space/1', 2, null, 'Base'], ['Space/2', 2, null, 'Base'], ['⚠️ Space/1', 2, null, 'Copy (remote)']];
   const at = (m) => namedBy('space', 2, t, ['--space-1'], { slugs }, m);
@@ -761,14 +460,14 @@ ok('a field nothing is known of (no scopes, never set by the library) names no t
   designTokenFor('fontSize', 14, [['Spacing/14', 14], ['Font/Size/14', 14]], null, null, offerFor([])).value === 14);
 ok('Figma\'s own scopes, where the snapshot recorded them, decide before the library\'s groups',
   designTokenFor('radius', 8, [['Spacing/8', 8, ['GAP']], ['Corner radius/8', 8, ['CORNER_RADIUS']]], null, null, offerFor([])).token === 'Corner radius/8');
-if (mine()) { const r = designTokenFor('icon', 'rgb(94, 0, 7)', table, null, null, offered);
+{ const r = designTokenFor('icon', 'rgb(94, 0, 7)', table, null, null, offered);
   ok('several tokens holding it, the code naming none: a tie, every token in it reported and the value kept, never one picked',
     r.token === undefined && r.value === 'rgb(94, 0, 7)' && r.tie.length === 2 && r.tie.includes('Color/Icon/Supportive/Red/primary') && r.more === true); }
 ok('a translucent token is found by what it draws over the element\'s backdrop, only when none matches exactly',
   designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), 'rgb(255, 255, 255)', judge, offered).token === 'Color/Background/Neutral/secondary-translucent'
   && designTokenFor('background', 'rgb(238, 238, 238)', table.slice(1), null, null, offered).value === 'rgb(238, 238, 238)');
 const styles = [{ name: 'Web app/Label/Default/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Label/Quiet/sm', family: 'Inter', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Mobile app/Label/sm', family: 'Brand Sans', size: 14, lineHeight: 1.15, weight: 'Medium' }, { name: 'Web app/Body/sm', family: 'Inter', size: 14, lineHeight: 1.5, weight: 'Regular' }];
-if (mine()) { // every field a style records: letter spacing, case and decoration
+{ // every field a style records: letter spacing, case and decoration
   const full = (x) => ({ letterSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE', ...x });
   const known = styles.map(full);
   ok('a tie the design settles: the style it names at that spot, every field of it known; one it does not hold, a tie as before',
@@ -844,7 +543,7 @@ ok("in the house's conventions, in code's words: an enum keeps its name and valu
   && shaped.contract.props.showAvatar.figma === 'Show avatar' && Object.keys(shaped.contract.props).at(-1) === 'variant'
   && !shaped.renamed.some((r) => /^variant/.test(r)), JSON.stringify(shaped.contract.props));
 // a name from code comes back as code has it (toolkit-standard §D 27): Figma's spelling is of the same words, the link is `code`
-if (mine()) { const named = { isDisabled: { type: 'boolean', default: false }, URLText: { type: 'string', default: 'a' }, level2: { type: 'string', default: 'a' }, title: { type: 'enum', values: ['a', 'b'], default: 'a' } };
+{ const named = { isDisabled: { type: 'boolean', default: false }, URLText: { type: 'string', default: 'a' }, level2: { type: 'string', default: 'a' }, title: { type: 'enum', values: ['a', 'b'], default: 'a' } };
   const props = Object.fromEntries(Object.entries(named).map(([k, p]) => [k, { ...p, code: k }]));
   const made = (from, more = {}) => asFigma({ contract: 1, component: 'Go', code: { from }, props: { ...props, ...more }, anatomy: { root: { kind: 'container' } }, variants: [] }).contract;
   const back = propsOf(made('code'));
@@ -869,7 +568,7 @@ if (mine()) { const named = { isDisabled: { type: 'boolean', default: false }, U
   const state = { state: { type: 'enum', role: 'interaction', values: ['Rest', 'Hover', 'Loading'], default: 'Rest', figma: 'State', code: '__state' } };
   const stated = propsOf({ ...made('code'), props: state }).map((x) => x.name).join();
   ok('a pointer state read from code is named by its id, never by the reading\'s marker for it', stated === 'state', stated); }
-if (mine()) { const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
+{ const read = (empty, def) => asFigma({ ...code, props: { ...code.props, iconName: { ...code.props.iconName, default: def, empty } }, variants: [{ when: { iconName: 'blank' }, remove: ['icon'] }, { when: { iconName: 'none' }, set: { 'label.order': 0 } }] }, ORDER).contract;
   const warn = console.warn, heard = []; console.warn = (l) => heard.push(String(l));
   const r = read(['blank'], 'none');
   // covers from-code: boolean-visibility
@@ -888,7 +587,7 @@ ok('a design swap name that equals the boolean\'s key is not taken: the two prop
 const twinNames = asFigma({ ...code, props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' }, iconSize: { type: 'enum', values: ['sm', 'lg'], default: 'sm', figma: 'Size' } }, variants: [] }, ORDER);
 // a placed component the store holds under a name apart (another library's, `<name> (remote <key>)`) is said by its
 // Figma name beside its key, as derive names an instance; one with no key keeps the stored name it is found by
-if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' } },
+{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' }, bare: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)' } },
     variants: [{ when: { on: true }, add: { more: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } }, set: { 'box.component': 'Checkbox (remote de4880)', 'box.key': 'de4880ab', 'bare.component': 'Checkbox (remote de4880)' } }] };
   const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract, v = r.variants[0];
@@ -896,7 +595,7 @@ if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: {
     r.anatomy.box.component === 'Checkbox' && r.anatomy.box.key === 'de4880ab' && v.add.more.component === 'Checkbox' && v.set['box.component'] === 'Checkbox'
     && r.anatomy.bare.component === 'Checkbox (remote de4880)' && v.set['bare.component'] === 'Checkbox (remote de4880)', JSON.stringify(r)); }
 // (a variant that changes only the component, its key held by the base, reads that key: a set or a partial add alike)
-if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' }, big: { type: 'boolean', default: false, code: 'big' } },
+{ const placing = { contract: 1, component: 'Holder', props: { on: { type: 'boolean', default: false, code: 'on' }, big: { type: 'boolean', default: false, code: 'big' } },
     anatomy: { root: { kind: 'container' }, box: { kind: 'instance', parent: 'root', component: 'Checkbox (remote de4880)', key: 'de4880ab' } },
     variants: [{ when: { on: true }, set: { 'box.component': 'Checkbox (remote de4880)' } }, { when: { big: true }, add: { box: { component: 'Checkbox (remote de4880)' } } }] };
   const r = asFigma(placing, { ...ORDER, figmaNames: { 'Checkbox (remote de4880)': 'Checkbox' } }).contract;
@@ -905,7 +604,7 @@ if (mine()) { const placing = { contract: 1, component: 'Holder', props: { on: {
 // (only a name the store gave apart, `<Figma name> (remote <key's first 6>)`, maps back: a local component stored under a
 // longer name than its Figma one (`Art/cloud`, Figma `cloud`) is named by derive as stored, so it keeps it. 2026-12-17:
 // the reading gate's self strict 0 → 2 at a placed graphic in two libraries)
-if (mine()) { const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
+{ const m = figmaNamesOf([{ component: 'Checkbox (remote de4880)', figma: { name: 'Checkbox', key: 'de4880ab' } }, { component: 'Art/cloud', figma: { name: 'cloud', key: 'ab12cd34' } }, { component: 'Plain', figma: { name: 'Plain' } }, { component: 'Resizer (deleted k0ldre)', figma: { name: 'Resizer', key: 'k0ldresize' } }]);
   ok('only a placed component the store named apart as another library\'s, or as a deleted main, maps back to its Figma name', JSON.stringify(m) === JSON.stringify({ 'Checkbox (remote de4880)': 'Checkbox', 'Resizer (deleted k0ldre)': 'Resizer' }), JSON.stringify(m)); }
 ok('two enums under one design name do not overwrite each other',Object.values(twinNames.contract.props).filter((p) => p.type === 'enum').length === 2);
 ok('…and it still rebuilds what the code drew, in Figma\'s shape',
@@ -918,7 +617,7 @@ ok('an emphasis is not a category: values whose own word is the token\'s leaf ke
   asFigma({ ...code, props: { color: { type: 'enum', values: ['primary', 'secondary'], default: 'primary', code: 'color' } }, anatomy: { root: { background: 'Color/Background/Brand/primary' } },
     variants: [{ when: { color: 'secondary' }, set: { 'root.background': 'Color/Background/Brand/secondary' } }] }).contract.props.color.figma === 'Color');
 
-if (mine()) {
+{
   // a prop the mapping pairs with a design prop of its kind carries that prop's Figma name as the design spells it, never
   // the code's name in the house convention (a reading named the design's isBold "Is bold", so the round trip saw a prop change)
   const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, extra: { type: 'boolean', default: false, code: 'extra' }, twin: { type: 'string', code: 'twin' } };
@@ -944,7 +643,7 @@ if (mine()) {
     !own.labelText.figma && !Object.keys(A.out()).length && asFigma({ ...code, props: own, variants: [] }).contract.props.labelText.figma === 'Label text');
 }
 
-if (mine()) {
+{
   // the toolkit's module says each argument's design prop (to-markup's `export const figma` props): read from the code,
   // declared, so joinedNames has nothing left to take
   const props = { label: { type: 'string', code: 'label' }, isBold: { type: 'boolean', default: false, code: 'isBold' }, size: { type: 'enum', values: ['s', 'm'], default: 's', code: 'size' }, icon: { type: 'swap', code: 'icon', shows: ['icon'], showName: 'Show icon' }, hasIcon: { type: 'boolean', default: false, code: 'hasIcon' }, extra: { type: 'boolean', default: false, code: 'extra' } };
@@ -970,7 +669,7 @@ if (mine()) {
   ok('propNames: a module that says no props names none', propNames({ x: { type: 'string', code: 'x' } }, undefined) === false && propNames({ x: { type: 'string', code: 'toString' } }, {}) === false);
 }
 
-if (mine()) {
+{
   // 2026-11-30: the toolkit's markup renames an argument off an HTML attribute's name or a reserved word (typeOption for
   // type, titleOption for title) and its label says the contract key each stands for (`renamed`): the reading is keyed
   // by it (declaredKeys), a text's words too, and joinedPropKeys has nothing left to take
@@ -996,7 +695,7 @@ if (mine()) {
   ok('declaredKeys: a key two arguments say keys neither', declaredKeys(both, { typeOption: 'kind', titleOption: 'kind' }) === false && 'typeOption' in both.props && 'titleOption' in both.props, JSON.stringify(both.props));
 }
 
-if (mine()) {
+{
   // 2026-11-30: an argument is keyed by the prop id it names (argId), the one transform to-markup names arguments by: an
   // id propIds numbers (a second Title's title_2) comes back as itself, never title2, which joinedPropKeys then took
   // from the design
@@ -1007,7 +706,7 @@ if (mine()) {
     argId('is-open') === 'isOpen' && argId('Is open') === 'isOpen' && argId('aria_label') === 'ariaLabel' && argId('_x') === 'x');
 }
 
-if (mine()) {
+{
   // 2026-11-30: a part the sheet writes as a share of its parent (a scale constraint's 35.625% of a 1rem icon) renders
   // at the engine's 1/64 px, 5.6875, read 5.69: its length is the share of the parent's (shareOf), where the box confirms it
   // covers from-code: css-percent-size
@@ -1056,7 +755,7 @@ if (mine()) {
     shareOf('35.625%', 16, { positioned: true, box: 8 }) === null && shareOf('35.625%', 16, { positioned: true, box: 7.13 }) === null);
 }
 
-if (mine()) {
+{
   // the toolkit's module says the swap each argument answers to (to-markup's `{ instance, swaps }`, Code Connect's
   // figma.instance): read from the code where the reading bears it out, declared, so asDesignSwaps has nothing left to take
   const design = { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, slot: { type: 'instance', figma: 'Slot', swaps: ['holder'] }, gone: { type: 'instance', figma: 'Gone', swaps: ['nowhere'] } };
@@ -1143,7 +842,7 @@ if (mine()) {
   ok('propNames: an argument the module says is a swap is left to propSwaps, a slot or a text', propNames(q, said) === false && !q.slot.figma && !q.icon.figma);
 }
 
-if (mine()) {
+{
   // each mark the module names as a design component, with its key (to-markup's `glyphs`): that component's instance, read
   // from the code, as a variant changing its glyph to another the module names; a glyph the module does not name is left
   const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'graphic', parent: 'root', asset: 'Icon/plus', background: 'Ink' }, logo: { kind: 'graphic', parent: 'root', asset: 'Logo' } },
@@ -1387,7 +1086,7 @@ if (mine()) {
     JSON.stringify([...ownColourIds(new Set(['a']), new Set(['b', 'c']), new Set(['c']))].sort()) === '["a","b"]');
 }
 
-if (mine()) {
+{
   // a slot the module says by name with Figma's settings and preferred instances (to-markup's `{ slot, settings,
   // preferred }`): read from the code, so the design's slot has nothing left to give
   const props = { contentSlot: { type: 'slot', code: 'contentSlot' }, body: { type: 'string', code: 'body' }, other: { type: 'slot', code: 'other' } };
@@ -1405,73 +1104,9 @@ ok('a percentage radius is of the box, not pixels: 50% on a 120px avatar is a fu
   && cornerOf('999px', 32, 32).full === true && !cornerOf('8px', 32, 32).full);
 // (2026-12-15, NG-a at its land: a full ring's corner the code wrote raw is the box's grown by the ring's clearance, the
 // inverse of to-code's ringOf, never the box's own, which lost 4 px a round, 999 to 995 to 991; a token named stays)
-if (mine()) { const { ringCorner } = await import('./from-code.mjs');
+{ const { ringCorner } = await import('./from-code.mjs');
   ok('a full ring\'s raw corner is the box\'s grown by its clearance; a token the code names there stays the token', ringCorner(995, 995, 4) === 999 && ringCorner('Corner radius/full', 995, 4) === 'Corner radius/full' && ringCorner(7.5, 7.5, 0.25) === 7.75); }
-// (2026-12-17, S2: nine focus rings on two products, the box written `calc(var(--corner-radius-16) - 4px)` at focus as
-// to-code's ringBox writes it under a 4px clear, read the ring raw at 16 with no css asked, so design-zero-token filled the
-// design's token and held each out of strictly the same. The outline's outer corner is the box's grown by the clear (CSS UI
-// 4 §3.1): the box's own var names it where it holds that number. `tok` stands in for from-code's: a var the box's corner
-// css writes, named where it holds the value asked, else the value)
-if (mine()) { const { ringRadius } = await import('./from-code.mjs');
-  const table = { '--corner-radius-4': ['Corner radius/4', 4], '--corner-radius-12': ['Corner radius/12', 12], '--corner-radius-16': ['Corner radius/16', 16], '--corner-radius-full': ['Corner radius/full', 999] };
-  const tokOf = (vars, asked = []) => async (v, css) => { asked.push(css); const hit = css.length && vars.map((n) => table[n]).find((t) => t && t[1] === v); return hit ? hit[0] : v; };
-  const asked = [];
-  ok('a ring\'s corner is the box\'s grown by its clear, named by the box\'s own var where it holds that number (calc(var(--corner-radius-16) - 4px) at 12 under a 4px clear: Corner radius/16)',
-    await ringRadius({ radius: 12 }, 4, tokOf(['--corner-radius-16'], asked)) === 'Corner radius/16' && asked[0].join() === 'border-top-left-radius,border-radius');
-  ok('a box written with a token of its own grows to a number no var holds: the number, never the box\'s token (var(--corner-radius-12) under a 4px clear: 16)',
-    await ringRadius({ radius: 12 }, 4, tokOf(['--corner-radius-12'])) === 16);
-  ok('at no clear the ring\'s corner is the box\'s, and its var names it', await ringRadius({ radius: 16 }, 0, tokOf(['--corner-radius-16'])) === 'Corner radius/16');
-  ok('a full ring whose box is the full token less the clear is that token; one whose box is the full token itself keeps it; one raw grows by the clear',
-    await ringRadius({ radius: 995, full: true }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full'
-    && await ringRadius({ radius: 999, full: true }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full'
-    && await ringRadius({ radius: 995, full: true }, 4, tokOf([])) === 999);
-  { const a = []; await ringRadius({ radius: 8, after: true }, 2, tokOf([], a));
-    ok('a ring drawn by the box\'s ::after reads that box\'s own corner css', a[0].join() === 'border-top-left-radius::after,border-radius::after'); }
-  ok('a square box\'s ring is square: a zero radius does not grow by the clear', await ringRadius({ radius: 0 }, 4, tokOf([])) === 0 && await ringRadius({}, 4, tokOf(['--corner-radius-4'])) === 0);
-  // (report 6b692eed, 2026-12-17: to-code draws a ring whose corner is no more than its clearance on a box at the ring's
-  // own edge, its outline inside it: that box's corner grows by how far its outline stands past its own edge, 0, never by
-  // the ring's clearance from the ringed box, which read a ring of 4 back as 8)
-  ok('a ring drawn by an ::after at its own edge is that box\'s corner grown by its own outline\'s reach, not the ring\'s clearance',
-    await ringRadius({ radius: 4, after: true, grow: 0 }, 4, tokOf([])) === 4 && await ringRadius({ radius: 4, after: true, grow: 1 }, 5, tokOf([])) === 5
-    && await ringRadius({ radius: 12, after: true, grow: 4 }, 4, tokOf(['--corner-radius-16'])) === 'Corner radius/16'
-    && await ringRadius({ radius: 999, full: true, after: true, grow: 0 }, 4, tokOf(['--corner-radius-full'])) === 'Corner radius/full' && await ringRadius({ radius: 995, full: true, after: true, grow: 0 }, 4, tokOf([])) === 995);
-  // and in Chrome: the sheet to-code writes for such a ring, focused, read by the walk's own ::after rule (afterRing), gives
-  // the ring back as the contract states it: its clearance, width and corner
-  { const fs = await import('node:fs');
-    const { findChrome, launch, pageTarget, attach, navigate, viewport, forceState, call } = await import('../shared/cdp.mjs');
-    const { toCss } = await import('./to-code.mjs'), { afterRing, outlineDrawn, cornerOf } = await import('./from-code.mjs');
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read the ring in (none found: install Chrome, the one browser these tests use)', false);
-    else {
-      const state = { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' };
-      const browser = await launch({});
-      try {
-        const tab = await attach(await pageTarget(browser.endpoint));
-        await viewport(tab, 160, 120);
-        const got = [];
-        // [box, ring, its clearance]
-        // (a stroke across the layer's edge or outside it reads back as one inside at its outer edge, its corner the layer's
-        // grown by the stroke's reach, as Figma draws it: figma-fact:ring-stroke-corner-grows)
-        const centre = { color: 'Focus', width: 2, align: 'center' }, outside = { color: 'Focus', width: 2, align: 'outside' };
-        for (const [root, ring, clear, corner = ring.radius] of [[{}, { radius: 4 }, 4], [{}, { radius: 2 }, 4], [{ background: 'Bg', radius: 8 }, {}, 4], [{ background: 'Bg', radius: 8 }, { radius: 8 }, 4], [{}, { radius: 4, border: centre }, 5, 5], [{ border: { color: 'Line', width: 1, inLayout: true } }, { radius: 3 }, 4], [{}, { radius: 'Corner radius/4' }, 4],
-          [{}, { radius: 4, border: outside }, 6, 6], [{}, { radius: 1, border: centre }, 5, 2], [{}, { radius: 1, border: outside }, 6, 3]]) {
-          const at = clear - (ring.border ? { center: 1, outside: 2 }[ring.border.align] : 0);
-          const css = toCss({ component: 'Sq', props: { state }, anatomy: { root: { kind: 'container', width: 80, height: 40, ...root } },
-            variants: [{ when: { state: 'focus' }, add: { ring: { kind: 'graphic', parent: 'root', position: 'absolute', absolute: { x: -at, y: -at, end: -at, bottom: -at }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus', width: 2 }, shape: 'rectangle', ...ring } } }] }, 'sq', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-          await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>:root{--focus:#000;--bg:#ccc;--line:#888;--corner-radius-4:4px}body{margin:0}.ds-sq{position:absolute;left:40px;top:40px}${css}</style><div class="ds-sq" tabindex="0"></div>`)}`);
-          await forceState(tab, [{ selector: '.ds-sq', pseudo: 'focus-visible' }]);
-          const o = await call(tab, ([a, d, k]) => { const n = document.querySelector('.ds-sq'); return new Function(`return ${a}`)()(getComputedStyle(n), getComputedStyle(n, '::after'), n.getBoundingClientRect(), new Function(`return ${k}`)(), new Function(`return ${d}`)()); }, [afterRing.toString(), outlineDrawn.toString(), cornerOf.toString()]);
-          const c = o && +(o.offset + o.width).toFixed(2), r = o && (o.radius > 0 ? await ringRadius(o, c, tokOf(typeof ring.radius === 'string' ? ['--corner-radius-4'] : [])) : undefined);
-          got.push([c, o && o.width, r, clear, corner]);
-        }
-        // covers from-code: css-outline-focus
-        ok('in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance, width and corner: 4, 2, 0 (none), 8; centred or outside, at its outer edge, its corner grown by its reach (5, 6; 1 to 2 and 3); over a border too; a corner token\'s by its token',
-          got.every(([c, w, r, clear, corner]) => c === clear && w === 2 && r === corner), JSON.stringify(got));
-      } finally { await browser.close(); }
-    } }
-  // (a guard, not this change's test: zeroTokens is unchanged, and this held before ringRadius too)
-  ok('a ring read at a number the design\'s zero token does not hold is not filled with it (design-zero-token)',
-    zeroTokens({ kind: 'graphic', radius: 16 }, { kind: 'graphic', radius: 'Corner radius/0' }, (t) => ({ 'Corner radius/0': 0 })[t]).radius === 16); }
-if (mine()) {
+{
   // the corners to-code writes one per corner (top-left, top-right, bottom-right, bottom-left: Figma's order and CSS's)
   // read back in that order, a square corner 0, a full one marked; four alike are one radius, as the design says them
   const sheet = toCss({ contract: 1, component: 'split', props: {}, anatomy: { root: { kind: 'container', radius: [0, 'Radius/M', 'Radius/M', 0] } }, variants: [] }, 'split');
@@ -1488,11 +1123,11 @@ if (mine()) {
 // 2026-12-11 (no guesses): the reader's own walk names a token only through the var the code wrote (namedBy); it never
 // asks for one by value (designTokenFor, the parity engine's drift report's), nor takes the design's own at the spot (the
 // design's name only parts two names the var itself names, namedBy's `designed`)
-if (mine()) { const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
+{ const src = sourceOf('from-code.mjs'), asked = src.replace('function designTokenFor(', '');
   ok('the reading names a token only where a var the code wrote names it: no by-value pick, no design token taken at the spot',
     asked !== src && !/designTokenFor\(/.test(asked) && !/designed(Token|Read|At)\(/.test(src) && /namedBy\(kind, v, table, vars, tokenNames[,)]/.test(src)); }
 // 2026-12-14 (no guesses, F36): a root font size the page does not give is never taken as 16: no rem is read, and it is said
-if (mine()) { const src = sourceOf('from-code.mjs');
+{ const src = sourceOf('from-code.mjs');
   ok('the root font size is read from the page, never defaulted: none readable, no rem length is read and the reading says so',
     !/fontSize\)\s*(\|\||\?\?)\s*16\b/.test(src) && /the root font size could not be read/.test(src)); }
 // 2026-12-11 (no guesses): a path no fill-rule is written for is SVG's initial nonzero on a project's code; NONE only on the
@@ -1501,7 +1136,7 @@ ok('a path\'s winding rule is the fill-rule written; none written, nonzero (SVG 
   windingOf('EVENODD', false) === 'EVENODD' && windingOf('', false) === 'NONZERO' && windingOf('', true) === 'NONE' && windingOf('NONZERO', true) === 'NONZERO');
 
 // a governed mapping, read with nothing opened: the engine's expanded target and the component's bridge
-if (mine()) {
+{
   const variants = new Map([
     ['Selected=False, State=Rest', { args: {} }], ['Selected=True, State=Rest', { args: { selected: true } }],
     ['Selected=False, State=Hover', { args: {}, pseudo: 'hover' }], ['Selected=False, State=Focus', { args: {}, pseudo: 'focus-visible', on: '.chip__action' }],
@@ -1657,7 +1292,7 @@ if (mine()) {
     && controlsApi([], { 'Content slot': 'SLOT', Size: { type: 'VARIANT' } }) === null);
 }
 
-if (mine()) {
+{
   const two = [['Color/Background/Brand', '#0057ff', null, 'Semantic'], ['Color/Border/Focus', '#0057ff', null, 'Semantic']];
   // covers from-code: var-alias
   ok('two tokens of one value: the one the code wrote it with (its outermost custom property, not the primitive it aliases); the code naming neither, a tie',
@@ -1672,7 +1307,7 @@ if (mine()) {
 // a token's property worked out once per reading's names (kept, slugs), not once per var at every field: namedBy asked
 // tokenProperty of every row for every var, 10.8 s of a 36 s warm reading (a slider's second trip, 2026-12-18); the
 // answer is the build's name still, and another reading's names are asked again
-if (mine()) { const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Group ${i % 40}/Tone ${i}`, '#123456', null, 'Theme']), vars = ['--a', '--b', '--c', '--d'];
+{ const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Group ${i % 40}/Tone ${i}`, '#123456', null, 'Theme']), vars = ['--a', '--b', '--c', '--d'];
   // (tokenProperty is counted by the one lookup of `slugs` it makes per call, `<collection>\0<name>`: never by time)
   let asked = 0;
   const names = { kept: new Set(['theme\0colour.group-1.tone-1']), slugs: new Proxy({ Theme: 'theme' }, { get: (t, k) => { if (typeof k === 'string' && k.includes('\0')) asked++; return t[k]; } }) };
@@ -1687,14 +1322,14 @@ if (mine()) { const table = Array.from({ length: 3000 }, (_, i) => [`Colour/Grou
     && namedBy('background', '#123456', table, ['--colour-group-1-tone-1'], { kept: new Set(), slugs: null }) === 'Colour/Group 1/Tone 1', css); }
 
 // content a caller passes is a slot: a docgen's node type, an element the story starts it with, or a host's stated slot
-if (mine()) { const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
+{ const P = createRequire(import.meta.url)('../snapshot/projects.cjs'), H = createRequire(import.meta.url)('../../standards/audit-settings.json')['audit-defaults'];
   const house = P.codeProfile(H, {}).slotTypes, react = P.codeProfile(H, { slotTypes: '\\b(ReactNode|ReactElement)\\b' }).slotTypes;
   // covers from-code: slot
   ok('a prop that takes content is a slot, by a type its framework\'s profile names (the house\'s every framework\'s), its starting element or a stated slot',
     isSlot({ summary: 'ReactNode' }, house) && isSlot({ summary: 'Snippet' }, house) && isSlot({ summary: 'ReactNode' }, react) && !isSlot({ summary: 'Snippet' }, react)
     && isSlot({ element: true, control: 'object' }) && isSlot({ control: 'slot' }) && !isSlot({ summary: 'ReactNode' })
     && !isSlot({ control: 'object', summary: null }, house) && !isSlot({ control: 'text', summary: 'string' }, house)); }
-if (mine()) { const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
+{ const { showsNothing } = await import('./from-code.mjs'), drawn = { None: { root: {} }, Leading: { root: {}, icon: {} }, none: { root: {}, icon: {} } };
   ok('a value shows nothing where it is named so and the design draws a layer fewer there; a none the design draws in full shows something; no drawing, never by the name alone',
     showsNothing('None', ['Leading'], (v) => drawn[v]) && !showsNothing('none', ['Leading'], (v) => drawn[v]) && !showsNothing('Leading', ['None'], (v) => drawn[v])
     && !showsNothing('none', ['Leading'], null) && !showsNothing('Leading', ['none'], null)); }
@@ -1705,7 +1340,7 @@ ok('a slot\'s stand-in is one word per prop, which no component draws', slotMark
 ok('a slot\'s stand-in is known for the reader\'s own words (its faces never asked of the project), and no other text is', isSlotMark(slotMark('content')) && !isSlotMark('slot content here') && !isSlotMark(`${slotMark('a')} b`));
 
 // another component's instance: its words are the props that put words in its texts, a word one for one
-if (mine()) {
+{
   const badge = { props: { label: { type: 'string', figma: 'Label' }, tone: { type: 'enum', figma: 'Tone' } }, anatomy: { root: { kind: 'container' }, label: { kind: 'text', content: '{label}' }, dot: { kind: 'graphic' } } };
   // covers from-code: text-prop instance-overrides
   ok('an instance\'s word is the prop its text shows', JSON.stringify(wordsOf(badge, ['New'])) === '{"Label":"New"}');
@@ -1730,13 +1365,13 @@ if (mine()) {
       JSON.stringify(wordsOf(lab, ['*'])) === '{}' && JSON.stringify(wordsOf(lab, ['Name', '*'])) === '{"Label text":"Name"}' && JSON.stringify(wordsOf(lab, ['Name', 'Other'])) === '{}', JSON.stringify([wordsOf(lab, ['*']), wordsOf(lab, ['Name', '*'])])); }
 }
 
-if (mine()) {
+{
   const value = (t) => ({ 'S/0': 0, 'S/4': 4 })[t];
   const e = zeroTokens({ layout: { direction: 'row' } }, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/4' } } }, value);
   // covers from-code: padding
   ok('a padding the code leaves unset takes the design\'s zero tokens; a side the design pads stays the code\'s 0', JSON.stringify(e.layout.padding) === '{"top":"S/0","end":"S/0","bottom":"S/0","start":0}');
 }
-if (mine()) {
+{
   // a picture the code draws inside a placed instance is its component's own where that component draws a picture itself
   // at the instance's props (an image fill on its root or a part): no design reading says it, so it is left out as
   // ownStyling leaves a field equal to the root's (2026-12-02: an illustration placed in an empty state and a newsletter
@@ -1754,7 +1389,7 @@ if (mine()) {
   const src = sourceOf('from-code.mjs');
   ok('…and the reading leaves it out on an instance there', /if \(x\.kind === 'instance' && x\.image && ownImage\(mainOf\(x\.component, x\.key\), x\.with, mainOf\)\) delete x\.image;/.test(src));
 }
-if (mine()) {
+{
   // a mapping that names whole combinations, in either spelling the project loader reads (parity/project.mjs: the list
   // `[{ figma, props }]` and the object `{ 'Size=lg': args }`), is read as { name: { args } } from the loader's expanded
   // variants (2026-12-02: the list was read by index, so no instance's props were ever found by it: rows on 5 components)
@@ -1768,7 +1403,7 @@ if (mine()) {
   ok('a mapping\'s whole combinations are read by name and its own args (never the story\'s sample content), in the list spelling as in the object one', one(combosFor(list)) === want && one(combosFor(obj)) === want, combosFor(list));
   ok('…and none where the mapping names axes or nothing', combosFor({ mapping: { axes: {} }, variants: list.variants }) === null && combosFor({ mapping: {} }) === null && combosFor(null) === null);
 }
-if (mine()) {
+{
   // a slot and a container are one box to the design's zero tokens: a slot the code draws as a plain box (no slot mark)
   // takes the design's zero padding and corner as a container does, so the kind is its one row (2026-12-01: a slot read
   // as a container kept a padding of 0 and no corner, two rows more on 3 components); a text or an instance is never a box
@@ -1777,7 +1412,7 @@ if (mine()) {
     zeroKin('slot', 'container') && zeroKin('container', 'slot') && zeroKin('text', 'text') && !zeroKin('text', 'container') && !zeroKin('instance', 'slot'));
   ok('…and both design-zero-token passes hold parts to it, never to kinds equal', (src.match(/zeroKin\(fe\.kind, e\.kind\)/g) || []).length === 2 && !/fe\.kind === e\.kind\) zeroFill/.test(src));
 }
-if (mine()) {
+{
   // a token at the top of its collection has no group, so no slash in its name: still a token, by its value
   const value = (t) => ({ None: 0, 'S/0': 0 })[t] ?? t;
   const e = zeroTokens({ kind: 'graphic' }, { kind: 'graphic', radius: 'None' }, value);
@@ -1788,7 +1423,7 @@ if (mine()) {
   const edged = zeroTokens({ kind: 'graphic', width: 0, height: 0, border: { color: 'C/x', width: 1 } }, { kind: 'graphic', radius: 'None' }, value);
   ok('…but a part whose corners draw nothing (0 by 0, no stroke, no shadow) takes no corner: the code says none, and normalForm drops one either side', none.radius === undefined && edged.radius === 'None');
 }
-if (mine()) {
+{
   // a layer the reading holds at combinations the design draws none of (its invalid ones, which the round trip leaves out,
   // eval roundTrip) has no design value to take: designOf fell back to the base and a tooltip's side layer took its gap
   // (2026-12-10: Icon button at Left and Start, a combination the library leaves out)
@@ -1803,7 +1438,7 @@ if (mine()) {
   const src = sourceOf('from-code.mjs');
   ok('…and design-zero-token takes nothing for such a layer', src.includes("for (const v of fromCode.variants || []) {\n        if (undrawnLayer(v.when, figmaContract)) continue;"));
 }
-if (mine()) {
+{
   // one test of what a token is, for every reader of one: a see-through fill and a gap named with no group
   const value = (t) => ({ Clear: 'rgba(0, 0, 0, 0)', Roomy: '8px' })[t] ?? t;
   const e = zeroTokens({ kind: 'instance' }, { kind: 'instance', background: 'Clear' }, value, { fill: true });
@@ -1813,7 +1448,7 @@ if (mine()) {
   stackLikeDesign(code, design, value);
   ok('a see-through fill and a gap bound to tokens with no group are tokens as a slashed one is', e.background === 'Clear' && code.anatomy.root.layout.firstOnTop === true);
 }
-if (mine()) {
+{
   // the focus ring the reading makes of an outline is absolute but stacks with nothing: at the focus combination the
   // box still draws one child, so its stacking is the design's there too, no layer of its own (2026-12-03: 17
   // accepted readings rose 0 -> 1 when the ring alone made every focus combination keep the code's order)
@@ -1825,7 +1460,7 @@ if (mine()) {
   stackLikeDesign(code, design, (t) => t);
   ok('a focus ring read off an outline leaves the box\'s stacking the design\'s at focus: no layer of its own', code.anatomy.root.layout.firstOnTop === true && !code.variants.some((v) => Object.keys(v.set || {}).some((k) => k.endsWith('.layout'))));
 }
-if (mine()) {
+{
   // …under the library's settings, as the reading made the ring: a library whose focus state is another value
   // (2026-12-03 review: the house's pseudo-classes read it as no ring, so the box kept the code's order there)
   // (the design stacks the box first on top at that state alone: under the library's settings the ring is no child, so
@@ -1859,7 +1494,7 @@ ok('a flag written "false" is off, and one written "true", bare or empty is on',
 ok('an absent flag is off only where it is HTML\'s own boolean attribute; a data- or aria- flag absent says nothing', carries({}, 'disabled', false) && !carries({}, 'isChecked', false) && !carries({}, 'loading', false) && carries({ 'aria-pressed': 'false' }, 'pressed', false));
 // the four pairs: an element that takes the attribute or not, carrying it or not. A <label> takes no `required`, so one
 // absent there says nothing, and its words are read as its main draws them by default (2026-12-22, report e6571c5a)
-if (mine()) { const on = { required: true }, flags = ['hidden', 'required', 'readonly'], combos = { 'Required=True': {}, 'Required=False': { required: false } }, label = ['hidden', 'inert', 'autofocus'];
+{ const on = { required: true }, flags = ['hidden', 'required', 'readonly'], combos = { 'Required=True': {}, 'Required=False': { required: false } }, label = ['hidden', 'inert', 'autofocus'];
   ok('an absent HTML boolean attribute is off only on an element that takes it: a <label> without required states nothing', carries({}, 'required', false) && !carries({}, 'required', false, null, label)
     && carries({}, 'hidden', false, null, label) && carries({ required: '' }, 'required', true, null, label) && carries({ 'data-required': 'false' }, 'required', false, null, label));
   ok('a placed component whose element takes no such attribute reads that axis from what is written alone, axes and combinations alike', placedAxes(null, combos, {}, { takes: label }).w.Required === undefined
@@ -1926,7 +1561,7 @@ ok('an arg by its own attribute, else by a data attribute holding its value, nev
 ok('an arg is read by its own name alone: one that only ends in Option is no other attribute\'s (a rename is what the writer says, attrsByArg)', !carries({ type: 'revealed' }, 'typeOption', 'revealed') && carries({ 'type-option': 'x' }, 'typeOption', 'x'));
 // a box that only wraps one svg and names its glyph (data-icon, or data-name as the parity probe reads a library icon's) is
 // that glyph: a mark named so, never a container with a graphic inside
-if (mine()) {
+{
   const { glyphBox } = await import('./from-code.mjs');
   const el = (tag, attrs = {}, kids = [], text = '') => ({ tagName: tag.toUpperCase(), attrs, children: kids, childNodes: [...kids, ...(text ? [{ nodeType: 3, textContent: text }] : [])], getAttribute(k) { return this.attrs[k] ?? null; } });
   const svg = el('svg');
@@ -1941,7 +1576,7 @@ if (mine()) {
     fillsBox(r(10, 10, 20, 20), r(10.2, 10, 20, 19.8)) && !fillsBox(r(10, 10, 24, 24), r(12, 12, 20, 20)) && !fillsBox(r(0, 0, 20, 20), null));
 }
 // a list's item there for the list alone is read through to its one child; one that paints, is named, or holds more is a part
-if (mine()) {
+{
   const { listWrapper } = await import('./from-code.mjs');
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
   const kid = { tagName: 'DS-NAVIGATION-ITEM', getBoundingClientRect: () => ({ left: 0, top: 0, width: 80, height: 40 }) };
@@ -1954,12 +1589,12 @@ if (mine()) {
 }
 // a part the code repeats among its siblings is numbered as derive numbers a repeated layer (Item, Item#2: item, item_2),
 // never as a layer whose name ends in a number (Item 2: item2)
-if (mine()) {
+{
   const { repeatId } = await import('./from-code.mjs');
   ok('repeatId: the first keeps its id, the second and on take _N, as derive spells a repeat', repeatId('list/navigationItem', 1) === 'list/navigationItem' && repeatId('list/navigationItem', 2) === 'list/navigationItem_2' && repeatId('li', 4) === 'li_4');
 }
 // review of 2026-12-04: each of the four rules above holds only where it should
-if (mine()) {
+{
   const { listWrapper, glyphBox, repeatId, namedAt } = await import('./from-code.mjs');
   const clear = (c) => /rgba\(.*,\s*0\)$|transparent/.test(c);
   const rect = (l, t, w, h) => ({ left: l, top: t, width: w, height: h });
@@ -1980,14 +1615,14 @@ if (mine()) {
     namedAt(named, { label: {}, root: {} }).map((x) => x[1]).join() === 'root,label' && namedAt(named, { label: {} }).map((x) => x[1]).join() === 'root,label');
 }
 // the layers a mapping names, shallowest first, the root before all: a label mapped to the root's own element is its words
-if (mine()) {
+{
   const { namedLayers } = await import('./from-code.mjs');
   const n = namedLayers({ label: { selector: 'ds-x > a' }, 'icon/icon': { selector: 'ds-x svg' }, icon: { selector: 'ds-x ds-icon' }, root: { selector: 'ds-x > a' } }, (id) => (id === 'label' ? 'text' : null));
   ok('namedLayers: the root first, then by depth, each with its selector and kind (a label the mapping lists before the root it shares an element with is that root\'s words, never its name)',
     JSON.stringify(n) === JSON.stringify([['ds-x > a', 'root', null], ['ds-x > a', 'label', 'text'], ['ds-x ds-icon', 'icon', null], ['ds-x svg', 'icon/icon', null]]), JSON.stringify(n));
 }
 // a placed component's layer mapped to its root inside its host: the host takes the id; a layer inside it stays
-if (mine()) {
+{
   const { elementOfLayer } = await import('./from-code.mjs');
   const el = (tag, cls = [], attrs = {}) => ({ tagName: tag.toUpperCase(), classList: cls, attrs, parentElement: null, firstElementChild: null, getAttribute(k) { return this.attrs[k] ?? null; } });
   const host = el('ds-button'), inner = el('button'); inner.parentElement = host; host.firstElementChild = inner;
@@ -2005,7 +1640,7 @@ if (mine()) {
 }
 // a placed instance the mapping names is opened at any depth of placing: an override two deep (a slider's stop's dot,
 // inside its Stops) is read, not left to the inner component's own value (a library's standard slider)
-if (mine()) {
+{
   const { opensPlaced } = await import('./from-code.mjs');
   const inPage = new Function(`return ${opensPlaced.toString()}`)();
   ok('a placed instance the mapping names is opened at the top, and inside another the mapping names it under',
@@ -2016,7 +1651,7 @@ if (mine()) {
 
 // a placed component's place is written on the control its host wraps (to-code's `ds-icon-button > button`): its CSS
 // order is read there, as the browser lays it out (a library's text field: a trailing icon after the input's box)
-if (mine()) {
+{
   const { cssOrderOf, laidOutOf } = await import('./from-code.mjs');
   const order = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)();
   const inPage = (n, parent, style) => order(n, parent, style, laid);
@@ -2041,7 +1676,7 @@ if (mine()) {
 // a placed instance's own styling is read off the box it draws: a host that draws none (display: contents) draws it
 // through its control, where to-code writes this component's override on it (`> [data-part="icon-button"] > button`:
 // a split button's corners, padding and sides read nothing off the host)
-if (mine()) {
+{
   const { ownBoxOf, rootBelowHost, hostIn } = await import('./from-code.mjs');
   ok('hostIn: the bare host is self, a child path below, any other shape other, a longer tag none',
     hostIn('ds-toggle', 'ds-toggle').self && hostIn('a > ds-toggle > fieldset', 'ds-toggle').below === '> fieldset' && hostIn('ds-toggle[data-on] > fieldset', 'ds-toggle').other
@@ -2071,7 +1706,7 @@ if (mine()) {
 
 // a placed instance's box is chosen once: the root its own mapping names under its host, unless that is a layer the
 // placing component reads as its part or no browser parses the path; opacity compounded through a host that draws a box
-if (mine()) {
+{
   const { placedBoxOf, ownBoxOf, boxOpacity } = await import('./from-code.mjs');
   const pick = new Function(`return ${placedBoxOf.toString()}`)(), own = new Function(`return ${ownBoxOf.toString()}`)(), opa = new Function(`return ${boxOpacity.toString()}`)();
   const style = (n) => n.style, fs = (attrs = [], op = '1') => ({ style: { display: 'flex', opacity: op }, hasAttribute: (k) => attrs.includes(k) });
@@ -2087,7 +1722,7 @@ if (mine()) {
 // where a part is and how big is read off the boxes laid out in its place, never a contents host's own 0-by-0 rect:
 // one child's, several children's union, none where it holds none; its styling stays ownBoxOf's (review of 2026-11-30:
 // a contents host with two children, or with a part for a child, read its own empty rect for its box and insets)
-if (mine()) {
+{
   const { laidOutOf, laidOutRect } = await import('./from-code.mjs');
   const laid = new Function(`return ${laidOutOf.toString()}`)(), rect = new Function(`return ${laidOutRect.toString()}`)();
   const box = (l, t, r, b, extra = {}) => ({ style: { display: 'block' }, children: [], getClientRects: laidOut.getClientRects, getBoundingClientRect: () => ({ left: l, top: t, right: r, bottom: b }), ...extra });
@@ -2105,7 +1740,7 @@ if (mine()) {
 // a child out of the flow paints where the browser paints it, never where a CSS order would put it: order moves only a
 // flex or grid item (CSS Flexbox 4.1, 4.3), and an absolute child paints over the box's unpositioned children, in markup
 // order among the positioned, a z-index over all (CSS 2 Appendix E); the children in the flow keep their laid-out order
-if (mine()) {
+{
   const { stackOf, laidOutOf } = await import('./from-code.mjs'), { siblingOrderSource, liftsAloneSource } = await import('./rules.mjs');
   const stackIn = new Function(`return ${stackOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), stack = (n, style, lifts) => stackIn(n, style, lifts, laid), order = new Function(`return ${siblingOrderSource()}`)(), lifts = new Function(`return ${liftsAloneSource()}`)();
   const style = styleOf;
@@ -2163,7 +1798,7 @@ if (mine()) {
 // a part turned a quarter sits in a wrapper (to-code turnedParts, [data-turn]): its parent is the wrapper's, and where the
 // wrapper is a box (the part turned) the wrapper is what the parent lays out, its order the wrapper's; where it is none
 // (display: contents) the part is laid out as if the wrapper were not there
-if (mine()) {
+{
   const { cssOrderOf, turnOf, laidOutOf } = await import('./from-code.mjs');
   const orderIn = new Function(`return ${cssOrderOf.toString()}`)(), laid = new Function(`return ${laidOutOf.toString()}`)(), order = (n, parent, style) => orderIn(n, parent, style, laid), turn = new Function(`return ${turnOf.toString()}`)();
   const style = styleOf;
@@ -2179,7 +1814,7 @@ if (mine()) {
 // a frame whose content scrolls beside a part fixed to it: to-code draws the content in a box of its own, [data-scroll],
 // beside the fixed part in a frame that says contain: layout (to-code scrollBoxes). The box is no part: what it holds has
 // the frame for its parent. A fixed part is the frame's only where the frame is what holds it (css-position-3 §2.1)
-if (mine()) {
+{
   const M = await import('./from-code-boxes.mjs'), { gridCell } = await import('../shared/page-place.mjs');
   const [boxOf, held, turn, orderOf, cell, stack, laid, kept] = ['scrollBoxOf', 'fixedIn', 'turnOf', 'cssOrderOf', 'cellOf', 'stackOf', 'laidOutOf', 'keptPlace'].map((k) => M[k] && new Function(`return ${M[k].toString()}`)());
   const style = (n) => n.style, at = { 'data-contract-id': 'root' };
@@ -2202,72 +1837,15 @@ if (mine()) {
     !!held && why({ contain: 'layout' }) === null && why({ transform: 'matrix(1, 0, 0, 1, 0, 0)' }) === null && why({ willChange: 'transform' }) === null && /viewport/.test(why({})) && /viewport/.test(why({ contain: 'size' })) && /further out/.test(why({}, { contain: 'paint' })) && /scrolls with/.test(why({ contain: 'layout', overflowY: 'auto' })) && /viewport/.test(why({ contain: 'layout', display: 'contents' })));
 }
 
-// …and the walk itself over that markup, the page a stand-in that computes what each element is given here (no browser)
-if (mine()) {
-  const { walkPage } = await import('./from-code-page.mjs'), { kebab } = await import('./oracle-dom.mjs');
-  const BASE = { display: 'block', position: 'static', visibility: 'visible', opacity: '1', order: '0', zIndex: 'auto', contain: 'none', overflowX: 'visible', overflowY: 'visible', transform: 'none', translate: 'none', rotate: 'none', scale: 'none', perspective: 'none', filter: 'none', backdropFilter: 'none', willChange: 'auto', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', boxShadow: 'none', outlineStyle: 'none', outlineWidth: '0px', content: 'normal', mixBlendMode: 'normal', maskImage: 'none', clipPath: 'none', direction: 'ltr', flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'normal', alignItems: 'normal', alignContent: 'normal', columnGap: 'normal', rowGap: 'normal', cursor: 'auto', width: 'auto', height: 'auto', transitionDuration: '0s', animationName: 'none', backgroundBlendMode: 'normal', aspectRatio: 'auto', isolation: 'auto', color: 'rgb(0, 0, 0)', float: 'none', cssFloat: 'none',
-    ...Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].flatMap((k) => [[`border${k}Width`, '0px'], [`border${k}Style`, 'none'], [`border${k}Color`, 'rgb(0, 0, 0)'], [`padding${k}`, '0px'], [`margin${k}`, '0px']])), ...Object.fromEntries(['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => [`border${k}Radius`, '0px'])) };
-  const styleOf = (n, pseudo) => { const st = { ...BASE, ...(pseudo ? {} : n.css) }; st.overflow = st.overflowX === st.overflowY ? st.overflowX : `${st.overflowX} ${st.overflowY}`; return new Proxy(st, { get: (o, p) => (p === 'getPropertyValue' ? (k) => Object.entries(o).find(([q]) => kebab(q) === k)?.[1] ?? '' : p === 'length' ? 0 : o[p] ?? '') }); };
-  const el = (cls, css, rect, attrs = {}, kids = []) => {
-    const at = { ...(cls && { class: cls }), ...attrs }, n = { nodeType: 1, tagName: 'DIV', localName: 'div', css, childNodes: kids, children: kids, childElementCount: kids.length, firstElementChild: kids[0] || null, firstChild: kids[0] || null, classList: cls ? [cls] : [], className: cls, textContent: '', hidden: false, style: {}, isConnected: true, parentElement: null, ownerDocument: { styleSheets: [], getAnimations: () => [] }, getAnimations: () => [], attributes: [],
-      hasAttribute: (a) => a in at, getAttribute: (a) => at[a] ?? null, setAttribute: (a, v) => { at[a] = String(v); }, removeAttribute: (a) => { delete at[a]; }, get attributes() { return Object.entries(at).map(([name, value]) => ({ name, value })); }, getBoundingClientRect: () => { const [x, y, w, h] = rect; return { left: x, top: y, right: x + w, bottom: y + h, x, y, width: w, height: h }; }, getClientRects: () => [rect],
-      contains: (m) => { for (let q = m; q; q = q.parentElement) if (q === n) return true; return false; }, matches: () => false, getRootNode: saysNothing, closest: () => null, querySelector: () => null, querySelectorAll: () => [], scrollWidth: rect[2], clientWidth: rect[2], scrollHeight: rect[3], clientHeight: rect[3] };
-    kids.forEach((c) => { c.parentElement = n; }); return n;
-  };
-  const walkAll = (call, tab) => walkPage(walkOf(call, tab, '.held', { partClass: '^held__(.+)$' }));
-  const read = async (root) => {
-    const stage = el('stage', {}, [0, 0, 400, 400], {}, [root]), had = ['document', 'getComputedStyle', 'CSS', 'Node'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
-    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
-    put('document', { querySelector: (q) => (q === '.held' ? root : q === '#stage' ? stage : null), querySelectorAll: () => [], body: stage, documentElement: stage, activeElement: null, styleSheets: [], createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ width: 0, height: 0 }) }) });
-    put('getComputedStyle', styleOf); put('CSS', { escape: String, supports: always(true) }); put('Node', { ELEMENT_NODE: 1 });
-    try { return await walkAll((tab, fn, args) => fn(args), null); }
-    finally { for (const [k, d] of had) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
-  };
-  const lays = { display: 'flex', flexDirection: 'column', rowGap: '4px', columnGap: '4px', paddingTop: '8px', paddingRight: '8px', paddingBottom: '8px', paddingLeft: '8px', justifyContent: 'flex-start', alignItems: 'flex-start' };
-  const parts = () => [el('held__a', {}, [9, 9, 80, 40]), el('held__b', {}, [9, 53, 80, 40])], head = () => el('held__head', { position: 'fixed' }, [1, 1, 98, 20]);
-  const cut = { overflowX: 'hidden', overflowY: 'hidden', contain: 'layout', position: 'relative', borderTopWidth: '1px', borderRightWidth: '1px', borderBottomWidth: '1px', borderLeftWidth: '1px', borderTopStyle: 'solid', borderRightStyle: 'solid', borderBottomStyle: 'solid', borderLeftStyle: 'solid' };
-  const scrolls = await read(el('held', { ...cut, display: 'flex', flexDirection: 'row' }, [0, 0, 100, 100], {}, [el('', { ...lays, position: 'relative', overflowX: 'hidden', overflowY: 'auto' }, [1, 1, 98, 98], { 'data-scroll': '' }, parts()), head()]));
-  const still = await read(el('held', { ...cut, ...lays }, [0, 0, 100, 100], {}, [el('', { display: 'contents' }, [0, 0, 0, 0], { 'data-scroll': '' }, parts()), head()]));
-  const own = await read(el('held', { ...lays, overflowX: 'hidden', overflowY: 'auto' }, [0, 0, 100, 100], {}, [...parts(), head()]));
-  const other = await read(el('held', { display: 'flex' }, [0, 0, 100, 100], {}, [el('held__list', { ...lays, overflowX: 'auto', overflowY: 'hidden' }, [0, 0, 100, 100], { 'data-scroll': '' }, parts())]));
-  const of = (raw) => (raw || []).map((e) => [e.id, e.parent ?? null, e.order ?? null, e.position ?? null, e.absolute ?? null, e.overflowDirection ?? null, e.overflow ?? null, e.layout ? [e.layout.direction, e.layout.gap, e.layout.padding && e.layout.padding.top] : null]);
-  const same = (raw, want) => JSON.stringify(of(raw)) === JSON.stringify(want), kids = [['a', 'root', 0, null, null, null, null, null], ['b', 'root', 1, null, null, null, null, null]];
-  const fixed = ['head', 'root', 2, 'fixed', { x: 1, y: 1 }, null, null, null];
-  ok('walked, a frame drawn with its box for what scrolls gives back its scrolling, its layout and padding, its children in order and its fixed part at its place from the frame\'s edge, and no layer for the box',
-    same(scrolls, [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(of(scrolls)));
-  ok('…and where nothing scrolls there, the same with no scrolling', same(still, [['root', null, null, null, null, null, 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(of(still)));
-  ok('…code of a project\'s own that scrolls on the frame reads by what it computes, its part fixed to the viewport not fixed to it and said why',
-    same(own, [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, ['head', 'root', 2, null, null, null, null, null]]) && /viewport/.test((own.find((e) => e.id === 'head') || {}).unfixed || ''), JSON.stringify(own));
-  // the props a mark says its component is given are a JSON object (to-markup's data-with); any other text there is said, never passed over
-  const given = await read(el('held', { ...lays }, [0, 0, 100, 100], {}, [['a', '{Size: small'], ['b', '["small"]'], ['c', '{"Size":"small"}'], ['d', null]].map(([k, w], i) => el(`held__${k}`, {}, [9, 9 + 20 * i, 80, 16], { 'data-component': 'Status', ...(w && { 'data-with': w }) }))));
-  ok('a data-with that is no JSON object is said on its part, with its text; one that is, and none, say nothing',
-    JSON.stringify((given || []).filter((e) => e.id !== 'root').map((e) => [e.id, e.foreignWith ?? null, (e.unsaid || []).filter((w) => w.startsWith('`data-with')).map((w) => w.split('`')[1])])) === JSON.stringify([['a', null, ['data-with: {Size: small']], ['b', null, ['data-with: ["small"]']], ['c', { Size: 'small' }, []], ['d', null, []]]), JSON.stringify(given));
-  ok('…and the mark on a box in a frame that contains nothing is a layer that scrolls, by what it computes',
-    same(other, [['root', null, null, null, null, null, null, ['row', 0, null]], ['list', 'root', 0, null, null, 'HORIZONTAL', 'hidden', ['column', 4, 8]], ['list/a', 'list', 0, null, null, null, null, null], ['list/b', 'list', 1, null, null, null, null, null]]), JSON.stringify(of(other)));
-  // in Chrome: the same markup as to-code writes it, laid out by the browser
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to scroll a frame beside its fixed part in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const lay = 'display:flex;flex-direction:column;gap:4px;padding:8px;justify-content:flex-start;align-items:flex-start;', frame = 'box-sizing:border-box;width:100px;height:100px;border:1px solid;overflow:hidden;contain:layout;position:relative;';
-    const page = (own, box) => `<!doctype html><body style="margin:0"><div id="stage"><div class="held" style="${frame}${own}"><div data-scroll style="${box}"><div class="held__a" style="flex:none;width:80px;height:60px"></div><div class="held__b" style="flex:none;width:80px;height:60px"></div></div><div class="held__head" style="position:fixed;top:0;left:0;width:98px;height:20px"></div></div></div>`;
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint)), got = [];
-      for (const [own, box] of [['display:flex;', `${lay}box-sizing:border-box;flex:1 1 0;min-width:0;overflow:hidden auto;`], [lay, 'display:contents']]) { await navigate(tab, 'http://held.test/', { html: page(own, box) }); got.push(await walkAll(call, tab)); }
-      ok('in Chrome, a frame with its box for what scrolls reads the same: its scrolling where it scrolls, none where the box is not drawn, its fixed part at its place in it',
-        same(got[0], [['root', null, null, null, null, 'VERTICAL', 'hidden', ['column', 4, 8]], ...kids, fixed]) && same(got[1], [['root', null, null, null, null, null, 'hidden', ['column', 4, 8]], ...kids, fixed]), JSON.stringify(got.map(of)));
-    } finally { await browser.close(); }
-  }
-}
 
 // the box a gap below 0 is pulled back on is the one the parent lays out: a turned part's wrapper, where to-code writes it
-if (mine()) { const { flowSelector } = await import('./from-code.mjs');
+{ const { flowSelector } = await import('./from-code.mjs');
   ok('the second child\'s pull back is read on its wrapper where it is turned, else on its own box',
     flowSelector('track', new Set(['track']), 'block') === '[data-contract-turn="track"]' && flowSelector('icon', new Set(['track']), 'block') === '[data-contract-id="icon"]'
     && flowSelector('end', new Set(), 'contents') === '[data-contract-id="end"] > :first-child'); }
 
 // a padding below 0 is read back from the margins to-code writes on the children in the flow (css.mjs `inset`)
-if (mine()) { const { insetPadding } = await import('./from-code.mjs');
+{ const { insetPadding } = await import('./from-code.mjs');
   const m = (top, end, bottom, start) => ({ top, end, bottom, start });
   const row = insetPadding(null, 'row', [m(-2, 0, 0, 0), m(-2, -4, 0, 0)]);
   ok('a row: the last child\'s end margin below 0 is the end padding, every child\'s top alike the top, read on the child it is on',
@@ -2278,7 +1856,7 @@ if (mine()) { const { insetPadding } = await import('./from-code.mjs');
 
 // …only in the shape to-code writes (insetOf), so a child's own margin is never taken for a padding: the end on the last
 // alone, the start on the first with the others alike (0, or a gap's pull back), across alike on every child
-if (mine()) { const { insetPadding } = await import('./from-code.mjs');
+{ const { insetPadding } = await import('./from-code.mjs');
   const m = (top, end, bottom, start) => ({ top, end, bottom, start });
   ok('a margin below 0 on the last\'s end that another child has too, or on the first\'s start with the others apart, is no padding',
     insetPadding(null, 'row', [m(0, -4, 0, 0), m(0, -4, 0, 0)]) === null && insetPadding(null, 'row', [m(0, 0, 0, -8), m(0, 0, 0, -2), m(0, 0, 0, 0)]) === null
@@ -2304,7 +1882,7 @@ if (mine()) { const { insetPadding } = await import('./from-code.mjs');
 // a layer the mapping places inside a placed component takes the design's name there, never the placed component's own
 // name for the element it lands on (a library's date picker: Select's chevron, <ChevronDownIcon>, carries the design's
 // <SelectClearIcon>; read under Select's name, the second trip's mapping named a layer the design has not)
-if (mine()) {
+{
   const { nameInside } = await import('./from-code.mjs');
   const inPage = new Function(`return ${nameInside.toString()}`)();
   const names = { 'select/textField': null, 'select/textField/selectClearIcon': '<SelectClearIcon>' };
@@ -2314,7 +1892,7 @@ if (mine()) {
 }
 // an outline on a part inside a placed component's insides is that part's own stroke, even in a focused render: no
 // focus ring of this component's (a library's loading button: the spinner's ellipse read a focusRing at state focus)
-if (mine()) {
+{
   const { insidePlaced } = await import('./from-code.mjs');
   const raw = [{ id: 'root', kind: 'container' }, { id: 'spinner', kind: 'instance', parent: 'root' }, { id: 'spinner/anim', kind: 'instance', parent: 'spinner' }, { id: 'spinner/anim/ellipse1', kind: 'graphic', parent: 'spinner/anim' }, { id: 'label', kind: 'text', parent: 'root' }];
   ok('a part under a placed instance is inside it, at any depth', insidePlaced(raw, 'spinner/anim/ellipse1') && insidePlaced(raw, 'spinner/anim'));
@@ -2332,7 +1910,7 @@ if (mine()) {
 
 // the names nameInside takes come from the contract the markup was drawn from: on --second the first reading, so a
 // name the first trip changed is not put back to the design's, and a layer only that reading has is named
-if (mine()) {
+{
   const { layerNames } = await import('./from-code.mjs');
   const design = { anatomy: { a: { name: '<A>' } }, variants: [{ add: { b: { name: '<B>' } } }] };
   const first = { anatomy: { a: { name: '<Renamed>' }, c: { name: '<Only first>' } } };
@@ -2341,7 +1919,7 @@ if (mine()) {
   ok('no contract: no names', layerNames(['a'], null) === null);
 }
 // a ring read from a focused outline is the design's own ring layer where it draws one (a library's focusBorder)
-if (mine()) {
+{
   const { ringKeyOf } = await import('./from-code.mjs');
   const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 }, shape: 'rectangle' };
   const props = { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' } };
@@ -2360,7 +1938,7 @@ if (mine()) {
 }
 // a render's ring is the layer whose outline to-code draws at its combination (the last ringOf takes in expand's
 // anatomy); with no combination, the one most focus variants add, then the broadest variant's
-if (mine()) {
+{
   const { ringKeyOf, keepsRing, placeRings } = await import('./from-code.mjs');
   const ring = { kind: 'graphic', position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'stretch' }, border: { color: 'Focus/focus', width: 2 }, shape: 'rectangle' };
   const props = { state: { type: 'enum', values: ['enabled', 'focus'], default: 'enabled', role: 'interaction' }, invalid: { type: 'boolean', default: false }, type: { type: 'enum', values: ['a', 'b'], default: 'a' } };
@@ -2438,7 +2016,7 @@ if (mine()) {
         && JSON.stringify(delta({ root: { radius: 'R0' } }, got)) === JSON.stringify({ add: { focusBorder: { ...ring, parent: 'root', order: 0 } } }); })());
 }
 // a render's args as the design's props: its state as the design's interaction prop, whatever it is called
-if (mine()) {
+{
   const { designCombo, placeRings, openSource, keepsRing } = await import('./from-code.mjs');
   const code = { state: { type: 'enum', values: ['rest', 'focus'], role: 'interaction', code: '__state' }, invalid: { type: 'boolean', code: 'invalid' } };
   const design = { props: { interaction: { type: 'enum', values: ['default', 'focus'], default: 'default', role: 'interaction' }, invalid: { type: 'boolean', default: false } } };
@@ -2698,47 +2276,9 @@ if (mine()) {
   ok('so a focus error render\'s ring is the error stroke there, read from the first reading with no design beside it',
     placeRings({ root: {} }, [['root', { ...ring, parent: 'root' }]], d2, designCombo(d2, code, {}, { __state: 'focus', invalid: true })).rings.join() === 'errorBorder');
 }
-// 2026-12-03: a text field rang on a wrapper turned its input's ring off with `outline-width: 0` (the KB's advice then),
-// and Chrome drew its own `auto` ring inside the design's: the reader skipped style auto, so no leg saw it. An auto
-// outline is painted whatever its width (CSS UI 4 §3.3); only style none is off
-if (mine()) { const fs = await import('node:fs');
-  const { outlineDrawn } = await import('./from-code.mjs');
-  const cs = (o) => ({ outlineStyle: 'solid', outlineWidth: '0px', outlineOffset: '0px', borderTopStyle: 'none', borderRightStyle: 'none', borderBottomStyle: 'none', borderLeftStyle: 'none', borderTopWidth: '0px', borderRightWidth: '0px', borderBottomWidth: '0px', borderLeftWidth: '0px', ...o });
-  // covers from-code: stroke-outside stroke-dash
-  ok('an auto outline is a painted ring at any width: Chrome\'s 2px stroke, its outer edge 1px past a borderless box, at the box\'s edge on a bordered one; none and a zero solid are none',
-    JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto' }))) === '{"width":2,"offset":-1,"auto":1}' && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', outlineWidth: '4px', outlineOffset: '3px' }))) === '{"width":2,"offset":2,"auto":1}'
-    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'auto', borderTopStyle: 'solid', borderTopWidth: '1px' }))) === '{"width":2,"offset":-2,"auto":2}'
-    && outlineDrawn(cs({ outlineStyle: 'none', outlineWidth: '3px' })) === null && outlineDrawn(cs({})) === null
-    && JSON.stringify(outlineDrawn(cs({ outlineStyle: 'dashed', outlineWidth: '1px', outlineOffset: '-1px' }))) === '{"width":1,"offset":-1,"dashed":true}');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a field in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><input id="w" style="outline-width: 0"><input id="o" style="outline: 0"><div id="d" style="outline-width: 0"></div><button id="x" disabled style="outline-style: auto"></button>' });
-      const got = await call(tab, (src) => { const at = new Function(`return ${src}`)(); const out = ['w', 'o'].map((id) => { const n = document.getElementById(id); n.focus({ focusVisible: true }); return at(getComputedStyle(n), n); });
-        // (a wrapper that takes no focus, given auto as a forced :focus-visible would give it: never painted by real focus)
-        const d = document.getElementById('d'); d.style.outlineStyle = 'auto'; const x = document.getElementById('x'); return [...out, at(getComputedStyle(d), d), at(getComputedStyle(d)), at(getComputedStyle(x), x)]; }, outlineDrawn.toString());
-      ok('a focused input with `outline-width: 0` reads the browser\'s ring; with `outline: 0`, none; an auto ring on an element that takes no focus (a wrapper, a disabled button), none',
-        JSON.stringify(got[0]) === '{"width":2,"offset":-2,"auto":2}' && got[1] === null && got[2] === null && JSON.stringify(got[3]) === '{"width":2,"offset":-1,"auto":1}' && got[4] === null, JSON.stringify(got));
-      // (S3, 2026-12-23) whose sheet the ring's style and colour come from, as Chrome says it: a page's `outline` is seen in both
-      const { outlineRules } = await import('./from-code-looks.mjs'), { browserRing } = await import('./from-code.mjs');
-      await navigate(tab, 'http://outline.test/', { html: '<!doctype html><style>:root { --r: 2px auto red } #s:focus-visible { outline: 2px auto red } #v:focus-visible { outline: var(--r) } #c:focus-visible { outline-color: red } #f:focus-visible { outline-offset: 4px } #w:focus-visible { outline-width: 4px }</style><button id="b"></button><button id="f"></button><button id="w"></button><button id="p" style="outline-offset: 4px"></button><input id="n"><button id="s"></button><button id="v"></button><button id="c"></button><button id="i" style="outline: auto"></button>' });
-      const theirs = {};
-      for (const id of ['b', 'n', 's', 'v', 'c', 'i', 'f', 'w', 'p']) {
-        const o = await call(tab, (src, at) => { const n = document.getElementById(at); n.focus({ focusVisible: true }); return new Function(`return ${src}`)()(getComputedStyle(n), n); }, outlineDrawn.toString(), id);
-        theirs[id] = [!!(o && o.auto), browserRing(o, { props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction' } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { state: 'focus' }, set: { 'root.background': 'Tint' } }] }, 'root', undefined, await outlineRules(tab, `#${id}`), { state: 'focus' })];
-      }
-      ok('in Chrome, a focused button\'s ring is the browser\'s where the page writes none, the page\'s where it writes an outline (plain, through a var or inline) or its colour, offset or width alone',
-        JSON.stringify(theirs) === '{"b":[true,true],"n":[true,true],"s":[true,false],"v":[true,false],"c":[true,false],"i":[true,false],"f":[true,false],"w":[true,false],"p":[true,false]}', JSON.stringify(theirs));
-      ok('…and a selector no element answers names nobody\'s rule, never the browser\'s', (await outlineRules(tab, '#gone')).every((r) => r === null) && (await outlineRules(tab, '#b')).every((r) => r && r.ua));
-    } finally { await browser.close(); }
-  }
-}
 // (S3, 2026-12-23: the browser's own focus outline, read as a ring layer the design never drew, wherever the design draws
 // no ring at a focus: said and kept, no layer; only where the browser's own sheet alone writes it)
-if (mine()) { const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
+{ const { browserRing } = await import('./from-code.mjs'), ua = { selector: ':focus-visible', at: null, ua: true }, page = { selector: '.btn:focus-visible', at: [1, 0] };
   const auto = { width: 2, offset: -1, auto: 1 }, state = { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction' } }, tint = { when: { state: 'focus' }, set: { 'root.background': 'Tint' } }, none = { props: state, anatomy: { root: { kind: 'container' } }, variants: [tint] }, keeps = { ...none, variants: [{ when: { state: 'focus' }, add: { focusRing: { kind: 'graphic', parent: 'root' } } }] };
   const at = (o, design, rules, when = { state: 'focus' }) => browserRing(o, design, 'root', undefined, rules, when);
   ok('an auto outline the browser\'s own sheet alone writes, on a box whose design keeps no ring, is the browser\'s', at(auto, none, [ua, ua]));
@@ -2766,19 +2306,19 @@ if (mine()) { const { browserRing } = await import('./from-code.mjs'), ua = { se
   ok('…nor a focus drawn as rest is, a combination that is no focus, or a design with no state', !at(auto, { ...none, variants: [] }, [ua, ua]) && !at(auto, none, [ua, ua], { state: 'rest' }) && !at(auto, { ...none, props: {} }, [ua, ua]));
   const both = { props: { ...state, ring: { type: 'boolean', default: false } }, anatomy: none.anatomy, variants: [tint, { when: { state: 'focus', ring: true }, add: { ind: halo({ kind: 'instance', component: 'Indicator', border: undefined }) } }] };
   ok('…and a design that draws its ring at one combination alone is asked of the one read', at(auto, both, [ua, ua]) && !at(auto, both, [ua, ua], { state: 'focus', ring: true })); }
-if (mine()) { // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
+{ // an icon coloured with nothing (to-code's transparent, for a glyph Figma paints with nothing) reads with no colour;
   // one drawn in a colour reads that colour's token
   const { iconColour } = await import('./from-code.mjs');
   const tokOf = async (v) => (v === 'rgb(10, 20, 30)' ? 'Icon/strong' : v);
   ok('a transparent icon reads no colour; a coloured one its token', (await iconColour('rgba(0, 0, 0, 0)', tokOf)) === undefined && (await iconColour('transparent', tokOf)) === undefined && (await iconColour('rgb(10, 20, 30)', tokOf)) === 'Icon/strong'); }
-if (mine()) { // a placed component's slot this one fills keeps no binding: the slot prop is that component's own, which derive states
+{ // a placed component's slot this one fills keeps no binding: the slot prop is that component's own, which derive states
   // only on a component's own slots (a list item's content slot, filled by the component placing it)
   const c = { component: 'S', props: { body: { type: 'slot' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Item' }, 'i/content': { kind: 'slot', parent: 'i', content: '{content}' }, body: { kind: 'slot', parent: 'root', content: '{body}' } },
     variants: [{ when: {}, set: { 'i/content.content': '{content}', 'body.content': '{body}' } }] };
   const { anatomy: a, variants: [v] } = asFigma(c).contract;
   // covers from-code: slot
   ok('a placed component\'s slot keeps no binding; the component\'s own slot keeps its', a['i/content'].content === undefined && a['i/content'].kind === 'slot' && a.body.content === '{body}' && !('i/content.content' in v.set) && v.set['body.content'] === '{body}'); }
-if (mine()) { // (a library's navigation: a search icon centred in the placed search's frame; the design keeps no constraints there)
+{ // (a library's navigation: a search icon centred in the placed search's frame; the design keeps no constraints there)
   const c = { component: 'N', props: {}, anatomy: { root: { kind: 'container' }, s: { kind: 'instance', parent: 'root', component: 'Search' }, 's/i': { kind: 'container', parent: 's', constraints: { horizontal: 'center', vertical: 'center' } }, 's/g': { kind: 'graphic', parent: 's', constraints: { horizontal: 'scale', vertical: 'scale' } }, 's/a': { kind: 'graphic', parent: 's', position: 'absolute', absolute: { x: 1, y: 1 }, constraints: { horizontal: 'max', vertical: 'min' } }, 's/d': { kind: 'graphic', parent: 's', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, f: { kind: 'container', parent: 'root', constraints: { horizontal: 'center', vertical: 'min' } } }, variants: [{ when: {}, set: { 's/i.constraints': { horizontal: 'max', vertical: 'max' } } }] };
   const a = asFigma(c).contract.anatomy, v = asFigma(c).contract.variants[0].set;
   ok('a layer inside a placed component keeps no constraints, nor a place in its frame; but a glyph\'s scale, one placed absolutely in an auto layout and one outside it keep theirs', !a['s/i'].constraints && a['s/g'].constraints && a['s/a'].constraints && a.f.constraints && !('s/i.constraints' in v) && !a['s/d'].absolute && a['s/d'].constraints && a['s/a'].absolute);
@@ -2788,7 +2328,7 @@ if (mine()) { // (a library's navigation: a search icon centred in the placed se
   ok('a variant\'s own layer under a placed component, and a dotted key, are judged as the design judges them; a layer a variant moves out of the flow keeps its constraints, one outside keeps them',
     !wv.add['s/box/x'].absolute && !wv.add['s/box/x'].constraints && !('s/box.constraints.horizontal' in wv.set) && 'f.constraints' in wv.set && 'f/y.constraints' in wv.set);
 }
-if (mine()) { // an icon named as a component of the library (a library's Checkbox glyph inside the Checkbox set) keeps the design's key,
+{ // an icon named as a component of the library (a library's Checkbox glyph inside the Checkbox set) keeps the design's key,
   // so a second trip resolves it to the icon, never to the set that holds it (which would place itself without end)
   const set = { component: 'Checkbox', figma: { key: 'set' }, anatomy: { root: { kind: 'container' }, glyph: { kind: 'instance', parent: 'root', component: 'Checkbox', key: 'icon' } },
     variants: [{ when: { checked: true }, add: { tick: { kind: 'instance', parent: 'root', component: 'Checkbox checked', key: 'tick' } } }] };
@@ -2802,7 +2342,7 @@ if (mine()) { // an icon named as a component of the library (a library's Checkb
   ok('a glyph a variant swaps to takes the key the design swaps it under', designKeyOf(swapped, null, 'Warning') === 'warn');
   ok('a swap to a glyph the design keys nowhere says no key, as null where the base icon has one (else it keeps the base\'s)', swapKeyOf(swapped, 'icon', 'Info') === null && swapKeyOf(swapped, undefined, 'Info') === undefined && swapKeyOf(swapped, 'icon', 'Warning') === 'warn');
 }
-if (mine()) { // report c1c8926b: an icon the library holds no contract for (an icon page's), whose glyph colour the contracts placing it
+{ // report c1c8926b: an icon the library holds no contract for (an icon page's), whose glyph colour the contracts placing it
   // record (derive's glyphs): read back in that colour, no override; in another, one; and the colour read there is held to
   // it, never left unstated as another library's icon's is
   const { unstatedHere } = await import('./from-code.mjs');
@@ -2956,7 +2496,7 @@ if (mine()) { // report c1c8926b: an icon the library holds no contract for (an 
   ok('…kept where code sets none on it, the colour around it held to the icon\'s own (glyphKnown); never for an icon with a contract or none recorded',
     glyphKnown(read, mains) && !glyphKnown(read, byComponentName([{ ...sel, glyphs: undefined }])) && !glyphKnown({ ...read, component: 'Icon/chevron-down' }, byComponentName([sel, { component: 'Icon/chevron-down', figma: { key: 'kc' }, props: {}, variants: [], anatomy: { root: { kind: 'container' } } }])) && !glyphKnown(read, () => null));
 }
-if (mine()) { // a colour the placed component draws its glyph in itself is no override (a library's Slot: its magenta placeholder,
+{ // a colour the placed component draws its glyph in itself is no override (a library's Slot: its magenta placeholder,
   // a full-bleed rectangle, which to-code writes as the slot instance's color and the reader read back as an override)
   const slot = { component: 'Slot', props: {}, variants: [], anatomy: { root: { kind: 'container', width: 204, height: 40 },
     background: { kind: 'graphic', parent: 'root', position: 'absolute', shape: 'rectangle', background: 'color/magenta' } } };
@@ -2985,7 +2525,7 @@ if (mine()) { // a colour the placed component draws its glyph in itself is no o
 // component's root (to-code's `.toggle > … > .toggle__item`), never one of the instance's own sheet (`.toggle-item`,
 // `.toggle-item:where([data-state="read only"])`), which is that component's drawing (a library's dropdown read a menu
 // list's firstOnTop, a tag's pull-back gap, as overrides on every holder)
-if (mine()) {
+{
   const parts = selectorParts('.toggle:where([data-state="read only"]) > .a  .b, .c:is(.d, .e)~.f');
   ok('a selector list splits at the top level into selectors and their compounds, never inside brackets or quotes',
     parts.length === 2 && parts[0].compounds.join('|') === '.toggle:where([data-state="read only"])|.a|.b' && parts[1].text === '.c:is(.d, .e)~.f' && parts[1].compounds.length === 2);
@@ -3063,176 +2603,19 @@ if (mine()) {
     outlineIsRing(true, false, ['var(--ds-ring, 2px solid blue)']) && !outlineIsRing(true, true, ['2px solid blue'])
     && outlineIsRing(false, true, ['var(--focus-outline, 2px solid blue)']) && !outlineIsRing(false, false, ['var(--ds-ring, 2px solid blue)']));
 }
-// whose rule a declaration won from, where the selector cannot say: `.card .card` matches a Card inside a Card and may be
-// a holder's or Card's own, whatever its states are written as; the sheet its rule stands in says it. The generated page
-// is one sheet, so by the place in it the rule starts at
-if (mine()) { const { sheetOwner, sheetsOf, holderOf } = await import('./from-code.mjs'), { authoredRule } = await import('../parity/external.mjs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), fs = await import('node:fs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a rule\'s sheet in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await tab.send('DOM.enable'); await tab.send('CSS.enable');
-      const card = '/* one banner */\n@layer components {\n  .card { opacity: 1; }\n  .card .card { overflow: clip; }\n  .card .card.is-open { opacity: 0.9; }\n  [data-card] [data-card][data-open] { box-shadow: 0 0 1px red; }\n}\n';
-      const deck = '/* one banner */\n@layer components {\n  .deck > .card { gap: 3px; }\n  .card .card { border-top-width: 2px; }\n  .card > .card__sub { padding-top: 5px; }\n  @media all { .card .card.is-open,\n  .none { padding-left: 4px; } }\n}\n';
-      const css = `:root { --z: 1px }\n${card}${deck}.card .card { padding-right: 6px; }\n`, owner = sheetOwner(css, { card, deck });
-      const div = (id, cls, inner = '', more = '') => `<div data-contract-id="${id}" class="${cls}" ${more}>${inner}</div>`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style>${div('root', 'deck', div('outer', 'card', div('in', 'card card__sub is-open', '', 'data-card data-open'), 'data-card'))}` });
-      const at = '[data-contract-id="in"]', whose = async (prop, o = owner, hook = null, more = {}) => holderOf(tab, call, await authoredRule(tab, at, prop), at, at, { slug: 'card', owner: o, hook, holders: ['deck'], ...more });
-      const got = {}; for (const p of ['overflow', 'opacity', 'box-shadow', 'border-top-width', 'padding-left', 'padding-right']) got[p] = await whose(p);
-      ok('a rule a placed component and its holder both match is the component\'s own where it stands in its sheet, a class or attribute state on it or not, and the holder\'s where it stands in another\'s',
-        got.overflow === false && got.opacity === false && got['box-shadow'] === false && got['border-top-width'] === true && got['padding-left'] === true, JSON.stringify(got));
-      ok('…and where no component\'s sheet holds it, or the sheets are not known, whose it is is untold, never one of them',
-        got['padding-right'] === null && await whose('border-top-width', null) === null && await whose('overflow', null) === null, JSON.stringify(got));
-      ok('…and one naming the part the holder places it as is the holder\'s, its sheet asked or not', await whose('padding-top', null, '.card > .card__sub') === true && await whose('padding-top') === true);
-      // the sheet is asked before the selector: a holder's rule that names no holder, the component's own under another's
-      // word, a sheet that holds nothing here; and a component in itself, one sheet for both, only as its selector proves
-      { const own2 = '/* b */\n.deck .card { gap: 1px; }\n.card { opacity: 1; }\n.card > .card__sub { padding-top: 5px; }\n.card__sub { padding-left: 5px; }\n.card .card { overflow: clip; }\n.card.is-open { box-shadow: 0 0 1px red; }\n';
-        const deck2 = '/* b */\n.deck__card { border-top-width: 2px; }\n.deck { & > .card { padding-bottom: 3px; } }\n', third = '/* b */\n.card.deck__card { padding-right: 3px; }\n', base = 'div { margin-top: 1px; }\n';
-        const css2 = `${base}${own2}${deck2}${third}`, know = sheetOwner(css2, { '': base, card: own2, deck: deck2, third });
-        const page = (mid) => navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css2}</style>${div('root', 'deck', mid(div('in', 'card card__sub deck__card is-open')))}` });
-        await page((x) => x); const a = {}; for (const p of ['border-top-width', 'padding-bottom', 'gap', 'padding-right', 'margin-top', 'display']) a[p] = await whose(p, know);
-        ok('a known sheet alone says whose a rule is: the holder\'s with no holder named or nested, the component\'s own under a holder\'s word, no component\'s for the page\'s text and the browser\'s, untold for a sheet that holds nothing here',
-          a['border-top-width'] === true && a['padding-bottom'] === true && a.gap === false && a['padding-right'] === null && a['margin-top'] === false && a.display === false, JSON.stringify(a));
-        await page((x) => div('outer', 'card', x)); const nest = { holders: ['deck', 'card'], outer: ['[data-contract-id="outer"]'] }, n = {}; for (const p of ['opacity', 'padding-top', 'padding-left', 'overflow', 'box-shadow']) n[p] = await whose(p, know, '.card > .card__sub', nest);
-        ok('a component placed in itself, one sheet for both: its own rule on any of it, the outer\'s naming the part it places, and what the selector does not prove untold',
-          n.opacity === false && n['padding-top'] === true && n['padding-left'] === true && n.overflow === null && n['box-shadow'] === null, JSON.stringify(n)); }
-      // (a rule names the instance by its last compound: the part it is placed as, named before that, is what holds it)
-      { const own3 = '.card__sub > .card { gap: 1px; }\n.card > .card__sub { padding-top: 5px; }\n.card { opacity: 1; }\n', know = sheetOwner(own3, { card: own3 });
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${own3}</style>${div('root', 'deck', div('outer', 'card', div('sub', 'card card__sub', div('in', 'card card__sub'))))}` });
-        const nest = { holders: ['deck', 'card'], outer: ['[data-contract-id="outer"]', '[data-contract-id="sub"]'] }, n = {}; for (const p of ['gap', 'padding-top', 'opacity']) n[p] = await whose(p, know, '.card > .card__sub', nest);
-        ok('a rule whose last compound is the component\'s own class is never the outer\'s for the part named before it; one ending in that part is', n.gap === null && n['padding-top'] === true && n.opacity === false, JSON.stringify(n)); }
-      // a real generated page: every component rule on a placed part is found in the sheet of the component that wrote it
-      const { siteFiles, drawnAll } = await import('./site.mjs');
-      const btn = { component: 'Btn', folder: 'btn', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' }, opacity: 0.5 }, label: { kind: 'text', parent: 'root', content: 'Go', order: 0 } } };
-      const page = { component: 'Page', folder: 'page', props: {}, variants: [], anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, go: { kind: 'instance', parent: 'root', component: 'Btn', order: 0, opacity: 0.9 } } };
-      const lib = { Btn: btn, Page: page }, files = siteFiles(lib, {}), sheets = sheetsOf(files['all.css'], drawnAll(lib, {})), real = sheetOwner(files['all.css'], sheets);
-      const { serveSite } = await import('./served.mjs'), site = await serveSite(files);
-      try {
-        await navigate(tab, site.url);
-        await tab.send('Runtime.evaluate', { awaitPromise: true, expression: `new Promise((d) => { const t = () => (window.ready ? d() : setTimeout(t, 10)); t(); }).then(() => { const r = window.R.page({}), at = document.getElementById('stage'); if (typeof r === 'string') at.innerHTML = r; else at.append(r); })` });
-        const { nodeId: doc } = (await tab.send('DOM.getDocument', { depth: 0 })).root, { nodeId } = await tab.send('DOM.querySelector', { nodeId: doc, selector: 'ds-btn' });
-        const rules = nodeId ? (await tab.send('CSS.getMatchedStylesForNode', { nodeId })).matchedCSSRules.map((x) => x.rule).filter((r) => r.origin === 'regular') : [];
-        const ids = new Set(rules.map((r) => r.styleSheetId)), owners = rules.map((r) => { const s = r.selectorList.selectors[0].range; return `${r.selectorList.text} ${real({ selector: r.selectorList.text, at: s && [s.startLine, s.startColumn] })}`; });
-        ok('the generated page serves every component\'s rules in one sheet, and each rule is found in its component\'s by its place there',
-          ids.size === 1 && owners.some((x) => x.endsWith(' btn')) && owners.some((x) => x.endsWith(' page')) && owners.every((x) => !/ds-page.* btn$/.test(x) && !/ null$/.test(x)) && owners.includes('*, ::before, ::after '), JSON.stringify([ids.size, owners]));
-      } finally { await site.close(); }
-    } finally { await browser.close(); }
-  }
-}
 // a field asked by several properties: one that cannot be told is unknown only where no other settles the field
-if (mine()) { const { anyWrites } = await import('./from-code.mjs'), ask = (writes, why) => async (say) => { if (why) say(why); return writes; };
+{ const { anyWrites } = await import('./from-code.mjs'), ask = (writes, why) => async (say) => { if (why) say(why); return writes; };
   const run = async (...asks) => { const said = []; return JSON.stringify([await anyWrites(asks, (w) => said.push(w)), said]); };
   const got = [await run(ask(false, 'a'), ask(true)), await run(ask(true), ask(false, 'a')), await run(ask(false, 'a'), ask(false), ask(false, 'b')), await run(ask(false), ask(false))].join(' ');
   ok('anyWrites: a property nobody can tell is said only where no later one settles the field', got === '[true,[]] [true,[]] [false,["a","b"]] [false,[]]', got); }
 // a second leg whose first reading was refused is refused for that, a finding about its component; one with none taken is
 // a wrong call
-if (mine()) { const { noFirstReading } = await import('./from-code.mjs');
+{ const { noFirstReading } = await import('./from-code.mjs');
   const refused = noFirstReading('badge', { self: { badge: { hash: 'x', failed: 'badge: text the faces do not draw, said at a length its entry cuts before the ki', refused: 'fonts' } } }), broke = noFirstReading('badge', { self: { badge: { failed: 'Error: no browser' } } }), none = noFirstReading('badge', {});
   ok('no first reading: a refusal of its own kind where the first was refused, said with why; a usage error where it broke or was never taken',
     refused.refusal === true && refused.kind === 'first-refused' && !refused.usage && /do not draw/.test(refused.message) && broke.usage === true && !broke.refusal && none.usage === true && !none.refusal, refused.message);
 }
-// a part placed in a parent whose stroke is a border (inside, in the layout): the sheet writes its insets from inside that
-// border (CSS 2.2 §10.1) less the border, so read back each far edge as the inset and the border, Figma's from the outer
-// edge; a border no whole px, which Chrome snaps, or no number: the edge as measured (report 90c0015b)
-if (mine()) {
-  const { farEdge, statedCentre } = await import('./from-code.mjs');
-  const sides = { color: 'x', width: [1, 2, 3, 1], sides: { top: 1, end: 2, bottom: 3, start: 1 }, inLayout: true };
-  // covers from-code: constraint-stretch
-  ok('a far inset written inside a parent\'s border reads as the inset and that side\'s border; in a parent drawing none, the inset',
-    farEdge(-2, sides, 'end') === 0 && farEdge(-3, sides, 'bottom') === 0 && farEdge(-1, { color: 'x', width: 1, inLayout: true }, 'end') === 0
-    && farEdge(4, { color: 'x', width: 1 }, 'end') === 4 && farEdge(4, null, 'bottom') === 4
-    && farEdge(0, { color: 'x', width: 1.5, inLayout: true }, 'end') === null && farEdge(null, sides, 'end') === null);
-  ok('a part centred between uneven borders reads as centred, as written and as Chrome serializes it',
-    statedCentre({ 'inset-inline-start': 'calc(round(50% + 0.09375rem, 1px) + 0.1875rem)', translate: '-50% 0' }, 'horizontal')
-    && statedCentre({ 'inset-inline-start': 'calc(0.1875rem + round(50% + 0.09375rem, 1px))', translate: '-50% 0' }, 'horizontal')
-    && statedCentre({ 'inset-inline-start': 'round(50% + 0.09375rem, 1px)', translate: '-50% 0' }, 'horizontal')
-    && !statedCentre({ 'inset-inline-start': 'round(50% + 10%, 1px)', translate: '-50% 0' }, 'horizontal'));
-  // in Chrome: the parts css.mjs writes, in a parent of uneven borders drawn at the design's width and at another, stand
-  // where Figma puts them, measured from the outer edge (a centred part off the outer box's rounded middle), and read back
-  const { declarations, borderBox } = await import('./css.mjs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to place parts in a bordered parent (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const P = { kind: 'container', width: 81, height: 40, border: sides };
-    const parts = { head: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
-      foot: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 32, end: 0, bottom: 0 }, constraints: { horizontal: 'stretch', vertical: 'max' } },
-      dot: { kind: 'graphic', width: 10, height: 10, position: 'absolute', absolute: { x: 40, y: 15, end: 31, bottom: 15 }, constraints: { horizontal: 'center', vertical: 'center' } } };
-    const names = { token: (t) => `var(--${t})`, textStyle: () => [] };
-    const style = (d) => d.map(([p, v]) => `${p}:${v}`).join(';');
-    const html = [81, 100].map((w) => `<div id="p${w}" style="position:relative;box-sizing:border-box;width:${w}px;height:40px;border-style:solid;border-width:1px 2px 3px 1px">${Object.entries(parts).map(([id, e]) => `<div id="${id}${w}" style="${style(declarations(e, { box: { width: 81, height: 40, border: borderBox(P) } }, names).decls)}"></div>`).join('')}</div>`).join('');
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://border.test/', { html: `<!doctype html><body style="margin:0">${html}` });
-      const got = await call(tab, () => Object.fromEntries([81, 100].flatMap((w) => ['head', 'foot', 'dot'].map((id) => { const p = document.getElementById(`p${w}`).getBoundingClientRect(), r = document.getElementById(`${id}${w}`).getBoundingClientRect(), s = document.getElementById(`${id}${w}`).style;
-        return [`${id}${w}`, { x: r.left - p.left, y: r.top - p.top, end: p.right - r.right, bottom: p.bottom - r.bottom, near: s.getPropertyValue('inset-inline-start'), translate: s.translate }]; }))));
-      // (Figma moves a centred part keeping its centre off the frame's half rounded: its centre 4 past the half at 81, 40 + 5 - round(40.5); at 100, round(50) + 4 - 5 = 49)
-      ok('in Chrome, parts written in a parent of uneven borders stand where Figma puts them from its outer edge, at the design\'s width and another',
-        [81, 100].every((w) => got[`head${w}`].x === 0 && got[`head${w}`].y === 0 && got[`head${w}`].end === 0 && got[`foot${w}`].bottom === 0 && got[`foot${w}`].x === 0)
-        && got.dot81.x === 40 && got.dot100.x === 49 && got.dot81.y === 15 && got.dot100.y === 15
-        && statedCentre({ 'inset-inline-start': got.dot100.near, translate: got.dot100.translate }, 'horizontal'), JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-// right to left (report 511854bd): the insets are logical, so the parent's start and end borders are written logically too
-// (css.mjs, border-inline-start and -end) and each inset takes off the border on its own side, whichever that is; left to
-// right the sheet's borders compute as before, so markup written by hand under it is drawn the same. A gradient stroke the
-// sheet says unread draws no border, so nothing is taken off (report 6bf3810f). Read back by the box's direction: borderSides
-if (mine()) {
-  const { borderSides, farEdge } = await import('./from-code.mjs');
-  const { declarations, borderBox } = await import('./css.mjs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  ok('a border read right to left takes the right as its start and the left as its end; left to right as they are; one width where all four are one',
-    JSON.stringify(borderSides([1, 2, 3, 4], true)) === JSON.stringify({ width: [1, 4, 3, 2], sides: { top: 1, end: 4, bottom: 3, start: 2 } })
-    && JSON.stringify(borderSides([1, 2, 3, 4])) === JSON.stringify({ width: [1, 2, 3, 4], sides: { top: 1, end: 2, bottom: 3, start: 4 } })
-    && JSON.stringify(borderSides([2, 2, 2, 2], true)) === JSON.stringify({ width: 2 })
-    && farEdge(-1, { inLayout: true, ...borderSides([0, 1, 0, 3], true) }, 'end') === 2);
-  // (the walk runs in the page, so borderSides goes in as source, as paddingOf does; and the width tokens ask each side
-  // by the box's direction: right to left, Figma's end is the left)
-  const src = sourceOf('from-code.mjs');
-  ok('the page\'s walk is handed borderSides and reads a border with it; each width\'s token is asked of its side by direction',
-    src.includes('[paddingOf, borderSides] = new Function(`return ${paddingSrc}`)()') && src.includes('`[${paddingOf.toString()}, ${borderSides.toString()}]`')
-    && /e\.border = \{ color, \.\.\.borderSides\(bw, s\.direction === 'rtl'\)/.test(src) && src.includes("(boxRtl ? ['top', 'left', 'bottom', 'right'] : ['top', 'right', 'bottom', 'left'])[i]")
-    && /if \(s\.direction === 'rtl'\) e\.rtl = true;/.test(src));
-  const { INLINE_SIGNS } = await import('./rules.mjs');
-  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to place parts in a right-to-left bordered parent (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const names = { token: (t) => `var(--${t})`, textStyle: () => [] };
-    const style = (d) => d.map(([p, v]) => `${p}:${v}`).join(';');
-    const grad = { type: 'GRADIENT_LINEAR', angle: 90, transform: [[1, 0, 0], [0, 1, 0]], stops: [{ position: 0, color: 'rgb(255 0 0)' }, { position: 1, color: 'rgb(0 0 255)' }] };
-    // Figma's start 1, end 4: a parent and a rounded one whose gradient stroke the sheet does not draw
-    const parents = { uneven: { kind: 'container', width: 81, height: 40, border: { color: 'rgb(0 0 0)', width: [1, 4, 3, 1], sides: { top: 1, end: 4, bottom: 3, start: 1 }, inLayout: true } },
-      graded: { kind: 'container', width: 81, height: 40, radius: 4, border: { color: grad, width: 2, inLayout: true } } };
-    const parts = { head: { kind: 'container', height: 8, position: 'absolute', absolute: { x: 0, y: 0, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } },
-      pin: { kind: 'container', width: 10, height: 8, position: 'absolute', absolute: { x: 5, y: 10 }, constraints: { horizontal: 'min', vertical: 'min' } },
-      tail: { kind: 'container', width: 10, height: 8, position: 'absolute', absolute: { x: 60, y: 20, end: 11 }, constraints: { horizontal: 'max', vertical: 'min' } },
-      dot: { kind: 'graphic', width: 10, height: 10, position: 'absolute', absolute: { x: 40, y: 15, end: 31, bottom: 15 }, constraints: { horizontal: 'center', vertical: 'center' } } };
-    const box = (P, dir, key) => `<div id="${key}" dir="${dir}" style="position:relative;box-sizing:border-box;width:81px;height:40px;${style(declarations(P, { anchors: true, holds: true }, names).decls)}">${Object.entries(parts).map(([id, e]) => `<div id="${key}-${id}" style="${style(declarations(e, { box: { width: 81, height: 40, border: borderBox(P) } }, names).decls)}"></div>`).join('')}</div>`;
-    const html = [['uneven', 'rtl'], ['uneven', 'ltr'], ['graded', 'rtl'], ['graded', 'ltr']].map(([k, d]) => box(parents[k], d, `${k}-${d}`)).join('')
-      // (markup written by hand: its own border-left and border-right, left to right, as the sheet's computed before)
-      + `<div id="hand" style="box-sizing:border-box;width:81px;border-style:solid;border-width:1px 4px 3px 1px"></div>`;
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      // (the inline axis's sign, as the component's sheet sets it where it centres a layer across: to-code sheetOf)
-      await navigate(tab, 'http://border-rtl.test/', { html: `<!doctype html><style>${INLINE_SIGNS}</style><body style="margin:0">${html}` });
-      const got = await call(tab, () => Object.fromEntries([...document.querySelectorAll('[id]')].filter((n) => n.id.split('-').length === 3).map((n) => { const p = n.parentElement.getBoundingClientRect(), r = n.getBoundingClientRect(), rtl = n.parentElement.dir === 'rtl';
-        // (Figma's x from the start edge, its end from the end edge: right to left, mirrored)
-        return [n.id, { x: rtl ? p.right - r.right : r.left - p.left, end: rtl ? r.left - p.left : p.right - r.right, y: r.top - p.top }]; }).concat(['uneven-ltr', 'hand'].map((id) => { const s = getComputedStyle(document.getElementById(id)); return [id, [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' ')]; }))));
-      const at = (k, x, end) => got[k].x === x && (end == null || got[k].end === end);
-      // (the dot's centre 4 past the frame's rounded middle, 40 + 5 - round(40.5), from the start edge either way: right to
-      // left its shift back follows the direction's sign the base sets, report a2920d15)
-      ok('in Chrome, right to left, parts in a parent of uneven start and end borders stand where Figma puts them from the start and end edges: each inset takes off its own side\'s border',
-        ['rtl', 'ltr'].every((d) => at(`uneven-${d}-head`, 0, 0) && at(`uneven-${d}-pin`, 5) && got[`uneven-${d}-tail`].end === 11 && at(`uneven-${d}-dot`, 40, 31)), JSON.stringify(got));
-      ok('…left to right, the sheet\'s border computes as markup written with border-left and border-right does', got['uneven-ltr'] === got.hand && got.hand === '1px 4px 3px 1px', JSON.stringify([got['uneven-ltr'], got.hand]));
-      ok('…and in a parent whose gradient stroke the sheet does not draw (round corners), nothing is taken off: its parts stand at Figma\'s places',
-        ['rtl', 'ltr'].every((d) => at(`graded-${d}-head`, 0, 0) && at(`graded-${d}-pin`, 5) && got[`graded-${d}-tail`].end === 11 && at(`graded-${d}-dot`, 40, 31)), JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-if (mine()) { // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
+{ // a part code centres reads back both edges as measured, as derive.cjs writes a centred part's: (x - end) / 2 its centre's offset
   const { centredEdges } = await import('./from-code.mjs');
   const at = centredEdges({ x: 8.3, y: 9.75 }, { horizontal: 'center', vertical: 'center' }, { x: 8.3, y: 9.75, end: 7.7, bottom: 10.25 });
   // (a text laid out at Figma's whole px says both edges: one kept from another measure would put it off the middle)
@@ -3252,7 +2635,7 @@ if (mine()) { // a part code centres reads back both edges as measured, as deriv
 }
 // the reading reads every combination of five props or more the design draws, as the round trip compares them all: a library's
 // square extra-small icon button needs five props off default, and was only predicted from the layers, wrongly
-if (mine()) { const { combinationsToRead } = await import('./from-code.mjs');
+{ const { combinationsToRead } = await import('./from-code.mjs');
   const keys = ['a', 'b', 'c', 'd', 'e', 'f'], vals = () => [true];
   const all = combinationsToRead(keys, vals, () => true), none = combinationsToRead(keys, vals, () => false), code = combinationsToRead(keys, vals);
   const sizes = (l) => l.map((x) => x.length).sort().join();
@@ -3262,7 +2645,7 @@ if (mine()) { const { combinationsToRead } = await import('./from-code.mjs');
 // every combination of five props or more the design draws is read, none predicted: the round trip counts a predicted
 // one as not the same (eval.mjs isSame), and one whose props build no layer together was still a guess (a library's
 // checkbox left 1,360 unread)
-if (mine()) { const { readCombinations } = await import('./from-code.mjs');
+{ const { readCombinations } = await import('./from-code.mjs');
   const L = (s) => s.split('').map((k) => [k, true]);
   const seen = [];
   const got = await readCombinations([L('cdefg'), L('abdef'), L('abde'), L('abcde')], async (l) => ({ got: l }), (l) => { seen.push(l.map(([x]) => x).join('')); });
@@ -3270,7 +2653,7 @@ if (mine()) { const { readCombinations } = await import('./from-code.mjs');
     seen.join() === 'abde,cdefg,abdef,abcde' && got.read === 4 && got.skipped === undefined); }
 // reads on several tabs at once (S0b F5b): each read's effects on the run are kept apart and taken in the items' order,
 // so the notes, ties and assists a run holds are what reading them one by one left, whichever read ended first
-if (mine()) { const { readInOrder, readCombinations, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
+{ const { readInOrder, readCombinations, scratchOf, assistsOf: assists } = await import('./from-code.mjs');
   const run = () => ({ L: null, notes: [], ties: [], A: assists(), declared: new Set(), layered: new Set(), ownIcon: new Set(), a11y: new Map(), undrawn: new Set(), remPx: null });
   // what a read does: a note it says once (guarded by includes), one it says every time, a tie, an assist, a declared, a tree for its combination
   const effects = (C, i) => {
@@ -3315,7 +2698,7 @@ if (mine()) { const { readInOrder, readCombinations, scratchOf, assistsOf: assis
   // the same through readCombinations on several lanes
   const sc = []; await readCombinations([[1, 2, 3], [1], [1, 2], [2]], async (l, lane) => ({ got: l.length }), (l, got) => sc.push(`${l.length}:${got}`), [1, 2]);
   ok('readCombinations on several lanes applies fewest props first, each with its own read', sc.join() === '1:1,1:1,2:2,3:3'); }
-if (mine()) { // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
+{ // an instance the design keeps whole, its glyph's place and constraints unstated as derive keeps none inside an instance
   // (a library's Status notification in a slider's error state), is kept whole by the reading: the reading's cut drops that
   // glyph as its component's, so it is one that cut drops something from; one the design keeps a different glyph in is not
   const { wholeHosts } = createRequire(import.meta.url)('./derive.cjs');
@@ -3328,7 +2711,7 @@ if (mine()) { // an instance the design keeps whole, its glyph's place and const
     wholeHosts(design('C/w'), mains).has('i') && !wholeHosts(design('C/x'), mains).has('i') && !wholeHosts(null, mains).size);
   ok('roundTrip fills by the same instances kept whole as the reading keeps (one source)', viaRoundTrip(design('C/w'), mains).has('i'));
 }
-if (mine()) { // the layers a design states a colour for: a background in its base or a variant's add, or a variant's set of one
+{ // the layers a design states a colour for: a background in its base or a variant's add, or a variant's set of one
   const { colouredIn } = await import('./from-code.mjs');
   const c = colouredIn({ anatomy: { a: { background: 'C/1' }, b: {} }, variants: [{ when: {}, add: { c: { background: 'C/2' } }, set: { 'd.background': 'C/3', 'e.background': null, 'b.radius': 4 } }] });
   ok('a design\'s coloured layers: base, add and set, never a set to none', [...c].sort().join() === 'a,c,d' && !colouredIn(null).size);
@@ -3336,7 +2719,7 @@ if (mine()) { // the layers a design states a colour for: a background in its ba
 // the reading's set of parts whose background lays a layer over the colour (`layered`) is one name in the reading: a
 // second declared later in the same scope (the five-prop pruning's combination keys) threw before its line wherever a
 // render lost a layer (a library's horizontal card and mobile gallery, log14) and was asked in place of the first
-if (mine()) {
+{
   // a placed component drawing no stroke where its component's root has one reads back as the stroke cleared, `none`
   // (rules.mjs CLEARED, as to-code writes it); one whose component draws none, or one drawing a stroke, reads nothing
   const B = { component: 'Box', props: {}, anatomy: { root: { kind: 'container', border: { color: 'Line/strong', width: 1 } } }, variants: [] };
@@ -3389,7 +2772,7 @@ if (mine()) {
     ok('a layer inside a placed component painted clear where its component\'s part has a fill reads as the fill cleared; nothing else does, and the mark is gone',
       r['it/bg'].background === 'none' && r['it/bare'].background === undefined && r['it/own'].background === 'Field/x' && r.lone.background === undefined && !Object.values(r).some((x) => 'fillless' in x)); }
 }
-if (mine()) {
+{
   // a placed component computing no clip where its component's root clips reads back as the clip stopped, `visible`
   // (rules.mjs UNCLIPPED, as css.mjs writes it); one whose component does not clip, or one that clips, reads nothing of it
   const C = { component: 'Card', props: {}, anatomy: { root: { kind: 'container', overflow: 'hidden' } }, variants: [] };
@@ -3400,7 +2783,7 @@ if (mine()) {
     a.c.overflow === 'visible' && a.p.overflow === undefined && a.h.overflow === 'hidden' && !Object.values(a).some((x) => 'clipless' in x)
     && src.includes("if (cs.overflow === 'visible' && drawsPast(bx, getComputedStyle, clipsOverflow)) ie.clipless = true;"));
 }
-if (mine()) {
+{
   // a placed component computing no blend where its component's root blends reads back as the blend set back, `none`
   // (rules.mjs CLEARED): `normal` is Figma's NORMAL, a group its children blend within (isolatedBlend); one whose component does not blend, or is
   // only such a group, which computes the same mode set back or not, reads nothing of it, and a blend already read stays
@@ -3421,7 +2804,7 @@ if (mine()) {
     own.g.blend === undefined && holder.g.blend === 'normal' && unknown.g.blend === 'normal', JSON.stringify([own.g, holder.g, unknown.g]));
   ok('a contract read from code alone keeps the group blend its sheet states', own.root.blend === 'normal' && unknown.root.blend === 'normal');
 }
-if (mine()) {
+{
   // a placed component computing opacity 1 where its component's root is dimmed reads back as set back, 1, as to-code
   // writes the contract's; and a layer inside a placed component read at 1 where that component's part is dimmed (code
   // records every opacity below 1, so none read is 1 drawn), as derive says either of Figma's reading
@@ -3439,7 +2822,7 @@ if (mine()) {
   ok('…and a layer inside it read at 1 where its component\'s part is dimmed says 1; one read dimmed as its part is left to it',
     read({ background: 'Dot/off' })['it/dot'].opacity === 1 && !('it/dot' in read({ background: 'Dot/on', opacity: 0.38 })));
 }
-if (mine()) {
+{
   // a placed component computing four square corners where its component's root rounds them reads back as squared off,
   // radius 0, as derive's cleared() says Figma's and css.mjs writes it (border-radius: 0); one whose component rounds
   // none, or that rounds its own, reads nothing of it (a slider's track placed square inside its rounded holder)
@@ -3454,7 +2837,7 @@ if (mine()) {
   // (a project's own sheet may square a root the design rounds: no override by the placement, so only the self leg's page)
   ok('…on the toolkit\'s own page only: a project\'s reading takes no squared corner as an override', project.c.radius === undefined && !('squared' in project.c));
 }
-if (mine()) {
+{
   // a control a disabled host places, passed `disabled` in code and drawn with no dim of its own (the host's one dim,
   // code-standard rule 62), is the enabled control the design places there: no Disabled state, no opacity set back to 1.
   // Each other case keeps its disabled state (and its rows): one under a host that does not dim, or dims only deeper, or
@@ -3482,7 +2865,7 @@ if (mine()) {
   // covers from-code: state-disabled
   ok(`…any other keeps its disabled state: under no dim, a deeper one, a hover's, one between; dimmed again or inside; more than the dim, a 100% token; not placed enabled, a host the design does not dim${wrong.length ? ` (flipped: ${wrong})` : ''}`, !wrong.length);
 }
-if (mine()) {
+{
   // a reading of a page whose Box, placed in a Holder that stops its clip, clips again: said hidden, as derive says it of a
   // drawing; unsaid, it would read as the Holder's visible. One still unclipped is the Holder's own
   const { colourKept } = await import('./from-code.mjs');
@@ -3494,7 +2877,7 @@ if (mine()) {
   ok('a reading of a Box its holder stops clipping, clipping again, says hidden; one still unclipped is left to the holder',
     read({ overflow: 'hidden' })['holder/box'].overflow === 'hidden' && !('holder/box' in read({ overflow: 'visible' })));
 }
-if (mine()) {
+{
   // an icon from outside the library (asWalked) whose clip the holder's derive folded in (clipFolded): unsaid there, it
   // clips as its own component's root does, never a clip the holder stops. A page drawing it clipped reads no override;
   // one the holder leaves unclipped (no clipFolded) still says hidden (2026-12-17: a library's toggletip icon, its
@@ -3515,16 +2898,16 @@ if (mine()) {
   const open = swappedRead({ ...I, component: 'Other', anatomy: { ...I.anatomy, root: { kind: 'container' } } }), shut = swappedRead({ ...I, component: 'Other' });
   ok('a reading of a folded icon its holder swaps for another component, drawn clipped, says hidden where that one does not clip, nothing where it does', (open['tip/info'] || {}).overflow === 'hidden' && (shut['tip/info'] || {}).overflow === undefined, JSON.stringify([open, shut]));
 }
-if (mine()) { const src = sourceOf('from-code.mjs');
+{ const src = sourceOf('from-code.mjs');
   ok('the reading declares its layered set once', (src.match(/\b(const|let|var)\s+layered\b/g) || []).length === 1); }
 // the self page (site.mjs selfSiteFiles, from-code's render): what it serves and when it loads again
-if (mine()) { const { pageReusable } = await import('./from-code.mjs');
+{ const { pageReusable } = await import('./from-code.mjs');
   const at = (w, count) => { globalThis.window = w; globalThis.document = { body: { childElementCount: count } }; try { return pageReusable(); } finally { delete globalThis.window; delete globalThis.document; } };
   ok('the self page takes the next render after a forced pointer state without loading again (each reload cost about 1.5 s), and loads again where a read left anything outside its stage or it is not ready',
     at({ ready: true, bodyAt: 1, forced: true }, 1) && !at({ ready: true, bodyAt: 1 }, 2) && !at({ bodyAt: 1 }, 1)); }
 // the read cache keeps a self render by what reaches the page (selfPlan, planLabel), never by the combination asked: a
 // contract change that alters the args or the states forced, at the same combination, misses
-if (mine()) { const { selfPlan, planLabel } = await import('./from-code.mjs');
+{ const { selfPlan, planLabel } = await import('./from-code.mjs');
   const c = { props: { label: { type: 'string', default: 'Save' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover', 'loading'], default: 'rest', pointer: ['hover'] } } };
   const own = (d) => [{ name: 'label', key: 'label', type: 'string', default: d }];
   const pseudoOf = { hover: { on: '.x', pseudo: 'hover' } };
@@ -3569,7 +2952,7 @@ if (mine()) { const { selfPlan, planLabel } = await import('./from-code.mjs');
 // the node code the self reading's page key holds beside read-cache's pageCode (selfPageCode): a function the page's answers
 // depend on and the key leaves out is a stale answer kept as current (report 23c3d2bb: isSlotMark decides which text the
 // faces check passes over, and a change to it kept every reading's faces answer)
-if (mine()) { const { selfPageCode, isSlotMark, markStandIns } = await import('./from-code.mjs');
+{ const { selfPageCode, isSlotMark, markStandIns } = await import('./from-code.mjs');
   const parts = { draw: async function draw() { return 1; }, live: async function live() { return 2; }, faces: { css: '', files: { 'fonts/a.woff2': Buffer.from([1, 2, 3]) } }, name: 'n', tier: 'Light', container: '#stage' };
   const code = selfPageCode(parts);
   ok('the self page key holds what draws a render and launches the page, and the reader\'s own-text test the faces check is given (isSlotMark)', code.includes(markStandIns.toString()) && code.includes(parts.draw.toString()) && code.includes(parts.live.toString()) && code.includes(isSlotMark.toString()));
@@ -3590,7 +2973,7 @@ if (mine()) { const { selfPageCode, isSlotMark, markStandIns } = await import('.
   ok('the host-root note loops over the served components alone (partsOf answered), never every one placed', /for \(const \[slug, ps\] of partsBySlug\) \{ if \(!ps\) continue; const h = hostIn\(ps\.root/.test(text) && !/for \(const slug of Object\.keys\(others\)\) \{ const ps = partsBySlug\.get\(slug\)/.test(text));
 }
 // a reading's stored seconds rewritten only when far off (from-code writes a file otherwise the same as it was)
-if (mine()) { const { secondsStale } = await import('./from-code.mjs');
+{ const { secondsStale } = await import('./from-code.mjs');
   ok('secondsStale: none stored, or off by more than 5 s and by more than half, is stale; jitter is not', secondsStale(undefined, 3) && secondsStale(null, 3) && secondsStale(118, 2) && secondsStale(2, 118) && !secondsStale(4, 1) && !secondsStale(100, 90) && !secondsStale(20, 12) && secondsStale(30, 12));
   // (a run every answer of which the read cache kept times no reading: 4–22 s warm against 114–918 s cold, written over the
   // cold one, ordered eval's next cache-missing queue by warm times and flipped the files as the cache did)
@@ -3598,7 +2981,7 @@ if (mine()) { const { secondsStale } = await import('./from-code.mjs');
   const text = sourceOf('from-code.mjs');
   ok('from-code writes a reading\'s seconds only from a run that went to Chrome (no read cache, or it launched one); a fully cached run keeps the stored ones', /const cold = !L\.cache \|\| L\.cache\.stats\.launched;/.test(text) && /writeReport\(out, cold \|\| typeof was !== 'number' \? report : \{ \.\.\.report, seconds: was \}, secondsStale\(was, report\.seconds, cold\)/.test(text));
 }
-if (mine()) { const { customProperties, reachedTokens } = await import('./site.mjs');
+{ const { customProperties, reachedTokens } = await import('./site.mjs');
   // several on a line, a string holding `;`, a comment holding `}` and a var(), brackets holding `;`, the last with no `;`
   const css = ':root { --a: 1px; --s: "x;y"; /* } var(--gone) */ --f: fn(a;b) ; color: red; --last: var(--a) }\n@media screen { [data-t="d"] { --a: 2px;--b:var( --c , var(--d));} }';
   const got = customProperties(css).map((d) => `${d.name}=${d.value}`);
@@ -3613,110 +2996,11 @@ if (mine()) { const { customProperties, reachedTokens } = await import('./site.m
   ok('a token the sheet itself names outside a custom property (`font: var(--t)`) is kept, as is one a var() names past ASCII',
     JSON.stringify(customProperties(reachedTokens(odd, 'var(--é)')).map((d) => d.name)) === JSON.stringify(['--é', '--t']));
   ok('a sheet reaching nothing keeps no token, and one reaching all keeps the sheet as it was', customProperties(reachedTokens(css, '')).length === 0 && reachedTokens(css, 'var(--s) var(--f) var(--last) var(--b) var(--c) var(--d)') === css); }
-if (mine()) { const fs = await import('node:fs'), path = await import('node:path');
-  const { selfSiteFiles, siteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  // (a browser's spare connection, opened and never asked anything: Node 22 waits on it forever, and CI timed out at 30 min)
-  { const site = await serveSite({}), net = await import('node:net'), spare = net.connect(+new URL(site.url).port, '127.0.0.1').on('error', () => {});
-    await new Promise((r) => spare.on('connect', r)); await new Promise((r) => setTimeout(r, 100));
-    const shut = await Promise.race([site.close().then(() => true), new Promise((r) => setTimeout(r, 3000, false))]);
-    spare.destroy();
-    ok('the self page\'s server closes with a connection still open that sent no request', shut); }
-  const { cssName: nameOf } = await import('../tokens/names.mjs');
-  const SAMPLE = new URL('../contract-editor/sample/', import.meta.url).pathname, DIR = path.join(SAMPLE, 'components');
-  const library = Object.fromEntries(fs.readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map(({ name: f }) => { const c = JSON.parse(fs.readFileSync(path.join(DIR, f, 'contract.json'), 'utf8')); return [c.component, { ...c, folder: f }]; }));
-  const files = selfSiteFiles(library, 'contact-card', { tokensCss: ':root { --x: 1px }' });
-  ok('the self page serves the component and the components it places, and no other', Object.keys(files).filter((f) => f.startsWith('components/') && f !== 'components/dom.js').sort().join() === 'components/avatar/avatar.js,components/contact-card/contact-card.js' && !/ds-button/.test(files['all.css']));
-  // the sample's tokens, every one set through an alias of its own (a var() chain), several declarations on each line, with
-  // tokens nothing reads: the reading must be the same on the whole page and on the cut one
-  const tokens = JSON.parse(fs.readFileSync(path.join(SAMPLE, 'tokens.json'), 'utf8'));
-  const vars = [];
-  for (const col of Object.values(tokens.collections)) for (const [name, v] of Object.entries(col.values[col.modes[0]])) { const c = nameOf('', name); vars.push(`${c}: var(${c}-raw);`, `${c}-raw: ${typeof v === 'number' ? (/opacity/i.test(name) ? v : `${v}px`) : v};`, `${c}-unread: var(${c}-raw);`); }
-  for (const t of tokens.textStyles) { const b = nameOf('', t.name); vars.push(`${b}-font-family: ${t.family};`, `${b}-font-size: ${t.size}px;`, `${b}-font-weight: ${t.weight};`, `${b}-line-height: ${t.lineHeight}px;`, `${b}-letter-spacing: ${t.letterSpacing}px;`); }
-  const lines = []; for (let i = 0; i < vars.length; i += 4) lines.push(vars.slice(i, i + 4).join(' '));
-  // (and a rule on an ancestor's pointer state, so a forced state that outlived its render would show in the next)
-  const tokensCss = `:root {\n${lines.join('\n')}\n}\n#stage:hover section * { color: rgb(1, 2, 3) }`;
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState, releaseStates } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read the self page in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const { authoredVars, authoredValue, authoredSelector, layerVars } = await import('../parity/external.mjs');
-    const { propsOf } = await import('./to-markup.mjs');
-    const browser = await launch({});
-    // what a reading takes of each element: its computed style whole (but the custom properties, which the cut page sets
-    // fewer of and no reading enumerates), and for every property its authored value, the custom properties it was
-    // written with, its rule's selector and its ::after's, from Chrome's matched styles
-    const readNow = async (tab) => {
-      const count = await call(tab, () => document.querySelectorAll('#stage *').length);
-      const out = [];
-      for (let i = 0; i < count; i++) {
-        const props = await call(tab, (k) => { document.querySelectorAll('[data-r]').forEach((x) => x.removeAttribute('data-r')); const el = document.querySelectorAll('#stage *')[k]; el.setAttribute('data-r', ''); const s = getComputedStyle(el); return [...s].filter((p) => !p.startsWith('--')).map((p) => [p, s.getPropertyValue(p)]); }, i);
-        const styles = new Map(), authored = [];
-        for (const [p] of props) authored.push(await authoredValue(tab, '[data-r]', p, styles), await authoredVars(tab, '[data-r]', p, styles), await authoredSelector(tab, '[data-r]', p, styles));
-        authored.push(await authoredVars(tab, '[data-r]', 'outline::after', styles), await layerVars(tab, '[data-r]', 'box-shadow', styles));
-        out.push([props, authored]);
-      }
-      return JSON.stringify(out);
-    };
-    const render = (tab, folder, args) => call(tab, ([f, a]) => { const s = document.createElement('section'); s.append(window.R[f](a)); document.getElementById('stage').replaceChildren(s); return document.fonts.ready.then(() => true); }, [folder, args]);
-    const open = async (served) => { const site = await serveSite(served), tab = await attach(await newPage(browser.endpoint)); await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 }); return { tab, close: async () => { tab.close(); await site.close(); } }; };
-    // each component at its defaults and at every other value of each of its props, one at a time
-    const rendersOf = (c) => [{}, ...propsOf(c, library).flatMap((x) => (x.type === 'enum' ? (x.values || []).filter((v) => v !== x.default).map((v) => ({ [x.name]: v })) : x.type === 'boolean' ? [{ [x.name]: !x.default }] : []))];
-    try {
-      // a placed select as the walker meets it, its layers found as a reading finds them (the writer's selectors by id): its
-      // caret first; then a nested copy's layers; then its own, another swap's among them, its two texts under one stored path
-      { const { glyphsDrawn, glyphSwaps, ownLayer, partsById, swappedLayers } = await import('./from-code.mjs');
-        const pick = { contract: 1, component: 'Pick', folder: 'pick', props: { o: { type: 'instance', figma: 'Options', swaps: ['late', 'early', 'shared'] }, b: { type: 'instance', figma: 'Badge', swaps: ['shared'] } },
-          anatomy: { root: { kind: 'container' }, value: { kind: 'text', parent: 'root', name: 'Value' }, valueTyped: { kind: 'text', parent: 'root', name: 'Value' },
-            shared: { kind: 'instance', parent: 'root', swappedBy: 'b' }, early: { kind: 'instance', parent: 'root', swappedBy: 'o' }, late: { kind: 'instance', parent: 'root', swappedBy: 'o' } }, variants: [] };
-        const { selfMapping } = await import('./site.mjs'), stored = selfMapping(pick, { library: { ...library, Pick: pick } });
-        const parts = partsById(() => stored, '#stage'), sels = swappedLayers(pick, { partsOf: () => null, swapPartsOf: always(parts) }, 'pick');
-        ok('a placed component\'s swapped layers are found by id where two parts share a stored path, and none for a contract that cannot be drawn', Object.keys(stored.layers).filter((k) => /Value/.test(k)).length === 1 && parts.value !== parts.valueTyped && ['late', 'early', 'shared'].every((l) => sels[l]) && partsById(() => selfMapping(null, { library }), '#stage') === null);
-        ok('a governed reading, which has no writer\'s ids, takes no swapped layers: the first glyph drawn stands there',
-          Object.keys(swappedLayers(pick, { partsOf: () => parts }, 'pick')).length === 0);
-        const p = await open(selfSiteFiles(library, 'contact-card', { tokensCss }));
-        try {
-          const got = await call(p.tab, ([drawnSrc, ownSrc, sels]) => {
-            const el = (id, icon) => { const m = sels[id].match(/\[data-part="?([^"\]]+)"?\]/g).pop(); return `<i ${m.slice(1, -1)} data-icon="${icon}">${icon === 'Home' ? '<svg data-own-icon></svg>' : ''}</i>`; };
-            document.getElementById('stage').innerHTML = `<ds-pick><i data-icon="Caret"></i><i><ds-pick>${el('late', 'Dot')}</ds-pick></i>${el('shared', 'Flag')}${el('early', 'Home')}${el('late', 'Away')}</ds-pick>`;
-            return new Function(`return ${drawnSrc}`)()(document.querySelector('ds-pick'), { ...sels, absent: '#stage ds-pick > [data-part="none"]' }, null, (n) => n.localName === 'ds-pick', new Function(`return ${ownSrc}`)());
-          }, [glyphsDrawn.toString(), ownLayer.toString(), sels]);
-          ok('a swap takes the first glyph drawn in the layers it drives: no nested copy\'s, no other swap\'s, not the caret; a layer not found says nothing',
-            JSON.stringify(glyphSwaps(pick, {}, got.glyphs, got.layerGlyphs, (n) => n)) === '[["Options","Home"],["Badge","Flag"]]' && got.layerGlyphs.map(([l]) => l).join() === 'shared,early,late');
-        } finally { await p.close(); } }
-      const differ = [], bled = [];
-      let cut = 0, whole = 0, renders = 0;
-      for (const c of Object.values(library)) {
-        const self = selfSiteFiles(library, c.folder, { tokensCss }), all = siteFiles(library, { tokensCss });
-        cut += self['all.css'].length; whole += all['all.css'].length;
-        const a = await open(self), b = await open(all);
-        try {
-          for (const args of rendersOf(c)) {
-            renders++;
-            await render(a.tab, c.folder, args); await render(b.tab, c.folder, args);
-            if ((await readNow(a.tab)) !== (await readNow(b.tab))) differ.push(`${c.folder} ${JSON.stringify(args)}`);
-          }
-          // a render after one that forced hover and focus on the root and every ancestor, let go as from-code's render
-          // lets it go (shared/cdp.mjs releaseStates) with no reload, reads as the same render on a page just loaded
-          await render(a.tab, c.folder, {});
-          await forceState(a.tab, [{ selector: '#stage section > *', pseudo: 'hover' }, { selector: '#stage section > *', pseudo: 'focus-visible' }]);
-          await releaseStates(a.tab);
-          const last = rendersOf(c).at(-1);
-          await render(a.tab, c.folder, last);
-          const fresh = await open(self);
-          try { await render(fresh.tab, c.folder, last); if ((await readNow(a.tab)) !== (await readNow(fresh.tab))) bled.push(c.folder); } finally { await fresh.close(); }
-        } finally { await a.close(); await b.close(); }
-      }
-      if (differ.length) console.error('differ:', differ.join('; '));
-      ok(`every sample component reads the same on the cut self page as on the whole library's (cache off), at its defaults and every other value of each prop (${renders} renders), aliased tokens several to a line; ${Math.round(100 * cut / whole)}% of the sheet served`, differ.length === 0 && renders > Object.keys(library).length && cut < whole / 2);
-      ok('a render after one that forced hover and focus, let go with no reload, reads as the same render on a page just loaded', bled.length === 0);
-      if (bled.length) console.error('bled:', bled.join());
-    } finally { await browser.close(); }
-  }
-}
 
 // 2026-11-22: a same component stays same, and the reading says what code draws: a text in its style says the style
 // alone, one in none its spacing, case and decoration, whatever a design says of that layer (held to the design, the
 // reading lost what code drew)
-if (mine()) { const t = { size: 12, lineHeight: 16, weight: 'regular', italic: false, family: 'Inter', own: { 'letter-spacing': '1px', 'text-transform': 'uppercase', 'font-variant-caps': 'normal', 'text-decoration-line': 'underline' } };
+{ const t = { size: 12, lineHeight: 16, weight: 'regular', italic: false, family: 'Inter', own: { 'letter-spacing': '1px', 'text-transform': 'uppercase', 'font-variant-caps': 'normal', 'text-decoration-line': 'underline' } };
   const at = (...o) => Object.keys(typedText(t, ...o).fields).join();
   // covers from-code: text-style
   ok('a text drawn in its style stays that style alone; one in none says the spacing, case and decoration code draws, a styled design\'s too',
@@ -3724,1001 +3008,16 @@ if (mine()) { const t = { size: 12, lineHeight: 16, weight: 'regular', italic: f
     && at({ design: { w: { kind: 'text', typography: 'Body/sm' } }, id: 'w' }) === 'typography,letterSpacing,textCase,textDecoration');
 }
 
-// 2026-11-28: a pointer state that sets a part's mode and changes its words, on a real page: the sheet re-declares the
-// mode's tokens under :active over the attribute's (the tokens layered first), the span of words the state draws
-// shows and the rest's hides, and the reader works out both back from what the page computes
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { wordsAsDrawn, wordNodes, stateModesSource } = await import('./from-code.mjs');
-  const { createRequire } = await import('node:module');
-  const sheet = createRequire(import.meta.url)('../tokens/sheet.cjs');
-  const tokensCss = ':root {\n  --ink: rgb(255, 0, 0);\n}\n[data-ink="a"] {\n  --ink: rgb(0, 0, 255);\n}\n[data-ink="p"] {\n  --ink: rgb(0, 128, 0);\n}\n#stage { color: var(--ink) }\n';
-  const settings = { ...HOUSE, modeTokens: sheet.blocksOf(tokensCss) };
-  const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, modes: { ink: 'a' } }, label: { kind: 'text', parent: 'root', content: 'Open' } },
-    variants: [{ when: { state: 'press' }, set: { 'root.modes': { ink: 'p' }, 'label.content': 'Opening' } }] };
-  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { tokensCss, settingsOf: always(settings) });
-  ok('the self page declares its layers tokens, base, components, in that order, before any rule', /^@layer tokens, base, components;/.test(files['all.css'].replace(/^\/\*[\s\S]*?\*\/\s*/, '')), files['all.css'].slice(0, 80));
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.lnk({})); document.getElementById('stage').replaceChildren(s); });
-      const read = () => call(tab, ([wSrc, nSrc, mSrc]) => {
-        const n = document.querySelector('#stage section > *'), label = n.querySelector('[data-part="label"]') || n.querySelector('[data-words]').parentElement;
-        const words = new Function(`return ${wSrc}`)(), nodes = new Function(`return ${nSrc}`)(), at = new Function(`return ${mSrc}`)()({ ink: ['a', 'p'] });
-        return { ink: getComputedStyle(n).getPropertyValue('--ink').trim(), words: words(label, getComputedStyle(label), nodes), hidden: [...n.querySelectorAll('[data-words][hidden]')].map((x) => x.getAttribute('data-words')), modes: at(n, { ink: n.getAttribute('data-ink') }, { ink: 'p' }) };
-      }, [wordsAsDrawn.toString(), wordNodes.toString(), stateModesSource()]);
-      const rest = await read();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }]);
-      const pressed = await read();
-      ok('at rest, the attribute\'s mode and the rest\'s words; every other state\'s span hidden in the markup', rest.ink === 'rgb(0, 0, 255)' && rest.words === 'Open' && rest.hidden.join() === 'press' && JSON.stringify(rest.modes) === '{"ink":"a"}', JSON.stringify(rest));
-      // covers from-code: state-pressed explicit-mode
-      ok('forced :active, the mode\'s tokens re-declared over the attribute\'s, and its words shown: read back as that mode and those words', pressed.ink === 'rgb(0, 128, 0)' && pressed.words === 'Opening' && JSON.stringify(pressed.modes) === '{"ink":"p"}', JSON.stringify(pressed));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-12-17 (review): a group's child round-trips at Figma's place. derive states it in the group's box (inGroup), the
-// sheet draws it there, and the reader takes a part's point off its own declarations against its parent's box, so the
-// point read is the contract's, and the page draws the glyph where Figma has it (1,1 in the frame, not 2,2)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { placeFromCss } = await import('./rules.mjs'), { BASE } = await import('./to-code.mjs');
-  const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const c = derive({ name: 'Image', id: '9:7', props: {}, variants: [{ name: 'Image', type: 'COMPONENT', w: 16, h: 16, sizing: 'FIXED/FIXED', children: [
-    { name: 'Icon', type: 'GROUP', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', children: [
-      { name: 'Glyph', type: 'RECTANGLE', w: 14, h: 14, x: 1, y: 1, sizing: 'FIXED/FIXED', constraints: 'MIN/MIN', fills: ['C/icon'] }] }] }] });
-  const css = toCss(c, 'image', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a group\'s child in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const html = `<!doctype html><style>${BASE || ''}\n${css}</style><div class="ds-image"><div class="ds-image__icon"><div class="ds-image__glyph"></div></div></div>`;
-      await navigate(tab, `data:text/html;base64,${Buffer.from(html).toString('base64')}`);
-      const got = await call(tab, () => {
-        const root = document.querySelector('.ds-image').getBoundingClientRect(), g = document.querySelector('.ds-image__glyph'), r = g.getBoundingClientRect(), s = getComputedStyle(g);
-        return { at: [r.left - root.left, r.top - root.top], own: Object.fromEntries(['position', 'inset-inline-start', 'inset-block-start', 'inline-size', 'block-size'].map((k) => [k, s.getPropertyValue(k)])) };
-      });
-      const read = placeFromCss(got.own);
-      // covers from-code: group position-xy
-      ok('a group\'s child is drawn at Figma\'s place in the frame, and its point read back off its own declarations is the contract\'s, in the group\'s box',
-        got.at[0] === 1 && got.at[1] === 1 && read && parseFloat(read.offsets.x) === 0 && parseFloat(read.offsets.y) === 0 && JSON.stringify(c.anatomy['icon/glyph'].absolute) === '{"x":0,"y":0}', JSON.stringify([got, read, c.anatomy['icon/glyph'].absolute]));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-17 (S2 B2): a part centred out of the flow sits, in a parent of another size, where Figma moves it: its
-// centre kept off the parent's middle rounded to whole px (figma-fact:centre-follows-rounded-middle, the probe's numbers:
-// a 40 by 112 frame at 160, 134 in a 360 by 379 main). Drawn in Chrome from the sheet, over the base a project includes
-// (to-code BASE), on hand-written markup (the
-// guard: at the design's size it is where the sheet drew it before, 134), read back as centred
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { placeFromCss, INLINE_SIGNS } = await import('./rules.mjs'), { statedCentre } = await import('./from-code.mjs'), { BASE } = await import('./to-code.mjs');
-  const c = { contract: 1, component: 'Ctr', props: {}, anatomy: { root: { kind: 'container', width: 360, height: 379, layout: { direction: 'column', gap: 0, align: 'center', crossAlign: 'center', padding: { top: 16, end: 16, bottom: 16, start: 16 } } },
-    text: { kind: 'container', parent: 'root', width: 40, height: 112, position: 'absolute', absolute: { x: 160, y: 134, end: 160, bottom: 133 }, constraints: { horizontal: 'center', vertical: 'center' } } }, variants: [] };
-  const css = toCss(c, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-  // (the probe's: the main's height or width → the frame's y or x in the instance)
-  const ys = [[379, 134], [80, -16], [81, -15], [80.5, -16], [380, 134], [382, 135], [378.4, 133], [379.6, 134]], xs = [[360, 160], [301, 131], [300.5, 130], [361, 161]];
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a centred part in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      // (`dir`: the page's direction; right to left, x from the start edge, the right, as the design's start is the reading edge)
-      const draw = async (sheet, dir = 'ltr') => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${sheet}</style><div class="ds-ctr"><div class="ds-ctr__text"></div></div>`)}`);
-        return call(tab, ([ys, xs]) => { const p = document.querySelector('.ds-ctr'), t = document.querySelector('.ds-ctr__text'), rtl = document.documentElement.dir === 'rtl', P = () => p.getBoundingClientRect(), T = () => t.getBoundingClientRect(), at = () => [rtl ? P().right - T().right : T().left - P().left, T().top - P().top];
-          const out = { y: [], x: [] };
-          for (const [H] of ys) { p.style.blockSize = `${H}px`; out.y.push(at()[1]); }
-          p.style.blockSize = '';
-          for (const [W] of xs) { p.style.inlineSize = `${W}px`; out.x.push(at()[0]); }
-          const r = [...document.styleSheets[0].cssRules].flatMap((x) => (x.cssRules ? [...x.cssRules] : [x])).find((x) => /\.ds-ctr__text$/.test(x.selectorText || ''));
-          return { ...out, decl: Object.fromEntries(['position', 'inset-block-start', 'inset-inline-start', 'translate'].map((k) => [k, r.style.getPropertyValue(k)])) };
-        }, [ys, xs]); };
-      const now = await draw(css);
-      // covers to-code: constraint-center
-      ok('a centred part in a parent of another size is where Figma moves it, both axes: its centre off the middle rounded to whole px',
-        ys.every(([, y], i) => Math.abs(now.y[i] - y) < 0.02) && xs.every(([, x], i) => Math.abs(now.x[i] - x) < 0.02), JSON.stringify(now));
-      // (the control: the exact middle, as the sheet wrote it before, is half a pixel off at 80 and at 380)
-      const before = await draw(css.replace(/round\(50%, 1px\)/g, '50%').replace(/inset-block-start: 50%/, 'inset-block-start: calc(50% + 0.5px)'));
-      ok('…the hand-written markup at the design\'s size is where the exact middle drew it, 160 by 134; off it, the exact middle is half a pixel from Figma\'s',
-        now.y[0] === before.y[0] && now.y[0] === 134 && now.x[0] === before.x[0] && before.y[1] === -15.5 && before.y[4] === 134.5, JSON.stringify(before));
-      const back = placeFromCss(now.decl);
-      // covers from-code: constraint-center
-      ok('…and its declarations, as Chrome serializes them, read back as centred on both axes', back.constraints.horizontal === 'center' && back.constraints.vertical === 'center' && statedCentre(now.decl, 'vertical') && statedCentre(now.decl, 'horizontal'), JSON.stringify(now.decl));
-      // right to left (report a2920d15): the inline inset runs from the right and the shift back follows the direction's
-      // sign the component's own sheet sets (the base sets none), so the part is where it is left to right, mirrored, at every width; without the sign (a plain
-      // -50%, as written before) it stood its own width off
-      const rtl = await draw(css, 'rtl'), plain = await draw(css.replace(/calc\(-50% \* var\(--inline-sign, 1\)\)/, '-50%'), 'rtl');
-      // covers to-code: constraint-center
-      ok('…right to left, the part stands where Figma puts it from the start edge, mirrored, at the design\'s width and others; a plain -50% stood its own width off',
-        JSON.stringify(rtl) === JSON.stringify(now) && xs.every(([, x], i) => Math.abs(plain.x[i] - (x + 40)) < 0.02), JSON.stringify([rtl, plain.x]));
-      // a part wider than its parent (60 in 40, x -10) stays centred both ways, as the translate keeps it at any size; and
-      // a part inside a box set left to right in a right-to-left page takes that box's sign, not the page's
-      const wide = toCss({ ...c, anatomy: { root: { ...c.anatomy.root, width: 40, height: 20 }, text: { ...c.anatomy.text, width: 60, height: 10, absolute: { x: -10, y: 5, end: -10, bottom: 5 } } } }, 'ctr', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-      const placed = async (dir, inner = '') => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${wide}</style><div class="ds-ctr"${inner}><div class="ds-ctr__text"></div></div>`)}`);
-        return call(tab, () => { const p = document.querySelector('.ds-ctr').getBoundingClientRect(), t = document.querySelector('.ds-ctr__text').getBoundingClientRect(); return [t.left - p.left, p.right - t.right]; }); };
-      const wl = await placed('ltr'), wr = await placed('rtl'), nested = await placed('rtl', ' dir="ltr"');
-      ok('…a part wider than its parent stays centred left to right and right to left; one in a box set left to right inside a right-to-left page is placed left to right',
-        wl[0] === -10 && wr[1] === -10 && nested[0] === -10, JSON.stringify([wl, wr, nested]));
-      // the hand-written markup guard: the sheet's sign is a custom property no hand-written rule reads, so markup centred
-      // by hand (left 50% and a physical -50%; a logical inset and a physical -50%) stands where it stood without it, both ways
-      const hand = async (sheet, dir) => { await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><html dir="${dir}"><style>body{margin:0}${BASE}${sheet}.p{position:relative;width:81px;height:20px}.a{position:absolute;left:50%;top:0;width:10px;height:4px;transform:translateX(-50%)}.b{position:absolute;inset-inline-start:50%;top:8px;width:10px;height:4px;translate:-50%}</style><div class="p"><div class="a"></div><div class="b"></div></div>`)}`);
-        return call(tab, () => ['.a', '.b'].map((q) => document.querySelector(q).getBoundingClientRect().left)); };
-      const unsigned = css.replace(INLINE_SIGNS, '');
-      const guard = [];
-      for (const d of ['ltr', 'rtl']) for (const b of [css, unsigned]) guard.push(await hand(b, d));
-      ok('…markup written by hand is drawn as it was without the sheet\'s sign, left to right and right to left', css.includes(INLINE_SIGNS) && unsigned !== css && JSON.stringify(guard[0]) === JSON.stringify(guard[1]) && JSON.stringify(guard[2]) === JSON.stringify(guard[3]), JSON.stringify(guard));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-12 (S2 F43): a part's design name a pointer state gives, per another prop (a placed icon renamed at hover by
-// type): the sheet states it under the state as the part's own custom property (to-code pointerNamesOf), read at the
-// forced state over the attribute, which says the rest's; a string's escapes undone; none set, the attribute's; anything
-// else refused, never read as the attribute (review: a silent fallback would be a guess)
-if (mine()) { const { statedName } = await import('./from-code.mjs');
-  const refused = (v) => { try { statedName(v); return false; } catch { return true; } };
-  ok('a stated name is one CSS string, its escapes undone; an empty one names nothing; none set states none; anything else is refused',
-    statedName(' "Icon \\"Beta\\""') === 'Icon "Beta"' && statedName('\'a\\2014 b\'') === 'a—b' && statedName('"x\\0 y"') === 'x�y' && statedName('""') === ''
-    && statedName('') === null && statedName(' ') === null && statedName(null) === null && refused('"a" "b"') && refused('Icon'));
-  const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE, figmaNameProperty } = await import('./to-code.mjs');
-  const lnk = { contract: 1, component: 'Lnk', folder: 'lnk', props: { state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'] }, tone: { type: 'enum', values: ['a', 'b'], default: 'a' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', name: 'Box', layout: { direction: 'row' } }, 'box/icon': { kind: 'container', parent: 'box', name: 'Icon', width: 4, height: 4, background: '#ff0000' } },
-    variants: [{ when: { state: 'press' }, set: { 'box/icon.name': 'Icon "Beta"' } }, { when: { state: 'press', tone: 'b' }, set: { 'box/icon.name': 'Icon – Core \\ \u{1F600}\u0007' } }] };
-  const files = selfSiteFiles({ Lnk: lnk }, 'lnk', { settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      // (both tones drawn at once, so the state forced on each holds while both are read)
-      await call(tab, () => { const ss = ['a', 'b'].map((t) => { const s = document.createElement('section'); s.append(window.R.lnk({ tone: t })); return s; }); document.getElementById('stage').replaceChildren(...ss); });
-      const read = () => call(tab, ([kSrc, sSrc]) => {
-        const key = new Function(`return ${kSrc}`)(), stated = new Function(`return ${sSrc}`)();
-        return [...document.querySelectorAll('#stage section')].map((sec) => {
-          const n = [...sec.querySelectorAll('[data-figma-name]')].find((x) => x.getAttribute('data-figma-name') === 'Icon');
-          return n ? stated(getComputedStyle(n).getPropertyValue(key('box/icon'))) ?? n.getAttribute('data-figma-name') : 'no part';
-        });
-      }, [figmaNameProperty.toString(), statedName.toString()]);
-      const rest = await read();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }]);
-      const pressed = await read();
-      // covers from-code: pointer-name
-      ok('at rest, the attribute\'s name; forced :active, the name the sheet states there, per the other prop, a backslash, a code point past the BMP and a control character as written', rest.join('|') === 'Icon|Icon' && pressed.join('|') === 'Icon "Beta"|Icon – Core \\ \u{1F600}\u0007', JSON.stringify({ rest, pressed }));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-12-19: a placed component a pointer state gives other props that holds what takes focus (a tag's dismiss button
-// in a dropdown at focus) is drawn once (to-code pointerRestyledOf): on a real page, forced to the state, it draws the
-// look of the props the state gives over its own sheet's rules for its rest props, and the props the sheet states
-// there are read into the instance's props over the markup's (withStated); at rest, nothing stated, the markup's stand
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE, figmaNameProperty, figmaWithProperty } = await import('./to-code.mjs'), { statedName, withStated } = await import('./from-code.mjs');
-  const own = { ...HOUSE, elements: { Button: 'button' } };
-  const button = { contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', width: 8, height: 8 } }, variants: [] };
-  const tag = { contract: 1, component: 'Tag', folder: 'tag', props: { size: { type: 'enum', values: ['md', 'sm'], default: 'md', figmaValues: ['Medium', 'Small'], axis: true, figma: 'Size' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, height: 32, padding: { top: 8, bottom: 8 } }, close: { kind: 'instance', parent: 'root', component: 'Button' } }, variants: [{ when: { size: 'sm' }, set: { 'root.height': 24, 'root.padding': { top: 4, bottom: 4 } } }] };
-  const box = { contract: 1, component: 'Box', folder: 'box', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', with: { Size: 'Medium' } } }, variants: [{ when: { state: 'focus' }, set: { 'tag.with': { Size: 'Small' } } }] };
-  for (const c of [button, tag, box]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
-  const files = selfSiteFiles({ Box: box, Tag: tag, Button: button }, 'box', { settingsOf: () => own });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.box({})); document.getElementById('stage').replaceChildren(s); });
-      const read = () => call(tab, ([nSrc, kSrc, sSrc]) => {
-        const key = new Function('figmaNameProperty', `return ${kSrc}`)(new Function(`return ${nSrc}`)()), stated = new Function(`return ${sSrc}`)();
-        const n = document.querySelectorAll('[data-part="tag"]');
-        return { tags: n.length, height: n[0] ? n[0].getBoundingClientRect().height : null, size: n[0] ? n[0].getAttribute('data-size') : null, stated: n[0] ? stated(getComputedStyle(n[0]).getPropertyValue(key('tag'))) : null };
-      }, [figmaNameProperty.toString(), figmaWithProperty.toString(), statedName.toString()]);
-      const rest = await read();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'focus-visible' }, { selector: '#stage section > *', pseudo: 'focus' }]);
-      const focused = await read();
-      ok('a placed component holding what takes focus, drawn once: forced to the state, the look of the props it gives wins over its own sheet\'s rest props, and those props are stated', rest.tags === 1 && focused.tags === 1 && rest.height === 32 && focused.height === 24 && rest.stated === null && focused.stated === 'Size=Small', JSON.stringify({ rest, focused }));
-      ok('…read into the instance\'s props over the markup\'s, by Figma\'s names; none stated, the markup\'s stand',
-        JSON.stringify(withStated({ Size: 'Medium', On: 'True' }, focused.stated)) === '{"Size":"Small","On":"True"}' && JSON.stringify(withStated({ Size: 'Medium' }, rest.stated)) === '{"Size":"Medium"}');
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-11-28: props a pointer state gives a placed component (a card's link On at hover), on a real page: the markup
-// holds a copy per state (data-pointer), the sheet shows the one the forced state draws at the placed root's own display,
-// and the mapping's selector finds that one, its attributes the props the reading takes (axisValueOf); a placed
-// component's own pointer state at the holder's is read as the pseudo-class the reader forces on it
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } } }, variants: [] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { On: 'False' } } },
-    variants: [{ when: { state: 'hover' }, set: { 'link.with': { On: 'True', State: 'Hover' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to force a pointer state in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({})); document.getElementById('stage').replaceChildren(s); });
-      const read = () => call(tab, (q) => { const n = document.querySelector(q); return { pointer: n.getAttribute('data-pointer'), on: n.getAttribute('on'), display: getComputedStyle(n).display, shown: [...document.querySelectorAll('[data-part="link"]')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.getAttribute('data-pointer')) }; }, sel);
-      const rest = await read();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'hover' }]);
-      const hovered = await read();
-      ok('a placed component\'s copy per pointer state: at rest the rest\'s shown and found, forced :hover the hover one\'s, each at the placed root\'s own display, its props on its attributes',
-        rest.pointer === 'rest' && rest.on === 'false' && rest.shown.join() === 'rest' && hovered.pointer === 'hover' && hovered.on === 'true' && hovered.shown.join() === 'hover' && hovered.display === rest.display && rest.display !== 'inline', JSON.stringify([rest, hovered]));
-      ok('…and the placed component\'s own pointer state there is the reader\'s forced pseudo-class, read as that state', axisValueOf({ Rest: {}, Hover: { pseudo: 'hover' } }, { on: hovered.on }, false, 'hover') === 'Hover');
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (review of 2026-11-28: a placed component that takes focus itself, a button, is never copied per pointer state: one
-// element, which stays drawn while it holds focus; the props its state gives stay the markup's gap)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { toElement } = await import('./to-markup.mjs');
-  const btn = { contract: 1, component: 'Button', folder: 'button', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, btn: { kind: 'instance', parent: 'root', component: 'Button', with: { On: 'False' } } },
-    variants: [{ when: { state: 'focus' }, set: { 'btn.with': { On: 'True' } } }] };
-  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
-  const own = { ...HOUSE, elements: { Button: 'button' } };
-  for (const c of [btn, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
-  const library = { Card: card, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => own });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a placed button in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const got = await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({})); document.getElementById('stage').replaceChildren(s);
-        const b = s.querySelectorAll('button'); b[0].focus(); return { buttons: b.length, kept: document.activeElement === b[0] && getComputedStyle(b[0]).display !== 'none' }; });
-      ok('a placed button a pointer state gives props is one element, never a copy per state: focused, it stays drawn; its props the markup\'s gap',
-        got.buttons === 1 && got.kept && /Btn is given props only a pointer state draws/.test(toElement(card, 'card', { naming: { kind: 'element', prefix: 'ds-' }, library })), JSON.stringify(got));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (review of 2026-11-28: the first of a placed component's numbered copies, turned a quarter: copies are never drawn in a
-// turn's wrapper (to-code turnedParts), so each is counted among its siblings, the first alone found by the first's selector)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const day = { contract: 1, component: 'Day', folder: 'day', props: {}, anatomy: { root: { kind: 'container', width: 10, height: 4 } }, variants: [] };
-  const week = { contract: 1, component: 'Week', folder: 'week', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, day: { kind: 'instance', parent: 'root', order: 0, component: 'Day', rotation: 90 }, day_2: { kind: 'instance', parent: 'root', order: 1, component: 'Day', rotation: 90 } }, variants: [] };
-  const cal = { contract: 1, component: 'Cal', folder: 'cal', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, week: { kind: 'instance', parent: 'root', component: 'Week' }, 'week/day': { kind: 'instance', parent: 'week', order: 0, component: 'Day', rotation: 90 }, 'week/day_2': { kind: 'instance', parent: 'week', order: 1, component: 'Day', rotation: 90 } }, variants: [] };
-  const library = { Cal: cal, Week: week, Day: day }, files = selfSiteFiles(library, 'cal', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(cal, { library, settings: HOUSE }).byId['week/day'];
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to count turned copies in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const got = await call(tab, (q) => { const s = document.createElement('section'); s.append(window.R.cal({})); document.getElementById('stage').replaceChildren(s);
-        const all = [...s.querySelectorAll('[data-part="day"]')], hit = [...s.querySelectorAll(q)]; return { days: all.length, hit: hit.length, first: hit[0] === all[0], turns: s.querySelectorAll('[data-turn]').length }; }, sel || 'none');
-      ok('the first of a placed component\'s numbered copies turned a quarter: drawn unwrapped and found alone by the first\'s selector', got.days === 2 && got.hit === 1 && got.first && got.turns === 0, JSON.stringify([sel, got]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (second review of 2026-11-28: at any depth: a placed row whose wrap a variant gives a button is never copied either)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
-  const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
-  const wrap = { contract: 1, component: 'Wrap', folder: 'wrap', props: { full: { type: 'boolean', default: true, axis: true, figma: 'Full' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } } },
-    variants: [{ when: { full: true }, add: { b: { kind: 'instance', parent: 'root', component: 'Button' } } }] };
-  const row = { contract: 1, component: 'Row', folder: 'row', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, w: { kind: 'instance', parent: 'root', component: 'Wrap' } },
-    variants: [{ when: { on: true }, set: { 'root.opacity': 0.5 } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, row: { kind: 'instance', parent: 'root', component: 'Row', with: { On: 'False' } } },
-    variants: [{ when: { state: 'focus' }, set: { 'row.with': { On: 'True' } } }] };
-  const library = { Card: card, Row: row, Wrap: wrap, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a button deep in a placed row in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const got = await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({})); document.getElementById('stage').replaceChildren(s);
-        const b = s.querySelectorAll('button'); if (b[0]) b[0].focus(); return { buttons: b.length, kept: !!b[0] && document.activeElement === b[0] && b[0].checkVisibility() }; });
-      ok('a placed component holding a button at any depth, a variant\'s added one too, is one element, never a copy per state: focused, the button stays drawn', got.buttons === 1 && got.kept, JSON.stringify(got));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (third review of 2026-11-28: and through a variant's swap: a placed row whose wrap a variant swaps a dot for a button)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  // (its library says its Button is a <button>: never taken from the name, S2 NG-b)
-  const btn = (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings({ contract: 1, component: 'Button', folder: 'button', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10 } }, variants: [] }, { ...(await import('./to-code.mjs')).HOUSE, elements: { Button: 'button' } });
-  const dot = { contract: 1, component: 'Dot', folder: 'dot', props: {}, anatomy: { root: { kind: 'container', width: 4, height: 4 } }, variants: [] };
-  const wrap = { contract: 1, component: 'Wrap', folder: 'wrap', props: { full: { type: 'boolean', default: true, axis: true, figma: 'Full' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, b: { kind: 'instance', parent: 'root', component: 'Dot' } },
-    variants: [{ when: { full: true }, set: { 'b.component': 'Button' } }] };
-  const row = { contract: 1, component: 'Row', folder: 'row', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, w: { kind: 'instance', parent: 'root', component: 'Wrap' } },
-    variants: [{ when: { on: true }, set: { 'root.opacity': 0.5 } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest', role: 'interaction', pointer: ['focus'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, row: { kind: 'instance', parent: 'root', component: 'Row', with: { On: 'False' } } },
-    variants: [{ when: { state: 'focus' }, set: { 'row.with': { On: 'True' } } }] };
-  const library = { Card: card, Row: row, Wrap: wrap, Button: btn, Dot: dot }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to focus a swapped-in button deep in a placed row in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const got = await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({})); document.getElementById('stage').replaceChildren(s);
-        const b = s.querySelectorAll('button'); if (b[0]) b[0].focus(); return { buttons: b.length, kept: !!b[0] && document.activeElement === b[0] && b[0].checkVisibility() }; });
-      ok('a placed component holding a button a variant swaps in, at any depth, is one element, never a copy per state: focused, the button stays drawn', got.buttons === 1 && got.kept, JSON.stringify(got));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (second review of 2026-11-28: a pointer state's copy turned a quarter: the copies hidden take no room, their turn's
-// wrapper with them, and the one shown keeps its wrapper's box)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const tag = { contract: 1, component: 'Tag', folder: 'tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', rotation: 90, width: 40, height: 10, with: { On: 'False' } } },
-    variants: [{ when: { state: 'hover' }, set: { 'tag.with': { On: 'True' } } }] };
-  const library = { Tag: tag, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to turn a copied placed component in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({})); document.getElementById('stage').replaceChildren(s); });
-      const boxes = () => call(tab, () => { const r = document.querySelector('#stage section > *'); return { root: Math.round(r.getBoundingClientRect().width), shown: [...r.querySelectorAll('[data-part="tag"]')].filter((x) => x.checkVisibility()).map((x) => x.getAttribute('data-pointer')), wrappers: [...r.querySelectorAll('[data-turn]')].filter((x) => x.getBoundingClientRect().width > 0).length }; });
-      const rest = await boxes();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'hover' }]);
-      const hovered = await boxes();
-      ok('a pointer state\'s copy turned a quarter: one copy shown, one wrapper with a box, the root as wide as one turned copy',
-        rest.shown.join() === 'rest' && hovered.shown.join() === 'hover' && rest.wrappers === 1 && hovered.wrappers === 1 && rest.root === 10 && hovered.root === 10, JSON.stringify([rest, hovered]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (third review of 2026-11-28: the self leg reads that copy once: a wrapper the sheet hides holds nothing drawn)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-copy-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', rotation: 90, width: 40, height: 10, with: { On: 'False' } } }, variants: [{ when: { state: 'hover' }, set: { 'tag.with': { On: 'True' } } }] });
-    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { State: { type: 'VARIANT', values: ['Rest', 'Hover'], default: 'Rest' } }, key: 'k1', default: { name: 'State=Rest', type: 'COMPONENT', w: 10, h: 40, sizing: 'HUG/HUG', children: [{ name: 'Tag', type: 'INSTANCE', w: 10, h: 40, rotation: 90, component: 'Tag' }] }, variants: [{ name: 'State=Rest' }, { name: 'State=Hover' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a turned copy in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json');
-      const ids = fs.existsSync(out) ? Object.keys(JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy) : null;
-      ok('the self leg reads a pointer state\'s copy turned a quarter once: the copy hidden at its wrapper is not drawn', r.status === 0 && JSON.stringify(ids) === '["root","tag"]', JSON.stringify([r.status, ids, r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-17, S2 B1: a placed component turned a quarter and stretched between its parent's insets keeps its own size on
-// that axis, as derive keeps it (QUARTER): a vertical slider's row of stops, 354 by 4 turned 90 and stretched top to
-// bottom, was read with no height. Its sheet states it as CSS does: both insets and an auto size in a parent of a written
-// length (CSS 2.2 §10.6.4), so the reader reads that room less both insets, confirmed by the box it renders (stretchedLength);
-// one unturned and stretched still says no size on that axis, as derive drops it.
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-stretch-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'dots', 'contract.json'), { contract: 1, component: 'Dots', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 100, height: 4, background: '#000000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'dots', 'figma.json'), { name: 'Dots', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', w: 100, h: 4, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    put(path.join(comps, 'bare', 'contract.json'), { contract: 1, component: 'Bare', props: {}, anatomy: { root: { kind: 'container', width: 100, height: 6, background: '#0000ff' } }, variants: [] });
-    put(path.join(comps, 'bare', 'figma.json'), { name: 'Bare', id: '1:3', page: 'P', description: '', props: {}, key: 'k3', default: { name: 'Bare', type: 'COMPONENT', w: 100, h: 6, sizing: 'FIXED/FIXED', children: [] } });
-    const turned = { kind: 'instance', parent: 'root', order: 0, component: 'Dots', with: { On: 'False' }, position: 'absolute', rotation: 90, width: 354, height: 4, absolute: { x: 20, y: 0, end: -330, bottom: 350 }, constraints: { horizontal: 'center', vertical: 'stretch' } };
-    const flat = { kind: 'instance', parent: 'root', order: 1, component: 'Dots', with: { On: 'False' }, position: 'absolute', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 330 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
-    // (and one turned the other way, stretched across: its own width the insets leave, 30 between 10 and 4 in 44)
-    const across = { kind: 'instance', parent: 'root', order: 2, component: 'Dots', with: { On: 'False' }, position: 'absolute', rotation: -90, width: 30, height: 4, absolute: { x: 10, y: 100, end: 4 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
-    // (and one as high as what it holds, pinned across: its sheet says fit-content, a menu under its field)
-    const holds = { kind: 'instance', parent: 'root', order: 3, component: 'Bare', position: 'absolute', height: 'hug', absolute: { x: 0, y: 40, end: 0 }, constraints: { horizontal: 'stretch', vertical: 'min' } };
-    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 354, background: '#ffffff' }, turned, flat, across, holds }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 354, sizing: 'FIXED/FIXED', children: [{ name: 'Turned', type: 'INSTANCE', w: 354, h: 4, rotation: 90, component: 'Dots' }, { name: 'Flat', type: 'INSTANCE', w: 44, h: 4, component: 'Dots' }, { name: 'Across', type: 'INSTANCE', w: 30, h: 4, rotation: -90, component: 'Dots' }, { name: 'Holds', type: 'INSTANCE', w: 44, h: 6, component: 'Bare' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a turned, stretched part in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
-      ok('a placed component turned a quarter and stretched by its insets keeps its own size on that axis, read from the sheet; one unturned and stretched says none there',
-        r.status === 0 && a.turned && a.turned.height === 4 && a.turned.width === 354 && a.turned.constraints && a.turned.constraints.vertical === 'stretch' && a.flat && a.flat.width === undefined && a.flat.height === 4 && a.across && a.across.width === 30 && a.across.height === 4 && a.across.constraints && a.across.constraints.horizontal === 'stretch'
-        && !(j.assisted || {})['design-hug'] && !(j.assisted || {})['design-size'],
-        JSON.stringify([r.status, a.turned, a.flat, a.across, j && j.assisted, r.stderr.slice(-400)]));
-      // (a menu under its field was read hugging on the design's word though its sheet wrote fit-content, 2026-12-23)
-      ok('a placed component out of the flow whose sheet writes fit-content hugs by the code\'s own word, the design not asked',
-        r.status === 0 && a.holds && a.holds.height === 'hug' && !JSON.stringify((j.assisted || {})['design-hug'] || []).includes('holds'), JSON.stringify([a.holds, j && j.assisted]));
-      // 2026-12-17 (report 143b6516): drawn in a placed wrapper now (to-code placedTurn), its point and far edges read
-      // back as derive writes them, by its own sizes (turnedBack), and its sizes from the wrapper's, swapped
-      ok('…a placed part turned in its wrapper reads back its point and far edges as the contract states them, by its own sizes',
-        r.status === 0 && (await import('node:util')).isDeepStrictEqual(a.turned.absolute, turned.absolute) && (await import('node:util')).isDeepStrictEqual(a.across.absolute, across.absolute),
-        JSON.stringify([a.turned.absolute, a.across.absolute, a.across.constraints]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-18 (review of ca5a9a57): a frame placed absolute and pinned top and bottom writes no length; a part scaled
-// inside it (50% of it, 25% down) resolves against the room its insets leave, 100.123 less 3.3 and 4.4, never the box
-// Chrome rounds it to: its point read off that room, 23.11 of the contract's 23.106, not 23.09 off the box (writtenRoom)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'stretch-room-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const room = 100.123 - 3.3 - 4.4;
-    const frame = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 10, height: room, absolute: { x: 4, y: 3.3, end: 30, bottom: 4.4 }, constraints: { horizontal: 'min', vertical: 'stretch' }, background: '#00ff00' };
-    const line = { kind: 'container', parent: 'frame', order: 0, position: 'absolute', width: 2, height: room / 2, absolute: { x: 4, y: room / 4, end: 4, bottom: room / 4 }, constraints: { horizontal: 'min', vertical: 'scale' }, background: '#ff0000' };
-    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 100.123, background: '#ffffff' }, frame, 'frame/line': line }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 100.123, sizing: 'FIXED/FIXED', children: [{ name: 'Frame', type: 'FRAME', w: 10, h: room, children: [{ name: 'Line', type: 'RECTANGLE', w: 2, h: room / 2 }] }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a part inside a stretched frame in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, l = a['frame/line'] || {};
-      ok('a part scaled inside a frame stretched between two insets, in a positioned parent, resolves its share against the room the insets leave, not the frame\'s rounded box',
-        r.status === 0 && a.frame && Math.abs(a.frame.height - room) < 0.005 && (a.frame.constraints || {}).vertical === 'stretch' && l.absolute && l.absolute.y === +(room / 4).toFixed(2) && Math.abs(l.height - room / 2) < 0.005,
-        JSON.stringify([r.status, a.frame, l, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-17 (report c0995e3f): a placed part turned a quarter and scaled is drawn in its placed wrapper, the wrapper's
-// insets and size shares of the parent: read back, its own sizes from the wrapper's, swapped (its length the share of
-// the parent's written length, shareOf), its point and far edge as the contract states them (and the far edge a scaled
-// part's reading adds, centredEdges, by its own height as derive writes one: 354 - 27 - 4). And one turned in every
-// combination but scaled only in one (On=True), whose wrapper is no box elsewhere (display: contents): there it places
-// itself and reads back as the contract states it, its constraints in each
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process'), { isDeepStrictEqual } = await import('node:util');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'turned-scale-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const scaled = { kind: 'container', parent: 'root', order: 0, position: 'absolute', rotation: 90, width: 300, height: 4, absolute: { x: 20, y: 27, end: -276 }, constraints: { horizontal: 'center', vertical: 'scale' }, background: '#ff0000' };
-    const late = { kind: 'container', parent: 'root', order: 1, position: 'absolute', rotation: 90, width: 100, height: 4, absolute: { x: 4, y: 20, end: -60 }, constraints: { horizontal: 'max', vertical: 'min' }, background: '#0000ff' };
-    put(path.join(comps, 'rail', 'contract.json'), { contract: 1, component: 'Rail', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', width: 44, height: 354, background: '#ffffff' }, scaled, late }, variants: [{ when: { on: true }, set: { 'late.constraints': { horizontal: 'max', vertical: 'scale' } } }] });
-    put(path.join(comps, 'rail', 'figma.json'), { name: 'Rail', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 44, h: 354, sizing: 'FIXED/FIXED', children: [{ name: 'Scaled', type: 'RECTANGLE', w: 300, h: 4, rotation: 90 }, { name: 'Late', type: 'RECTANGLE', w: 100, h: 4, rotation: 90 }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a turned, scaled part in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'rail', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'rail.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {}, vs = j ? j.contract.variants || [] : [];
-      ok('a placed part turned a quarter and scaled reads back from its wrapper its own sizes, its point and far edge, and its constraints, as the contract states them',
-        r.status === 0 && a.scaled && a.scaled.width === 300 && a.scaled.height === 4 && isDeepStrictEqual(a.scaled.absolute, { ...scaled.absolute, bottom: 323 }) && isDeepStrictEqual(a.scaled.constraints, scaled.constraints),
-        JSON.stringify([r.status, a.scaled, r.stderr.slice(-400)]));
-      ok('…one whose wrapper this combination does not draw places itself and is read so; scaled in the other, its constraints read there',
-        a.late && isDeepStrictEqual(a.late.absolute, late.absolute) && a.late.width === 100 && a.late.height === 4 && isDeepStrictEqual(a.late.constraints, late.constraints)
-        && vs.some((v) => v.when && v.when.on === true && isDeepStrictEqual((v.set || {})['late.constraints'], { horizontal: 'max', vertical: 'scale' })),
-        JSON.stringify([a.late, vs]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-17 (report 143b6516): a part placed out of the flow, turned a quarter and stretched top to bottom (a vertical
-// slider's row of stops, 354 by 4 turned 90 in a 44 by 354 box) is stretched by Figma on its parent's axes: made 100
-// taller, its length grows to 454 and its thickness stays 4 (figma-fact:turned-stretch-grows-length). Drawn in Chrome
-// from the sheet and the markup to-code and to-markup write, made taller and wider, it stands where Figma's box does: 4
-// wide at 20, from the top to the bottom, its length the parent's. Insets on the unturned box (the sheet before) grew
-// its thickness instead, as a transform lays out nothing (css-transforms-1 §3, https://www.w3.org/TR/css-transforms-1/).
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { BASE } = await import('./to-code.mjs');
-  const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', rotation: 90, width: 354, height: 4, absolute: { x: 20, y: 0, end: -330, bottom: 350 }, constraints: { horizontal: 'center', vertical: 'stretch' }, background: '#ff0000' };
-  // (and one turned the other way, stretched across: its thickness then the wrapper's width, 4 between 10 and 30 in 44)
-  const across = { kind: 'container', parent: 'root', order: 1, position: 'absolute', rotation: -90, width: 30, height: 4, absolute: { x: 10, y: 100, end: 4 }, constraints: { horizontal: 'stretch', vertical: 'min' }, background: '#0000ff' };
-  const c = { contract: 1, component: 'Rail', props: {}, anatomy: { root: { kind: 'container', width: 44, height: 354, layout: { direction: 'column', gap: 0 } }, stops, across }, variants: [] };
-  const naming = { kind: 'class', prefix: 'ds-', part: '__' }, css = toCss(c, 'rail', { naming });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a turned, stretched part in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      // (the markup as to-markup draws it, each turned part in its wrapper: the self-read case above reads it so)
-      await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${css}</style><div class="ds-rail"><div data-turn="stops"><div class="ds-rail__stops"></div></div><div data-turn="across"><div class="ds-rail__across"></div></div></div>`)}`);
-      const got = await call(tab, () => { const p = document.querySelector('.ds-rail'), box = (q) => { const r = document.querySelector(q).getBoundingClientRect(), o = p.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height].map((v) => Math.round(v * 100) / 100); };
-        const out = { design: [box('.ds-rail__stops'), box('.ds-rail__across')] };
-        p.style.blockSize = '454px'; p.style.inlineSize = '64px'; out.resized = [box('.ds-rail__stops'), box('.ds-rail__across')];
-        return out; });
-      // covers to-code: constraint-stretch
-      ok('a placed part turned a quarter and stretched stands where Figma\'s box does, and grows its length with the parent, never its thickness',
-        JSON.stringify(got.design) === JSON.stringify([[20, 0, 4, 354], [10, 100, 4, 30]]) && JSON.stringify(got.resized) === JSON.stringify([[30, 0, 4, 454], [10, 100, 24, 30]]), JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-17 (report c0995e3f): every constraint of a layer turned a quarter acts on its turned box on its parent's axes
-// (figma-fact:turned-constraints-on-parent-axes): a row of stops 300 by 4 turned 90 at 20, 27 in a 44 by 354 box, centred
-// across and scaled top to bottom, in an instance made 64 by 454 stands at 30, 34.63, 4 by 384.75 (27 and 300 scaled by
-// 454/354); stretched instead, 4 by 400 at 30, 27. Turned by one variant (an orientation) and scaled or stretched by
-// another (a fit), Chrome draws the combination's sheet so, within the 1/64 px it lays out in
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { BASE } = await import('./to-code.mjs');
-  const stops = { kind: 'container', parent: 'root', order: 0, position: 'absolute', width: 'fill', height: 4, absolute: { x: 0, y: 20, end: 0, bottom: 20 }, constraints: { horizontal: 'stretch', vertical: 'center' }, background: '#ff0000' };
-  const props = { orientation: { type: 'enum', values: ['horizontal', 'vertical'], default: 'horizontal', figma: 'Orientation' }, fit: { type: 'enum', values: ['hug', 'fill'], default: 'hug', figma: 'Fit' } };
-  const rail = (vertical) => ({ contract: 1, component: 'Rail', props, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 354, height: 44 }, stops },
-    variants: [{ when: { orientation: 'vertical' }, set: { 'root.layout': { direction: 'column' }, 'root.width': 44, 'root.height': 354, 'stops.rotation': 90, 'stops.width': 300, 'stops.height': 4, 'stops.absolute': { x: 20, y: 27, end: -276, bottom: 323 }, 'stops.constraints': { horizontal: 'center', vertical: 'min' } } },
-      { when: { fit: 'fill' }, set: { 'stops.constraints': { horizontal: 'center', vertical } } }] });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a turned, scaled part in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const drawnAt = async (vertical) => {
-        const css = toCss(rail(vertical), 'rail', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-        await navigate(tab, `data:text/html,${encodeURIComponent(`<!doctype html><style>body{margin:0}${BASE}${css}</style><div class="ds-rail" data-orientation="vertical" data-fit="fill"><div data-turn="stops"><div class="ds-rail__stops"></div></div></div>`)}`);
-        return call(tab, () => { const p = document.querySelector('.ds-rail'), box = () => { const r = document.querySelector('.ds-rail__stops').getBoundingClientRect(), o = p.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.width, r.height]; };
-          const design = box(); p.style.blockSize = '454px'; p.style.inlineSize = '64px'; return { design, resized: box() }; });
-      };
-      const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1 / 64 + 0.005);
-      const sc = await drawnAt('scale'), st = await drawnAt('stretch'), f = 454 / 354;
-      // covers to-code: constraint-scale
-      ok('a placed part turned by one variant and scaled by another stands where Figma\'s turned box does, and scales its length with the parent, never its thickness',
-        near(sc.design, [20, 27, 4, 300]) && near(sc.resized, [30, 27 * f, 4, 300 * f]), JSON.stringify(sc));
-      ok('…stretched by the other, it grows its length by the parent\'s growth', near(st.design, [20, 27, 4, 300]) && near(st.resized, [30, 27, 4, 400]), JSON.stringify(st));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-29: on the self leg a drawing is read from the page's own markup (drawnShape): an ellipse and a rectangle drawn
-// as empty aria-hidden boxes come back graphics with no assist, the rectangle named by its structure; a fixed root, which to-code
-// writes at 100% of its host, fills the room, so its canvas is the room's, still borrowed
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'drawn-shape-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'marks', 'contract.json'), { contract: 1, component: 'Marks', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, width: 40, height: 10, background: '#ffffff' }, dot: { kind: 'graphic', shape: 'ellipse', parent: 'root', order: 0, width: 8, height: 8, background: '#000000' }, bar: { kind: 'graphic', shape: 'rectangle', parent: 'root', order: 1, width: 10, height: 4, background: '#ff0000' } }, variants: [{ when: { on: true }, set: { 'root.background': '#eeeeee' } }] });
-    put(path.join(comps, 'marks', 'figma.json'), { name: 'Marks', id: '1:1', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'On=False', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'ELLIPSE', w: 8, h: 8 }, { name: 'Bar', type: 'RECTANGLE', w: 10, h: 4 }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read drawn shapes in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'marks', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'marks.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = j ? j.contract.anatomy : {};
-      // covers from-code: vector-shape
-      // (2026-12-11, S2 NG-b: a root laid out at a drawn width is written at it, so its width is its own sheet's and nothing
-      // is taken from the room it is read in)
-      ok('the self leg reads an empty aria-hidden ellipse and rectangle as graphics from the page, the rectangle by its structure, borrowing nothing of either; a root at its drawn width takes nothing from the room',
-        r.status === 0 && a.dot && a.dot.kind === 'graphic' && a.dot.shape === 'ellipse' && a.bar && a.bar.kind === 'graphic' && a.bar.shape === 'rectangle'
-        && !(j.assisted || {})['design-shape'] && !(j.assisted || {})['design-kind'] && !(j.assisted || {})['design-room'] && a.root.width === 40,
-        JSON.stringify([r.status, a.dot, a.bar, a.root && a.root.width, j && j.assisted, r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (review of 2026-11-29: on the self leg a prop's design name, isBold where the convention says Is bold, is read from the
-// module's label end to end: declared as prop-names, never in assisted)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-names-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'pill', 'contract.json'), { contract: 1, component: 'Pill', props: { isBold: { type: 'boolean', default: false, axis: true, figmaValues: ['false', 'true'], figma: 'isBold' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' } }, variants: [{ when: { isBold: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'pill', 'figma.json'), { name: 'Pill', id: '1:1', page: 'P', description: '', props: { isBold: { type: 'VARIANT', values: ['false', 'true'], default: 'false' } }, key: 'k1', default: { name: 'isBold=false', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [] }, variants: [{ name: 'isBold=false' }, { name: 'isBold=true' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a prop\'s name from the module in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pill', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pill.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-      ok('the self leg names a prop from the module\'s label: declared prop-names, nothing assisted by joined-names',
-        r.status === 0 && j && j.asFigma.props.isBold && j.asFigma.props.isBold.figma === 'isBold' && (j.declared || []).includes('prop-names') && !(j.assisted || {})['joined-names']
-        && !Object.values(j.assisted || {}).flat().some((f) => /^props\.isBold\.figma$/.test(f)),
-        JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-19: a text whose fills stack (an opaque one under a translucent token) is written by css.mjs as background
-// layers clipped to its glyphs (browser-fact:background-clip-text-unprefixed) and read back as that fill list, bottom
-// up, each named by its token: no row on its colour
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
-  const { roundTrip } = await import('./to-figma.mjs');
-  const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const spec = { name: 'Hint', id: '9:9', props: {}, variants: [{ name: 'Hint', type: 'COMPONENT', w: 200, h: 30, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ type: 'TEXT', name: 'Label', text: 'Helper text', w: 150, h: 26, x: 0, y: 0, textStyle: 'literal', fontSize: 20, fills: ['#d9d9d9', '#16161640'] }] }] };
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text whose fills stack (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'text-fills-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-      try {
-      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-disabled: #16161640; }\n');
-      put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
-      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Text: { modes: ['Light'], values: { Light: { 'Text/disabled': '#16161640' } } } }, textStyles: [] });
-      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-      const contract = derive(spec);
-      const [, t] = Object.entries(contract.anatomy).find(([, e]) => e.kind === 'text');
-      t.typography = 'literal 20/26 regular Kit Sans'; t.color = ['#d9d9d9', 'Text/disabled'];
-      put(path.join(comps, 'hint', 'contract.json'), contract); put(path.join(comps, 'hint', 'figma.json'), spec);
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'hint', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'hint.json');
-      const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
-      const label = got && Object.values(got.anatomy).find((e) => e.kind === 'text'), rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
-      // covers from-code: text-fill
-      ok('the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list in its token: no row on its colour',
-        r.status === 0 && !!label && Array.isArray(label.color) && label.color.length === 2 && label.color[1] === 'Text/disabled' && /^(#d9d9d9|rgba?\(217, 217, 217(, 1)?\))$/i.test(label.color[0]) && !rows.some((x) => /^label\.(color|background)$/.test(x.at)),
-        JSON.stringify([r.status, label, rows, r.stderr.slice(-600)]));
-    } finally { fs.rmSync(home, { recursive: true, force: true }); }
-  }
-}
-// 2026-11-30: on the self leg a prop the markup renames off an HTML attribute's name (title as titleOption; type, no
-// attribute of a <div>, keeps its own) is keyed by the contract key the module's label says (declaredKeys), a derive key beside it (showType, named type) left,
-// and a graphic the sheet sizes as a share of its icon (5.7 of 16, which Chrome renders 5.6875) is read at that share
-// (shareOf): declared prop-keys, nothing assisted by joined-prop or design-size, end to end
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-keys-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'fold', 'contract.json'), { contract: 1, component: 'Fold', props: { title: { type: 'boolean', default: true, figma: 'Title', shows: ['bar'] }, showType: { type: 'boolean', default: true, figma: 'type', shows: ['chevron'] }, title_2: { type: 'boolean', default: true, figma: 'Title', shows: ['chevron'] }, type: { type: 'enum', values: ['plain', 'loud'], default: 'plain', axis: true, figmaValues: ['Plain', 'Loud'], figma: 'Type' }, bare: { type: 'boolean', figma: 'Bare' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 16, background: '#000000' }, bar: { kind: 'container', parent: 'root', order: 0, width: 8, height: 16, background: '#00ff00' },
-        chevron: { kind: 'container', parent: 'root', order: 1, width: 16, height: 16 }, dot: { kind: 'container', parent: 'root', order: 2, width: 14.666667, height: 13.333333, background: '#0000ff' }, speck: { kind: 'container', parent: 'root', order: 3, width: 0.001, height: 16 }, 'chevron/vector': { kind: 'graphic', parent: 'chevron', order: 0, width: 10, height: 5.7, absolute: { x: 3, y: 5.3 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' } },
-      variants: [{ when: { type: 'loud' }, set: { 'root.background': '#ff0000' } }, { when: { bare: true }, set: { 'root.background': '#00ff00' } }] });
-    put(path.join(comps, 'fold', 'figma.json'), { name: 'Fold', id: '1:1', page: 'P', description: '', props: { 'Title#1:0': { type: 'BOOLEAN', default: true }, 'type#2:0': { type: 'BOOLEAN', default: true }, 'Title#3:0': { type: 'BOOLEAN', default: true }, Type: { type: 'VARIANT', values: ['Plain', 'Loud'], default: 'Plain' } }, key: 'k1', default: { name: 'Type=Plain', type: 'COMPONENT', w: 40, h: 16, sizing: 'FIXED/FIXED', children: [{ name: 'Bar', type: 'FRAME', w: 8, h: 16 }, { name: 'Chevron', type: 'FRAME', w: 16, h: 16, children: [{ name: 'Vector', type: 'VECTOR', w: 10, h: 5.7 }] }, { name: 'Dot', type: 'FRAME', w: 14.666667, h: 13.333333 }, { name: 'Speck', type: 'FRAME', w: 0.001, h: 16 }] }, variants: [{ name: 'Type=Plain' }, { name: 'Type=Loud' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to key a renamed prop and size a shared graphic in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'fold', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'fold.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-      const v = j && j.asFigma.anatomy['chevron/vector'];
-      ok('the self leg keys a prop renamed off an HTML attribute\'s name by the contract key its label says: declared prop-keys, nothing assisted by joined-prop; a derive key beside it whose name camel-cases to another\'s (showType, named type) stays, and one derive numbered (a second Title\'s title_2) is read under its own key',
-        r.status === 0 && j && j.asFigma.props.type && j.asFigma.props.type.code === 'type' && j.asFigma.props.title && j.asFigma.props.title.code === 'titleOption' && j.asFigma.props.showType && j.asFigma.props.showType.code === 'showType' && j.asFigma.props.title_2 && j.asFigma.props.title_2.code === 'title_2' && j.asFigma.props.title_2.figma === 'Title'
-        && (j.declared || []).includes('prop-keys') && !(j.assisted || {})['joined-prop'],
-        JSON.stringify([r.status, j && j.asFigma.props, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
-      // (a boolean the contract states no default for: a render starts it at off, which is no default of its)
-      const bare = j && j.asFigma.props.bare;
-      ok('the self leg reads a boolean its contract gives no default with none, in the shaped contract and the reading, and says so; one with a default keeps it',
-        !!bare && bare.type === 'boolean' && !('default' in bare) && !('undefaulted' in bare) && (j.notes || []).filter((x) => /^bare: the contract states no default for it/.test(x)).length === 1
-        && j.asFigma.props.title.default === true && !(j.notes || []).some((x) => /^title.*states no default/.test(x))
-        && j.asFigma.variants.some((v) => v.when.bare === true && v.set['root.background'] === 'rgba(0, 255, 0, 1)') && !j.asFigma.variants.some((v) => v.when.bare === false),
-        JSON.stringify([r.status, bare, j && j.notes, j && Object.keys(j), j && j.asFigma.variants, r.stderr.slice(-300)]));
-      // covers from-code: css-percent-size
-      ok('the self leg reads a graphic the sheet sizes as a share of its icon at that share (5.7 of 16, not the 5.69 Chrome lays it out at): nothing assisted by design-size',
-        !!v && v.height === 5.7 && v.width === 10 && !(j.assisted || {})['design-size'], JSON.stringify([v, j && j.assisted]));
-      // 2026-12-10: a library retaken at six decimals; its sheet writes 14.666667 as 0.9166666688rem, which Chrome serves at
-      // six significant digits, 0.916667rem (probed 2026-12-11)
-      const dot = j && j.asFigma.anatomy.dot;
-      ok('the self leg keeps a written size as Chrome serves it (14.666672 of 0.916667rem), never the design\'s 14.666667 in its place: nothing assisted by design-size',
-        !!dot && dot.width === 14.666672 && dot.height === 13.333328 && !(j.assisted || {})['design-size'], JSON.stringify([dot, j && j.assisted]));
-      // 2026-12-11: a Figma frame 0.001 wide, written 0.0000625rem, which Chrome serialises 6.25e-05rem
-      const speck = j && j.asFigma.anatomy.speck;
-      ok('the self leg reads a frame 0.001 wide, its length serialised in scientific notation (6.25e-05rem), as that width: nothing assisted by design-size',
-        !!speck && speck.width === 0.001 && speck.height === 16 && !(j.assisted || {})['design-size'], JSON.stringify([speck, j && j.assisted]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-11 (S2 F21): a vector's corners rounded vertex by vertex are drawn as arcs in its clip and read back as its
-// vertices and radii (rules.mjs roundPaths, unroundPaths); and a part placed and sized as a share of a parent of a
-// six-decimal size is read at that share of the parent as its sheet writes it, never of the parent's two-decimal reading
-// nor the box Chrome lays out in 1/64 px against a block laid out so too (a spotlight's lightning, 31.304611 read 31.28,
-// 38.621063 read 38.59, design-size taking the design's)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-geometry-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const tri = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }];
-    put(path.join(comps, 'bolt', 'contract.json'), { contract: 1, component: 'Bolt', props: {},
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 64, height: 48, background: '#000000' }, frame: { kind: 'container', parent: 'root', order: 0, width: 37.338863, height: 39.231953 },
-        'frame/speck': { kind: 'graphic', parent: 'frame', order: 0, width: 0.286924, height: 0.491484, absolute: { x: 0, y: 31.304611 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
-        'frame/mid': { kind: 'graphic', parent: 'frame', order: 2, width: 0.792776, height: 1.655045, absolute: { x: 0.850063, y: 37.576912 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
-        'frame/tall': { kind: 'graphic', parent: 'frame', order: 1, width: 23.667158, height: 38.621063, absolute: { x: 13.671704, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ffffff' },
-        carat: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tri, background: '#ffffff' } }, variants: [] });
-    put(path.join(comps, 'bolt', 'figma.json'), { name: 'Bolt', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Bolt', type: 'COMPONENT', w: 64, h: 48, sizing: 'FIXED/FIXED', children: [{ name: 'Frame', type: 'FRAME', w: 37.338863, h: 39.231953, children: [{ name: 'Speck', type: 'VECTOR', w: 0.286924, h: 0.491484 }, { name: 'Tall', type: 'VECTOR', w: 23.667158, h: 38.621063 }, { name: 'Mid', type: 'VECTOR', w: 0.792776, h: 1.655045 }] }, { name: 'Carat', type: 'VECTOR', w: 15, h: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tri }] }, variants: [] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector\'s rounded corners and a share of a six-decimal parent in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'bolt', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'bolt.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
-      // (a clip's numbers come back as Chrome keeps them, single precision: the vertex to a ten-thousandth)
-      const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
-      // covers to-code,from-code: vector-shape
-      ok('the self leg reads a vector\'s corners rounded vertex by vertex back off the arcs its clip draws: its vertices and radii, its radius mixed, its paths the design\'s',
-        r.status === 0 && !!a.carat && JSON.stringify(a.carat.vertexRadii) === '[[7.5,0,1]]' && a.carat.radius === 'mixed' && JSON.stringify(at4(a.carat.paths)) === JSON.stringify(tri), JSON.stringify([r.status, a.carat, r.stderr.slice(-400)]));
-      // covers from-code: css-percent-size
-      ok('the self leg reads a part placed and sized as a share of a six-decimal parent at that share of the parent as written: its point and size kept as read, the design\'s to the compare (sameAsRead), never written in their place, nothing assisted by design-size',
-        !!a['frame/speck'] && !!a['frame/tall'] && sameAsRead(a['frame/speck'].absolute.y, 31.304611) && a['frame/tall'].height === 38.62 && a['frame/speck'].height === 0.49 && !!a['frame/mid'] && a['frame/mid'].height === 1.66
-        && [[a['frame/tall'].height, 38.621063], [a['frame/speck'].height, 0.491484], [a['frame/mid'].height, 1.655045]].every(([x, y]) => sameAsRead(x, y)) && !(j.assisted || {})['design-size'],
-        JSON.stringify([a['frame/speck'], a['frame/tall'], a['frame/mid'], j && j.assisted]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-20 (S2 a-spot round 6): a placed component's own vector mask stretched over an instance scaled from it (a 14 by
-// 24 flag at 10.5 by 18) reads as the walk records that part: its corners in the instance's pixels and no paths, so the
-// pair draws through the placed component; before, the main's paths beside radii in box pixels, a pair that draws wrong
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-placed-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-  put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-  put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-  put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-  const flag = [{ windingRule: 'NONZERO', data: 'M 0 24 L 0 0 L 14 0 L 14 13 L 1.5 13 L 1.5 24 L 0 24 Z' }], fr = [[14, 0, 2], [14, 13, 2]];
-  put(path.join(comps, 'tele', 'contract.json'), { contract: 1, component: 'Tele', props: {}, anatomy: { root: { kind: 'container', width: 14, height: 24 },
-    flag: { kind: 'graphic', parent: 'root', order: 0, width: 14, height: 24, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, radius: 'mixed', vertexRadii: fr, paths: flag, background: '#ff0000' } }, variants: [] });
-  put(path.join(comps, 'tele', 'figma.json'), { name: 'Tele', id: '1:2', page: 'P', description: '', props: {}, key: 'k2', default: { name: 'Tele', type: 'COMPONENT', w: 14, h: 24, sizing: 'FIXED/FIXED', children: [{ name: 'Flag', type: 'VECTOR', w: 14, h: 24, radius: 'mixed', vertexRadii: fr, paths: flag }] }, variants: [] });
-  put(path.join(comps, 'host', 'contract.json'), { contract: 1, component: 'Host', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 40, background: '#000000' },
-    tele: { kind: 'instance', parent: 'root', order: 0, component: 'Tele', key: 'k2', width: 10.5, height: 18 },
-    'tele/flag': { kind: 'graphic', parent: 'tele', order: 0, width: 10.5, height: 18, absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, radius: 'mixed', vertexRadii: [[10.5, 0, 1.5], [10.5, 9.75, 1.5]], background: '#ff0000' } }, variants: [] });
-  put(path.join(comps, 'host', 'figma.json'), { name: 'Host', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Host', type: 'COMPONENT', w: 40, h: 40, sizing: 'FIXED/FIXED', children: [{ name: 'Tele', type: 'INSTANCE', w: 10.5, h: 18, children: [{ name: 'Flag', type: 'VECTOR', w: 10.5, h: 18 }] }] }, variants: [] });
-  try {
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed component\'s stretched mask in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'host', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'host.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, f = ((j && j.asFigma.anatomy) || {})['tele/flag'];
-      // covers to-code,from-code: vector-shape
-      ok('the self leg reads a placed component\'s mask stretched over a smaller instance as the walk records it: its radii in the instance\'s pixels, no paths, nothing assisted',
-        r.status === 0 && !!f && JSON.stringify(f.vertexRadii) === '[[10.5,0,1.5],[10.5,9.75,1.5]]' && f.radius === 'mixed' && f.paths === undefined && !Object.keys(j.assisted || {}).length, JSON.stringify([r.status, f, j && j.assisted, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-12-11 (S2 F25): a vector no clip or mask can draw, an open path or a stroke along it, is drawn as an inline SVG
-// of its own paths (to-markup's svg data-vector, css.mjs's fill and stroke on it) and read back off it: its paths, its
-// corners rounded vertex by vertex, its fill and its stroke, centred as Figma strokes an open path whatever it records
-// (figma-fact:open-path-stroke-centred); before, its paths, radii and the stroke's line were said unread
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vector-svg-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const wave = [{ windingRule: 'NONE', data: 'M 0 4 L 10 0 L 20 4' }], tip = [{ windingRule: 'NONZERO', data: 'M 7.5 0 L 15 9 L 0 9 L 7.5 0 Z' }], hair = [{ windingRule: 'NONE', data: 'M 0 0 L 12 6' }];
-    put(path.join(comps, 'pin', 'contract.json'), { contract: 1, component: 'Pin', props: {},
-      anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 4 }, width: 80, height: 20, background: '#000000' },
-        wave: { kind: 'graphic', parent: 'root', order: 0, width: 20, height: 4, paths: wave, border: { color: '#ff0000', width: 2, cap: 'round' } },
-        tip: { kind: 'graphic', parent: 'root', order: 1, width: 15, height: 9, radius: 'mixed', vertexRadii: [[7.5, 0, 1]], paths: tip, background: '#ffffff', border: { color: '#00ff00', width: 1, align: 'center' } },
-        hair: { kind: 'graphic', parent: 'root', order: 2, width: 12, height: 6, paths: hair },
-        dots: { kind: 'graphic', parent: 'root', order: 3, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, dash: [4, 2.5] } },
-        bend: { kind: 'graphic', parent: 'root', order: 4, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, join: 'bevel' } }, spike: { kind: 'graphic', parent: 'root', order: 5, width: 12, height: 6, paths: hair, border: { color: '#0000ff', width: 1, strokeMiterLimit: 10 } } }, variants: [] });
-    put(path.join(comps, 'pin', 'figma.json'), { name: 'Pin', id: '1:1', page: 'P', description: '', props: {}, key: 'k1', default: { name: 'Pin', type: 'COMPONENT', w: 80, h: 20, sizing: 'FIXED/FIXED', children: [{ name: 'Wave', type: 'VECTOR', w: 20, h: 4 }, { name: 'Tip', type: 'VECTOR', w: 15, h: 9 }, { name: 'Hair', type: 'VECTOR', w: 12, h: 6 }, { name: 'Dots', type: 'VECTOR', w: 12, h: 6 }, { name: 'Bend', type: 'VECTOR', w: 12, h: 6 }, { name: 'Spike', type: 'VECTOR', w: 12, h: 6 }] }, variants: [] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a vector drawn as an SVG in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pin', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pin.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, a = (j && j.asFigma.anatomy) || {};
-      const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
-      // covers to-code,from-code: vector-shape stroke-cap
-      ok('the self leg reads an open stroked vector drawn as an SVG back: its paths, its stroke\'s colour, width and round ends, centred, and no fill',
-        r.status === 0 && !!a.wave && JSON.stringify(at4(a.wave.paths)) === JSON.stringify(wave) && !!a.wave.border && a.wave.border.width === 2 && a.wave.border.cap === 'round' && a.wave.border.align === 'center' && /^(#ff0000|rgba?\(255, 0, 0(, 1)?\))$/i.test(a.wave.border.color) && a.wave.background === undefined && a.wave.icon === undefined && !a.wave.asset,
-        JSON.stringify([r.status, a.wave, r.stderr.slice(-600)]));
-      ok('the self leg reads a closed vector with a centred stroke drawn as an SVG back: its corners rounded vertex by vertex, radius mixed, its fill and stroke',
-        !!a.tip && JSON.stringify(a.tip.vertexRadii) === '[[7.5,0,1]]' && a.tip.radius === 'mixed' && JSON.stringify(at4(a.tip.paths)) === JSON.stringify(tip) && /^(#ffffff|rgba?\(255, 255, 255(, 1)?\))$/i.test(a.tip.background) && !!a.tip.border && a.tip.border.align === 'center' && a.tip.border.width === 1,
-        JSON.stringify(a.tip));
-      ok('the self leg reads an open vector that paints nothing back as its paths alone', !!a.hair && JSON.stringify(at4(a.hair.paths)) === JSON.stringify(hair) && a.hair.border === undefined && a.hair.background === undefined, JSON.stringify(a.hair));
-      // (its dash read threw: no case held one, and no stored contract does, 2026-12-22)
-      ok('the self leg reads an open vector with a dashed stroke back, its dashes in px as the design gives them', !!a.dots && !!a.dots.border && JSON.stringify(a.dots.border.dash) === '[4,2.5]' && a.dots.border.width === 1, JSON.stringify(a.dots));
-      // (written with no browser to run it, 2026-12-23: what each comes to is held by the cases on svgStroke above)
-      ok('the self leg reads an open vector\'s bevel join and its miter limit back, and neither on one that states none', !!a.bend && !!a.bend.border && a.bend.border.join === 'bevel' && !('strokeMiterLimit' in a.bend.border) && !!a.spike && !!a.spike.border && a.spike.border.strokeMiterLimit === 10 && !('join' in a.spike.border) && !!a.dots && !!a.dots.border && !('join' in a.dots.border) && !('strokeMiterLimit' in a.dots.border), JSON.stringify([a.bend, a.spike]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (review of 2026-11-30: on the self leg a swap and the icon it places are read from the module's label end to end: declared
-// as prop-swaps and glyph-instances, no field of either assisted; a component with no text, so no face is asked for)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-swaps-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'chip', 'contract.json'), { contract: 1, component: 'Chip', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] }, isOn: { type: 'boolean', default: false, axis: true, figmaValues: ['false', 'true'], figma: 'isOn' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' }, icon: { kind: 'instance', parent: 'root', order: 0, component: 'Icons/star', key: 'ks', width: 10, height: 10 } }, variants: [{ when: { isOn: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'chip', 'figma.json'), { name: 'Chip', id: '1:1', page: 'P', description: '', props: { isOn: { type: 'VARIANT', values: ['false', 'true'], default: 'false' }, 'Icon#1:0': { type: 'INSTANCE_SWAP', default: '9:9' } }, key: 'k1',
-      default: { name: 'isOn=false', type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Icon', type: 'INSTANCE', w: 10, h: 10, component: 'Icons/star', key: 'ks' }] }, variants: [{ name: 'isOn=false' }, { name: 'isOn=true' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a swap from the module in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'chip', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'chip.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-      const icon = j && j.asFigma.anatomy.icon, swap = j && Object.values(j.asFigma.props).find((q) => q.code === 'icon');
-      // covers from-code: instance-swap nested-instance
-      ok('the self leg reads a swap and its icon from the module\'s label: declared prop-swaps and glyph-instances, nothing assisted by design-swaps or icon-as-instance',
-        r.status === 0 && !!swap && swap.type === 'instance' && swap.figma === 'Icon' && JSON.stringify(swap.swaps) === '["icon"]' && icon && icon.kind === 'instance' && icon.component === 'Icons/star' && icon.key === 'ks'
-        && (j.declared || []).includes('prop-swaps') && (j.declared || []).includes('glyph-instances') && !(j.assisted || {})['design-swaps'] && !(j.assisted || {})['icon-as-instance'],
-        JSON.stringify([r.status, j && j.asFigma.props, icon, j && j.declared, j && j.assisted, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (second review of 2026-11-29: text drawn in a face the project does not serve is a finding about the project, exit 3
-// with its kind, never a broken run: eval's three-failures stop then depended on which components ran first)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-refused-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, background: '#000000' }, label: { kind: 'text', parent: 'root', content: 'Tag', fontFamily: 'Kit Sans', fontSize: 12 } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT', characters: 'Tag' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read text in an unserved face in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tag', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      ok('the self leg refuses text the project\'s faces do not draw as a finding: exit 3, its kind last (faces-unserved)', r.status === 3 && /faces do not draw.*\[refused: faces-unserved\]\s*$/.test(r.stderr), JSON.stringify([r.status, r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (2026-12-10: a glyph the project's served face lacks, a password field's "●" in carbon's IBM Plex Sans, refused the whole
-// component as faces-unserved, so the self leg read twice came back 39 of 40: the project's fact is read and said on the
-// reading, the same whether the page drew it or the read cache answered)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-lack-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
-    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: { on: { type: 'boolean', default: false, axis: true, figma: 'On' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, background: '#000000' }, label: { kind: 'text', parent: 'root', content: 'Tag ●', typography: 'literal 12/16 regular Kit Sans' } }, variants: [{ when: { on: true }, set: { 'root.background': '#ff0000' } }] });
-    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: { On: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k2', default: { name: 'On=False', type: 'COMPONENT', children: [{ name: 'Label', type: 'TEXT', characters: 'Tag ●' }] }, variants: [{ name: 'On=False' }, { name: 'On=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a glyph the project\'s face lacks in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'tag.json');
-      const read = (cache) => { const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'tag', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: cache } }); const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null; fs.rmSync(out, { force: true }); return { r, notes: ((j && j.notes) || []).filter((x) => /glyph the project's faces lack/.test(x)) }; };
-      const live = read('off'), first = read('on'), kept = read('on');
-      ok('a glyph the project\'s served face lacks is read, not refused, and said on the reading by the character it lacks', live.r.status === 0 && live.notes.length === 1 && /no face the project serves of .*Kit Sans.* has a glyph for "●" \(U\+25CF\)/.test(live.notes[0]), JSON.stringify([live.r.status, live.notes, live.r.stderr.slice(-400)]));
-      ok('…said the same where the read cache answered the render and the page never drew it', first.r.status === 0 && kept.r.status === 0 && /0 combination\(s\) asked of the page/.test(kept.r.stdout) && JSON.stringify(kept.notes) === JSON.stringify(live.notes) && JSON.stringify(first.notes) === JSON.stringify(live.notes), JSON.stringify([first.notes, kept.notes, kept.r.stdout.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (report 75ea7e06, 2026-12-22: a default's stand-in words were measured too: "baT" loses the T-a kerning pair, so a tab
-// 55.34 wide read 56.25; here a "*", said twice by its stand-in, read twice as wide)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs'), { serveSite } = await import('./served.mjs');
-  const { markStandIns, standInAttrs, wordsAsDrawn, wordNodes } = await import('./from-code.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-words-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
-    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    // a ripple laid out by the root's width, so its own is the words' (12px a character); and a text prop bound to no
-    // layer, which the markup carries as an attribute only where it is given otherwise than its default: so in the
-    // stand-in's build alone, where the read stopped (11 of carbon's components, 2026-12-22)
-    put(path.join(comps, 'mark', 'contract.json'), { contract: 1, component: 'Mark', props: { label: { type: 'string', default: '*', figma: 'Label', sets: ['label'] }, note: { type: 'string', default: 'Note', figma: 'Note' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 16, background: '#000000' },
-      label: { kind: 'text', parent: 'root', order: 0, content: '{label}', typography: 'literal 12/16 regular Kit Sans' },
-      ripple: { kind: 'graphic', parent: 'root', order: 1, shape: 'ellipse', width: 12, height: 16, position: 'absolute', absolute: { x: 0, y: 0, end: 0, bottom: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' }, background: '#ff0000' } }, variants: [] });
-    put(path.join(comps, 'mark', 'figma.json'), { name: 'Mark', id: '1:2', page: 'P', description: '', props: { Label: { type: 'TEXT', default: '*' }, Note: { type: 'TEXT', default: 'Note' } }, key: 'k2', default: { name: 'Mark', type: 'COMPONENT', w: 12, h: 16, children: [{ name: 'Label', type: 'TEXT', characters: '*' }, { name: 'Ripple', type: 'ELLIPSE', w: 12, h: 16 }] }, variants: [] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to measure a text\'s own words in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'mark', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'mark.json'), j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null, A = (j && j.asFigma.anatomy) || {};
-      ok('the self leg measures a text\'s default in its own words, never its stand-in\'s, and still reads it bound to its prop', r.status === 0 && A.ripple && A.ripple.width === 12 && A.label && A.label.content === '{label}', JSON.stringify([r.status, A.ripple, A.label, r.stderr.slice(-400)]));
-      // the stand-in's words marked on the drawn tree, beside words laid out as they are
-      const browser = await launch({}), site = await serveSite({ 'index.html': '<!doctype html><body></body>' });
-      try {
-        const tab = await attach(await newPage(browser.endpoint)); await navigate(tab, `${site.url}index.html`);
-        const got = await call(tab, ([mark, attrsOf, words, nodes]) => {
-          const [markStandIns, attrs, wordsOf, wordNodes] = [mark, attrsOf, words, nodes].map((x) => new Function(`return ${x}`)());
-          const tree = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
-          const both = (a, b, given) => { const d = tree(a); markStandIns(d, tree(b), given); return d; }, read = (e) => wordsOf(e, getComputedStyle(e), wordNodes);
-          const d = both('<p>Tab<i></i>Save</p><p>Save</p><input placeholder="Name" aria-labelledby="ds-id-1"><b><span data-paragraph>ab</span><span data-paragraph></span></b>', '<p>baT<i></i>Save</p><p>Save</p><input placeholder="emaN" aria-labelledby="ds-id-2"><b><span data-paragraph></span><span data-paragraph>ba</span></b>');
-          let odd = null; try { both('<p>a</p>', '<p>a<i></i></p>'); } catch (e) { odd = e.message; }
-          const alone = attrs(both('<p id="x">a</p>', '<p id="x" note="etoN">a</p>', ['etoN']).firstChild); let other = null; try { both('<p>a</p>', '<p aria-invalid="true">a</p>', ['etoN']); } catch (e) { other = e.message; }
-          return { alone, other, read: [...d.children].map(read), shown: d.textContent, attrs: attrs(d.querySelector('input')), marked: d.querySelectorAll('[data-stand-in]').length, odd };
-        }, [markStandIns, standInAttrs, wordsAsDrawn, wordNodes].map(String));
-        ok('a bound text reads back as its stand-in where it stands, a literal beside it as itself, paragraph by paragraph, with the drawn words left in place', JSON.stringify(got.read) === JSON.stringify(['baTSave', 'Save', '', '\nba']) && got.shown === 'TabSaveSaveab', JSON.stringify(got));
-        ok('…an attribute that carries a text prop too, an id made for each drawing never, and the mark itself is no attribute read', JSON.stringify(got.attrs) === '{"placeholder":"emaN","aria-labelledby":"ds-id-1"}' && got.marked === 4, JSON.stringify(got));
-        ok('…an attribute only the stand-in\'s build writes reads back where its value is a stand-in given, whole; any other stops the read', JSON.stringify(got.alone) === '{"id":"x","note":"etoN"}' && /stand-in/.test(got.other || ''), JSON.stringify([got.alone, got.other]));
-        ok('…and where the two are not drawn alike, the read stops, never pairs them by guess', /stand-in/.test(got.odd || ''), String(got.odd));
-      } finally { await browser.close(); await site.close(); }
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (2026-12-18: a self reading's pairs, threes and fours went on one tab, a library's button 390 s; they go on up to
-// four tabs of the reading's one Chrome, read cache on or off, each taken in serial order, so the reading is the same)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'self-tabs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const axes = ['a', 'b', 'c'], cap = (k) => k.toUpperCase();
-    put(path.join(comps, 'pill', 'contract.json'), { contract: 1, component: 'Pill', props: Object.fromEntries(axes.map((k) => [k, { type: 'boolean', default: false, axis: true, figma: cap(k) }])),
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 10, background: '#000000' }, dot: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } },
-      variants: [{ when: { a: true }, set: { 'root.background': '#ff0000' } }, { when: { b: true }, set: { 'dot.background': '#00ff00' } }, { when: { c: true }, set: { 'root.width': 60 } }, { when: { a: true, b: true }, set: { 'dot.background': '#ffff00' } }] });
-    const names = (i) => axes.map((k, j) => `${cap(k)}=${(i >> j) & 1 ? 'True' : 'False'}`).join(', ');
-    put(path.join(comps, 'pill', 'figma.json'), { name: 'Pill', id: '1:3', page: 'P', description: '', props: Object.fromEntries(axes.map((k) => [cap(k), { type: 'VARIANT', values: ['False', 'True'], default: 'False' }])), key: 'k3',
-      default: { name: names(0), type: 'COMPONENT', w: 40, h: 10, sizing: 'FIXED/FIXED', children: [{ name: 'Dot', type: 'FRAME', w: 10, h: 10 }] }, variants: [...Array(8).keys()].map((i) => ({ name: names(i) })) });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a component on several tabs in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'pill.json');
-      const read = (cache) => { const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'pill', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_LOCK_DIR: path.join(home, 'lock'), TOOLKIT_READ_CACHE: cache } }); const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null; fs.rmSync(out, { force: true }); return { r, j: j && JSON.stringify({ ...j, seconds: 0, at: 0 }) }; };
-      const live = read('off'), first = read('on'), kept = read('on');
-      ok('a self reading reads its pairs and threes on several tabs of its one Chrome', live.r.status === 0 && / on 3 tabs$/m.test(live.r.stdout) && !!live.j, JSON.stringify([live.r.status, live.r.stdout.slice(-300), live.r.stderr.slice(-400)]));
-      ok('…the read cache on too where it asks the page, keeping every tab\'s answers; one it answers whole on one tab; the reading the same', first.r.status === 0 && kept.r.status === 0 && / on 3 tabs$/m.test(first.r.stdout) && /[1-9]\d* answer\(s\) newly kept/.test(first.r.stdout)
-        && /0 combination\(s\) asked of the page, 0 answer\(s\) newly kept; Chrome not launched/.test(kept.r.stdout) && !/ tabs$/m.test(kept.r.stdout) && first.j === live.j && kept.j === live.j, JSON.stringify([first.r.stdout.slice(-400), kept.r.stdout.slice(-400), first.r.stderr.slice(-300), kept.r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
 // (2026-12-01: a contract the project keeps with no parity mapping, a library's graphics, stopped the browser leg as three
 // broken runs in a row; it is a finding about that component, refused with its kind, which eval never counts as broken)
-if (mine()) { const { governedSource } = await import('./from-code.mjs');
+{ const { governedSource } = await import('./from-code.mjs');
   const e = await governedSource({ targets: [], config: { project: 'p' } }, 'graphic').then(() => null, (x) => x);
   ok('a component with no parity mapping is refused as a finding (no-mapping), never a usage error', !!e && e.refusal === true && e.kind === 'no-mapping' && !e.usage, String(e && e.message)); }
-// (2026-12-23, principle J: a project that starts from a contract stores no figma.json, and each of its readings by --self
-// died of a TypeError) the design's view from the contract alone: the drawing's own variants, every layer of the markup found
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { governedSource } = await import('./from-code.mjs');
-  const { storedView, contractView, sourceParts: parts } = await import('./from-code-boxes.mjs'), { plan } = await import('./to-figma.mjs'), { selfMapping } = await import('./site.mjs');
-  const { contractLibrary } = await import('./layers.mjs'), { governedReading: reading } = await import('./from-code-sources.mjs'), { expand: grown } = await import('../parity/project.mjs');
-  const at = new URL('../contract-editor/sample/components/', import.meta.url).pathname;
-  const lib = contractLibrary(fs.readdirSync(at).map((f) => [f, JSON.parse(fs.readFileSync(path.join(at, f, 'contract.json'), 'utf8'))]));
-  const names = (xs) => xs.map((n) => n.split(', ').sort().join()).sort().join('\n'), off = [];
-  for (const c of Object.values(lib)) {
-    const v = contractView(c, lib), m = selfMapping(c, { library: lib });
-    const mapping = { ...m, layers: Object.fromEntries(Object.entries(m.layers).filter(([, s]) => typeof s === 'string')) }, variants = grown(mapping, v.variants);
-    const els = reading({ mapping, variants }, v.bridge, {}).elements(), missing = Object.keys(v.bridge.paths).filter((id) => !els[id]);
-    if (names(v.variants.map((x) => x.name)) !== names(plan(c).variants.map((x) => x.name || c.component)) || variants.size !== v.variants.length || els.skipped.length || missing.length) off.push([c.folder, els.skipped, missing]);
-  }
-  ok('a contract with no stored design gives the reading the drawing\'s own variants and every layer its markup draws', Object.keys(lib).length > 5 && off.length === 0, JSON.stringify(off));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-design-'));
-  try {
-    for (const f of ['alone', 'broken']) fs.mkdirSync(path.join(dir, f));
-    fs.writeFileSync(path.join(dir, 'broken', 'figma.json'), '{ "name": ');
-    ok('…only where none is stored: a figma.json that does not parse is refused, never read from the contract', storedView(dir, 'alone') === null && /does not parse/.test(thrown(() => storedView(dir, 'broken'))), thrown(() => storedView(dir, 'broken')));
-    const project = { targets: [], config: { project: 'p' }, paths: { components: dir } };
-    const e = await governedSource(project, 'alone').then(() => null, (x) => x);
-    ok('…and the browser leg, which reads code against its design, says none is stored and the way on', e?.refusal === true && e.kind === 'no-design' && /no Figma design is stored .*take a snapshot, or .*--self/.test(e.message), String(e && e.message));
-    const heard = [], err = console.error; console.error = (m) => heard.push(m);
-    let none, seen;
-    try { none = parts(project, 'governed', false, () => ({ mapping: { root: '.a', layers: {} }, variants: new Map() }))('alone');
-      seen = parts(project, 'self', false, () => ({ mapping: { root: '.a', layers: { Label: '.b' } }, variants: new Map(), view: { bridge: { paths: { label: ['Label'] }, ids: { Label: ['label'] }, props: {}, clashes: [] } } }))('alone'); } finally { console.error = err; }
-    ok('…a placed component\'s parts by the view its target carries, and with none stored said by name, never a TypeError', none === null && seen?.label === '.b' && heard.length === 1 && /no stored design at .*alone\/figma\.json: take a snapshot/.test(heard[0]), JSON.stringify([none, seen, heard]));
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-}
 // S2 F31 (code-standard rule 5): an override inside a placed component is set through that component's hooks, so the
 // reader takes every written value through them (external.mjs hooksThrough): the value the part draws, the hook's
 // where an ancestor sets it, a middle one's forward first, else its own; one with revert-layer and no hook, none; and the
 // token followed from there (varChain) is the placer's, as the crossing rule's was
-if (mine()) { const { hooksThrough, varChain, winning } = await import('../parity/external.mjs');
+{ const { hooksThrough, varChain, winning } = await import('../parity/external.mjs');
   const st = (props) => ({ cssProperties: Object.entries(props).map(([name, value]) => ({ name, value })) });
   const levels = [[st({ background: 'var(--ds-tag__box__background, var(--c-own))', color: 'var(--ds-tag__box__color, revert-layer)', opacity: 'var(--ds-tag__box__opacity, 0.5)' })],
     [st({ '--ds-tag__box__background': 'var(--ds-row__tag-tag-box__background, var(--c-mid))' })],
@@ -4727,332 +3026,9 @@ if (mine()) { const { hooksThrough, varChain, winning } = await import('../parit
   ok('the reader takes a part\'s hooks through: the outer\'s value over a middle one\'s by its forward, an empty one unset, revert-layer with no hook no declaration; its token followed from there',
     winning(got[0], 'background', { raw: true }) === 'var(--c-over)' && winning(got[0], 'opacity', { raw: true }) === 'unset' && winning(got[0], 'color', { raw: true }) == null
     && JSON.stringify(varChain(got, 'background')) === '["--c-over"]' && winning(hooksThrough({ levels: [levels[0]] }).levels[0], 'background', { raw: true }) === 'var(--c-own)', JSON.stringify(got[0])); }
-// …and end to end on the self leg (to-markup's page in Chrome, from-code's reading): a card's override inside the tag
-// it places, at its defaults and at a variant, read back as written, through the tag's hooks: a fill its written size
-// says (read through the hook, or it read 0)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'edge-hooks-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'tag', 'contract.json'), { contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', padding: { top: 2, end: 4, bottom: 2, start: 4 } }, background: '#000000' }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
-    put(path.join(comps, 'tag', 'figma.json'), { name: 'Tag', id: '1:2', page: 'P', description: '', props: {}, key: 'k2', default: { name: 'Tag', type: 'COMPONENT', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }, variants: [] });
-    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: { loud: { type: 'boolean', default: false, axis: true, figma: 'Loud' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, tag: { kind: 'instance', parent: 'root', component: 'Tag', order: 0, with: {} }, 'tag/box': { kind: 'container', parent: 'tag', order: 0, width: 'fill', height: 10, background: '#22aa22' } }, variants: [{ when: { loud: true }, set: { 'tag/box.background': '#ff0000' } }] });
-    put(path.join(comps, 'card', 'figma.json'), { name: 'Card', id: '1:1', page: 'P', description: '', props: { Loud: { type: 'VARIANT', values: ['False', 'True'], default: 'False' } }, key: 'k1', default: { name: 'Loud=False', type: 'COMPONENT', children: [{ name: 'Tag', type: 'INSTANCE', component: 'Tag', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }] }, variants: [{ name: 'Loud=False' }, { name: 'Loud=True' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read an override through a placed component\'s hooks in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'card', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'card.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null;
-      ok('the self leg reads an override set through a placed component\'s hooks as written: a fill, a fill colour at the defaults and at the variant that changes it',
-        r.status === 0 && !!j && j.anatomy['tag/box'].background === 'rgba(34, 170, 34, 1)' && j.anatomy['tag/box'].width === 'fill' && JSON.stringify(j.variants) === JSON.stringify([{ when: { loud: true }, set: { 'tag/box.background': 'rgba(255, 0, 0, 1)' } }]), JSON.stringify([r.status, j && j.anatomy['tag/box'], j && j.variants, r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (S2 F45) end to end on the self leg: a placed component's own look the design overrides on the instance, read back as
-// the code writes it. A clip the instance stops where nothing inside draws past it (its box looks as a clip would) is
-// read from the rule that wins its overflow, this component's own (a swipe row's list item read as its component's clip,
-// 2026-12-12); one this component writes nothing of reads nothing. And a stroke set on a placeholder drawing a placed
-// component's swap takes (a page's dashed border on a banner's slot) is that component's own part's hook, read back
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'own-look-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const spec = (name, id, key, kids = []) => ({ name, id, page: 'P', description: '', props: {}, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'card', 'contract.json'), { contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 40, height: 20, overflow: 'hidden', background: '#000000' }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [] });
-    put(path.join(comps, 'card', 'figma.json'), spec('Card', '1:2', 'kc', [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }]));
-    for (const [folder, name, over] of [['row', 'Row', { overflow: 'visible' }], ['still', 'Still', {}]]) {
-      put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, card: { kind: 'instance', parent: 'root', component: 'Card', order: 0, with: {}, ...over } }, variants: [] });
-      put(path.join(comps, folder, 'figma.json'), spec(name, `2:${folder.length}`, `k${folder}`, [{ name: 'Card', type: 'INSTANCE', component: 'Card', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
-    }
-    put(path.join(comps, 'slot', 'contract.json'), { contract: 1, component: 'Slot', props: {}, anatomy: { root: { kind: 'container', width: 60, height: 20 } }, variants: [] });
-    put(path.join(comps, 'slot', 'figma.json'), spec('Slot', '3:1', 'ks'));
-    put(path.join(comps, 'banner', 'contract.json'), { contract: 1, component: 'Banner', props: { slot: { type: 'instance', swaps: ['slot'], figma: 'slot' } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 100, height: 40 }, slot: { kind: 'instance', parent: 'root', component: 'Slot', order: 0, width: 60, height: 20 } }, variants: [] });
-    put(path.join(comps, 'banner', 'figma.json'), spec('Banner', '3:2', 'kb', [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }]));
-    put(path.join(comps, 'page', 'contract.json'), { contract: 1, component: 'Page', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, banner: { kind: 'instance', parent: 'root', component: 'Banner', order: 0, with: { slot: 'Slot' } },
-      'banner/slot': { kind: 'instance', parent: 'banner', component: 'Slot', order: 0, width: 60, height: 20, border: { color: '#ff00ff', dash: [1, 2], width: 1 } } }, variants: [] });
-    put(path.join(comps, 'page', 'figma.json'), spec('Page', '3:3', 'kp', [{ name: 'Banner', type: 'INSTANCE', component: 'Banner', children: [{ name: 'Slot', type: 'INSTANCE', component: 'Slot' }] }]));
-    const slotAt = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order, width: 60, height: 20 });
-    put(path.join(comps, 'pane', 'contract.json'), { contract: 1, component: 'Pane', props: { showHead: { type: 'boolean', default: false, figma: 'Show head', shows: ['head'] }, showFoot: { type: 'boolean', default: false, figma: 'Show foot', shows: ['foot'] }, headSlot: { type: 'instance', swaps: ['head'], figma: 'Head' }, footSlot: { type: 'instance', swaps: ['foot'], figma: 'Foot' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 200, height: 40 } }, variants: [{ when: { showHead: true }, add: { head: slotAt(0) } }, { when: { showFoot: true }, add: { foot: slotAt(1) } }] });
-    put(path.join(comps, 'pane', 'figma.json'), spec('Pane', '3:4', 'kn', [{ name: 'Head', type: 'INSTANCE', component: 'Slot' }, { name: 'Foot', type: 'INSTANCE', component: 'Slot' }]));
-    put(path.join(comps, 'shelf', 'contract.json'), { contract: 1, component: 'Shelf', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, pane: { kind: 'instance', parent: 'root', component: 'Pane', order: 0, with: {} },
-      'pane/ind': { kind: 'instance', parent: 'pane', component: 'Ind', order: 0, with: {} } }, variants: [] });
-    put(path.join(comps, 'shelf', 'figma.json'), spec('Shelf', '3:5', 'kf', [{ name: 'Pane', type: 'INSTANCE', component: 'Pane', children: [{ name: 'Ind', type: 'INSTANCE', component: 'Ind', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }] }]));
-    // (a text prop the placed component binds to no layer: carried on its element, read back from there)
-    // (and a drawing's swap its own boolean shows, given where that boolean hides it: carried on its element, read back
-    // from there, S2 I9's divider type)
-    put(path.join(comps, 'ind', 'contract.json'), { contract: 1, component: 'Ind', props: { labelText: { type: 'string', figma: 'Label text' }, note: { type: 'string', figma: 'Note', default: '50' }, showMark: { type: 'boolean', default: false, figma: 'Show mark', shows: ['mark'] }, swapMark: { type: 'instance', figma: 'Swap mark', swaps: ['mark'] } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, box: { kind: 'container', parent: 'root', order: 0, width: 10, height: 10, background: '#0000ff' } }, variants: [{ when: { showMark: true }, add: { mark: { kind: 'instance', parent: 'root', component: 'Mark/Full', order: 1 } } }] });
-    put(path.join(comps, 'ind', 'figma.json'), { ...spec('Ind', '4:1', 'ki', [{ name: 'Box', type: 'FRAME', index: 0, w: 10, h: 10 }]), props: { 'Label text': 'TEXT', Note: 'TEXT', 'Show mark': 'BOOLEAN', 'Swap mark': 'INSTANCE_SWAP' } });
-    for (const [folder, name, w] of [['bar', 'Bar', { 'Label text': '0', Note: '50', 'Show mark': false, 'Swap mark': 'Mark/Inset' }], ['bare', 'Bare', {}]]) {
-      put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ind: { kind: 'instance', parent: 'root', component: 'Ind', order: 0, with: w } }, variants: [] });
-      put(path.join(comps, folder, 'figma.json'), spec(name, `4:${folder.length}`, `k${folder}`, [{ name: 'Ind', type: 'INSTANCE', component: 'Ind', children: [{ name: 'Box', type: 'FRAME', w: 10, h: 10 }] }]));
-    }
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed component\'s own look in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const read = (folder) => {
-        const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', folder, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-        const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${folder}.json`);
-        const whole = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-        return { r, whole, j: whole && whole.contract };
-      };
-      const row = read('row'), still = read('still'), page = read('page');
-      ok('the self leg reads a clip the instance stops where nothing draws past it from the rule that wins its overflow, this component\'s own; one it writes nothing of reads nothing',
-        row.r.status === 0 && row.j.anatomy.card.overflow === 'visible' && still.r.status === 0 && still.j.anatomy.card.overflow === undefined, JSON.stringify([row.j && row.j.anatomy.card, still.j && still.j.anatomy.card, row.r.stderr.slice(-300)]));
-      // (whose rule each is, told by the sheet it stands in: on a generated page nothing is left untold)
-      ok('…and the owner of every rule read there is told by its sheet, so neither reading carries anything untold',
-        [row, still, page].every((x) => x.whole && !('untold' in x.whole) && !(x.whole.notes || []).some((n) => /cannot be told/.test(n))), JSON.stringify([row, still, page].map((x) => x.whole && [x.whole.untold, x.whole.notes])));
-      // (one component in a pane of two slots, both of whose booleans read off: which holds it is untold, and carried)
-      const shelf = read('shelf'), lost = (shelf.whole || {}).untold || [];
-      ok('…and what a slot holds that the page cannot tell is carried by the reading as untold, beside its note',
-        shelf.r.status === 0 && lost.length === 2 && lost.every((u) => shelf.whole.notes.includes(u)), JSON.stringify([shelf.whole && [shelf.whole.untold, shelf.whole.notes, shelf.j.anatomy], shelf.r.stderr.slice(-300)]));
-      const sb = page.j && page.j.anatomy['banner/slot'];
-      ok('…and a stroke on a swapped placeholder drawing inside a placed component, set through that component\'s own part\'s hook, reads back',
-        page.r.status === 0 && !!sb && !!sb.border && sb.border.dash === 'dashed' && sb.border.width === 1, JSON.stringify([sb, page.r.stderr.slice(-400)]));
-      const bar = read('bar'), bare = read('bare');
-      ok('…and a text prop the placed component binds to no layer reads back as given, from the attribute its element carries; one at its default, or not given, reads none',
-        bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Label text'] === '0' && !('Note' in (bar.j.anatomy.ind.with || {})) && bare.r.status === 0 && !('Label text' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
-      ok('…and a drawing\'s swap its own boolean hides there reads back as given, from the attribute its element carries; not given, none',
-        bar.r.status === 0 && (bar.j.anatomy.ind.with || {})['Swap mark'] === 'Mark/Inset' && bare.r.status === 0 && !('Swap mark' in (bare.j.anatomy.ind.with || {})), JSON.stringify([bar.j && bar.j.anatomy.ind, bare.j && bare.j.anatomy.ind, bar.r.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (S2, 2026-12-20) end to end on the self leg: an icon a placed component swaps in two levels down, drawn as one box
-// (a mark), whose clip this component stops (the design says overflow visible on the instance): read as UNCLIPPED from
-// the rule that wins its overflow, this component's own through the hooks; unsaid it read as its component's own
-// clipped icon and the part dropped as that component's own (a swipe row's list item's trailing more_vert, drawn none)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'trail-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-      const spec = (name, id, key, kids = [], props = {}) => ({ name, id, page: 'P', description: '', props, key, default: { name, type: 'COMPONENT', children: kids }, variants: [] });
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const glyph = (folder, name, key, id) => { put(path.join(comps, folder, 'contract.json'), { contract: 1, component: name, figma: { name, key, id }, props: {}, anatomy: { root: { kind: 'container', width: 24, height: 24, overflow: 'hidden' }, icon: { kind: 'graphic', parent: 'root', width: 4, height: 16, background: '#000000' } }, variants: [] }); put(path.join(comps, folder, 'figma.json'), spec(name, id, key, [{ name: 'icon', type: 'VECTOR', w: 4, h: 16 }])); };
-    glyph('arrow', 'Icons/arrow', 'ka', '5:1'); glyph('more', 'more', 'km', '5:2');
-    put(path.join(comps, 'trail', 'contract.json'), { contract: 1, component: 'Trail', props: { icon: { type: 'instance', figma: 'Icon', swaps: ['icon'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 'hug', height: 'hug' }, icon: { kind: 'instance', parent: 'root', component: 'Icons/arrow', key: 'ka', width: 20, height: 20, order: 0, swappedBy: 'icon' } }, variants: [] });
-    put(path.join(comps, 'trail', 'figma.json'), spec('Trail', '6:1', 'kt', [{ name: 'Icon', type: 'INSTANCE', component: 'Icons/arrow', w: 20, h: 20 }], { Icon: 'INSTANCE_SWAP' }));
-    put(path.join(comps, 'item', 'contract.json'), { contract: 1, component: 'Item', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, stateLayer: { kind: 'container', parent: 'root', order: 0, layout: { direction: 'row', firstOnTop: true }, width: 'fill', height: 'hug' }, 'stateLayer/trail': { kind: 'instance', parent: 'stateLayer', component: 'Trail', key: 'kt', with: { Icon: 'arrow' }, withKeys: { Icon: 'ka' }, exposed: true, width: 'hug', height: 'hug', order: 0 } }, variants: [] });
-    put(path.join(comps, 'item', 'figma.json'), spec('Item', '6:2', 'ki', [{ name: 'State layer', type: 'FRAME', children: [{ name: 'Trail', type: 'INSTANCE', component: 'Trail', children: [{ name: 'Icon', type: 'INSTANCE', component: 'Icons/arrow' }] }] }]));
-    put(path.join(comps, 'swipe', 'contract.json'), { contract: 1, component: 'Swipe', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, item: { kind: 'instance', parent: 'root', component: 'Item', key: 'ki', order: 0 },
-      'item/stateLayer': { kind: 'container', parent: 'item', order: 0, layout: { direction: 'row', firstOnTop: true }, width: 'fill', height: 'hug' }, 'item/stateLayer/trail': { kind: 'instance', parent: 'item/stateLayer', component: 'Trail', key: 'kt', with: { Icon: 'more' }, withKeys: { Icon: 'km' }, exposed: true, width: 'hug', height: 'hug', order: 0 },
-      'item/stateLayer/trail/icon': { kind: 'instance', parent: 'item/stateLayer/trail', component: 'more', key: 'km', width: 20, height: 20, order: 0, overflow: 'visible' } }, variants: [] });
-    put(path.join(comps, 'swipe', 'figma.json'), spec('Swipe', '6:3', 'ks', [{ name: 'Item', type: 'INSTANCE', component: 'Item', children: [{ name: 'State layer', type: 'FRAME', children: [{ name: 'Trail', type: 'INSTANCE', component: 'Trail', children: [{ name: 'Icon', type: 'INSTANCE', component: 'more' }] }] }] }]));
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a swapped icon mark\'s stopped clip in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'swipe', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'swipe.json');
-      const icon = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy['item/stateLayer/trail/icon'] : null;
-      ok('the self leg reads an icon mark whose clip this component stops two placed levels down as UNCLIPPED, and keeps the part',
-        r.status === 0 && !!icon && icon.component === 'more' && icon.overflow === 'visible', JSON.stringify([icon, r.stderr.slice(-300)]));
-      // (and one whose component's root does not clip, the same visible written on it: no clip stopped, nothing said.
-      // 2026-12-20 review: the mark's read asked no clip of its component, so it said visible where the design says nothing)
-      const c = JSON.parse(fs.readFileSync(path.join(comps, 'more', 'contract.json'), 'utf8')); delete c.anatomy.root.overflow; put(path.join(comps, 'more', 'contract.json'), c);
-      const r2 = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'swipe', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-      const icon2 = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy['item/stateLayer/trail/icon'] : null;
-      ok('the self leg reads an icon mark whose component does not clip, written visible, as no stopped clip',
-        r2.status === 0 && (!icon2 || icon2.overflow === undefined), JSON.stringify([icon2, r2.stderr.slice(-300)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-11-28: a glyph inside a placed icon that a variant adds, read back by the self leg end to end (to-markup's page
-// in Chrome, from-code's reading): where the variant swaps the held icon holder for another library's, the icon it adds
-// there is drawn open, its glyph a layer of its own (it was drawn as a mark, no glyph in it); and where the variant
-// renames the icon's wrapper (`❖ Icon` for `<Icon>`), the glyph is mapped by the path the store spells it at (it was
-// mapped under the base's name, no layer of the design, and so not read)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'placed-glyph-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  const glyph = { kind: 'graphic', width: 14, height: 14, background: '#ff0000', order: 0 };
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    // the held holder: a status mark of this library's
-    put(path.join(comps, 'status', 'contract.json'), { contract: 1, component: 'Status', figma: { key: 'ks' }, props: {}, anatomy: { root: { kind: 'container', width: 16, height: 16 }, dot: { ...glyph, parent: 'root', background: '#000000' } }, variants: [] });
-    put(path.join(comps, 'status', 'figma.json'), { name: 'Status', id: '1:1', key: 'ks', props: { Size: ['16'] }, variants: [{ name: 'Size=16', type: 'COMPONENT', w: 16, h: 16, children: [{ name: 'Dot', type: 'VECTOR', w: 14, h: 14 }] }] });
-    // a note whose error state swaps the held status for another library's, and adds that one's icon with its glyph
-    put(path.join(comps, 'note', 'contract.json'), { contract: 1, component: 'Note', figma: { key: 'kn' }, props: { tone: { type: 'enum', values: ['info', 'error'], figmaValues: ['Info', 'Error'], default: 'info', axis: true, figma: 'Tone' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, st: { kind: 'instance', parent: 'root', component: 'Status', key: 'ks', width: 16, height: 16, order: 0 } },
-      variants: [{ when: { tone: 'error' }, set: { 'st.component': 'Err', 'st.key': 'ke' }, add: { 'st/glyph': { kind: 'instance', parent: 'st', component: 'Glyph', key: 'kg', width: 16, height: 16, order: 0 }, 'st/glyph/vector': { ...glyph, parent: 'st/glyph' } } }] });
-    put(path.join(comps, 'note', 'figma.json'), { name: 'Note', id: '2:1', key: 'kn', props: { Tone: ['Info', 'Error'] }, variants: [
-      { name: 'Tone=Info', type: 'COMPONENT', children: [{ name: 'St', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Status', instanceOfKey: 'ks' }] },
-      { name: 'Tone=Error', type: 'COMPONENT', children: [{ name: 'St', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Err', instanceOfKey: 'ke', children: [{ name: 'Glyph', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Glyph', instanceOfKey: 'kg', children: [{ name: 'Vector', type: 'VECTOR', w: 14, h: 14 }] }] }] }] });
-    // a badge whose info state renames another library's icon wrapper and draws another glyph in it
-    put(path.join(comps, 'badge', 'contract.json'), { contract: 1, component: 'Badge', figma: { key: 'kb' }, props: { kind: { type: 'enum', values: ['plain', 'info'], figmaValues: ['Plain', 'Info'], default: 'plain', axis: true, figma: 'Kind' } },
-      anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, icon: { kind: 'instance', parent: 'root', component: 'Wrap', key: 'kw', name: '<Icon>', width: 16, height: 16, order: 0 }, 'icon/warn': { ...glyph, parent: 'icon' } },
-      variants: [{ when: { kind: 'info' }, set: { 'icon.name': '❖ Icon' }, add: { 'icon/glyph': { ...glyph, parent: 'icon', background: '#0000ff' } }, remove: ['icon/warn'] }] });
-    put(path.join(comps, 'badge', 'figma.json'), { name: 'Badge', id: '3:1', key: 'kb', props: { Kind: ['Plain', 'Info'] }, variants: [
-      { name: 'Kind=Plain', type: 'COMPONENT', children: [{ name: '<Icon>', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Wrap', instanceOfKey: 'kw', children: [{ name: 'Warn', type: 'VECTOR', w: 14, h: 14 }] }] },
-      { name: 'Kind=Info', type: 'COMPONENT', children: [{ name: '❖ Icon', type: 'INSTANCE', w: 16, h: 16, instanceOf: 'Wrap', instanceOfKey: 'kw', children: [{ name: 'Glyph', type: 'VECTOR', w: 14, h: 14 }] }] }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a placed icon\'s glyph in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const read = (folder) => {
-        const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', folder, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-        const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${folder}.json`);
-        return { r, got: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null };
-      };
-      const addAt = (got, k, v) => (((got && got.variants) || []).find((x) => (x.when || {})[k] === v) || {}).add || {};
-      const note = read('note'), na = addAt(note.got, 'tone', 'error');
-      // covers from-code: nested-instance
-      ok('the self leg reads the glyph of an icon a variant adds where it swaps the held holder for another library\'s: the icon an instance, its glyph a graphic inside it',
-        note.r.status === 0 && (na['st/glyph'] || {}).kind === 'instance' && (na['st/glyph/vector'] || {}).kind === 'graphic' && na['st/glyph/vector'].parent === 'st/glyph', JSON.stringify([note.r.status, na, note.r.stderr.slice(-400)]));
-      const badge = read('badge'), ba = addAt(badge.got, 'kind', 'info');
-      ok('…and the glyph a variant adds in an icon wrapper it renames, by the path the store spells it at, its colour read',
-        badge.r.status === 0 && (ba['icon/glyph'] || {}).kind === 'graphic' && ba['icon/glyph'].background === 'rgba(0, 0, 255, 1)' && !/inside another component's instance/.test(badge.r.stdout), JSON.stringify([badge.r.status, ba, badge.r.stdout.slice(-400), badge.r.stderr.slice(-400)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// 2026-11-28: a placed component the design gives a pointer value of its own where nothing forwards one (a definition
-// tooltip's item at Hover while shown): with nothing forced, the holder's sheet draws it at that value's look under the
-// holder's attribute, its rest's elsewhere (to-code's drawnAsOf), and the reading takes it at that value
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
-  const { drawnAsSeen } = await import('./from-code.mjs');
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a placed component\'s pointer look in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const at = (shown) => call(tab, ([q, v]) => { const s = document.createElement('section'); s.append(window.R.card({ shown: v })); document.getElementById('stage').replaceChildren(s); return getComputedStyle(document.querySelector(q)).backgroundColor; }, [sel, shown]);
-      const hint = drawnAsOf(card, { shown: true }, heldOf(library)).find((x) => x.id === 'link'), asked = [{ id: 'link', selector: sel, pseudo: hint && hint.pseudo }];
-      const off = await at(false), offSeen = await drawnAsSeen(tab, asked), on = await at(true), onSeen = await drawnAsSeen(tab, asked);
-      ok('a placed component\'s own pointer value nothing forwards: its look drawn by the holder\'s sheet under the holder\'s attribute, nothing forced, its rest\'s elsewhere',
-        off === 'rgb(0, 0, 0)' && on === 'rgb(255, 0, 0)', JSON.stringify([off, on]));
-      // (review of 2026-11-28: read at that value only where the page shows it so, the same unforced as forced, never
-      // from the sheet's own word for it)
-      ok('…and read at that value only where the page draws it as that pseudo-class draws it, never where it does not',
-        onSeen.length === 1 && axisValueOf({ Rest: {}, Hover: { pseudo: 'hover' } }, {}, false, onSeen[0].pseudo) === 'Hover' && offSeen.length === 0
-        && await call(tab, (q) => !document.querySelector(`${q}:hover`), sel), JSON.stringify([onSeen, offSeen]));
-      // (asked of the rendered page as one question the read cache keeps, never worked out inside a render a kept reading
-      // never runs: a second reading from the cache takes it at that value too, the page never asked)
-      const { recorder } = await import('./read-cache.mjs'), os = await import('node:os'), path = await import('node:path');
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seen-')), drawIt = (t) => call(t, () => { const s = document.createElement('section'); s.append(window.R.card({ shown: true })); document.getElementById('stage').replaceChildren(s); });
-      let launched = 0;
-      const ask = async () => { const rec = recorder({ key: 'seen', dir, live: async () => { launched++; return tab; } }); await rec.reset('shown', drawIt); const r = await rec.step('drawn-as', JSON.stringify(asked), (t) => drawnAsSeen(t, asked)); await rec.close(); return r; };
-      const first = await ask(), kept = await ask();
-      fs.rmSync(dir, { recursive: true, force: true });
-      ok('…asked as one question the read cache keeps: a reading from the cache takes it at that value, the page never asked', first.length === 1 && JSON.stringify(kept) === JSON.stringify(first) && launched === 1, JSON.stringify([first, kept, launched]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-12-18: the same where the placed component is a native control drawn inside its host (its library's Button a
-// <button>), its own sheet keying its pointer look on the host (`ds-button:hover > button`): forced on the inner element
-// alone, its look fell to its rest's, and every such reading lost its State (a tile's button at Hover, 16 combinations)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE, drawnAsOf, heldOf } = await import('./to-code.mjs');
-  const { drawnAsSeen } = await import('./from-code.mjs');
-  const btn = { contract: 1, component: 'Button', folder: 'button', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, btn: { kind: 'instance', parent: 'root', component: 'Button', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'btn.with': { State: 'Hover' } } }] };
-  const own = { ...HOUSE, elements: { Button: 'button' } };
-  for (const c of [btn, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, own);
-  const library = { Card: card, Button: btn }, files = selfSiteFiles(library, 'card', { settingsOf: () => own });
-  const sel = selfMapping(card, { library, settings: own }).byId.btn;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a placed button\'s pointer look in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const at = (shown) => call(tab, ([q, v]) => { const s = document.createElement('section'); s.append(window.R.card({ shown: v })); document.getElementById('stage').replaceChildren(s); const n = document.querySelector(q); return [n.localName, getComputedStyle(n).backgroundColor]; }, [sel, shown]);
-      const hint = drawnAsOf(card, { shown: true }, heldOf(library), own).find((x) => x.id === 'btn'), asked = [{ id: 'btn', selector: sel, pseudo: hint && hint.pseudo }];
-      const off = await at(false), offSeen = await drawnAsSeen(tab, asked), on = await at(true);
-      // (each element forced while it is read, by its tag: the button and its host, never the card holding them)
-      const named = [], send = tab.send.bind(tab);
-      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) named.push(send('DOM.describeNode', { nodeId: params.nodeId }).then((r) => r.node.localName)); return send(method, params); };
-      const onSeen = await drawnAsSeen(tab, asked);
-      tab.send = send;
-      const forced = [...new Set(await Promise.all(named))].sort();
-      ok('a placed native control\'s own pointer value nothing forwards, its sheet keyed on its host: read at that value where the page draws it so, forced on it and its host, never its holder',
-        off[0] === 'button' && on[1] === 'rgb(255, 0, 0)' && onSeen.length === 1 && offSeen.length === 0 && JSON.stringify(forced) === '["button","ds-button"]', JSON.stringify([off, on, sel, onSeen, offSeen, forced]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (review of 2026-11-28: that look holds only while the holder is at none of its pointer states: pressed, the placed
-// component's own :active stands, never the hover look outranking it)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }, { when: { state: 'press' }, set: { 'root.background': '#0000ff' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'press'], default: 'rest', role: 'interaction', pointer: ['press'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }, { when: { shown: true, state: 'press' }, set: { 'link.with': { State: 'Press' } } }] };
-  const library = { Card: card, Link: link }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to press a holder in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({ shown: true })); document.getElementById('stage').replaceChildren(s); });
-      const bg = () => call(tab, (q) => getComputedStyle(document.querySelector(q)).backgroundColor, sel);
-      const at = await bg();
-      await forceState(tab, [{ selector: '#stage section > *', pseudo: 'active' }, { selector: sel, pseudo: 'active' }]);
-      const pressed = await bg();
-      ok('the holder\'s look for a placed component\'s own pointer value holds at its rest alone: pressed, the placed component\'s own :active stands',
-        at === 'rgb(255, 0, 0)' && pressed === 'rgb(0, 0, 255)', JSON.stringify([at, pressed]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (and the sheet names it by the placed component's own settings, the reader's pseudoFor, never the holder's: two
-// components of one library with pointer states of their own, the placed one's Glow at :hover, which the holder's lack)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const GLOW = { ...HOUSE, pseudoClasses: { ...(HOUSE.pseudoClasses || {}), glow: ':hover' } };
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'glow'], default: 'rest', figmaValues: ['Rest', 'Glow'], role: 'interaction', pointer: ['glow'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'glow' }, set: { 'root.background': '#ff0000' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Glow' } } }] };
-  const library = { Link: link, Card: card }, settingsOf = (f) => (f === 'link' ? GLOW : HOUSE), files = selfSiteFiles(library, 'card', { settingsOf });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw a placed component under its own settings in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const at = (shown) => call(tab, ([q, v]) => { const s = document.createElement('section'); s.append(window.R.card({ shown: v })); document.getElementById('stage').replaceChildren(s); return getComputedStyle(document.querySelector(q)).backgroundColor; }, [sel, shown]);
-      const [off, on] = [await at(false), await at(true)];
-      ok('a placed component\'s own pointer value is drawn by the holder\'s sheet as the placed component\'s own settings name it, the holder\'s lacking it',
-        off === 'rgb(0, 0, 0)' && on === 'rgb(255, 0, 0)' && /\[data-part="link"\]:where\(:not\(:hover\)\)/.test(files['all.css']), JSON.stringify([off, on]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
 // (second review of 2026-11-28: the reader names a placed component's pointer value by one pseudo-class whether forced
 // beside the holder's (forwardedAt) or drawn by the holder's sheet (drawnAsOf): the one its own settings give)
-if (mine()) { const { drawnAsOf, heldOf } = await import('./to-code.mjs');
+{ const { drawnAsOf, heldOf } = await import('./to-code.mjs');
   const { forwardedAt } = await import('./from-code.mjs');
   const link = { component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   const card = { component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
@@ -5067,789 +3043,7 @@ if (mine()) { const { drawnAsOf, heldOf } = await import('./to-code.mjs');
     return [forwardedAt(holder, { state: 'hover' }, on, is), drawnAsOf(holder, { shown: true, state: 'rest' }, on, undefined, undefined, is)].map((xs) => xs.map((x) => `${x.pseudo}:${!!x.plain}`).join()).join(' '); };
   const one = { ...field, props: { state: { ...field.props.state, pointer: ['focused'] } } }, says = [at('Focused', field), at('Ringed', field), at('Focused', one)];
   ok('…and its pointer focus is said to be forced by itself where it draws keyboard focus apart, only there', JSON.stringify(says) === JSON.stringify(['focus:true focus:true', 'focus-visible:false focus-visible:false', 'focus:false focus:false']), says); }
-// (second review of 2026-11-28: and while the placed one is at none of its own pointer states, whatever the holder's: a
-// holder with no pointer state of its own, the placed component's sheet loaded first, its own :active stands)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, forceState } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }, { when: { state: 'press' }, set: { 'root.background': '#0000ff' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }] };
-  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to press a placed component in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({ shown: true })); document.getElementById('stage').replaceChildren(s); });
-      const bg = () => call(tab, (q) => getComputedStyle(document.querySelector(q)).backgroundColor, sel);
-      const at = await bg();
-      await forceState(tab, [{ selector: sel, pseudo: 'active', within: '#stage section > *' }]);
-      const pressed = await bg();
-      ok('the holder\'s look for a placed component\'s own pointer value gives way to that one\'s own state, a holder with none of its own, its sheet after the placed one\'s',
-        at === 'rgb(255, 0, 0)' && pressed === 'rgb(0, 0, 255)', JSON.stringify([at, pressed]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// (second review of 2026-11-28: the page asked with the placed element forced alone: a holder forced along with it would
-// draw it at the holder's own state, here a fade its hover gives it, and the look the page shows go unclaimed)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { drawnAsSeen } = await import('./from-code.mjs');
-  const link = { contract: 1, component: 'Link', folder: 'link', props: { state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', figmaValues: ['Rest', 'Hover', 'Press'], role: 'interaction', pointer: ['hover', 'press'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' }, width: 10, height: 10, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'root.background': '#ff0000' } }, { when: { state: 'press' }, set: { 'root.background': '#0000ff' } }] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' }, state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, link: { kind: 'instance', parent: 'root', component: 'Link', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'link.with': { State: 'Hover' } } }, { when: { state: 'hover' }, set: { 'link.opacity': 0.5 } }] };
-  const library = { Link: link, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(card, { library, settings: HOUSE }).byId.link;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to ask a drawn pointer value of (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      await call(tab, () => { const s = document.createElement('section'); s.append(window.R.card({ shown: true })); document.getElementById('stage').replaceChildren(s); });
-      // (each element the page is asked to force, recorded by its backend id, which outlives a refetch of the document:
-      // the placed element's alone, which releasing forces once more before it clears it, shared/cdp.mjs releaseStates)
-      const asked = [], send = tab.send.bind(tab);
-      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState' && (params.forcedPseudoClasses || []).length) asked.push(send('DOM.describeNode', { nodeId: params.nodeId }).then((r) => r.node.backendNodeId)); return send(method, params); };
-      const seen = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]);
-      // (2026-12-24, a third review: a placed component's pointer focus was asked with keyboard focus beside it)
-      const classes = new Set(), sent = tab.send;
-      tab.send = (method, params) => { if (method === 'CSS.forcePseudoState') for (const p of params.forcedPseudoClasses || []) classes.add(p); return sent(method, params); };
-      await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'focus', plain: true }]);
-      tab.send = sent;
-      ok('a placed component\'s pointer focus is asked by itself, where it draws keyboard focus apart', [...classes].join() === 'focus', [...classes]);
-      tab.send = send;
-      const forced = new Set(await Promise.all(asked));
-      ok('a placed component\'s drawn pointer value is asked with it forced alone, never its holder with it', seen.length === 1 && forced.size === 1, JSON.stringify([seen, forced.size]));
-      // 2026-11-29: a finite animation still running 3 s after the state is forced fails the read, never measured mid-way
-      // (the error was swallowed and the look read as it stood); an endless one is no wait
-      const spin = (iterations) => call(tab, (n) => { document.getAnimations().forEach((a) => a.cancel()); document.querySelector('section').animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 10000, iterations: n === 'endless' ? Infinity : n }); }, iterations);
-      await spin(1);
-      const slow = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]).then(() => null, (e) => e);
-      await spin('endless');
-      const endless = await drawnAsSeen(tab, [{ id: 'link', selector: sel, pseudo: 'hover' }]).then(() => null, (e) => e);
-      ok('…an animation still running 3 s after the state is forced fails the read, naming the state', slow && /hover on .*an animation still ran after 3 s/.test(slow.message), slow && slow.message);
-      ok('…an endless one does not', endless === null || !/animation still ran/.test(endless.message), endless && endless.message);
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-12-18, a definition tooltip's item at Hover while shown: the holder draws a part of it at that look through the
-// placed component's own custom property, which its :hover rule reads with the look as its fallback, so forced the
-// property goes and the look stays; only the computed look is compared, a custom property alone drawing nothing
-// (css-variables-1 §2)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles, selfMapping } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { drawnAsSeen } = await import('./from-code.mjs');
-  const term = { contract: 1, component: 'Term', folder: 'term', props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', figmaValues: ['Rest', 'Hover'], role: 'interaction', pointer: ['hover'], figma: 'State' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'column' } }, mark: { kind: 'graphic', parent: 'root', width: 10, height: 2, background: '#000000' } }, variants: [{ when: { state: 'hover' }, set: { 'mark.background': '#ff0000' } }] };
-  const tip = { contract: 1, component: 'Tip', folder: 'tip', props: { shown: { type: 'boolean', default: false, axis: true, figma: 'Shown' } },
-    anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, term: { kind: 'instance', parent: 'root', component: 'Term', with: { State: 'Rest' } } },
-    variants: [{ when: { shown: true }, set: { 'term.with': { State: 'Hover' } } }] };
-  const library = { Term: term, Tip: tip }, files = selfSiteFiles(library, 'tip', { settingsOf: always(HOUSE) });
-  const sel = selfMapping(tip, { library, settings: HOUSE }).byId.term;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to ask a drawn pointer value of (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      const at = (shown) => call(tab, (s0) => { const s = document.createElement('section'); s.append(window.R.tip({ shown: s0 })); document.getElementById('stage').replaceChildren(s); }, shown);
-      await at(true);
-      const viaProp = /:not\(:hover\)[^{]*\{\s*--ds-term__mark__/.test(files['all.css']);
-      const on = await drawnAsSeen(tab, [{ id: 'term', selector: sel, pseudo: 'hover' }]);
-      await at(false);
-      const off = await drawnAsSeen(tab, [{ id: 'term', selector: sel, pseudo: 'hover' }]);
-      ok('a part of a placed component drawn at its pointer look through its own custom property reads as that value; at rest it does not', viaProp && on.length === 1 && off.length === 0, JSON.stringify([viaProp, on, off]));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// 2026-11-26: a stroke across the edge goes round at 1px: Chrome computes its outline offset snapped as a border width
-// (calc(1px / -2) reads -1px, as an inside one would), so the reader takes the offset as written, resolved where it is
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  ok('an outline offset snaps as a border width: under 1px up to 1px, larger down to whole px, the sign kept', snappedOffset(-0.5) === -1 && snappedOffset(-1.5) === -1 && snappedOffset(-2) === -2 && snappedOffset(0) === 0 && snappedOffset(0.4) === 1);
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to resolve a written length in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>i { font-size: 40px }</style><div id="s" style="--w: 1px; font-size: 10px; outline: var(--w) solid red; outline-offset: calc(var(--w) / -2)"></div>' });
-      const computed = await call(tab, () => getComputedStyle(document.getElementById('s')).outlineOffset);
-      const said = await call(tab, lengthAt, ['#s', 'calc(var(--w) / -2)', CSS_WIDE]), none = await call(tab, lengthAt, ['#s', 'auto', CSS_WIDE]), kw = await call(tab, lengthAt, ['#s', 'inherit', CSS_WIDE]);
-      const em = await call(tab, lengthAt, ['#s', '-0.05em', CSS_WIDE]);
-      // covers from-code: css-calc-tokens
-      ok('a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says', computed === '-1px' && said === -0.5 && snappedOffset(said) === -1 && none === null && kw === null && em === -0.5, `${computed} ${said} ${none} ${kw} ${em}`);
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-28: a layer inside a mirrored frame (turned too, or not) is measured in the frame's own axes, as Figma states
-// its x: from the frame's left, never the mirror's (a glyph 11.14 in read 0.03, its far gap); which way each part was
-// mirrored is kept while the mirror is set aside
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { unturn } = await import('./from-code.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to measure a mirrored frame in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const frame = (css) => `<div class="f" style="position: absolute; left: 40px; top: 40px; width: 20px; height: 26px; ${css}"><i style="position: absolute; left: 55%; top: 10px; width: 45%; height: 8px"></i></div>`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; rotate: -75deg')}${frame('transform: scaleX(-1)')}${frame('scale: 1 -1')}` });
-      const got = await call(tab, (src) => { const { mirrors, restore } = new Function(`return ${src}`)()(document.documentElement); try { return [...document.querySelectorAll('.f')].map((f) => { const r = f.firstChild.getBoundingClientRect(), p = f.getBoundingClientRect(); return [+(r.left - p.left).toFixed(2), +(r.top - p.top).toFixed(2), mirrors.get(f) || null]; }); } finally { restore(); } }, unturn.toString());
-      const after = await call(tab, () => getComputedStyle(document.querySelector('.f')).scale);
-      // covers from-code: flip
-      ok('a layer in a mirrored frame is measured from the frame\'s own left, its mirror\'s way kept, and the mirror put back', JSON.stringify(got) === '[[11,10,"x"],[11,10,"x"],[11,10,"y"]]' && after === '-1 1', `${JSON.stringify(got)} ${after}`);
-      // (mirrors composed per axis: two on one axis are none, one on each a half turn; one about an origin off the box's
-      // middle set aside where it drew the box, at its left of 20, never back at 40)
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; transform: scaleX(-1)')}${frame('scale: -1 -1')}${frame('scale: -1 1; transform-origin: 0 0')}${frame('scale: -1 1; width: 20.3px')}` });
-      const composed = await call(tab, (src) => { const { mirrors, turned, restore } = new Function(`return ${src}`)()(document.documentElement); try { return [...document.querySelectorAll('.f')].map((f) => [mirrors.get(f) || null, turned.get(f) || 0, +f.getBoundingClientRect().left.toFixed(2)]); } finally { restore(); } }, unturn.toString());
-      // covers from-code: flip rotation
-      ok('mirrors compose per axis (two on one axis none, one on each a half turn), and one about an off-middle origin is set aside where it drew the box', JSON.stringify(composed) === '[[null,0,40],[null,180,40],["x",0,20],["x",0,40]]', JSON.stringify(composed));
-      // (one moved by a share of its box and in z too: the shift goes on top of that move, its share and its z kept)
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${frame('scale: -1 1; transform-origin: 0 0; translate: -50% 0 3px')}` });
-      const moved = await call(tab, (src) => { const f = document.querySelector('.f'), was = f.getBoundingClientRect().left; const { restore } = new Function(`return ${src}`)()(document.documentElement); try { return [+was.toFixed(2), +f.getBoundingClientRect().left.toFixed(2), /3px/.test(getComputedStyle(f).translate)]; } finally { restore(); } }, unturn.toString());
-      ok('…a mirror set aside on a box moved by a share of it keeps the box where it drew it, its z move kept', moved[0] === moved[1] && moved[2], JSON.stringify(moved));
-      // 2026-12-03: a spinner's endless turn, left running, read another angle at each read, each a row: paused at its
-      // start before the turns are read, so every read says the same
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>@keyframes spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }</style>${frame('animation: spin 0.7s linear infinite')}` });
-      const spinAt = () => call(tab, (src) => new Promise((done) => setTimeout(() => { const { turned, restore } = new Function(`return ${src}`)()(document.documentElement); try { done(turned.get(document.querySelector('.f')) || 0); } finally { restore(); } }, 130)), unturn.toString());
-      const spins = [await spinAt(), await spinAt()];
-      ok('an endless animation is paused at its start before turns are read: each read the same, no turn', JSON.stringify(spins) === '[0,0]', JSON.stringify(spins));
-      // (review 2026-12-03: set aside, never paused at its first keyframe: a shimmer's fade read at 0% says its keyframe's
-      // opacity, not the element's own; the element read as its own style, and the animation put back running)
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>@keyframes fade { from { opacity: 0.2 } to { opacity: 1 } }</style>${frame('opacity: 0.9; animation: fade 0.7s linear infinite')}` });
-      const fade = await call(tab, (src) => { const { restore } = new Function(`return ${src}`)()(document.documentElement); const f = document.querySelector('.f'), during = getComputedStyle(f).opacity; restore(); return [during, document.getAnimations().map((a) => a.playState).join()]; }, unturn.toString());
-      ok('an endless animation is set aside while read, its element at its own style, and put back running', JSON.stringify(fade) === '["0.9","running"]', JSON.stringify(fade));
-      // a placed button whose host draws no box (display: contents) sits where its <button> does, pinned to its parent's
-      // end: measured by that box, never the host's, which has none (a notification's close button read unplaced)
-      const { insetsIn, turnOf, laidOutOf, laidOutRect } = await import('./from-code.mjs');
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="position: relative; width: 120px; height: 48px; display: flex"><x-b data-contract-id="b" style="display: contents"><button style="position: absolute; right: 0; top: 0; width: 48px; height: 48px; padding: 0; border: 0"></button></x-b></div>' });
-      const laidSrc = `[${laidOutOf.toString()}, ${laidOutRect.toString()}]`, insetsAt = () => call(tab, ([src, usrc, tsrc, osrc]) => new Function(`return ${src}`)()(document, usrc, tsrc, osrc), [insetsIn.toString(), unturn.toString(), turnOf.toString(), laidSrc]);
-      const at = await insetsAt();
-      // covers from-code: position-xy absolute-in-auto-layout
-      ok('a host that draws no box is measured where its control sits in the parent', JSON.stringify(at.b) === '{"x":72,"y":0,"end":0,"bottom":0}', JSON.stringify(at));
-      // (review of 2026-11-30: one with two children, or whose one child is a part, by where its children are laid out)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><div data-contract-id="box" style="width: 120px; height: 48px; display: flex"><x-b data-contract-id="two" style="display: contents"><i style="width: 10px; height: 8px; margin-left: 20px"></i><i style="width: 10px; height: 8px"></i></x-b><x-b data-contract-id="host" style="display: contents"><i data-contract-id="host/part" style="width: 16px; height: 16px"></i></x-b></div>' });
-      const two = await insetsAt();
-      ok('a contents host with two children is measured by their union; one whose one child is a part, by that child', JSON.stringify(two.two) === '{"x":20,"y":0,"end":80,"bottom":40}' && JSON.stringify(two.host) === '{"x":40,"y":0,"end":64,"bottom":32}', JSON.stringify(two));
-      // 2026-12-24: a box of auto-width texts centred in a parent: its room is the parent's width less the texts' whole px,
-      // as Figma stores each (figma-fact:auto-width-text-rounds-up), and what is no rounding still moves it
-      const roomOf = async (inner, { box = 'display: flex', words = '' } = {}) => {
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>p { margin: 0; font: 12px Helvetica, Arial, sans-serif; ${words} }</style><div data-contract-id="card" style="position: relative; width: 360px; height: 80px"><div data-contract-id="box" style="position: absolute; left: 50%; translate: -50% 0; ${box}">${inner}</div></div>` });
-        const raw = await call(tab, () => [...document.querySelectorAll('p')].map((n) => n.getBoundingClientRect().width)), html = () => call(tab, () => document.body.innerHTML);
-        const was = await html(), at = await insetsAt();
-        return { raw, room: +(at.box.x + at.box.end).toFixed(2), kept: was === await html() };
-      };
-      const up = (r) => r.raw.reduce((t, w) => t + Math.ceil(w), 0), one = '<p data-contract-id="t">slot</p>';
-      const single = await roomOf(one), five = await roomOf('<p>slot</p><p>Label</p><p>Typography</p><p>il</p><p>Headline</p>'), column = await roomOf('<p>slot</p><p>Typography</p>', { box: 'display: flex; flex-direction: column' });
-      ok('the room beside auto-width texts is read with each as wide as Figma stores it, its advance rounded up: one, a row, a column\'s widest; the page is left as it was',
-        single.raw[0] % 1 !== 0 && single.room === 360 - up(single) && five.room === 360 - up(five) && column.room === 360 - Math.ceil(Math.max(...column.raw)) && single.kept && five.kept, JSON.stringify([single, five, column]));
-      const gap = await roomOf('<p>slot</p><p>Label</p><p>Typography</p><p>il</p><p>Headline</p>', { box: 'display: flex; gap: 1px' }), less = await roomOf('<p>slo</p>'), spaced = await roomOf(one, { words: 'letter-spacing: 0.5px;' });
-      ok('…a gap 4 px off in a row of five and a missing letter still move the room; a last letter\'s spacing, which Figma leaves out, does not',
-        gap.room === five.room - 4 && less.room > single.room && spaced.room === 360 - Math.ceil(spaced.raw[0] - 0.5), JSON.stringify([gap, less, spaced]));
-      const wrapped = await roomOf('<p>Typography Headline</p>', { box: 'width: 70.5px' }), given = await roomOf('<p style="width: 40.4px">slot</p>'), cut = await roomOf('<p style="max-width: 20.4px; overflow: hidden; white-space: nowrap">Typography</p>');
-      ok('…and a text that wraps, one given a width and one cut short keep the width they have', wrapped.room === 289.5 && Math.abs(given.room - 319.6) < 0.05 && Math.abs(cut.room - 339.6) < 0.05, JSON.stringify([wrapped, given, cut]));
-      // (2026-12-24, a review: the text's style put back between the two measures let its own transitions run)
-      const moving = await roomOf('<p style="min-width: 100.5px; transition: all 1s linear">slot</p>'), left = await call(tab, () => document.getAnimations().length);
-      ok('…a text with a transition is measured at rest, and nothing is left moving on the page', Math.abs(moving.room - 259.5) < 0.05 && left === 0 && moving.kept, JSON.stringify([moving, left]));
-      // (a layer scaled with a box its words size: both layouts are said, each whole in itself)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>p { margin: 0; font: 12px Helvetica, Arial, sans-serif }</style><div data-contract-id="hug" style="position: relative; display: inline-flex; padding: 0 16px"><p>slot</p><i data-contract-id="hug/rip" style="position: absolute; left: 25%; top: 0; width: 100%; height: 10px"></i></div>' });
-      const hugW = await call(tab, () => document.querySelector('[data-contract-id=hug]').getBoundingClientRect().width), rip = (await insetsAt())['hug/rip'];
-      ok('…and a part scaled with a box its words size says where it sits on the page as drawn beside the one at whole px', hugW % 1 !== 0 && rip.x === Math.ceil(hugW) / 4 && rip.end === -rip.x && !!rip.drawn && Math.abs(rip.drawn.x - hugW / 4) < 0.02 && Math.abs(rip.drawn.x + rip.drawn.end) < 0.02, JSON.stringify([hugW, rip]));
-      // (2026-12-24, a review: where its share cannot be worked out, a parent with a border here, its near edge is the walk's own, off the same page as its far one)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>[data-contract-id="hug/rip"] { position: absolute; left: 25%; width: 100%; top: 0; height: 10px }</style><div data-contract-id="hug" style="position: relative; width: 55.34px; height: 20px"><i data-contract-id="hug/rip"></i></div>' });
-      const near = [{ id: 'hug', kind: 'container', width: 55.34, height: 20, border: { width: 1, inLayout: true } }, { id: 'hug/rip', parent: 'hug', kind: 'container', width: 55.34, height: 10 }];
-      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: near, rawWith: near, styles: new Map(), readCut: async () => {}, lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/rip': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
-        insets: { 'hug/rip': { x: 14, y: 0, end: -14, bottom: 10, drawn: { x: 13.84, y: 0, end: -13.84, bottom: 10 } } } });
-      ok('…and a scaled part whose share is not worked out takes both its edges off the page as drawn', near[1].constraints.horizontal === 'scale' && near[1].absolute.x === 13.84 && near[1].absolute.end === -13.84, JSON.stringify(near[1]));
-      // (2026-12-24, a review: a far edge written as a share, its point the walk's own: both off the page as drawn, never the far one off the whole px)
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>[data-contract-id="hug/pin"] { position: absolute; right: 10%; width: 10px; top: 0; height: 10px }</style><div data-contract-id="hug" style="position: relative; width: 55.34px; height: 20px"><i data-contract-id="hug/pin"></i></div>' });
-      const pin = [{ id: 'hug', kind: 'container', width: 55.34, height: 20 }, { id: 'hug/pin', parent: 'hug', kind: 'container', width: 10, height: 10, absolute: { x: 39.81, y: 0 } }];
-      await (await import('./from-code-page.mjs')).readSizes({ authoredWidth: (await import('../parity/external.mjs')).authoredWidth, call, L: { tab }, notes: [], A: { add() {} }, raw: pin, rawWith: pin, styles: new Map(), readCut: async () => {}, lengthOf: always(null), mark: new Set(), turnedIds: new Set(), unsized: [], pulledBy: {}, insetBy: {}, shown: { 'hug/pin': ['block', 'block'] }, layoutOf: () => null, mainOf: () => null, writtenRoom: async () => 55.34, positionedUp: async () => true,
-        insets: { 'hug/pin': { x: 40.4, y: 0, end: 5.6, bottom: 10, drawn: { x: 39.81, y: 0, end: 5.53, bottom: 10 } } } });
-      ok('…and a part whose far edge is written as a share takes both its edges off the page as drawn', pin[1].constraints.horizontal === 'max' && pin[1].absolute.x === 39.81 && pin[1].absolute.end === 5.53, JSON.stringify(pin[1]));
-      const whole = await roomOf('<p>———</p>');
-      ok('…and one already a whole px wide gains none', whole.raw[0] === 36 && whole.room === 324, JSON.stringify(whole));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-28: a hugging group every layer of which a boolean shows, centred in a root of fixed size, derived from its
-// spec, drawn on the self page and read by the reader: with every boolean off it holds nothing and keeps the size it was
-// drawn at, as Figma keeps it (derive's whileEmpty, to-code's EMPTY_ONLY), so its room is the design's 56; with a layer
-// shown it hugs that layer
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call } = await import('../shared/cdp.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const { emptyRuleSource, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
-  const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
-  const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const panel = { ...derive(centredGroupSpec()), folder: 'panel' };
-  const files = selfSiteFiles({ Panel: panel }, 'panel', { tokensCss: ':root {}\n', settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      // (in a room as wide as the design draws the root, as from-code reads it: a fixed root fills its room; the group
-      // found by the page's own attribute, data-part, and its insets measured off the room)
-      const at = async (args) => call(tab, (a) => {
-        const s = document.createElement('section'); s.style.cssText = 'display: block; width: 120px'; s.append(window.R.panel(a)); document.getElementById('stage').replaceChildren(s);
-        const g = s.querySelector('[data-part="group"]').getBoundingClientRect(), r = s.firstElementChild.getBoundingClientRect();
-        return { x: +(g.left - r.left).toFixed(2), end: +(r.right - g.right).toFixed(2), room: +(r.width - g.width).toFixed(2) };
-      }, args);
-      const none = await at({ showLead: false, showTrail: false }), lead = await at({ showLead: true, showTrail: false }), both = await at({});
-      ok('a group every layer of which a boolean shows, all off, keeps the size it was drawn at: its room the design\'s 56', none.x === 28 && none.end === 28 && none.room === 56, JSON.stringify(none));
-      ok('…with a layer shown it hugs that layer (the 24 lead, room 96), and with both, the wider (room 56)', lead.room === 96 && both.room === 56, JSON.stringify([lead, both]));
-      // the size a box keeps while empty is read off the stylesheet, nothing on the page moved (no child taken out, so no
-      // observer fires and focus stays); where every child the box holds is drawn as none, the rule cannot apply, and the
-      // reader is told so rather than read a size the box does not keep
-      const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
-      const read = (hide) => call(tab, ([src, sel, min, hide]) => {
-        const s = document.createElement('section'); s.style.cssText = 'display: block; width: 120px'; s.append(window.R.panel({})); document.getElementById('stage').replaceChildren(s);
-        const g = s.querySelector('[data-part="group"]'), lead = g.querySelector('[data-part="lead"]');
-        // (hidden as code hides a part: display none; the hidden attribute alone loses to the sheet's own display)
-        if (hide) for (const k of g.children) k.style.display = 'none';
-        lead.tabIndex = 0; lead.focus();
-        const kids = [...g.childNodes], seen = []; const mo = new MutationObserver((m) => seen.push(...m)); mo.observe(s, { childList: true, subtree: true, attributes: true });
-        const got = new Function(`return ${src}`)()(g, sel, min);
-        seen.push(...mo.takeRecords()); mo.disconnect();
-        return { got, moved: seen.length, same: kids.every((k, i) => g.childNodes[i] === k), focused: document.activeElement === lead, width: g.getBoundingClientRect().width };
-      }, [emptyRuleSource(), EMPTY_FORMS, MIN, hide]);
-      const shown = await read(false), hidden = await read(true);
-      // covers from-code: min-width
-      ok('the size a box keeps while empty is read off the stylesheet, nothing on the page moved',
-        shown.got.sides.minWidth?.raw === '4rem' && shown.got.sides.minHeight?.raw === '5.75rem' && !shown.got.hiddenAll && shown.moved === 0 && shown.same && shown.focused, JSON.stringify(shown));
-      ok('…and a box whose every child is drawn as none, which the rule does not size (it still holds them), is said so',
-        hidden.got.hiddenAll === true && hidden.width === 0, JSON.stringify(hidden));
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-// the empty-only rules a sheet may write, read as the cascade would give them to the box emptied: nested with `&`, the
-// child-only spelling and :empty taken; one below another box (a space before it) not this box's; a var() from the
-// rule's own custom property, or its fallback, and a calc() summed; what it cannot weigh said (a container query, two
-// rules giving one size different values)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { emptyRuleSource, BOUND_CSS, EMPTY_FORMS } = await import('./from-code.mjs');
-  const MIN = Object.fromEntries(['minWidth', 'minHeight'].map((f) => [f, BOUND_CSS.filter(([, side]) => side === f).map(([css]) => css)]));
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read empty-only rules in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const css = `.a { & :not(:has(*)) { min-width: 99px; } &:not(:has(> *)) { --w: 2rem; min-width: var(--w); min-height: var(--none, calc(1rem + 4px)); } }
-        .b:empty { min-width: 12px; } .b:not(:has(*)) { min-width: 14px; }
-        @container (min-width: 1px) { .c:not(:has(*)) { min-width: 5px; } } .d:empty { min-width: 7px; }
-        .e > .f:not(:has(*)) { min-height: 36px; } .e:where([data-x]) > .f:not(:has(*)) { min-height: 28px; } .e:where([data-x]):where([data-y]) > .f:not(:has(*)) { min-height: unset; }
-        @layer one { .g:not(:has(*)) { min-width: 3px; } } .g:not(:has(*)) { min-width: 4px; } .h:not(:has(*)) { min-width: 6px !important; } .h:not(:has(*)) { min-width: 8px; }
-        .i:empty, #i:empty { min-width: 12px; } .i.i2:empty { min-width: 14px; } .j:empty { min-width: revert-layer; min-height: revert; } .k:not(:has(*)), .k:empty { min-width: 16px; }`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="a" id="a"><i></i></div><div class="b" id="b"><i></i></div><div class="c" id="c"><i></i></div><div class="d" id="d">words<i></i></div><div class="e" data-x><div class="f" id="f"><i></i></div></div><div class="e" data-x data-y><div class="f" id="f2"><i></i></div></div><div class="g" id="g"><i></i></div><div class="h" id="h"><i></i></div><div class="i i2" id="i"><i></i></div><div class="j" id="j"><i></i></div><div class="k" id="k">words<i></i></div>` });
-      const read = (id) => call(tab, ([src, id, forms, min]) => new Function(`return ${src}`)()(document.getElementById(id), forms, min), [emptyRuleSource(), id, EMPTY_FORMS, MIN]);
-      const a = await read('a'), b = await read('b'), c = await read('c');
-      const all = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}), [emptyRuleSource(), EMPTY_FORMS]);
-      // covers from-code: css-fallback css-has
-      ok('a nested empty-only rule is read with & resolved, its var() from its own custom property and a fallback calc() summed; one below another box is not this box\'s',
-        JSON.stringify(a.sides) === '{"minWidth":{"raw":"var(--w)","resolved":"32px"},"minHeight":{"raw":"var(--none, calc(1rem + 4px))","resolved":"20px"}}', JSON.stringify(a));
-      // two values, the cascade's taken: the last in sheet order (14px) is not the one it picks (.b:empty is 0,2,0,
-      // .b:not(:has(*)) 0,1,0, as :has(*) counts its argument, *: 12px)
-      // covers from-code: min-width
-      ok('…:empty and the house spelling both seen, and of two values the more specific read',
-        b.sides.minWidth?.raw === '12px' && b.sides.minWidth.resolved === '12px', JSON.stringify(b));
-      const i = await read('i'), j = await read('j'), k = await read('k');
-      ok('…a rule another of its selectors gives the box is not also said unread for its :empty one', k.sides.minWidth?.raw === '16px' && !k.said.some((t) => t.startsWith('.k')), JSON.stringify(k));
-      ok('…a rule weighs what the most specific of its selectors that hold does, whatever their order in its list', i.sides.minWidth?.raw === '12px' && i.matched.join() === '#i:empty,.i.i2:empty', JSON.stringify(i));
-      ok('…and a size rolled back by revert or revert-layer is said, never taken for none', !Object.keys(j.sides).length && j.said.filter((t) => /written revert(-layer)? while empty/.test(t)).length === 2, JSON.stringify(j));
-      // 2026-12-21 (S2): a sheet that states a combination's empty size in :where() rules, each as specific as the
-      // last, gives the last one the box matches; and one unset there gives none
-      const f = await read('f'), f2 = await read('f2'), g = await read('g'), h = await read('h');
-      ok('…rules :where() leaves equally specific: the last the box matches read, and one unset there leaves none',
-        f.sides.minHeight?.resolved === '28px' && !f2.sides.minHeight && !f2.said.some((x) => /^minHeight/.test(x)), JSON.stringify([f, f2]));
-      ok('…and values across layers or with !important not weighed, said, none read',
-        !g.sides.minWidth && g.said.some((x) => /^minWidth: 2 rules .*across layers/.test(x)) && !h.sides.minWidth && h.said.some((x) => /^minWidth: 2 rules .*across layers/.test(x)), JSON.stringify([g, h]));
-      ok('…and a rule inside a container query is not read, and said', !c.sides.minWidth && all.said.some((x) => /^@container/.test(x)), JSON.stringify([c, all.said]));
-      // :empty on a box holding text beside its elements never holds once they go: seen, said, not read
-      const d = await read('d');
-      ok('…an :empty on a box holding text beside its elements is not read, and said', !d.sides.minWidth && d.seen.includes('.d:empty') && d.said.some((x) => /^\.d:empty: :empty never holds/.test(x)), JSON.stringify(d));
-      // and asked within the component, a rule naming a box outside it is not its own (present only inside)
-      const inA = await call(tab, ([src, forms]) => new Function(`return ${src}`)()(null, forms, {}, '#a'), [emptyRuleSource(), EMPTY_FORMS]);
-      ok('…a rule is the component\'s only where its box is the component or inside it', inA.rules.filter((x) => x.present).every((x) => x.sel.startsWith(':is(.a)')) && inA.rules.some((x) => x.sel === '.b:empty' && !x.present), JSON.stringify(inA.rules));
-    } finally { await browser.close(); }
-  }
-}
-// …and end to end, the self leg's reading (from-code --self) held to the contract by roundTrip: the size the group keeps
-// while empty is read at every combination, those where a layer fills it too (the sheet's rule is the code's whatever
-// the box holds), and its room is the design's at each, emptied or hugging; a part whose point no tree records in its
-// variant's frame (placeUnrecorded) is a row, the code's place there unchecked rather than a guess passed
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const { roundTrip } = await import('./to-figma.mjs');
-  const { centredGroupSpec } = await import('./fixtures/centred-group-spec.mjs');
-  const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const selfRead = (spec, tokens = ':root { --x: 0; }\n', { patch = null, snapTokens = {}, faces = false, elements = null } = {}) => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'emptied-group-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-      try {
-      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', ...(faces && { stylesheets: ['styles/fonts.css'] }), graphics: false } });
-      // (a face the project serves, for a text that draws words: Kit Sans, the fixture's)
-      if (faces) { put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), faces); }
-      put(path.join(repo, 'styles', '_tokens.scss'), tokens);
-      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), snapTokens);
-      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', ...(elements && { components: { elements } }), code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-      const contract = derive(spec);
-      if (patch) patch(contract);
-      put(path.join(comps, 'panel', 'contract.json'), contract);
-      put(path.join(comps, 'panel', 'figma.json'), spec);
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'panel.json');
-      const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
-      const report = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
-      return { r, got, notes: (report && report.notes) || [], rows: got ? roundTrip(contract, got, { layoutUnit: true }).rows : null };
-    } finally { fs.rmSync(home, { recursive: true, force: true }); }
-  };
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read an emptied group in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    // a line height the design states as a share, beside one in px that comes to the same: each back as it was stated, on a
-    // text, on a part of one, and where a mode moves the size alone
-    { const { face } = await import('./fixtures/face.mjs'), words = (name, more) => ({ type: 'TEXT', name, text: 'Helper text', w: 150, h: 30, x: 0, y: 0, textStyle: 'literal', fontSize: 20, fontFamily: 'Kit Sans', fontStyle: 'Regular', fills: ['#161616'], ...more });
-      const spec = { name: 'Panel', id: '9:9', props: {}, variants: [{ name: 'Panel', type: 'COMPONENT', w: 200, h: 270, layout: 'VERTICAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [words('Share', { lineHeight: '150%' }), words('Fixed', { lineHeight: '30' }), words('Moved', { lineHeight: '150%', bindings: { fontSize: 'Font/size' } }), words('Spaced', { lineHeight: '30', letterSpacing: '-5%' }), words('Fixed spacing', { lineHeight: '30', letterSpacing: '1' }), words('Moved spacing', { lineHeight: '30', letterSpacing: '5%', bindings: { fontSize: 'Font/size' } }), words('Parts', { textStyle: 'mixed', fontSize: undefined, letterSpacing: undefined, styledTextSegments: ['150%', '30'].map((lineHeight, k) => ({ start: k * 7, end: k ? 11 : 7, letterSpacing: k ? '1' : '5%', textStyle: 'literal', fontSize: 20, fontFamily: 'Kit Sans', fontStyle: 'Regular', lineHeight })) }),
-        ...[['Shared', '5%'], ['Shared px', '1']].map(([name, letterSpacing]) => words(name, { fontSize: undefined, lineHeight: '30', letterSpacing, styledTextSegments: [10, 20].map((fontSize, k) => ({ start: k * 7, end: k ? 11 : 7, fontSize })) }))] }] };
-      const x = selfRead(spec, ':root { --font-size: 20px; }\n[data-size="small"] { --font-size: 10px; }\n', { faces: face('Kit Sans'), snapTokens: { collections: { Font: { modes: ['Large', 'Small'], values: { Large: { 'Font/size': 20 }, Small: { 'Font/size': 10 } } } }, textStyles: [] } });
-      const said = x.got && Object.values(x.got.anatomy).filter((e) => e.kind === 'text').flatMap((e) => (e.styledTextSegments || [e]).map((p) => p.typography)), type = said && said.map((t) => (typeof t === 'string' ? t : `${t.fontSize} ${t.lineHeight}`));
-      const spacing = x.got && Object.values(x.got.anatomy).filter((e) => e.kind === 'text').flatMap((e) => (e.styledTextSegments || [e]).map((p) => p.letterSpacing ?? 0));
-      ok('the self leg reads a share of the size back as that share, on a part of a text and beside a size a mode moves too, and px that come to the same back as px', !!type && type.join() === 'literal 20/150% regular Kit Sans,literal 20/30 regular Kit Sans,Font/size 150%,literal 20/30 regular Kit Sans,literal 20/30 regular Kit Sans,Font/size 30,literal 20/150% regular Kit Sans,literal 20/30 regular Kit Sans,literal 10/30 regular Kit Sans,literal 20/30 regular Kit Sans,literal 10/30 regular Kit Sans,literal 20/30 regular Kit Sans' && !x.rows.some((r) => /typography|Segments/.test(r.at) && !['mixed', 'literal'].includes(r.library)), JSON.stringify([type, x.rows, x.r.stderr.slice(-400)]));
-      ok('…and a letter spacing the same way: a share as that share, tightening, on a part and beside a size a mode moves too, px as px', !!spacing && spacing.join() === '0,0,0,-5%,1,5%,5%,1,0,0,0,0' && !x.rows.some((r) => /letterSpacing/.test(r.at)), JSON.stringify([spacing, x.rows]));
-      ok('…and one spacing over parts of several sizes, a share or px, said once, on the text', !!x.got && ['shared', 'sharedPx'].map((k) => x.got.anatomy[k].letterSpacing).join() === '5%,1' && !x.rows.some((r) => /^shared.*(letterSpacing|Segments)/.test(r.at)), JSON.stringify([x.got && [x.got.anatomy.shared, x.got.anatomy.sharedPx], x.rows])); }
-    const { r, got, rows } = selfRead(centredGroupSpec());
-    // covers from-code: min-width
-    ok('the self leg reads a group every layer of which a boolean shows as the design keeps it: its empty size at every combination, its room the design\'s, no row',
-      r.status === 0 && !!rows && !rows.length && got.anatomy.group.minWidth === 64 && JSON.stringify(got.anatomy.group.whileEmpty) === '["minWidth","minHeight"]', JSON.stringify([r.status, rows, got && got.anatomy.group, r.stderr.slice(-400)]));
-    // (at two sizes, md 120 wide and lg 160, so the code's point there differs: one row, merged over both, never a row
-    // per point drawn)
-    const lost = selfRead(centredGroupSpec({ wideFlip: true, unconstrained: true, lg: { rootW: 160, flips: ['lead', 'trail'] } }));
-    const unplaced = (lost.rows || []).filter((x) => x.at === 'group.placeUnrecorded'), drawnAt = (lost.rows || []).filter((x) => /^group\.absolute/.test(x.at));
-    ok('…and a part whose point no tree records there is one row on placeUnrecorded at every such combination, its drawn point not compared, never passed',
-      lost.r.status === 0 && unplaced.length === 1 && unplaced[0].library && unplaced[0].library.placeUnrecorded === true && unplaced[0].in === 2 && !drawnAt.length, JSON.stringify([lost.r.status, lost.rows, lost.r.stderr.slice(-400)]));
-    // and code whose own sheet hides every part the group holds (display: none, over the component's own display): the
-    // rule sized while empty never applies, so no size is read, the reading says why, and the design's minimum is a row
-    const hid = selfRead(centredGroupSpec(), ':root { --x: 0; }\nds-panel [data-part="lead"], ds-panel [data-part="trail"] { display: none !important; }\n');
-    ok('…and a group whose code hides every part it holds reads no size while empty: a row on its minimum, and a note',
-      hid.r.status === 0 && !!hid.rows && hid.rows.some((x) => x.at === 'group.minWidth') && hid.notes.some((x) => /^group: every element it holds drawn as none/.test(x)), JSON.stringify([hid.r.status, hid.rows, hid.notes, hid.r.stderr.slice(-400)]));
-    // a stroke drawn as an inset box-shadow, a transparent outline of its width beside it for forced colours (to-code,
-    // css.mjs; 2026-12-03): read back as the stroke alone, never as a second, outline stroke or a ring
-    const stroked = centredGroupSpec();
-    const lead = (n) => { if (n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] }); (n.children || []).forEach(lead); };
-    stroked.variants.forEach(lead);
-    const st = selfRead(stroked);
-    // covers from-code: stroke-inside stroke-solid
-    ok('…and a stroke drawn as an inset ring beside its transparent outline reads back as that stroke alone: no row',
-      st.r.status === 0 && !!st.rows && !st.rows.length && /0, 0, 255/.test((st.got.anatomy['group/lead'].border || {}).color) && !st.got.anatomy['group/lead'].border.align, JSON.stringify([st.r.status, st.rows, st.got && st.got.anatomy['group/lead'], st.r.stderr.slice(-400)]));
-    // (reports 90c0015b, 511854bd: a root and a part whose strokes take room, uneven on start and end, written as
-    // border-inline-start and -end; the group centred in the root between them; read back through the page's walk,
-    // borderSides, and each side's width token by direction)
-    const bordered = centredGroupSpec();
-    const edge = (n) => { if (n.type === 'COMPONENT' || n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], strokeAlign: 'INSIDE', strokeSides: [1, 3, 1, 2], strokesInLayout: true }); (n.children || []).forEach(edge); };
-    bordered.variants.forEach(edge);
-    const bd = selfRead(bordered);
-    ok('…and uneven borders that take room, on the root and a part, read back side by side through the page\'s walk, the part centred between them in place: no row',
-      bd.r.status === 0 && !!bd.rows && !bd.rows.length && JSON.stringify((bd.got.anatomy['group/lead'].border || {}).sides) === '{"top":1,"end":3,"bottom":1,"start":2}' && (bd.got.anatomy.root.border || {}).inLayout === true,
-      JSON.stringify([bd.r.status, bd.rows, bd.got && bd.got.anatomy['group/lead'], bd.got && bd.got.anatomy.root && bd.got.anatomy.root.border, bd.r.stderr.slice(-600)]));
-    // (S2 F28, 2026-12-11: and beside it an inner shadow with no offset or blur, a ring of its own (a slider's thumb at
-    // focus, its stroke and a white ring inside it): the stroke is its own rings alone, read before the effect's (css.mjs
-    // lists a stroke's first), the ring after them the effect, never dropped as a second stroke; inside, outside, on one
-    // side and taking room alike. (A centred stroke beside one is read wrong before and after: an open gap)
-    const ringShapes = { inside: { strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2] }, outside: { strokeAlign: 'OUTSIDE', strokeSides: [2, 2, 2, 2] }, side: { strokeAlign: 'INSIDE', strokeSides: [0, 0, 2, 0] }, layout: { strokeAlign: 'INSIDE', strokeSides: [2, 2, 2, 2], strokesInLayout: true } };
-    const ringRead = Object.entries(ringShapes).map(([k, extra]) => {
-      const sp = centredGroupSpec(), put2 = (n) => { if (n.name === 'Lead') Object.assign(n, { strokes: ['#0000ff'], ...extra, effect: 'literal', effects: ['INNER_SHADOW:spread'], effectLayers: [{ type: 'INNER_SHADOW', x: 0, y: 0, blur: 0, spread: 3, color: '#ffffff' }] }); (n.children || []).forEach(put2); };
-      sp.variants.forEach(put2);
-      const rg = selfRead(sp), rl = rg.got && rg.got.anatomy['group/lead'];
-      return [k, rg.r.status === 0 && !!rg.rows && !rg.rows.length && /0, 0, 255/.test(((rl || {}).border || {}).color) && (((rl || {}).shadow || {}).layers || []).length === 1 && ((l) => l.type === 'INNER_SHADOW' && !l.x && !l.y && !l.blur && l.spread === 3 && /255, 255, 255/.test(l.color))(rl.shadow.layers[0]), [rg.rows, rl]];
-    });
-    // covers from-code: stroke-inside stroke-outside stroke-per-side inner-shadow
-    ok('…and an inner shadow ring beside a stroke, inside, outside, on one side or taking room, reads back as the stroke and that shadow: no row',
-      ringRead.every(([, good]) => good), JSON.stringify(ringRead.filter(([, good]) => !good)));
-    // 2026-12-20, review of e0245c162: and end to end, the walk takes the ring back from the page: two paints draw two mask
-    // layers, which Chrome computes as `exclude, exclude` (a self read gave the ring no reading, drawn: null); its
-    // stops short of 0 and 1, each seam stop the writer added dropped
-    { const ang = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.93, color: '#ffa900' }] };
-      const rg = selfRead(centredGroupSpec(), undefined, { patch: (k) => { for (const e of [k.anatomy['group/lead'], ...(k.variants || []).map((v) => (v.anatomy || {})['group/lead']).filter(Boolean)]) Object.assign(e, { border: { color: [ang, ang], align: 'outside', width: 2 } }); } });
-      const rl = rg.got && rg.got.anatomy['group/lead'];
-      ok('…and an angular gradient stroke, two paints, drawn as a conic ring reads back through the page\'s walk as its paints: no row',
-        rg.r.status === 0 && !!rg.rows && !rg.rows.length && JSON.stringify(((rl || {}).border || {}).color) === JSON.stringify([ang, ang]), JSON.stringify([rg.rows, rl && rl.border, rg.r.stderr && rg.r.stderr.slice(-800)])); }
-    // 2026-12-20: an angular gradient stroke drawn as a conic ring on the part's ::after (rules.mjs angularRingCss), read
-    // in Chrome as the walk reads it and taken back by angularRingRead to the same paints, the seam's stops dropped
-    // (review of aefbb87b1: the writer's seam stops in degrees, Chrome keeping the unit, browser-fact:conic-stop-unit-kept,
-    // so a paint's own stops at 0 and 1 in one colour stay, [A 0, B .5, A 1] and [R .1, G .5, O 1] read back whole)
-    { const { angularRingRead } = await import('./rules.mjs'), { declarations } = await import('./css.mjs'), { launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-      const paint = { type: 'GRADIENT_ANGULAR', transform: [[0, 1, 0], [-1, 0, 1]], stops: [{ position: 0.12, color: '#82b536' }, { position: 0.325, color: '#0469ff' }, { position: 0.93, color: '#ffa900' }] };
-      const both = { ...paint, stops: [{ position: 0, color: '#ff0000' }, { position: 0.5, color: '#0000ff' }, { position: 1, color: '#ff0000' }] };
-      const last = { ...paint, stops: [{ position: 0.1, color: '#ff0000' }, { position: 0.5, color: '#00ff00' }, { position: 1, color: '#ffa500' }] };
-      const css = (l) => l.map(([p, v]) => `${p}:${v}`).join(';');
-      const browser = await launch({});
-      try {
-        const tab = await attach(await newPage(browser.endpoint));
-        const own = [];
-        for (const q of [both, last]) {
-          const Q = { kind: 'graphic', width: 100, height: 50, radius: 4, absolute: { x: 0, y: 0 }, border: { color: q, align: 'outside', width: 2 } }, dq = declarations(Q, { pseudo: true }, { token: (t) => `var(--${t})`, textStyle: () => [] });
-          await navigate(tab, 'http://conic-ring.test/', { html: `<!doctype html><style>#r{position:absolute;box-sizing:border-box;width:${Q.width}px;height:${Q.height}px;${css(dq.decls)}} #r::after{${css(dq.after || [])}}</style><body style="margin:0"><div id="r"></div>` });
-          const oq = await call(tab, () => { const n = document.getElementById('r'), s = getComputedStyle(n), f = getComputedStyle(n, '::after');
-            return { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height) }; });
-          own.push([q, oq, angularRingRead(oq, oq.w, oq.h)]);
-        }
-        ok('…and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds',
-          own.every(([q, , b]) => !!b && JSON.stringify(b.color.stops) === JSON.stringify(q.stops)) && !/\) [\d.]+deg/.test(own[0][1].image) && /\) 0deg,/.test(own[1][1].image) && !/ 360deg/.test(own[1][1].image), JSON.stringify(own));
-      const P = { kind: 'graphic', width: 173.294464, height: 88.403587, radius: 7.8, absolute: { x: 0, y: 0 }, border: { color: [paint, paint], align: 'outside', width: 2 } };
-      const d = declarations(P, { pseudo: true }, { token: (t) => `var(--${t})`, textStyle: () => [] });
-        await navigate(tab, 'http://conic-ring.test/', { html: `<!doctype html><style>#r{position:absolute;box-sizing:border-box;width:${P.width}px;height:${P.height}px;${css(d.decls)}} #r::after{${css(d.after || [])}}</style><body style="margin:0"><div id="r"></div>` });
-        const o = await call(tab, () => { const n = document.getElementById('r'), s = getComputedStyle(n), f = getComputedStyle(n, '::after');
-          return { image: f.backgroundImage, left: parseFloat(f.left), padLeft: parseFloat(f.paddingLeft), padTop: parseFloat(f.paddingTop), transform: f.transform, w: parseFloat(s.width), h: parseFloat(s.height), composite: f.maskComposite }; });
-        const back = angularRingRead(o, o.w, o.h);
-        ok('…and an angular gradient stroke drawn as a conic ring on the ::after reads back in Chrome as its paints, outside, at its width',
-          /^exclude(, exclude)*$/.test(o.composite) && / 0deg,.* 360deg\)/.test(o.image) && !!back && back.align === 'outside' && back.width === 2 && JSON.stringify(back.color) === JSON.stringify([paint, paint]), JSON.stringify([o, back]));
-      } finally { await browser.close(); } }
-    // 2026-12-20: a shadow layer blended MULTIPLY on top of a plain one: css.mjs draws it on the part's ::before under
-    // mix-blend-mode, and the walk reads it back off that ::before as the top layer in that blend: no row
-    { const sp = centredGroupSpec(), put3 = (n) => { if (n.name === 'Lead') Object.assign(n, { effect: 'literal', effects: ['DROP_SHADOW', 'INNER_SHADOW'], effectLayers: [{ type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: '#ff0000' }, { type: 'INNER_SHADOW', x: 0, y: 0, blur: 6, spread: 0, color: '#000000', blendMode: 'MULTIPLY' }] }); (n.children || []).forEach(put3); };
-      sp.variants.forEach(put3);
-      const rg = selfRead(sp), ls = ((rg.got && rg.got.anatomy['group/lead'] || {}).shadow || {}).layers || [];
-      // covers from-code: shadow-blend
-      ok('…and a shadow layer blended MULTIPLY reads back off the ::before that draws it, in its blend, on top: no row',
-        rg.r.status === 0 && !!rg.rows && !rg.rows.length && ls.length === 2 && ls[0].type === 'DROP_SHADOW' && !ls[0].blendMode && ls[1].type === 'INNER_SHADOW' && ls[1].blendMode === 'MULTIPLY', JSON.stringify([rg.rows, ls, rg.r.stderr && rg.r.stderr.slice(-400)])); }
-    // 2026-12-11 (S2 F26): end to end, a part a boolean variable shows per mode (its name marked with an emoji, as a
-    // remote library's are) and blurs of both kinds, a layer blur listed before a shadow: the sheet writes them, the
-    // reader reads the variable back from the part's display under each mode's attribute and each blur from its filter,
-    // and roundTrip finds no row
-    const flag = '🌮 Breakpoint/XL+L+M', snap = { collections: { '🌮 Responsive': { modes: ['XL - 1768+', 'S - 768'], defaultMode: 'XL - 1768+', values: { 'XL - 1768+': { [flag]: true }, 'S - 768': { [flag]: false } } } } };
-    const vb = selfRead(centredGroupSpec(), ':root { --x: 0; }\n', { snapTokens: snap, patch: (c) => {
-      c.anatomy['group/trail'].visible = flag;
-      c.anatomy['group/lead'].shadow = { layers: [{ type: 'LAYER_BLUR', blur: 6 }, { type: 'DROP_SHADOW', x: 0, y: 2, blur: 4, spread: 0, color: 'rgb(0 0 0 / 0.25)' }] };
-      c.anatomy.root.shadow = { layers: [{ type: 'BACKGROUND_BLUR', blur: 20 }] };
-    } });
-    // covers from-code: var-boolean layer-blur background-blur
-    ok('…and a visibility bound to a boolean per mode and blurs of both kinds are written and read back: no row',
-      vb.r.status === 0 && !!vb.rows && !vb.rows.length && vb.got.anatomy['group/trail'].visible === flag && JSON.stringify(vb.got.anatomy.root.shadow) === JSON.stringify({ layers: [{ type: 'BACKGROUND_BLUR', blur: 20 }] }),
-      JSON.stringify([vb.r.status, vb.rows, vb.got && [vb.got.anatomy['group/trail'], vb.got.anatomy['group/lead'].shadow, vb.got.anatomy.root.shadow], vb.r.stderr.slice(-600)]));
-    // and code whose modes do not hide it where the variable is false (a hand-written rule showing it there): the variable
-    // is not held, a row
-    const wrong = selfRead(centredGroupSpec(), ':root { --x: 0; }\n[data-responsive="s-768"] { --breakpoint-xl-l-m--display: initial !important; }\n', { snapTokens: snap, patch: (c) => { c.anatomy['group/trail'].visible = flag; } });
-    ok('…and one whose code shows it in a mode the variable hides it in is not read as bound: a row on visible',
-      wrong.r.status === 0 && !!wrong.rows && wrong.rows.some((x) => x.at === 'group/trail.visible') && !wrong.got.anatomy['group/trail'].visible, JSON.stringify([wrong.r.status, wrong.rows, wrong.r.stderr.slice(-400)]));
-    // 2026-12-15: a text bound to a text property the walk records no default for (derive leaves its words unsaid, a
-    // text-default gap): the self markup draws its element empty, styled and sized as the design states, and the reader
-    // reads it as the text it is, its colour, alignment and sizing read off the empty element, never a container
-    const worded = centredGroupSpec({ textLead: true });
-    worded.props.Label = 'TEXT'; worded.links.Label = { kind: 'characters', layers: [['Group', 'Lead']] };
-    const paint = (n) => { if (n.name === 'Lead') Object.assign(n, { fills: ['#ff0000'], textAlign: 'CENTER', textAutoResize: 'WIDTH_AND_HEIGHT', sizing: 'HUG/HUG' }); (n.children || []).forEach(paint); };
-    worded.variants.forEach(paint);
-    const wl = selfRead(worded), wlLead = wl.got && wl.got.anatomy['group/lead'];
-    ok('…and a text whose property has no default is read as that text with no words: its kind, colour, alignment and sizing the design\'s, no row on them',
-      wl.r.status === 0 && !!wl.rows && !!wlLead && wlLead.kind === 'text' && /255, 0, 0/.test(wlLead.color) && wlLead.textAlign === 'center' && wlLead.autoResize === 'width_and_height'
-      && !wl.rows.some((x) => /^group\/lead\.(kind|color|textAlign|autoResize|width|height)$/.test(x.at)), JSON.stringify([wl.r.status, wl.rows, wlLead, wl.r.stderr.slice(-400)]));
-    // (2026-12-15: and one whose words a pointer state changes, a multiselect's "Search" at focus: the markup holds each
-    // state's words in a span of its own, the rest's empty; read as that text, never a container holding a span)
-    const focused = JSON.parse(JSON.stringify(worded));
-    focused.links.Label.variants = ['Size=md, State=Rest']; focused.props.State = ['Rest', 'Focus'];
-    const words = (n, t) => { if (n.name === 'Lead') n.text = t; (n.children || []).forEach((k) => words(k, t)); };
-    const atFocus = JSON.parse(JSON.stringify(focused.variants.filter((v) => !/Show lead/.test(v.name))));
-    focused.variants.forEach((v) => { v.name += ', State=Rest'; });
-    atFocus.forEach((v) => { v.name += ', State=Focus'; words(v, 'Search'); });
-    focused.variants.push(...atFocus);
-    const { face } = await import('./fixtures/face.mjs');
-    const fl = selfRead(focused, undefined, { faces: face('Kit Sans'), patch: (c) => { c.anatomy['group/lead'].typography = 'literal 20/26 regular Kit Sans'; } }), flLead = fl.got && fl.got.anatomy['group/lead'];
-    ok('…and so is one whose words a pointer state changes, its rest\'s words none: a text, no part inside it, no row on its kind',
-      fl.r.status === 0 && !!fl.rows && !!flLead && flLead.kind === 'text' && !fl.got.anatomy['group/lead/span'] && !fl.rows.some((x) => /^group\/lead(\.kind|\/)/.test(x.at)), JSON.stringify([fl.r.status, fl.rows, flLead, fl.r.stderr.slice(-400)]));
-    // 2026-12-18: a minimum bound to a size token worth 0 (derive keeps the binding where the walk drops the 0): the sheet
-    // writes it as that token, and the reader reads it back by its token, never dropped as no minimum (a 0 is a length)
-    const zero = { collections: { Space: { modes: ['Value'], defaultMode: 'Value', values: { Value: { 'Space/00': 0, 'Space/01': 2 } } } } };
-    const z = selfRead(centredGroupSpec(), ':root { --x: 0; }\n', { snapTokens: zero, patch: (c) => { c.anatomy.root.minWidth = 'Space/00'; } });
-    // covers from-code: min-width
-    ok('…and a minimum bound to a token worth 0 is read back as that token: no row on it',
-      z.r.status === 0 && !!z.rows && !z.rows.some((x) => /minWidth/.test(x.at)) && z.got.anatomy.root.minWidth === 'Space/00', JSON.stringify([z.r.status, z.rows, z.got && z.got.anatomy.root, z.r.stderr.slice(-400)]));
-    // a component drawn in a <button>: the base sheet's `button { cursor: pointer }` is the element's, so a contract that
-    // states no cursor gets no row, one that states it reads back, and one the component's own rule sets is a row
-    const pressed = (state, sheet = '') => selfRead(centredGroupSpec(), `:root { --x: 0; }\n${sheet}`, { elements: { Panel: 'button' }, patch: (c) => { if (state) c.anatomy.root.cursor = state; } });
-    const onCursor = (x) => (x.rows || [{ at: 'no reading' }]).filter((y) => /cursor|no reading/i.test(y.at)).map((y) => [y.at, y.library, y.drawn]);
-    const plainB = pressed(null), statedB = pressed('pointer'), grabB = pressed(null, '[data-contract-id="root"], ds-panel button { cursor: grab !important; }\n');
-    ok('a button whose contract states no cursor reads back with no cursor row', plainB.r.status === 0 && !onCursor(plainB).length && plainB.got.anatomy.root.elementCursor === 'pointer', JSON.stringify([plainB.r.status, plainB.rows, plainB.got && plainB.got.anatomy.root, plainB.r.stderr.slice(-400)]));
-    ok('…a stated `cursor: pointer` on it reads back equal, though every button has it', statedB.r.status === 0 && !onCursor(statedB).length, JSON.stringify([statedB.r.status, statedB.rows, statedB.r.stderr.slice(-400)]));
-    ok('…and one its own rule sets, `cursor: grab`, is a row', isDeepStrictEqual(onCursor(grabB).map((y) => y[2]), ['grab']), JSON.stringify([grabB.r.status, grabB.rows, grabB.got && grabB.got.anatomy.root, grabB.r.stderr.slice(-400)]));
-    // roundTrip holds a blur beside the shadows in any order: code keeps none between the two properties
-    const { blursLast } = await import('./to-figma.mjs');
-    ok('…a blur listed before a shadow is held to the same layers listed shadows first', JSON.stringify(blursLast([{ type: 'BACKGROUND_BLUR' }, { type: 'LAYER_BLUR' }, { type: 'DROP_SHADOW' }]).map((l) => l.type)) === '["DROP_SHADOW","LAYER_BLUR","BACKGROUND_BLUR"]');
-  }
-}
-// review of 2026-11-30: a placed instance its code draws as a contents host with two children, read by the whole walk
-// on the self page: it is ranked among its siblings by where its children are laid out (the least of their CSS orders,
-// 1, before a sibling at 2), never by its first child's alone (3, after it), nor its own box, which it has none of
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const { derive, mainsFrom } = createRequire(import.meta.url)('./derive.cjs');
-  const box = (name, w, h, x, y) => ({ name, type: 'FRAME', w, h, x, y, sizing: 'FIXED/FIXED', fills: ['#888888'] });
-  const chip = { name: 'Chip', id: '1:1', props: {}, variants: [{ name: 'Chip', type: 'COMPONENT', w: 48, h: 24, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [box('A', 24, 24, 0, 0), box('B', 24, 24, 24, 0)] }] };
-  // (`held`: the width the panel holds the chip at, fixed; none, it hugs)
-  const panelOf = (held) => ({ name: 'Panel', id: '2:1', props: {}, variants: [{ name: 'Panel', type: 'COMPONENT', w: 120, h: 40, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'FIXED/FIXED', children: [
-    { name: 'Chip', type: 'INSTANCE', instanceOf: 'Chip', x: 0, y: 0, w: held || 48, h: 24, sizing: held ? 'FIXED/HUG' : 'HUG/HUG' }, box('Tail', 16, 16, held || 48, 0)] }] });
-  const contentsRead = (css, held = null) => {
-    const panel = panelOf(held);
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'contents-host-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-      try {
-      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-      put(path.join(repo, 'styles', '_tokens.scss'), `:root { --x: 0; }\n${css}`);
-      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-      const cc = derive(chip), pc = derive(panel, ['Chip'], { mains: mainsFrom({ Chip: cc }) });
-      put(path.join(comps, 'chip', 'contract.json'), cc); put(path.join(comps, 'chip', 'figma.json'), chip);
-      put(path.join(comps, 'panel', 'contract.json'), pc); put(path.join(comps, 'panel', 'figma.json'), panel);
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'panel', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'panel.json');
-      return { r, got: fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null };
-    } finally { fs.rmSync(home, { recursive: true, force: true }); }
-  };
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a contents host in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const { r, got } = contentsRead('[data-part="chip"] { display: contents !important; } [data-part="chip"] [data-part="a"] { order: 3; } [data-part="chip"] [data-part="b"] { order: 1; } [data-part="tail"] { order: 2; }');
-    // covers from-code: children-order css-order
-    ok('a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2',
-      r.status === 0 && !!got && got.anatomy.chip.order === 0 && got.anatomy.tail.order === 1, JSON.stringify([r.status, got && got.anatomy, r.stderr.slice(-400)]));
-    // a control that takes its size from that host, `inherit`, reads the host's: 24 where its holder's rule sizes the host
-    // over the host's own hug (to-code's placed root, c9d74f9c4), a hug where none does (browser-fact:display-contents-passes-inheritance)
-    const inherits = '[data-part="chip"] { display: contents !important; } [data-part="chip"] > :first-child { inline-size: inherit !important; }';
-    const [held, hugs] = [contentsRead(inherits, 24), contentsRead(inherits)];
-    // covers from-code: size-fixed size-hug
-    ok('a control inside a contents host that takes its size by inherit reads the size its holder sets on the host: 24',
-      held.r.status === 0 && !!held.got && held.got.anatomy.chip.width === 24, JSON.stringify([held.r.status, held.got && held.got.anatomy.chip, held.r.stderr.slice(-400)]));
-    ok('…and with no holder size on the host, the host\'s own hug',
-      hugs.r.status === 0 && !!hugs.got && hugs.got.anatomy.chip.width === 'hug', JSON.stringify([hugs.r.status, hugs.got && hugs.got.anatomy.chip, hugs.r.stderr.slice(-400)]));
-  }
-}
-// 2026-11-22: a text with no style goes round as itself: css.mjs writes its values, spacing, case and decoration, and
-// the reader's own two halves (textTypeOf in the page, typedText after it) read them back as the contract said them
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { declarations } = await import('./css.mjs');
-  const { weightName } = await import('../parity/values.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a literal text in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
-      const cssOf = (c) => declarations({ kind: 'text', ...c }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] }).decls.map(([p, v]) => `${p}: ${v}`).join('; ');
-      const cases = [{ typography: 'literal 12/18 semibold italic Inter', letterSpacing: 0.16, textCase: 'upper', textDecoration: 'underline', textDecorationSkipInk: false }, { typography: 'literal 14/0 regular Brand Sans Pro', letterSpacing: 0.28, textCase: 'small_caps' },
-        { typography: 'literal 14/20 regular sans-serif' }, { typography: 'literal 16/24 bold "serif"' }];
-      // (the second's spacing a share, which css.mjs writes in em: the type read says its px, the rule that states it the share, sharesStated)
-      const written = cases.map((c, i) => (i === 1 ? { ...c, letterSpacing: '2%' } : c));
-      const host = 'font-style: italic; letter-spacing: 2px; text-transform: uppercase; font-variant-caps: small-caps';
-      const read = async (body) => {
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html>${body}` });
-        const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
-        return types.map((t) => typedText(t).fields);
-      };
-      const got = await read(`<style>${written.map((c, i) => `#t${i} { ${cssOf(c)} }`).join(' ')}</style><div style="${host}">${cases.map((_, i) => `<span id="t${i}" data-t>Hi</span>`).join('')}</div>`);
-      const deco = await read('<div style="text-decoration: underline">'
-        + ['', 'display: block', 'display: inline-block', 'position: absolute', 'float: left', 'display: block; text-decoration: line-through'].map((css) => `<span style="${css}" data-t>Hi</span>`).join('') + '</div>'
-        + '<div style="display: flex; text-decoration: underline"><span style="display: inline-block" data-t>Hi</span></div>'
-        + ['flex', 'inline-grid'].map((d) => `<div style="display: ${d}; text-decoration: underline"><span style="float: left" data-t>Hi</span><div style="display: contents"><span style="float: left" data-t>Hi</span></div><span style="position: absolute; float: left" data-t>Hi</span></div>`).join(''));
-      const lines = deco.map((f) => f.textDecoration || '-').join();
-      // covers from-code: decoration-underline
-      ok('an ancestor\'s underline is read where CSS draws it on the text (CSS Text Decoration 3 §2): in the flow, a flex item too, never out of it or inside an inline block',
-        lines.startsWith('underline,underline,-,-,-,underline,underline'), lines);
-      ok('…and on a flex or grid item that says float, which does not float it (css-flexbox-1 §3, css-grid-1 §5.1), its parent the box around a display: contents; one out of the flow still takes none',
-        lines.split(',').slice(7).join() === 'underline,underline,-,underline,underline,-', lines);
-      // covers from-code: font-family font-size font-weight font-style-name line-height-px letter-spacing-px letter-spacing-percent case-upper case-small-caps decoration-underline decoration-skip-ink line-height-auto
-      ok('a text with no style reads back from Chrome, by the reader itself, as css.mjs wrote it, whatever its host is: its values, spacing, case, decoration and ink skipping', JSON.stringify(got) === JSON.stringify(cases), JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-11 (S2 F19): hanging punctuation goes round though Chrome lacks it: to-code writes it behind @supports (code-
-// standard rule 68), and the reader (textTypeOf, in the page) reads it from the feature test whose rule selects the text;
-// a text no such rule selects, or one a later rule sets back, reads none
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { toCss } = await import('./to-code.mjs');
-  const { weightName } = await import('../parity/values.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read hanging punctuation in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
-      const css = toCss({ contract: 1, component: 'Tag', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans', hangingPunctuation: true }, plain: { kind: 'text', parent: 'root', content: 'Hi', typography: 'literal 12/18 regular Glyphic Sans' } }, variants: [] }, 'tag', { naming: { kind: 'class', prefix: '', part: '__' } });
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css} .off > .tag__label { hanging-punctuation: none; } @supports (hanging-punctuation: none) { .tag.off > .tag__label { hanging-punctuation: none; } }</style><span class="tag"><span class="tag__label" data-t>Hi</span><span class="tag__plain" data-t>Hi</span></span><span class="tag off"><span class="tag__label" data-t>Hi</span></span>` });
-      const types = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
-      const hung = types.map((t) => typedText(t).fields.hangingPunctuation === true);
-      // covers from-code: hanging-punctuation
-      ok('hanging punctuation reads back from Chrome by the sheet\'s feature test of it: on the text it selects, not on one it does not, nor where a later one sets it back', JSON.stringify(hung) === '[true,false,false]', JSON.stringify(types));
-      // (a rule the sheet's order alone does not weigh: under a layer, a container or another feature test, or on an ancestor)
-      const on = (v, q = '.t') => `@supports (hanging-punctuation: ${v}) { ${q} { hanging-punctuation: ${v}; } }`;
-      const said = async (sheet) => {
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><div class="up"><span class="t" data-t>Hi</span></div>` });
-        const [t] = await call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => typeOf(n, getComputedStyle(n), W)); }, [textTypeSource(), WEIGHT]);
-        return [!!(t.face && t.face.hangingPunctuation), (t.unsaid || []).filter((x) => /hanging-punctuation/.test(x)).map((x) => (/@\w+|ancestor|not told/.exec(x) || [x])[0]).join()].join(' ').trim();
-      };
-      const sheets = { 'a layer over it': `${on('none')} @layer a { ${on('first')} }`, 'a layer inside the test': `${on('none')} @supports (hanging-punctuation: first) { @layer a { .t { hanging-punctuation: first; } } }`, 'a layer alone': `@layer a { ${on('first')} }`,
-        'a container': `@container (width > 1px) { ${on('first')} }`, 'another test': `@supports (display: grid) { ${on('first')} }`, 'an ancestor': on('first', '.up'), 'an ancestor, set back': `${on('first', '.up')} ${on('none')}`, 'an ancestor of none': on('none', '.up') };
-      const got = {}; for (const [k, v] of Object.entries(sheets)) got[k] = await said(v);
-      ok('…and where the sheet\'s order does not settle it (a layer against another rule, a container, another feature test, an ancestor\'s inherited) it is said, never read or passed over',
-        JSON.stringify(got) === JSON.stringify({ 'a layer over it': 'false @layer', 'a layer inside the test': 'false @layer', 'a layer alone': 'true', 'a container': 'false @container', 'another test': 'false @supports', 'an ancestor': 'false ancestor', 'an ancestor, set back': 'false', 'an ancestor of none': 'false' }), JSON.stringify(got));
-      // (the cascade's order, css-cascade-5 §6.1: importance, then specificity, Selectors 4 §17, then sheet order; Chrome drops the declaration, so
-      // !important is read from the sheet's text, a linked sheet's too)
-      const bang = (v, q) => on(v, q).replace('; }', ' !important; }'), won = {};
-      for (const [k, v] of Object.entries({ 'a heavier selector earlier': `${on('first', '.up .t')} ${on('none')}`, 'a heavier one that sets it back': `${on('none', '.up .t')} ${on('first')}`, 'the heaviest of a list that holds': `${on('none', '#no, .t')} ${on('first', 'span.t')} ${on('none', ':where(.up) .t')}`,
-        '!important earlier': `${bang('first', '.t')} ${on('none', '.up .t')}`, '!important that sets it back': `${bang('none', '.t')} ${on('first', '.up .t')}`, 'a tie by order': `${on('none', '.up > .t')} ${on('first', '.up .t')}`, 'a tie set back': `${on('first', '.up > .t')} ${on('none', '.up .t')}`,
-        'an ancestor\'s heavier': `${on('none', '.up')} ${on('first', 'div.up')} ${on('none', '.up')}`, 'a scope': `@scope (.up) { ${on('first')} }` })) won[k] = await said(v);
-      ok('…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie', JSON.stringify(won) === JSON.stringify({ 'a heavier selector earlier': 'true', 'a heavier one that sets it back': 'false', 'the heaviest of a list that holds': 'true',
-        '!important earlier': 'true', '!important that sets it back': 'false', 'a tie by order': 'true', 'a tie set back': 'false', 'an ancestor\'s heavier': 'false ancestor', 'a scope': 'false @scope' }), JSON.stringify(won));
-      // (the value is the rule's own, never its test's; a sheet turned off or under media that does not match gives none)
-      const own = {}, test = (body) => `@supports (hanging-punctuation: first) { ${body} }`;
-      for (const [k, v] of Object.entries({ 'a rule that sets none': test('.t { hanging-punctuation: none; }'), 'a rule that sets something else': test('.t { color: red; }'), 'a rule that sets it under a test of none': '@supports (hanging-punctuation: none) { .t { hanging-punctuation: first; } }', 'one of something else after it': `${on('first')} ${test('.t { color: red; }')}`,
-        'media that does not match': `@media print { ${on('first')} }`, 'media inside the test': test('@media print { .t { hanging-punctuation: first; } }'), 'the test inside a rule': `.t { ${test('hanging-punctuation: first;')} }`, 'the test inside a rule, of none': `.t { ${test('hanging-punctuation: none;')} }`, 'the test inside a rule, by &': `.up { ${test('& .t { hanging-punctuation: first; }')} }`, 'the test inside another\'s rule': `.no { ${test('& .t { hanging-punctuation: first; }')} }`,
-        'a nested rule in the test': test('.up { .t { hanging-punctuation: first; } }'), 'a value given back': `${on('first', '.up')} ${test('.t { hanging-punctuation: inherit; }')}`, 'a value of a var()': test('.t { hanging-punctuation: var(--h); }'), 'a sheet for print': `</style><style media="print">${on('first')}` })) own[k] = await said(v);
-      ok('…at the value the rule itself gives, not its test\'s, a test nested in a rule read as one around it, and nothing where the browser does not apply it', JSON.stringify(own) === JSON.stringify({ 'a rule that sets none': 'false', 'a rule that sets something else': 'false', 'a rule that sets it under a test of none': 'true', 'one of something else after it': 'true',
-        'media that does not match': 'false', 'media inside the test': 'false', 'the test inside a rule': 'true', 'the test inside a rule, of none': 'false', 'the test inside a rule, by &': 'true', 'the test inside another\'s rule': 'false', 'a nested rule in the test': 'true', 'a value given back': 'false ancestor', 'a value of a var()': 'false not told', 'a sheet for print': 'false' }), JSON.stringify(own));
-      // (every rule of the page that applies, eachRule's and the empty-rule reader's)
-      const { emptyRuleSource, EMPTY_FORMS } = await import('./from-code.mjs'), { eachRuleSource } = await import('./from-code-type.mjs');
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>.on:empty { width: 1px } @media print { .group:empty { width: 1px } } @supports (no-such: thing) { .test:empty { width: 1px } }</style><style media="print">.print:empty { width: 1px }</style><style id="shut">.shut:empty { width: 1px }</style>' });
-      const applied = await call(tab, ([each, src, forms]) => { document.getElementById('shut').sheet.disabled = true; const got = []; new Function(`return ${each}`)()(document.styleSheets, (r) => { if (r.selectorText) got.push(r.selectorText); });
-        return [got, new Function(`return ${src}`)()(null, forms, {}).rules.map((r) => r.sel)]; }, [eachRuleSource(), emptyRuleSource(), EMPTY_FORMS]);
-      ok('a rule in a sheet turned off, or under media or a feature test that does not hold, is handed to no reader', JSON.stringify(applied) === '[[".on:empty"],[".on:empty"]]', JSON.stringify(applied));
-      const linked = {}, { createServer } = await import('node:http');
-      const sheetText = `${bang('first', '.t')} ${on('none', '.up .t')}`, server = createServer((q, r) => { const page = q.url === '/'; r.writeHead(200, { 'content-type': page ? 'text/html' : 'text/css' }); r.end(page ? '<!doctype html><link rel="stylesheet" href="/a.css"><div class="up"><span class="t" data-t>Hi</span></div>' : q.url === '/a.css' ? '@import "/b.css";' : sheetText); });
-      await new Promise((r) => server.listen(0, '127.0.0.1', r));
-      try {
-        await navigate(tab, `http://127.0.0.1:${server.address().port}/`);
-        const read = () => call(tab, ([src, W]) => { const typeOf = new Function(`return ${src}`)(), n = document.querySelector('[data-t]'), t = typeOf(n, getComputedStyle(n), W); return [!!(t.face && t.face.hangingPunctuation), (t.unsaid || []).filter((x) => /is not told: /.test(x)).length]; }, [textTypeSource(), WEIGHT]);
-        linked.read = await read();
-        await call(tab, () => { document.styleSheets[0].cssRules[0].styleSheet.insertRule('.new { top: 0 }', 0); }, []);
-        linked.changed = await read();
-      } finally { server.close(); }
-      ok('…a linked sheet\'s and an imported one\'s read from its text; one the page has changed since is said, never guessed', JSON.stringify(linked) === JSON.stringify({ read: [true, 0], changed: [false, 1] }), JSON.stringify(linked));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-11 (S2 F19): words drawn one block per paragraph go round: their words are the paragraphs joined by a newline
-// (wordsAsDrawn), and the spacing between them is read off the grid's row gap (textTypeOf), even where one paragraph is
-// drawn; a text of one run, or a grid of no gap, reads none
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { toCss } = await import('./to-code.mjs');
-  const { weightName } = await import('../parity/values.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read paragraphs in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const WEIGHT = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((w) => [w, weightName(w)]));
-      const css = toCss({ contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', paragraphSpacing: 8 } }, variants: [] }, 'para-tag', { naming: { kind: 'class', prefix: '', part: '__' } });
-      const p = (w) => `<span data-paragraph>${w}</span>`;
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><span class="para-tag"><span class="para-tag__label" data-t>${p('a  b')}${p('c')}</span></span><span class="para-tag"><span class="para-tag__label" data-t>${p('one')}</span></span><span data-t>a b</span><span style="display: grid" data-t>${p('x')}</span>` });
-      const got = await call(tab, ([src, wsrc, W]) => { const typeOf = new Function(`return ${src}`)(), [wordsOf, nodes] = new Function(`return ${wsrc}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => [wordsOf(n, getComputedStyle(n), nodes), typeOf(n, getComputedStyle(n), W)]); }, [textTypeSource(), `[${wordsAsDrawn.toString()}, ${wordNodes.toString()}]`, WEIGHT]);
-      const read = got.map(([w, t]) => [w, typedText(t).fields.paragraphSpacing ?? null]);
-      // covers from-code: paragraph-spacing
-      ok('words drawn one block per paragraph read back as paragraphs joined by a newline, each collapsed as drawn, and their spacing off the row gap, one paragraph or two; one run, or no gap, none',
-        JSON.stringify(read) === JSON.stringify([['a b\nc', 8], ['one', 8], ['a b', null], ['x', null]]), JSON.stringify(read));
-      // (and markup written by hand, its words one run, renders under the sheet as under one with no paragraph spacing:
-      // every computed property of the text and its box alike)
-      const handSheet = (spacing) => toCss({ contract: 1, component: 'Para tag', props: { label: { type: 'string', default: 'Label', figma: 'Label', sets: ['label'] } }, anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 } }, label: { kind: 'text', parent: 'root', content: '{label}', width: 'hug', height: 'hug', autoResize: 'width_and_height', typography: 'literal 11/16 bold Glyphic Sans', ...(spacing && { paragraphSpacing: 8, listSpacing: 8 }) } }, variants: [] }, 'para-tag', { naming: { kind: 'class', prefix: '', part: '__' } });
-      const hand = async (sheet) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><span class="para-tag"><span class="para-tag__label">Two words</span></span>` }); return call(tab, () => { const n = document.querySelector('.para-tag__label'), s = getComputedStyle(n), r = n.getBoundingClientRect(); return JSON.stringify([[...s].map((p) => [p, s.getPropertyValue(p)]), [r.width, r.height]]); }, []); };
-      const [spaced, unspaced] = [await hand(handSheet(true)), await hand(handSheet(false))];
-      // covers from-code: paragraph-spacing
-      ok('markup written by hand, its words one run, renders under a sheet that spaces paragraphs exactly as under one that does not', spaced === unspaced && spaced.length > 100, handSheet(true));
-      // (and at a combination only a variant spaces, a message's title at hover, the same)
-      const msgSheet = (spacing) => toCss({ contract: 1, component: 'Para message', props: { title: { type: 'string', default: 'Title', figma: 'Title', sets: ['title'] }, state: { type: 'enum', values: ['default', 'hover'], default: 'default', figma: 'State' } }, anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 } }, title: { kind: 'text', parent: 'root', content: '{title}', width: 'hug', height: 'hug', typography: 'literal 14/20 medium Glyphic Sans' } }, variants: spacing ? [{ when: { state: 'hover' }, set: { 'title.paragraphSpacing': 12 } }] : [] }, 'para-message', { naming: { kind: 'class', prefix: '', part: '__' } });
-      const handMsg = async (sheet) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><span class="para-message" data-state="hover"><span class="para-message__title">Two words</span></span>` }); return call(tab, () => { const n = document.querySelector('.para-message__title'), s = getComputedStyle(n), r = n.getBoundingClientRect(); return JSON.stringify([[...s].map((p) => [p, s.getPropertyValue(p)]), [r.width, r.height]]); }, []); };
-      ok('…and at a combination only a variant spaces', (await handMsg(msgSheet(true))) === (await handMsg(msgSheet(false))), msgSheet(true));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-27: a text set in a taller box goes round with its vertical alignment: css.mjs writes it (align-content on
-// the text's block box), Chrome draws the words there, and the reader (alignedOf, in the page) reads it back; a text cut
-// to lines, a box CSS cannot align its words in, stays said as unread; one at the top writes and reads nothing
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { declarations } = await import('./css.mjs');
-  const dec = (c) => declarations({ kind: 'text', typography: 'literal 10/10 regular sans-serif', autoResize: 'none', height: 40, ...c }, {}, { token: (n) => `var(--${n})`, textStyle: () => [] });
-  const cssOf = (c) => dec(c).decls.map(([p, v]) => `${p}: ${v}`).join('; ');
-  ok('a text in a taller box: its vertical alignment written, never said unread; one cut to lines said unread',
-    /align-content: center/.test(cssOf({ verticalAlign: 'center' })) && /align-content: end/.test(cssOf({ verticalAlign: 'end' })) && !/align-content/.test(cssOf({ verticalAlign: 'start' }))
-    && !dec({ verticalAlign: 'center' }).unread.length && dec({ verticalAlign: 'center', maxLines: 2 }).unread.some((u) => /verticalAlign/.test(u)));
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text\'s vertical alignment in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const cases = ['center', 'end', 'start'];
-      // (then boxes the reader must measure, not echo: align-content said where no spare height shows it, where a flex
-      // box ignores it, on an inline box that has no height; and words padded to the middle with nothing said)
-      const odd = ['height: 10px; align-content: center', 'display: flex; height: 40px; align-content: center', 'display: inline; height: 40px; align-content: end', 'height: 20px; padding: 10px 0 10px; align-content: end; line-height: 10px; font-size: 10px', 'height: 40px; padding-top: 15px; box-sizing: border-box; line-height: 10px; font-size: 10px'];
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div style="display: flex; flex-direction: column">${cases.map((v) => `<span data-t style="height: 40px; ${cssOf({ verticalAlign: v })}">Hi</span>`).join('')}${odd.slice(0, 2).map((css) => `<span data-t style="${css}">Hi</span>`).join('')}</div><span data-t style="${odd[2]}">Hi</span><div data-t style="${odd[3]}">Hi</div><div data-t style="${odd[4]}">Hi</div>` });
-      const read = () => call(tab, (src) => { const of = new Function(`return ${src}`)(); return [...document.querySelectorAll('[data-t]')].map((n) => of(n, getComputedStyle(n)) ?? null); }, alignedOf.toString());
-      const got = await read();
-      // covers from-code: align-vertical
-      ok('a text\'s vertical alignment is read where its words are drawn in its content box, never from the property: centre, bottom, top; none where no spare height, a flex box or an inline one shows nothing; within the content box, so padding is not alignment',
-        JSON.stringify(got) === '["center","end",null,null,null,null,"end",null]', JSON.stringify(got));
-      // (lines a tall line height spaces far past their glyphs, three at 40px over 12px words: counted by the lines drawn,
-      // so a box that holds them exactly has no room, and one taller centres them; a box given its height by min-height,
-      // and a flex item stretched to its row's height, are measured as any box)
-      const three = 'display: block; width: 16px; font-size: 12px; line-height: 40px; align-content: center';
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div data-t style="${three}; height: 120px">aa bb cc</div><div data-t style="${three}; height: 200px">aa bb cc</div>`
-        + '<div data-t style="min-height: 60px; line-height: 10px; font-size: 10px; align-content: center">Hi</div>'
-        + '<div style="display: flex; height: 40px"><span data-t style="line-height: 10px; font-size: 10px; align-content: center">Hi</span><span data-t style="line-height: 10px; font-size: 10px">Hi</span></div>' });
-      const more = await read();
-      // (and lines whose words sit at different tops, a bigger word, a smaller one and a raised one in the first: still two
-      // lines, so a box of their height has no room and a taller one centres them)
-      const mixed = 'display: block; width: 60px; font-size: 12px; line-height: 40px; align-content: center';
-      await navigate(tab, 'http://round-trip.test/', { html: ['80px', '160px'].map((h) => `<div data-t style="${mixed}; height: ${h}">a<strong style="font-size: 16px">b</strong><span style="font-size: 9px">c</span><sup>d</sup> eeeeeeeeeee</div>`).join('') });
-      const tops = await read();
-      ok('words at different tops on one line are one line: a box of two lines\' height has no room, a taller one centres them',
-        JSON.stringify(tops) === '[null,"center"]', JSON.stringify(tops));
-      ok('three lines spaced past their glyphs fill a box of their height (no room) and centre in a taller one; min-height and a stretched flex item measured as any box',
-        JSON.stringify(more) === '[null,"center","center","center",null]', JSON.stringify(more));
-    } finally { await browser.close(); }
-  }
-}
-// a blend an instance sets back goes round: css.mjs (through to-code's held instance) writes mix-blend-mode normal over
-// its component's darken, Chrome computes it so, and the reader's mark and readCleared read back `none` (rules.mjs
-// CLEARED); the same instance with nothing said computes its component's darken and reads nothing
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a blend in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const naming = { kind: 'class', prefix: 'ds-', part: '__' };
-      const item = { contract: 1, component: 'Item', props: {}, anatomy: { root: { kind: 'container', blend: 'darken' } }, variants: [] };
-      const input = (said) => ({ contract: 1, component: 'Input', props: {}, anatomy: { root: { kind: 'container' }, item: { kind: 'instance', parent: 'root', order: 0, component: 'Item', key: 'i1', ...said } }, variants: [] });
-      const mains = (n) => (n === 'Item' ? { ...item, folder: 'item' } : null);
-      const back = async (said) => {
-        const css = toCss(item, 'item', { naming }) + toCss(input(said), 'input', { naming, mains });
-        await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${css}</style><div class="ds-input"><div class="ds-item ds-input__item">x</div></div>` });
-        const mode = await call(tab, () => getComputedStyle(document.querySelector('.ds-input__item')).mixBlendMode);
-        // (the reader's own mark, as from-code's page walk sets it on a placed component)
-        const ie = { kind: 'instance', component: 'Item' }; if (mode === 'normal') ie.blendless = true;
-        return [mode, readCleared({ root: { kind: 'container' }, item: ie }, (n) => (n === 'Item' ? item : null)).item.blend];
-      };
-      const [setBack, unsaid] = [await back({ blend: 'normal' }), await back({})];
-      // covers from-code: blend-standard instance-overrides
-      ok('a blend an instance sets back reads back from Chrome as set back, none; one left unsaid computes its component\'s and reads nothing',
-        setBack[0] === 'normal' && setBack[1] === 'none' && unsaid[0] === 'darken' && unsaid[1] === undefined, JSON.stringify([setBack, unsaid]));
-    } finally { await browser.close(); }
-  }
-}
-if (mine()) { // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
+{ // a boolean the code declares no default for and the story does not start is sent unset at its default, never false: a
   // controlled twin sent false (checked={false}) holds the input unchecked, so the mapping's defaultChecked drew nothing
   const { booleanProp, startArgs } = await import('./from-code.mjs');
   const types = { checked: { control: 'boolean' }, defaultChecked: { control: 'boolean' }, disabled: { control: 'boolean', default: false }, open: { control: 'boolean' }, shown: { control: 'boolean' }, showIcon: { control: 'boolean' } };
@@ -5859,7 +3053,7 @@ if (mine()) { // a boolean the code declares no default for and the story does n
   ok('a controlled boolean with an uncontrolled twin (default…), no declared default and no starting value, is sent unset; any other is sent as it is',
     'checked' in s && s.checked === undefined && s.defaultChecked === false && s.disabled === false && s.open === false && s.shown === true && s.showIcon === false && props.checked.default === false && !props.showIcon.unsent, JSON.stringify(s));
 }
-if (mine()) { // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
+{ // a mapped layer the store keeps inside another component's instance (a button's Spinner > Spinner) is that component's
   const { instanceInsides } = await import('./from-code.mjs');
   const contract = { anatomy: { root: { kind: 'container' }, content: { kind: 'container', parent: 'root' }, 'content/icon': { kind: 'instance', parent: 'content' } },
     variants: [{ when: { state: 'loading' }, add: { spinner: { kind: 'instance', parent: 'root' } } }] };
@@ -5872,7 +3066,7 @@ if (mine()) { // a mapped layer the store keeps inside another component's insta
     JSON.stringify(got.skipped) === '[{"path":"X","up":"y"},{"path":"spinner/spinner","up":"spinner"}]' && !('spinner/spinner' in got.elements) && 'content/icon/path' in got.elements
     && 'spinner/spinner' in els && els.skipped.length === 1 && JSON.stringify(got.unowned) === '[{"id":"content/icon/path","up":"content/icon"}]', JSON.stringify(got));
 }
-if (mine()) { // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
+{ // a code boolean the mapping sets as one option of a design enum (State Focus: { defaultOpen: true }) is that value
   const { booleansAsEnumValues } = await import('./from-code.mjs');
   const design = { state: { type: 'enum', values: ['rest', 'focus', 'hover', 'press'], default: 'rest', role: 'interaction', figma: 'State' } };
   const reading = () => ({ props: { defaultOpen: { type: 'boolean', default: false, code: 'defaultOpen', figma: 'Default open' }, state: { type: 'enum', values: ['rest', 'hover', 'press'], default: 'rest', role: 'interaction', code: '__state', figma: 'State' } },
@@ -5884,7 +3078,7 @@ if (mine()) { // a code boolean the mapping sets as one option of a design enum 
   const two = booleansAsEnumValues(reading(), design, { State: { Focus: { defaultOpen: true, size: 'md' } } }), none = booleansAsEnumValues(reading(), design, null);
   ok('…and an option that sets more than the boolean, or no mapping, leaves it a prop of its own', !!two.props.defaultOpen && !!none.props.defaultOpen && none.variants.length === 3);
 }
-if (mine()) { // a combination of five props or more is read where the design draws it, a code boolean the mapping sets as a design
+{ // a combination of five props or more is read where the design draws it, a code boolean the mapping sets as a design
   // state's option (State Loading: { args: { loading: true } }) moving that state (report c937c452: a loading button's
   // five-prop combinations never read, predicted from the layers, read back without the minimum height its code writes)
   const { designDraws, axisOptionOf } = await import('./from-code.mjs');
@@ -5905,7 +3099,7 @@ if (mine()) { // a combination of five props or more is read where the design dr
   ok('…and with no mapping that states it, a boolean the design has no prop for is not read beyond four props, as before',
     draws([['size', 'sm'], ['loading', true], ['icon', 'house']], null) === false);
 }
-if (mine()) { // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
+{ // a design boolean the mapping draws false by a text left empty (a card's status line, False: { status: '' }) is read as that boolean
   const { emptyShows, emptiedArgs, onlyInCode, stateHidden, designCombo, subjectOf, forcedFocus } = await import('./from-code.mjs');
   const design = { showStatus: { type: 'boolean', default: true, figma: 'Show status', shows: ['status'] } };
   const code = () => ({ status: { type: 'string', code: 'status', sample: 'Label' }, title: { type: 'string', code: 'title', sample: 'Title' } });
@@ -5941,7 +3135,7 @@ if (mine()) { // a design boolean the mapping draws false by a text left empty (
     stateHidden(gone, { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: true, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'rest' }, p, F) && !stateHidden(new Error('drew nothing'), { status: false, __state: 'focus' }, p, F) && !stateHidden(gone, { status: false, __state: 'focus' }, {}, F));
   ok('a text only that boolean speaks for is the code\'s alone; one the design has as a text stays the design\'s', onlyInCode(p, design).has('status') && !onlyInCode(p, { ...design, status: { type: 'string', figma: 'Status' } }).has('status') && !onlyInCode(p, design).has('title'));
 }
-if (mine()) { // the mirror (report 5b153e97): a design boolean off by default the mapping draws true by a text's words (a field's Value, value: 'Value')
+{ // the mirror (report 5b153e97): a design boolean off by default the mapping draws true by a text's words (a field's Value, value: 'Value')
   const { emptyShows, emptiedArgs, designCombo, onlyInCode, startArgs, governedReading } = await import('./from-code.mjs');
   const design = { valueText: { type: 'string', default: 'Value', figma: 'Value text', sets: ['input/value'] }, value: { type: 'boolean', default: false, figma: 'Value', shows: ['input/value'] } };
   // the join as the reader makes it: the mapping's variants, one drawn at the defaults, one with Value=True
@@ -5965,7 +3159,7 @@ if (mine()) { // the mirror (report 5b153e97): a design boolean off by default t
     /leaving that text empty/.test(left({ ...joins, value: { arg: 'value', values: { true: 'A', false: 'B' } } })) && /leaving that text empty/.test(left(joins, { base: { value: 'B' } }))
     && /more than that text/.test(left(joins, { twice: { value: ['value', 'icon'] } })) && /start that text empty/.test(left(joins, { start: 'Label' })) && /share a name/.test(left({ value: joins.value }, { d: { value: design.value } })));
 }
-if (mine()) { // a mapping that lists a plain variant first and one naming Value=True later (report 5b153e97): the one naming the most of what is asked
+{ // a mapping that lists a plain variant first and one naming Value=True later (report 5b153e97): the one naming the most of what is asked
   const { emptyShows, governedReading } = await import('./from-code.mjs');
   const props = { size: { figma: 'Size', values: { md: 'md', sm: 'sm' } }, value: { figma: 'Value', values: { true: 'True', false: 'False' } }, icon: { figma: 'Icon', values: { true: 'True', false: 'False' } } };
   const at = (list) => governedReading({ mapping: { root: '.f' }, variants: new Map(list.map(([n, args]) => [n, { args }])) }, { props, layers: {} });
@@ -5981,7 +3175,7 @@ if (mine()) { // a mapping that lists a plain variant first and one naming Value
   ok('two naming equally many keep the mapping\'s order, and it is said once where they send the code different things', first.value === 'Value' && second.icon === 'x' && said.length === 1 && /Size=md, Value=True and Size=md, Icon=True .*first listed/.test(said[0]), JSON.stringify([first, second, said]));
   ok('…and nothing is said where they send the same, or one names more', tie([plain, valued, ['Size=md, Icon=True', valued[1]]])[1].length === 0 && tie([valued, iconed, ['Size=md, Value=True, Icon=True', { size: 'md', value: 'V', icon: 'x' }]])[1].length === 0);
 }
-if (mine()) { // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
+{ // a design axis the mapping draws at its default by leaving a slot unset (a field's Validation, None: {}, Error: { error: 'Label' })
   // is read as that axis: the base with the slot unset, the other value with its stand-in, never the slot filled everywhere
   const { unsetSlots, emptiedArgs, designCombo, slotMark } = await import('./from-code.mjs');
   const design = { validation: { type: 'enum', values: ['none', 'error'], default: 'none', figma: 'Validation' }, disabled: { type: 'boolean', default: false, figma: 'Disabled' } };
@@ -6025,7 +3219,7 @@ if (mine()) { // a design axis the mapping draws at its default by leaving a slo
 // space alone kept where white space is kept, and white-space read where white-space-collapse is not computed
 // (`el`: an element whose child nodes are these texts; an object among them is an element child, whose words are its own)
 const el = (...xs) => ({ childNodes: xs.map((x) => (typeof x === 'string' ? { nodeType: 3, textContent: x } : { nodeType: 1, textContent: 'inner' })) });
-if (mine()) { const c = { whiteSpaceCollapse: 'collapse' }, k = { whiteSpaceCollapse: 'preserve' };
+{ const c = { whiteSpaceCollapse: 'collapse' }, k = { whiteSpaceCollapse: 'preserve' };
   // covers from-code: characters
   ok('words read as drawn: collapsed is a space, preserved keeps newlines and runs, preserve-breaks newlines only',
     wordsAsDrawn(el('1\n2\n  x'), c) === '1 2 x' && wordsAsDrawn(el('1\n2\n  x'), k) === '1\n2\n  x'
@@ -6046,7 +3240,7 @@ ok('kept breaks keep a node of white space alone that holds a newline; an elemen
 // every field a reading takes from the design is tagged by the rule that took it: the paths a step changed, none where
 // the code already said the same
 ok('changedPaths: the leaves that differ, a key added or gone among them', JSON.stringify(changedPaths({ a: { b: 1, c: 2 }, d: [1] }, { a: { b: 1, c: 3, e: 0 }, d: [2] })) === JSON.stringify(['a.c', 'a.e', 'd.0']) && changedPaths({ a: 1 }, { a: 1 }).length === 0);
-if (mine()) { const A = assistsOf(), r = { component: 'board-card', anatomy: { t: { textAlign: 'left' } } };
+{ const A = assistsOf(), r = { component: 'board-card', anatomy: { t: { textAlign: 'left' } } };
   A.take('component-name', r, () => { r.component = 'Board card'; });
   A.take('text-align', r, () => { r.anatomy.t.textAlign = 'left'; });
   A.add('slot-sample', 'anatomy.s/x');
@@ -6055,7 +3249,7 @@ if (mine()) { const A = assistsOf(), r = { component: 'board-card', anatomy: { t
 // the borrowings in a render's read: a container the design draws as a graphic takes its shape, a placed instance and
 // its insides take their main's tokens for a zero, and a name inside a placed component the markup does not carry is
 // the design's; each tagged by its rule, once per field
-if (mine()) { const A = assistsOf(), x = { kind: 'container', full: true };
+{ const A = assistsOf(), x = { kind: 'container', full: true };
   A.take('design-kind', { anatomy: { dot: x } }, () => asShape(x, { kind: 'graphic', shape: 'ellipse' }, false, { kind: 'graphic', shape: 'ellipse' }));
   const h = { kind: 'instance', layout: { direction: 'row' } }, value = (t) => ({ 'S/0': 0 })[t];
   A.take('placed-main-token', { anatomy: { chip: h } }, () => zeroTokens(h, { layout: { padding: { top: 'S/0', end: 'S/0', bottom: 'S/0', start: 'S/0' } } }, value, { fill: true }));
@@ -6089,7 +3283,7 @@ ok('roomTaken: a root at the room\'s width, or a fill whose canvas is the room, 
 ok('roomTaken: …a width the root\'s own sheet states is the code\'s, at the room\'s number or not; a fill\'s canvas is still the room\'s',
   !roomTaken({ id: 'root', width: 360 }, 360, true).length
   && JSON.stringify(roomTaken({ id: 'root', width: 'fill', canvas: { width: 360 } }, 360, true)) === JSON.stringify(['anatomy.root.canvas.width']));
-if (mine()) { const { roomGiven } = await import('./from-code.mjs'), at = (width, canvas) => roomGiven({ width, ...(canvas && { canvas }) });
+{ const { roomGiven } = await import('./from-code.mjs'), at = (width, canvas) => roomGiven({ width, ...(canvas && { canvas }) });
   ok('roomGiven: a root is read in the room it was drawn in: its own width, a fill\'s canvas, and for a share the room it is that share of; one that says none has none',
     JSON.stringify([at(360), at('fill', { width: 360 }), at('50%', { width: 180 }), at('33.33%', { width: 119.99 }), at('50%'), at('0%', { width: 0 }), at('hug'), at('fill', { height: 20 }), at('calc(50% - 4px)', { width: 176 })]) === JSON.stringify([360, 360, 360, 360.01, null, null, null, null, null]));
   ok('roomTaken: …the size a root in per cent came to in the room is the room\'s too', JSON.stringify(roomTaken({ id: 'root', width: '50%', canvas: { width: 180 } }, 360)) === JSON.stringify(['anatomy.root.canvas.width'])); }
@@ -6105,7 +3299,7 @@ ok('rootSaysWidth: …a var() inside a calc() is resolved by no one, so the widt
 ok('nameBorrowed: a name only the design gives, or a markup name the design drops, is borrowed; the markup\'s own kept is not',
   nameBorrowed('chip', 'chip/label', null, { 'chip/label': 'Caption' }) && nameBorrowed('chip', 'chip/label', 'Own', { 'chip/label': null })
   && !nameBorrowed(null, 'label', 'Own', { label: 'Label' }) && !nameBorrowed('chip', 'chip/label', null, { 'chip/label': null }));
-if (mine()) { // (a card kept whole, holding an icon the code colours as the card's main colours its glyph)
+{ // (a card kept whole, holding an icon the code colours as the card's main colours its glyph)
   const mains = byComponentName([{ contract: 1, component: 'Card', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Icon' }, 'icon/glyph': { kind: 'graphic', parent: 'icon', background: 'C/a' } }, variants: [] }]);
   const read = () => ({ root: { kind: 'container' }, card: { kind: 'instance', parent: 'root', component: 'Card' }, 'card/icon': { kind: 'instance', parent: 'card', component: 'Icon', background: 'C/a' } });
   const A = assistsOf(), a = read();
@@ -6119,12 +3313,12 @@ if (mine()) { // (a card kept whole, holding an icon the code colours as the car
 ok('codeFigma: the design component a generated module names, read from its text; null where it names none',
   codeFigma('export function renderX() {}\nexport const figma = {"component":"Button/❖ Button"};\n').component === 'Button/❖ Button'
   && codeFigma('export function renderX() {}') === null && codeFigma(undefined) === null);
-if (mine()) { const warn = console.warn, said = [], hand = "export const figma = { component: 'Hand' };"; console.warn = (x) => said.push(x);
+{ const warn = console.warn, said = [], hand = "export const figma = { component: 'Hand' };"; console.warn = (x) => said.push(x);
   let got; try { got = [codeFigma(hand), codeFigma('export function renderX() {}')]; } finally { console.warn = warn; }
   ok('codeFigma: a line that says what it draws in no JSON is said as not read; a module with no such line says nothing', JSON.stringify(got) === '[null,null]' && said.length === 1 && said[0].includes(hand), JSON.stringify(said)); }
 // an enum's design name from the code's mapping (to-markup's parity axes, keyed by the design's prop name): the one axis
 // that moves that arg alone; none where two do, or where an axis moves another arg too
-if (mine()) { const props = { appearance: { type: 'enum', values: ['default', 'primary'], code: 'appearance' }, state: { type: 'enum', values: ['default', 'hover'], code: 'state' }, size: { type: 'enum', values: ['s', 'm'], code: 'size' }, kept: { type: 'enum', values: ['a', 'b'], code: 'kept', figma: 'Own' } };
+{ const props = { appearance: { type: 'enum', values: ['default', 'primary'], code: 'appearance' }, state: { type: 'enum', values: ['default', 'hover'], code: 'state' }, size: { type: 'enum', values: ['s', 'm'], code: 'size' }, kept: { type: 'enum', values: ['a', 'b'], code: 'kept', figma: 'Own' } };
   const axes = { appearance: { default: {}, primary: { appearance: 'primary' } }, State: { default: {}, hover: { pseudo: 'hover' }, pressed: { state: 'hover' } }, Size: { s: {}, m: { size: 'm', other: 1 } }, Kept: { a: {}, b: { kept: 'b' } } };
   axisNames(props, axes);
   const one = { arrow: { type: 'enum', values: ['default'], code: 'arrow' } };
@@ -6132,93 +3326,6 @@ if (mine()) { const props = { appearance: { type: 'enum', values: ['default', 'p
   ok('axisNames: a one-value enum takes the axis that moves nothing whose option is its value', one.arrow.figma === 'Arrow');
   ok('axisNames: an enum takes the name of the one mapping axis that moves its arg alone; one moved beside another arg, or already named, keeps its own',
     props.appearance.figma === 'appearance' && props.state.figma === 'State' && props.size.figma === undefined && props.kept.figma === 'Own'); }
-// a padding the code writes as 0 (to-code's `padding: 0`, or a zero token) is said, as the code says it; one it leaves
-// unset is not, and a padding read already is kept
-// 2026-11-28: whether a placed instance's own children can be drawn over one another, measured on the page: two in the
-// flow side by side cannot; one placed out of the flow, or one a margin pulls over the other, can; one alone cannot
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to measure children in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const k = '<i style="display: block; width: 10px; height: 10px"></i>';
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><div id="a" style="display: flex">${k}${k}</div><div id="b" style="display: flex; position: relative">${k}<i style="position: absolute; width: 4px; height: 4px"></i></div><div id="c" style="display: flex">${k}<i style="display: block; width: 10px; height: 10px; margin-left: -5px"></i></div><div id="d" style="display: flex">${k}</div><div id="e" style="display: flex">${k}<i style="display: none"></i></div><div id="f" style="display: flex"><i style="display: block; width: 10px; height: 10px"><b style="display: block; width: 20px; height: 4px"></b></i>${k}</div>` });
-      const got = await call(tab, (src) => { const f = new Function(`return ${src}`)(); return ['a', 'b', 'c', 'd', 'e', 'f'].map((q) => f(document.getElementById(q), getComputedStyle)); }, childrenMeet.toString());
-      ok('children drawn apart do not meet; one out of the flow, pulled over another, or spilling over it by a part of its own does; one alone, or beside one not drawn, does not', JSON.stringify(got) === '[false,true,true,false,false,true]', JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-29: a root's width written as a custom property is resolved on the page (varWidthOn): a token of 100% is no
-// width of the root's own; and CSS's ellipse, border-radius: 50%, keeps its percentage in the computed corners (cornersOf)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to resolve a width token in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --full: 100%; --card: var(--base); --base: 3rem; }</style><div id="a" style="inline-size: var(--full)"></div><div id="b" style="inline-size: var(--card)"></div><div id="c" style="inline-size: var(--none, 20px)"></div><div id="g" style="inline-size: var(--none, var(--card))"></div><i id="d" style="display: block; width: 8px; height: 8px; border-radius: 50%"></i><i id="e" style="display: block; width: 8px; height: 8px; border-radius: 999px"></i>' });
-      const got = await Promise.all([['#a', 'var(--full)'], ['#b', 'var(--card)'], ['#c', 'var(--none, 20px)']].map((x) => call(tab, varWidthOn, x)));
-      ok('varWidthOn: a token resolves on the element, its own var()s substituted, else its fallback; one of 100% is no width of the root\'s own',
-        JSON.stringify(got) === '["100%","3rem","20px"]' && !rootSaysWidth({ 'inline-size': 'var(--full)' }, got[0]) && rootSaysWidth({ 'inline-size': 'var(--card)' }, got[1]), JSON.stringify(got));
-      const nested = await Promise.all(['var(--none, var(--card))', 'var(--none, var(--nor-this, 4rem))', 'var(--none, var(--nor-this))'].map((v) => call(tab, varWidthOn, ['#g', v])));
-      ok('varWidthOn: …a fallback that is itself a custom property is resolved in turn, and one that names nothing set is null',
-        JSON.stringify(nested) === '["3rem","4rem",null]' && rootSaysWidth({ 'inline-size': 'var(--none, var(--card))' }, nested[0]), JSON.stringify(nested));
-      const corners = await call(tab, ([cs, c]) => { const corners = new Function(`return ${cs}`)(), corner = new Function(`return ${c}`)(); return ['d', 'e'].map((q) => { const s = getComputedStyle(document.getElementById(q)); return corners([s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius], 8, 8, corner).ellipse || false; }); }, [cornersOf.toString(), cornerOf.toString()]);
-      ok('cornersOf, on computed corners: border-radius 50% reads as an ellipse, 999px as a rounded box', JSON.stringify(corners) === '[true,false]', JSON.stringify(corners));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-11-28: a 0 padding written by a shorthand with a var() in it (`padding: var(--space-0) 0 0 0`, a variant's) is
-// written all the same: Chrome lists its longhands empty, and read so the variant's padding went unread, its sides
-// taking the base's token
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
-  const { authoredSide } = await import('../parity/external.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a written padding in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await tab.send('DOM.enable'); await tab.send('CSS.enable');
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --z: 0px } #a { padding: var(--z) 0 0 0 } #b { padding: 0 } #c { margin: 0 }</style><div id="a"></div><div id="b"></div><div id="c"></div>' });
-      const at = (q) => paddingWritten(undefined, false, (p) => authoredSide(tab, q, p, false));
-      const four = JSON.stringify({ top: 0, end: 0, bottom: 0, start: 0 });
-      const [a, b, c] = [await at('#a'), await at('#b'), await at('#c')];
-      ok('a 0 padding a shorthand writes with a var() is written, as one written plainly is; none written is none', JSON.stringify(a) === four && JSON.stringify(b) === four && c === null, JSON.stringify([a, b, c]));
-      // and as the reader settles it, each side's token by the vars its side is written with (a variant's
-      // `var(--space-0) 0 0 0`: the top that token, the rest the 0 written, never the token the base binds)
-      const { authoredSideVars } = await import('../parity/external.mjs');
-      const lay = await paddingRead({ direction: 'row' }, false, (p) => authoredSide(tab, '#a', p, false), async (v, p) => ((await authoredSideVars(tab, '#a', p, false)).includes('--z') ? 'space/0' : v));
-      // covers from-code: padding var-float
-      ok('the reader settles that padding side by side: the side the token writes is the token, the rest the 0 written', JSON.stringify(lay.padding) === JSON.stringify({ top: 'space/0', end: 0, bottom: 0, start: 0 }), JSON.stringify(lay));
-      // a box no layout lays out keeps its own padding (css.mjs: a frame's with no auto layout, a cross glyph's bound at its
-      // start and end, read as nothing while the sheet wrote none): the sides it has or the code writes, each by its token
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --q: 2px } #p { padding-inline: var(--q) } #z { padding-block-start: 0 } #n { margin: 0 }</style><div id="p"></div><div id="z"></div><div id="n"></div>' });
-      const own = async (q) => { const read = await tab.send('Runtime.evaluate', { expression: `(() => { const s = getComputedStyle(document.querySelector('${q}')); return { top: parseFloat(s.paddingTop), end: parseFloat(s.paddingRight), bottom: parseFloat(s.paddingBottom), start: parseFloat(s.paddingLeft) }; })()`, returnByValue: true });
-        return ownPaddingRead(read.result.value, false, (p) => authoredSide(tab, q, p, false), async (v, p) => ((await authoredSideVars(tab, q, p, false)).includes('--q') ? 'space/025' : v)); };
-      const [opp, oz, on] = [await own('#p'), await own('#z'), await own('#n')];
-      ok('a box with no layout reads its own padding by the sides it has or the code writes, each by its token; none, none', JSON.stringify(opp) === JSON.stringify({ end: 'space/025', start: 'space/025' }) && JSON.stringify(oz) === JSON.stringify({ top: 0 }) && on === null, JSON.stringify([opp, oz, on]));
-      // a square corner and an opacity the code writes with a token (to-code's var(--corner-radius-0), and its disabled
-      // dim, var(--ds-dim, var(--state-disabled-opacity))): read from its words, never the design's guess (design-zero-token,
-      // opacity-token); written raw, the number stays
-      const T = [['Corner radius/0', 0, null, 'Radius', [0]], ['Spacing/0', 0, null, 'Spacing', [0]], ['State/disabled opacity', 50, null, 'State', [50]]];
-      const r0 = cssName('Radius', 'Corner radius/0'), dim = cssName('State', 'State/disabled opacity');
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>:root { ${r0}: 0px; ${dim}: 0.5 } #r { border-radius: var(${r0}) } #q { border-radius: 0 } #m { border-radius: var(${r0}) 0 0 0 } #o { opacity: var(--ds-dim, var(${dim})) } #p { opacity: 0.5 }</style><div id="r"></div><div id="q"></div><div id="m"></div><div id="o"></div><div id="p"></div>` });
-      // (tok's `guess` false: a token only where a var names one, never one found by value)
-      const named = (kind, v, vars) => (vars.length ? designTokenFor(kind, v, T, null, null, null, vars).token : undefined);
-      const corner = (q) => squareCorner(async (c) => named('radius', 0, await authoredSideVars(tab, q, c, false)));
-      const { authoredVars } = await import('../parity/external.mjs');
-      const op = (...qs) => opacityRead(0.5, async (pct, at) => named('opacity', pct, await authoredVars(tab, at, 'opacity')), qs);
-      // (an instance's opacity: its own box first, then the box in its parent's flow, where the code may write it instead)
-      ok('a square box written with a token on all four corners is that token, one written 0 or on one corner only none; an opacity written with a token is that token, on its own box or its flow box, 0.5 written raw stays 0.5',
-        (await corner('#r')) === 'Corner radius/0' && (await corner('#q')) === null && (await corner('#m')) === null && (await op('#o', '#o')) === 'State/disabled opacity' && (await op('#p', '#o')) === 'State/disabled opacity' && (await op('#p', '#p')) === 0.5,
-        JSON.stringify([await corner('#r'), await corner('#q'), await corner('#m'), await op('#o', '#o'), await op('#p', '#o'), await op('#p', '#p')]));
-    } finally { await browser.close(); }
-  }
-}
 ok('paddingSaid: a 0 padding the code writes is four sides of 0; one it leaves unset, or one already read, is none',
   JSON.stringify(paddingSaid(undefined, { top: '0', end: null, bottom: null, start: null })) === JSON.stringify({ top: 0, end: 0, bottom: 0, start: 0 })
   && paddingSaid(undefined, { top: null, end: null, bottom: null, start: null }) === null
@@ -6231,17 +3338,17 @@ ok('codeKeys: two modules saying different keys for one instance name say none',
   JSON.stringify(codeKeys({ a: 'Radio', b: 'Radio' }, (f) => ({ a: { key: 'k1' }, b: { key: 'k2' } })[f])) === '{}');
 // a name or key the code declares (its module's label, as Code Connect's) is identity, not a measurement: recorded as
 // declared, never as assisted; a module without the label still borrows them from the design, tagged
-if (mine()) { const named = codeName('button-button', (f) => ({ 'button-button': { component: 'Button/❖ Button' } })[f]), bare = codeName('button-button', () => null);
+{ const named = codeName('button-button', (f) => ({ 'button-button': { component: 'Button/❖ Button' } })[f]), bare = codeName('button-button', () => null);
   const A = assistsOf(), r = { component: bare.component };
   A.take('component-name', r, () => { r.component = 'Button/❖ Button'; });
   ok('codeName: the module\'s label names it, declared; without one the folder stays, and the design\'s name is a component-name borrowing',
     named.component === 'Button/❖ Button' && named.declared && bare.component === 'button-button' && !bare.declared && JSON.stringify(A.out()) === JSON.stringify({ 'component-name': ['component'] })); }
-if (mine()) { const read = () => ({ root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Radio' } });
+{ const read = () => ({ root: { kind: 'container' }, r: { kind: 'instance', parent: 'root', component: 'Radio' } });
   const A = assistsOf(), a = read(), da = keyInstances(a, { Radio: 'k1' }, { Radio: 'k1' }, A);
   const B = assistsOf(), b = read(), db = keyInstances(b, {}, { Radio: 'k1' }, B);
   ok('keyInstances: a key the placed module declares is declared, untagged; without it the library\'s is a placed-key borrowing',
     a.r.key === 'k1' && da && !Object.keys(A.out()).length && b.r.key === 'k1' && !db && JSON.stringify(B.out()) === JSON.stringify({ 'placed-key': ['anatomy.r.key'] })); }
-if (mine()) {
+{
   // the comparison leaves a layer inside a placed instance to its component where the design leaves it unsaid
   const { placedOver } = await import('./from-code.mjs');
   const f = { root: { kind: 'container' }, 'root/tag': { kind: 'instance' }, box: { kind: 'container' } };
@@ -6254,7 +3361,7 @@ ok('stateProp: the read-back interaction prop takes the design\'s axis name; non
   stateProp(['hover'], [], { props: { s: { type: 'enum', role: 'interaction', figma: 'state' } } }).figma === 'state' && !('figma' in stateProp(['hover'], [], null)) && stateProp(['hover'], ['loading'], null).values.join() === 'rest,hover,loading');
 // a design whose states hold one called `rest` beside its own rest (`default`): that state read back as itself, set as the
 // markup's prop, never taken for rest; the house's rest, `rest`, as before
-if (mine()) { const { restOf } = await import('./from-code.mjs');
+{ const { restOf } = await import('./from-code.mjs');
   const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'rest'], default: 'default', role: 'interaction', pointer: ['hover'], figma: 'state' } } };
   const house = { props: { state: { type: 'enum', values: ['rest', 'hover'], default: 'rest', role: 'interaction', pointer: ['hover'], figma: 'State' } } };
   const read = stateProp(['hover'], ['rest'], msg);
@@ -6264,14 +3371,14 @@ if (mine()) { const { restOf } = await import('./from-code.mjs');
 // the states in the order the code's own mapping lists its state axis (to-markup writes the axis in the design's order),
 // so no design is asked for it: rest, then the pointer states and a state set as a prop, interleaved as that axis has them;
 // a mapping that lists no state axis, or not every state read, leaves the reader's own order
-if (mine()) { const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'press', 'focus', 'rest'], default: 'default', role: 'interaction', figma: 'state' } } };
+{ const msg = { props: { state: { type: 'enum', values: ['default', 'hover', 'press', 'focus', 'rest'], default: 'default', role: 'interaction', figma: 'state' } } };
   const axes = { type: { a: {}, b: { typeOption: 'b' } }, state: { default: {}, hover: { pseudo: 'hover' }, press: { pseudo: 'active' }, focus: { pseudo: 'focus-visible' }, rest: { state: 'rest' } } };
   ok('stateProp: the states in the order the code\'s mapping lists its state axis; the reader\'s own order without one',
     stateProp(['focus', 'hover', 'press'], ['rest'], msg, axes).values.join() === 'default,hover,press,focus,rest'
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg).values.join() === 'default,focus,hover,press,rest'
     && stateProp(['focus', 'hover', 'press'], ['rest'], msg, { state: { default: {}, hover: { pseudo: 'hover' } } }).values.join() === 'default,focus,hover,press,rest');
 }
-if (mine()) { // several slots side by side in one box (a panel's head, body and foot slots), as many components placed there: each
+{ // several slots side by side in one box (a panel's head, body and foot slots), as many components placed there: each
   // slot is given the one at its own place, in the order its layer stands, never the first for all
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } }), a = part('Top'), b = part('Mid'), c = part('End');
   const panel = { component: 'Panel', props: { foot: { type: 'instance', figma: 'slot <Foot>', swaps: ['sFoot'] }, head: { type: 'instance', figma: 'slot <Head>', swaps: ['sHead'] }, body: { type: 'instance', figma: 'slot <Body>', swaps: ['sBody'] } },
@@ -6338,7 +3445,7 @@ if (mine()) { // several slots side by side in one box (a panel's head, body and
     && both2([at('x', 'a')], ['menu', 'bell'], [['sFoot', ['bell']]]) === '{"slot <Foot>":"bell"}'
     && both2([], ['menu'], []) === '{"slot <Foot>":"menu","slot <Head>":"menu","slot <Body>":"menu"}', both2([at('x', 'a')], ['menu'], []));
 }
-if (mine()) { // a slot is doubtful only where its boolean reads off or is not read; what cannot be told is said, and a glyph inside it
+{ // a slot is doubtful only where its boolean reads off or is not read; what cannot be told is said, and a glyph inside it
   // is no slot's value
   const L = (order) => ({ kind: 'instance', parent: 'root', component: 'Slot', order }), part = (n) => ({ component: `Kit/${n}`, props: {}, anatomy: { root: { kind: 'container' }, label: { kind: 'text', parent: 'root' } } });
   const lib = { slot: { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, a: part('Top'), b: part('Mid') }, by = (nm) => Object.values(lib).find((y) => y.component === nm);
@@ -6410,7 +3517,7 @@ if (mine()) { // a slot is doubtful only where its boolean reads off or is not r
   const solo = all3(sole, [top, mid], { 'Show head': false }), stood = all3(boxed(['head']), [{ id: 'p/shead', kind: 'instance', parent: 'p', slug: 'slot' }, top], { 'Show head': true });
   ok('passedSwaps: a hidden slot, the only one its box draws at these props, takes no content placed there; nor does one whose own layer stands there', solo === '[{},["head"]]' && stood === '[{},[]]', `${solo} ${stood}`);
 }
-if (mine()) { // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
+{ // the swaps a placed instance is read at, of the glyphs it draws and the content passed: content in a slot whose layer
   // the page draws nowhere (its placeholder replaced) is that content, never a glyph drawn inside it; a swap whose layer is
   // drawn takes the glyph drawn there; content no glyph contends is taken as passed; one already read stands
   const fc = { component: 'Panel', props: { head: { type: 'instance', figma: '<Head>', swaps: ['sHead'] }, mark: { type: 'instance', figma: '<Mark>', swaps: ['mark'] } },
@@ -6422,7 +3529,7 @@ if (mine()) { // the swaps a placed instance is read at, of the glyphs it draws 
     && got(['menu'], [], {}) === '{"w":{"<Head>":"menu","<Mark>":"menu"},"glyphOf":["<Head>","<Mark>"]}'
     && got([], [], { '<Head>': 'Top' }, { '<Head>': 'Said' }) === '{"w":{},"glyphOf":[]}', got(['menu', 'bell'], [['mark', ['bell']]], { '<Head>': 'Top' }));
 }
-if (mine()) { // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
+{ // a placeholder swap given content (a picker's options slot holding a grid): read as the swap's value, by the passed
   // component's name; a placeholder left in place, or a drawing there, gives nothing
   const slot = { component: 'Slot', props: {}, anatomy: { root: { kind: 'container' } } }, grid = { component: 'Cal/Grid', props: {}, anatomy: { root: { kind: 'container' }, cell: { kind: 'text', parent: 'root' } } };
   const pick = { component: 'Pick', props: { opts: { type: 'instance', figma: 'slot {Options}', swaps: ['menu/slot'] } }, anatomy: { root: { kind: 'container' } }, variants: [{ when: { s: 'open' }, add: { menu: { kind: 'container', parent: 'root' }, 'menu/slot': { kind: 'instance', parent: 'menu', component: 'Slot' } } }] };
@@ -6438,7 +3545,7 @@ if (mine()) { // a placeholder swap given content (a picker's options slot holdi
   ok('passedSwaps: a component drawn in place of a placeholder that has props of its own is that swap\'s value',
     got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }]) === '{"slot {Options}":"Grid"}'
     && got2([{ id: 'pick/menu/slot', kind: 'instance', parent: 'pick/menu', slug: 'slot' }]) === '{}', got2([{ id: 'pick/menu/grid', kind: 'instance', parent: 'pick/menu', slug: 'grid' }])); }
-if (mine()) { // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
+{ // a drawing swapped for another drawing (a list item's divider, full-width by default, given the middle-inset one): the
   // drawing passed is the swap's value, as any component is, by the name Figma gives it (the contract's figma.name, a
   // group's path below the page's: Lines/Inset), else its last name; the default drawing left in place gives nothing
   const full = { component: 'Dividers/Full', props: {}, anatomy: { root: { kind: 'container' }, line: { kind: 'graphic', parent: 'root' } } }, inset = { ...full, component: 'Dividers/Lines/Inset', figma: { name: 'Lines/Inset' } }, bare = { ...full, component: 'Dividers/Bare' };
@@ -6459,7 +3566,7 @@ if (mine()) { // a drawing swapped for another drawing (a list item's divider, f
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true }) === '{}'
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: false }) === '{"Swap divider":"Bare"}'
     && at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'full' }], { 'Show divider': true, Dense: true }) === '{"Swap divider":"Full"}', at([{ id: 'item/div', kind: 'instance', parent: 'item', slug: 'bare' }], { 'Show divider': true, Dense: true })); }
-if (mine()) { // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
+{ // a swap whose box also holds the component's own parts (an app bar's thumbnail beside its title text): the title is
   // the component's own, never the swap's value; the swap left in place gives nothing
   const thumb = { component: 'Thumb', props: {}, anatomy: { root: { kind: 'container' } } }, title = { component: 'Text Large', props: {}, anatomy: { root: { kind: 'container' }, t: { kind: 'text', parent: 'root' } } };
   const bar = { component: 'Bar', props: { image: { type: 'instance', figma: 'Image', swaps: ['content/thumb'] } },
@@ -6471,7 +3578,7 @@ if (mine()) { // a swap whose box also holds the component's own parts (an app b
   // stands in the swap's place, not the own part's
   ok('passedSwaps: the same component as an own part, passed into the swap, is the swap\'s value',
     JSON.stringify(passedSwaps(bar, 'bar', [{ id: 'bar/content/textLarge', kind: 'instance', parent: 'bar/content', slug: 'title' }, { id: 'bar/content/title', kind: 'instance', parent: 'bar/content', slug: 'title' }], (sl) => lib[sl], byName)) === '{"Image":"Text Large"}'); }
-if (mine()) { // a drawing swapped for another drawing, walked under the name Figma gives a swapped layer, the component swapped in
+{ // a drawing swapped for another drawing, walked under the name Figma gives a swapped layer, the component swapped in
   // (an icon's iconIcon, by default Image, given Search, walked as its search): the swap's value where the design says
   // that prop swaps the layer read there (`swapped`, swapLayerOf by withKeys); a drawing beside it the design does not
   // say so of is none
@@ -6483,7 +3590,7 @@ if (mine()) { // a drawing swapped for another drawing, walked under the name Fi
   ok('passedSwaps: a drawing in a swapped layer Figma names after the component swapped in is the swap\'s value, where the design says that prop swaps it',
     got(read, (k, f) => k === 'ic/search' && f === '<icon>') === '{"<icon>":"Search"}' && got(read) === '{}' && got(read, (k, f) => k === 'ic/search' && f === '<other>') === '{}'
     && got([{ id: 'ic/image', kind: 'instance', parent: 'ic', slug: 'image' }], () => true) === '{}', got(read, (k, f) => k === 'ic/search' && f === '<icon>')); }
-if (mine()) { // which layer a placed component's prop swaps, by the design's withKeys at the placement (Figma names a swapped layer
+{ // which layer a placed component's prop swaps, by the design's withKeys at the placement (Figma names a swapped layer
   // after the component swapped in): that prop's key, by one entry of its bare name (any case), on the one layer of that
   // key directly under the swap's parent, at some combination of fc's placement (the base, a variant's add or set), and
   // at none given to another prop; else no
@@ -6514,7 +3621,7 @@ if (mine()) { // which layer a placed component's prop swaps, by the design's wi
   const withBadge = { ...icon, anatomy: { ...icon.anatomy, search: { kind: 'instance', parent: 'root', component: 'Search (remote ks)' } } };
   ok('passedSwaps with swapLayerOf: the drawing the code draws in the layer the design says <icon> swaps is its value; no withKeys, another drawing, or the component\'s own part there, none',
     got(real) === '{"<icon>":"Search"}' && got(design(null)) === '{}' && got(real, [{ id: 'ic/close', kind: 'instance', parent: 'ic', slug: 'close' }]) === '{}' && got(real, read, withBadge) === '{}'); }
-if (mine()) { // a part placed absolutely inside a placed component, added at one prop and moved at another (a picker's menu, open at
+{ // a part placed absolutely inside a placed component, added at one prop and moved at another (a picker's menu, open at
   // focus, lower at compact): the move is kept, judged by the part as the variant where it is drawn adds it, never by
   // another variant's add of it (one the design rules out, which draws it in flow)
   const code = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus', 'hover'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } },
@@ -6524,14 +3631,14 @@ if (mine()) { // a part placed absolutely inside a placed component, added at on
       { when: { state: 'hover', off: true }, add: { 'pick/menu': { kind: 'container', parent: 'pick' } } }] };
   const v = asFigma(code).contract.variants.find((x) => x.when.state === 'focus' && x.when.size === 'sm');
   ok('asFigma: a move of a part placed absolutely inside a placed component is kept, judged by the add in force there', JSON.stringify((v.set || {})['pick/menu.absolute']) === '{"x":0,"y":40}', JSON.stringify(v)); }
-if (mine()) { // two layers of the design on one element (a picker's chevron at rest, its clear icon where a value is held): the one
+{ // two layers of the design on one element (a picker's chevron at rest, its clear icon where a value is held): the one
   // the design draws at the combination read takes the element, whatever order the mapping lists them in
   const named = [['a', 'root', null], ['b > i', 'select/field/down', null], ['b > i', 'select/field/clear', null], ['b', 'select/field', null]];
   ok('namedAt: of two layers on one element, the one drawn here takes it, the other left out; shallower ones first; neither drawn, both kept',
     namedAt(named, { 'select/field/clear': {} }).map((x) => x[1]).join() === 'root,select/field,select/field/clear'
     && namedAt(named, { 'select/field/down': {} }).map((x) => x[1]).join() === 'root,select/field,select/field/down'
     && namedAt(named, {}).map((x) => x[1]).join() === 'root,select/field,select/field/down,select/field/clear'); }
-if (mine()) { // and named by what the element draws: a wrong stand-in (the chevron drawn where the clear icon is due) reads as the
+{ // and named by what the element draws: a wrong stand-in (the chevron drawn where the clear icon is due) reads as the
   // layer it is, so it differs, never as the layer the design wants there
   const design = { anatomy: { root: { kind: 'container' }, 'f/down': { kind: 'instance', parent: 'root', component: 'Mark', with: { '<icon>': 'Chevron down' } } },
     variants: [{ when: { s: 'rest' }, remove: ['f/down'], add: { 'f/clear': { kind: 'instance', parent: 'root', component: 'Mark', with: { '<icon>': 'Cross circle' } } } }] };
@@ -6541,7 +3648,7 @@ if (mine()) { // and named by what the element draws: a wrong stand-in (the chev
     && namedAt(named, { 'f/clear': {} }, { b: 'Cross circle' }, names).map((x) => x[1]).join() === 'root,f/clear'
     && namedAt(named, { 'f/clear': {} }, { b: 'Star' }, names).map((x) => x[1]).join() === 'root,f/clear'
     && layerNamesOf(design, 'f/down').includes('Chevron down')); }
-if (mine()) { // and a place another variant in force sets (placed absolutely at sm), and, where no add holds, only adds that may hold
+{ // and a place another variant in force sets (placed absolutely at sm), and, where no add holds, only adds that may hold
   // with the variant: never one it rules out (a menu drawn in flow at disabled hover)
   const base = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus', 'hover'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } } };
   const setBy = { ...base, anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/menu': { kind: 'container', parent: 'pick' } },
@@ -6553,7 +3660,7 @@ if (mine()) { // and a place another variant in force sets (placed absolutely at
   const at = (c, w) => (asFigma(c).contract.variants.find((x) => JSON.stringify(x.when) === JSON.stringify(w)).set || {})['pick/menu.absolute'];
   ok('asFigma: a place set by another variant in force counts, and where no add holds only adds that may hold with it do',
     JSON.stringify(at(setBy, { size: 'sm', state: 'focus' })) === '{"x":0,"y":40}' && JSON.stringify(at(maybe, { state: 'focus' })) === '{"x":0,"y":48}'); }
-if (mine()) { // the places of the variants in force taken by specificity, not by the list's order: the pair (placed absolutely at
+{ // the places of the variants in force taken by specificity, not by the list's order: the pair (placed absolutely at
   // compact focus) over the single prop (back in flow at compact), though listed first
   const code = { contract: 1, component: 'P', props: { state: { type: 'enum', values: ['rest', 'focus'], default: 'rest' }, size: { type: 'enum', values: ['md', 'sm'], default: 'md' }, off: { type: 'boolean', default: false } },
     anatomy: { root: { kind: 'container' }, pick: { kind: 'instance', parent: 'root', component: 'Pick' }, 'pick/menu': { kind: 'container', parent: 'pick' } },
@@ -6561,19 +3668,19 @@ if (mine()) { // the places of the variants in force taken by specificity, not b
       { when: { state: 'focus', size: 'sm', off: true }, set: { 'pick/menu.absolute': { x: 0, y: 40 } } }] };
   const v = asFigma(code).contract.variants.find((x) => x.when.off === true);
   ok('asFigma: the places of the variants in force are taken by specificity, the pair over the single prop', JSON.stringify((v.set || {})['pick/menu.absolute']) === '{"x":0,"y":40}'); }
-if (mine()) { // a glyph that is the component's own name fits every layer of it: those drawn here take it
+{ // a glyph that is the component's own name fits every layer of it: those drawn here take it
   const design = { anatomy: { root: { kind: 'container' }, 'f/down': { kind: 'instance', parent: 'root', component: 'Mark' } },
     variants: [{ when: { s: 'rest' }, add: { 'f/clear': { kind: 'instance', parent: 'root', component: 'Mark' } } }] };
   const named = [['a', 'root', null], ['b', 'f/down', null], ['b', 'f/clear', null]];
   ok('namedAt: of several layers a glyph fits, those drawn here', namedAt(named, { 'f/clear': {} }, { b: 'Mark' }, (id) => layerNamesOf(design, id)).map((x) => x[1]).join() === 'root,f/clear'); }
-if (mine()) { // (and roundTrip, given such a reading against a design whose axis is `state`, raises no props row; review)
+{ // (and roundTrip, given such a reading against a design whose axis is `state`, raises no props row; review)
   const { roundTrip } = await import('./to-figma.mjs');
   const design = { contract: 1, component: 'L', props: { state: { type: 'enum', values: ['default', 'hover'], default: 'default', role: 'interaction', pointer: ['hover'], figma: 'state' } }, anatomy: { root: { kind: 'container' } }, variants: [] };
   // (unnamed, the house's mapping named it State, as it did before; axisNames leaves a named one alone)
   const reading = (named) => ({ ...design, props: { state: named ? stateProp(['hover'], [], design) : { ...stateProp(['hover'], [], null), figma: 'State' } } });
   const props = (r) => roundTrip(design, r, { layoutUnit: true, pointerFrom: design }).rows.filter((x) => x.at === 'props').length;
   ok('a reading whose state prop takes the design\'s axis name raises no props row; one named the house\'s way would', props(reading(true)) === 0 && props(reading(false)) === 1); }
-if (mine()) { // a placed component the design passes a pointer state of its own at this combination (an icon given State Focus by
+{ // a placed component the design passes a pointer state of its own at this combination (an icon given State Focus by
   // the instance a focus adds, one the anatomy draws hovered of its own at hover): forced there too, by its own sheet's
   // pseudo-class; where a later variant gives it its rest (focus and on: State Default), at rest, or a prop that is no
   // pointer state, it is not
@@ -6592,14 +3699,14 @@ if (mine()) { // a placed component the design passes a pointer state of its own
 // a placed instance a variant swaps for a component the library does not hold, marked there by to-markup, read back as that
 // swap: the variant's component and key, no graphic fields, its colour as read (eval names it where the design gives
 // none); a mark naming another glyph than the design's swap stays the code's graphic
-if (mine()) { const design = { anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.component': 'Status/Error', 's.key': 'k-err', 's.with': null } }] };
+{ const design = { anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.component': 'Status/Error', 's.key': 'k-err', 's.with': null } }] };
   const read = (asset) => ({ anatomy: { s: { kind: 'instance', component: 'Status' } }, variants: [{ when: { status: 'error' }, set: { 's.kind': 'graphic', 's.component': null, 's.with': null, 's.key': null, 's.asset': asset, 's.background': 'rgba(0, 0, 0, 1)' } }] });
   const a = swappedMark(read('Status/Error'), design).variants[0].set, b = swappedMark(read('Other'), design).variants[0].set;
   ok('a variant\'s mark of a component the library does not hold reads back as that variant\'s swap; another glyph stays the code\'s',
     JSON.stringify(a) === JSON.stringify({ 's.component': 'Status/Error', 's.with': null, 's.key': 'k-err', 's.background': 'rgba(0, 0, 0, 1)' }) && b['s.kind'] === 'graphic' && b['s.asset'] === 'Other', JSON.stringify(a)); }
 // (2026-11-27) and a mark naming the very icon the base reads there (a read-only field's chevron, drawn whole where that
 // variant detaches the component that draws it open) is that instance still: no swap, its colour as read
-if (mine()) { const read = { anatomy: { c: { kind: 'instance', component: 'Chevron--down', key: 'k1' }, 'c/v': { kind: 'graphic', parent: 'c' } }, variants: [{ when: { ro: true }, set: { 'c.kind': 'graphic', 'c.asset': 'Chevron--down', 'c.key': null, 'c.background': 'I/disabled' } }] };
+{ const read = { anatomy: { c: { kind: 'instance', component: 'Chevron--down', key: 'k1' }, 'c/v': { kind: 'graphic', parent: 'c' } }, variants: [{ when: { ro: true }, set: { 'c.kind': 'graphic', 'c.asset': 'Chevron--down', 'c.key': null, 'c.background': 'I/disabled' } }] };
   const s = swappedMark(read, { anatomy: { c: { kind: 'instance', component: 'Chevron--down' } }, variants: [] }).variants[0].set;
   ok('a variant\'s mark of the icon the base reads there is that instance still, its colour as read', JSON.stringify(s) === JSON.stringify({ 'c.background': 'I/disabled' }), JSON.stringify(s));
   // (review: by its whole name: a glyph of that last name in another set is another icon)
@@ -6608,7 +3715,7 @@ if (mine()) { const read = { anatomy: { c: { kind: 'instance', component: 'Chevr
   ok('…by its whole name: one of that last name in another set stays the code\'s graphic', o['c.kind'] === 'graphic' && o['c.asset'] === 'Chevron--down', JSON.stringify(o)); }
 // children that say by z-index the first paints on top (to-code's firstOnTop over an overlapping group) read as first on
 // top, a child placed absolutely among them too; the last on top, or one with no z-index, does not
-if (mine()) { const { stackedFirst } = await import('./rules.mjs');
+{ const { stackedFirst } = await import('./rules.mjs');
   const k = (z, extra = {}) => ({ stack: { z, ...extra } });
   const rev = [k(3), k(2), k(1)], fwd = [k(1), k(2), k(3)];
   // covers from-code: reverse-z-index
@@ -6621,7 +3728,7 @@ if (mine()) { const { stackedFirst } = await import('./rules.mjs');
     stackedFirst([o(2, 2), o(1, 3, { out: true }), o(3, 1, { out: true })]) && !stackedFirst([o(2, 2), o(3, 3, { out: true }), o(1, 1, { out: true })])); }
 // a first-on-top box's children numbered the reverse of their paint, a part placed absolutely last though written first
 // (a field's background under its text, inside a placed component whose box's layout is not read); else as painted
-if (mine()) { const { childOrder } = await import('./rules.mjs');
+{ const { childOrder } = await import('./rules.mjs');
   const bg = { id: 'bg', stack: { out: true, z: 1 } }, text = { id: 'text', stack: { z: 3 } }, icons = { id: 'icons', stack: { z: 2 } };
   const ids = (r) => r.ranked.map((e) => e.id).join();
   // covers from-code: children-order reverse-z-index
@@ -6638,14 +3745,14 @@ if (mine()) { const { childOrder } = await import('./rules.mjs');
   ok('a box whose order the code does not say reads as painted, its first-on-top unknown', u.first === null && ids(u) === 'b,a', JSON.stringify(u)); }
 // a design prop the engine's rule joined to no arg, where the toolkit's markup renamed it off an HTML attribute's name,
 // joins that arg: a flag's title (titleOption) keeps the design's name, never read back as Title beside it
-if (mine()) { const design = { title: { type: 'string' }, size: { type: 'string' }, label: { type: 'string' }, hidden: { type: 'string' } };
+{ const design = { title: { type: 'string' }, size: { type: 'string' }, label: { type: 'string' }, hidden: { type: 'string' } };
   const p = renamedJoins({ title: { fixed: undefined, missing: true }, size: { fixed: 'm', missing: true }, label: 'label', hidden: { missing: true } },
     { titleOption: { control: 'text' }, sizeOption: { control: 'text' }, label: {}, hiddenOption: { control: 'boolean', default: false } }, design,
     [{ key: 'title', name: 'titleOption', renamed: 'title' }, { key: 'size', name: 'size' }, { key: 'hidden', name: 'hiddenOption', renamed: 'hidden' }]);
   ok('a design prop renamed off an HTML attribute in the markup joins the arg the writer says it is, of its own kind; an arg only spelt as a rename would be, or one of another kind, does not',
     p.title.code === 'titleOption' && !p.title.missing && p.size.missing === true && p.label === 'label' && p.hidden.missing === true, JSON.stringify(p)); }
 // the names a reading joins by are the writer's: under the project's own language, and by the rename its module records
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { recordSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs'), { HOUSE } = await import('./to-code.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markup-names-'));
   const c = recordSettings({ component: 'Go', folder: 'go', props: { page: twoOptions('Page'), type: twoOptions('Type') }, anatomy: { root: { kind: 'container' } }, variants: [] }, HOUSE);
   const names = (framework) => markupNames({ framework, components: dir, library: () => ({ Go: c }), settingsOf: always(HOUSE) })('go', c);
@@ -6662,69 +3769,13 @@ if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), 
 // 2026-11-27: a mark (data-icon, a component the library does not hold) keeps its layout as read, the room about its glyph
 // to-code writes on it, so a frame's padding goes round
 ok('a mark keeps its layout and its corners, stroke and clipping as read', ['layout', 'radius', 'border', 'overflow'].every((k) => (MARK_FIELDS || []).includes(k)));
-// (S2, 2026-12-20: a mark with no layout keeps its own padding as read, the walk's `padding` beside `layout`, as css.mjs
-// writes a frame's with no auto layout and a holder sets it on a placed drawing through its hook: a remove button's cross,
-// its start and end space/025, was read with none in every state; ownPaddingRead then names each side by its token)
-// (in a page: a data-icon mark, no flex about it, padded by its holder's hook; the walk's mark step, boxStyling's layout
-// and padding by its own halves (flowOf, paddingOf), kept by MARK_FIELDS, then ownPaddingRead on what it kept)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { authoredSide, authoredSideVars } = await import('../parity/external.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a padded mark in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await tab.send('DOM.enable'); await tab.send('CSS.enable');
-      await navigate(tab, 'http://round-trip.test/', { html: '<!doctype html><style>:root { --space-025: 2px } .ds-tag__remove { --ds-cross-pad: var(--space-025) } .ds-tag__cross { display: inline-block; inline-size: 16px; block-size: 16px; padding-inline: var(--ds-cross-pad, 0) }</style><button class="ds-tag__remove"><span class="ds-tag__cross" data-icon="Cross" aria-hidden="true"></span></button>' });
-      const e = await call(tab, ([flowSrc, padSrc, marks]) => {
-        const flowOf = new Function(`return ${flowSrc}`)(), paddingOf = new Function(`return ${padSrc}`)(), px = (v) => +parseFloat(v).toFixed(2);
-        const s = getComputedStyle(document.querySelector('[data-icon]')), own = {}, e = {};
-        if (/flex/.test(s.display)) own.layout = flowOf(s, px);
-        const pad = paddingOf(s, px);
-        if (Object.values(pad).some(Boolean)) { if (own.layout) own.layout.padding = pad; else own.padding = pad; }
-        for (const k of marks) if (own[k] !== undefined) e[k] = own[k];
-        return e;
-      }, [flowOf.toString(), paddingOf.toString(), MARK_FIELDS]);
-      const q = '[data-icon]';
-      const pad = e.padding && !e.layout ? await ownPaddingRead(e.padding, false, (p) => authoredSide(tab, q, p, false), async (v, p) => ((await authoredSideVars(tab, q, p, false)).includes('--space-025') ? 'space/025' : v)) : null;
-      ok('a mark with no layout, padded by its holder\'s hook, keeps its padding through the walk and reads its start and end by their token',
-        JSON.stringify(pad) === JSON.stringify({ end: 'space/025', start: 'space/025' }), JSON.stringify({ e, pad }));
-    } finally { await browser.close(); }
-  }
-}
-// (and in a page: to-code's sheet for a mark padded about its glyph, read off its computed style by the reader's own halves
-// (flowOf, paddingOf): its layout as the design says it, its box the design's frame, 16 glyph and 4 room each side, and
-// the glyph painted on it kept to its content box)
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { toCss } = await import('./to-code.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a mark in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const c = { contract: 1, component: 'Bar', props: {}, anatomy: { root: { kind: 'container' }, icon: { kind: 'instance', parent: 'root', component: 'Glyph', key: 'dd44', layout: { direction: 'row', gap: 0, align: 'center', crossAlign: 'center', padding: { top: 4, end: 4, bottom: 4, start: 4 } } }, 'icon/glyph': { kind: 'instance', parent: 'icon', component: 'Warn', width: 16, height: 16 } }, variants: [] };
-    const sheet = toCss(c, 'bar', { naming: { kind: 'class', prefix: 'ds-', part: '__' }, mains: () => null });
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>${sheet}</style><div class="ds-bar"><span class="ds-bar__icon" data-icon="Warn" aria-hidden="true"></span></div>` });
-      const got = await call(tab, ([flowSrc, padSrc]) => {
-        const flowOf = new Function(`return ${flowSrc}`)(), paddingOf = new Function(`return ${padSrc}`)(), px = (v) => +parseFloat(v).toFixed(2);
-        const n = document.querySelector('[data-icon]'), s = getComputedStyle(n), r = n.getBoundingClientRect();
-        return { flex: /flex/.test(s.display), flow: flowOf(s, px), pad: paddingOf(s, px), w: r.width, h: r.height, mask: s.maskOrigin || s.webkitMaskOrigin, bg: s.backgroundOrigin };
-      }, [flowOf.toString(), paddingOf.toString()]);
-      // covers from-code: layout-direction padding
-      ok('a mark padded about its glyph reads back its layout from its computed style, is as big as the design\'s frame, and keeps its glyph to its content box',
-        got.flex && got.flow.direction === 'row' && Object.values(got.pad).every((v) => v === 4) && got.w === 24 && got.h === 24 && got.mask === 'content-box' && got.bg === 'content-box', JSON.stringify(got));
-    } finally { await browser.close(); }
-  }
-}
-if (mine()) { // (2026-12-11, S2 F24: a swap's default drawn open is styled as the mark it stands for, its glyph's room a minimum over
+{ // (2026-12-11, S2 F24: a swap's default drawn open is styled as the mark it stands for, its glyph's room a minimum over
   // its content box, so that minimum is room, never the frame's own min size)
   const { keepsRoom } = await import('./from-code.mjs');
   ok('a mark, and another library\'s instance drawn open, may keep room about its glyph; a plain box never',
     keepsRoom({ id: 'a' }, new Set(['a'])) && keepsRoom({ id: 'b', foreign: 'Icon' }, new Set()) && !keepsRoom({ id: 'c' }, new Set()));
 }
-if (mine()) { // another library's instance the markup drew open (data-component, data-with), read back as the instance it is: its
+{ // another library's instance the markup drew open (data-component, data-with), read back as the instance it is: its
   // component and props on the element and in each variant's set and add of them (2026-11-27)
   const read = { anatomy: { root: { kind: 'container' }, icon: { kind: 'container', parent: 'root', foreign: 'Status', foreignKey: 'k1', foreignWith: { Size: 'small' }, layout: { direction: 'row' } }, 'icon/glyph': { kind: 'container', parent: 'icon' }, box: { kind: 'container', parent: 'root' } },
     variants: [{ when: { tone: 'error' }, set: { 'icon.foreignWith': { Size: 'large' }, 'icon.foreign': 'Status/Error', 'icon.foreignKey': 'k2' } }, { when: { tone: 'none' }, set: { 'icon.foreignWith': null } }, { when: { big: true }, add: { extra: { kind: 'container', parent: 'root', foreign: 'Badge' } } }] };
@@ -6828,7 +3879,7 @@ if (mine()) { // another library's instance the markup drew open (data-component
     }
     ok(`…and over ${N} random contracts, its restated \`instance\` dropped (${dropped} times) changes what expand draws at no combination`, !bad.length && dropped > N / 10, `${bad.length} differ, the first: ${bad[0]}`); }
 }
-if (mine()) { // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
+{ // a glyph that scales both ways inside another library's instance the markup drew open keeps its point, as derive keeps
   // it there (ownInsides: a part of an instance it draws open keeps its place); inside a held one it keeps none (2026-11-27)
   const c = () => ({ component: 'C', props: { size: { type: 'enum', values: ['sm', 'lg'], default: 'sm' } }, anatomy: { root: { kind: 'container' }, i: { kind: 'instance', parent: 'root', component: 'Check' }, 'i/v': { kind: 'graphic', parent: 'i', absolute: { x: 2.5, y: 2.5 }, constraints: { horizontal: 'scale', vertical: 'scale' } }, 'i/b': { kind: 'container', parent: 'i', absolute: { x: 1, y: 1 } } }, variants: [{ when: { size: 'lg' }, set: { 'i/v.absolute': { x: 3.13, y: 3.13 }, 'i/b.absolute': { x: 2, y: 2 } } }] });
   const O = asFigma(c(), { foreign: new Set(['i']) }).contract, H = asFigma(c()).contract, open = O.anatomy, held = H.anatomy;
@@ -6839,7 +3890,7 @@ if (mine()) { // a glyph that scales both ways inside another library's instance
 }
 // a text whose words a pointer state changes holds a span of words per state (to-markup's data-words): its words are the
 // shown span's, a hidden one's never; a plain element child's stay its own
-if (mine()) { const span = (words, display) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-words', display, childNodes: [{ nodeType: 3, textContent: words }] });
+{ const span = (words, display) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-words', display, childNodes: [{ nodeType: 3, textContent: words }] });
   const had = globalThis.getComputedStyle; globalThis.getComputedStyle = (x) => ({ display: x.display });
   try {
     ok('words read as drawn: of the spans of words a pointer state shows, the shown one\'s alone',
@@ -6854,7 +3905,7 @@ if (mine()) { const span = (words, display) => ({ nodeType: 1, hasAttribute: (k)
   finally { if (g) globalThis.getComputedStyle = g; } }
 // report b423ea43: a text's colour runs (to-markup's data-run spans) read back as drawn: each piece's place in the words,
 // a space collapsed across two pieces counted once, in the first; the ends trimmed as the words are; one piece, none
-if (mine()) { const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-run', getAttribute: () => String(i), ink: `c${i}`, childNodes: [text(t)] });
+{ const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t) => ({ nodeType: 1, hasAttribute: (k) => k === 'data-run', getAttribute: () => String(i), ink: `c${i}`, childNodes: [text(t)] });
   const ink = (x) => x.ink, S = { whiteSpaceCollapse: 'collapse' };
   ok('a text\'s runs are read where its words as drawn put them, each with its colour and its span',
     JSON.stringify(runsAsDrawn({ childNodes: [run(0, '50 jobs'), run(1, ' of 586')] }, S, ink)) === '[{"start":0,"end":7,"color":"c0","run":"0"},{"start":7,"end":14,"color":"c1","run":"1"}]'
@@ -6865,7 +3916,7 @@ if (mine()) { const text = (t) => ({ nodeType: 3, textContent: t }), run = (i, t
     JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink).map((r) => [r.start, r.end])) === '[[7,9],[14,21]]', JSON.stringify(runsAsDrawn({ childNodes: [text('Total: '), run(0, '50'), text(' jobs'), run(1, ' of 586')] }, S, ink)));
   ok('…and a text of one piece holds no runs', runsAsDrawn({ childNodes: [run(0, 'all')] }, S, ink) === null && runsAsDrawn({ childNodes: [text('all')] }, S, ink) === null); }
 // the mode an element computes at a pointer state, from the page's own rules under each mode's attribute (a probe)
-if (mine()) { const blocks = { a: { '--ink': 'A' }, p: { '--ink': 'P' } };
+{ const blocks = { a: { '--ink': 'A' }, p: { '--ink': 'P' } };
   const el = (attrs = {}, own = {}) => ({ attrs, own, kids: [], parentElement: null, style: {}, getAttribute(k) { return this.attrs[k] ?? null; }, setAttribute(k, v) { this.attrs[k] = v; }, appendChild(x) { x.parentElement = this; this.kids.push(x); }, remove() { const u = this.parentElement; u.kids = u.kids.filter((x) => x !== this); this.parentElement = null; } });
   const value = (n, nm) => (nm in n.own ? n.own[nm] : n.attrs['data-ink'] ? blocks[n.attrs['data-ink']][nm] : n.parentElement ? value(n.parentElement, nm) : 'root');
   const style = (n) => ({ getPropertyValue: (nm) => value(n, nm) });
@@ -6899,83 +3950,9 @@ ok('standIn: a default\'s own characters in another order, never the same; empty
   && [...standIn('Label')].sort().join('') === [...'Label'].sort().join('')
   && boundText('Label', 't', { labelText: { type: 'string', code: 'labelText', sample: standIn('Label') } }, {}, null) === undefined
   && boundText(standIn('Label'), 't', { labelText: { type: 'string', code: 'labelText', sample: standIn('Label') } }, {}, null) === 'labelText');
-// 2026-11-29: a story's args changed through Storybook's channel fail the read where a wait runs out, never read on: a
-// picture still loading (argsInPlace), no word that the story drew, or a slot missing while the page still changes
-// (slotsDrawn). Real Chrome; the preview is a stand-in page that answers the channel as Storybook's does
-if (mine()) { const fs = await import('node:fs'), { createServer } = await import('node:http');
-  const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs');
-  const { argsInPlace, slotsDrawn } = await import('./from-code.mjs'), { forceAt } = await import('./from-code-figma.mjs');
-  const PREVIEW = `<!doctype html><body class="sb-show-main"><div id="root"></div><script>
-    const on = {}; window.__args = {}; window.__mounts = 0; window.__mode = 'ok';
-    window.__STORYBOOK_PREVIEW__ = { currentRender: { id: 's', story: { initialArgs: {}, argTypes: {} }, get phase() { return window.__phase; }, isPending: () => window.__pending }, storyStoreValue: { args: { get: () => window.__args, update: (id, more) => { window.__args = { ...window.__args, ...more }; } } },
-      channel: { on: (e, f) => { on[e] = (on[e] || []).concat(f); }, off: (e, f) => { on[e] = (on[e] || []).filter((x) => x !== f); },
-        emit: (e, d) => { if (e === 'updateStoryArgs') window.__args = { ...window.__args, ...d.updatedArgs }; else if (e === 'forceRemount') { if (window.__pending || window.__phase === 'completing') window.__broken = true; window.__mounts++; } else return; const mode = window.__mode; if (mode === 'silent') return;
-          setTimeout(() => { document.getElementById('root').replaceChildren(Object.assign(document.createElement('button'), { textContent: Object.entries(window.__args).filter(([k]) => !['drop', 'busy', 'fetching', 'beacon'].includes(mode) || k !== 'slot').map(([, v]) => v).join(' ') }));
-            if (mode === 'picture') document.body.append(Object.assign(new Image(10, 10), { src: '/never.png' }));
-            if (mode === 'busy') setInterval(() => document.body.dataset.tick = String(Date.now()), 50);
-            if (mode === 'fetching') fetch('/never-data');
-            if (mode === 'beacon') { navigator.sendBeacon('/never-data', 'x'); new EventSource('/never-data'); }
-            (on.storyRendered || []).forEach((f) => f()); }, 20); } } };
-  </script></body>`;
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to change a story\'s args in (none found: install Chrome, the one browser these tests use)', false);
-  else {
-    const server = createServer((req, res) => { if (req.url.startsWith('/never')) return; res.writeHead(200, { 'content-type': 'text/html' }); res.end(PREVIEW); });
-    await new Promise((r) => server.listen(0, '127.0.0.1', r));
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const fresh = async (mode) => { await navigate(tab, `http://127.0.0.1:${server.address().port}/`); await call(tab, (m) => { window.__mode = m; }, mode); };
-      const failed = (p) => p.then(() => null, (e) => e.message);
-      await fresh('ok');
-      ok('args changed in place, drawn, are taken', (await argsInPlace(tab, { size: 'lg' }, 'Chip')) === true);
-      // (a starting value, React's defaultChecked, is taken once, when the component mounts, and a boolean set and then
-      // left unset leaves an input as it was: a radio read checked where it was not. So the story is mounted anew)
-      await fresh('ok');
-      const mounts = () => call(tab, () => window.__mounts);
-      const set = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), one = await mounts(), still = await argsInPlace(tab, { defaultChecked: true }, 'Radio'), same = await mounts();
-      const unset = await argsInPlace(tab, { defaultChecked: undefined, checked: true }, 'Radio'), two = await mounts();
-      ok('…the story mounted anew at each change of them, and at none where they stay', set && still && unset && [one, same, two].join() === '1,1,2', JSON.stringify([set, still, unset, one, same, two]));
-      // (short review of 2026-12-23: a story's afterEach runs on after Storybook says it drew, and a remount asked meanwhile
-      // makes Storybook reload the page)
-      await fresh('ok');
-      await call(tab, () => { window.__pending = true; setTimeout(() => { window.__pending = false; }, 200); });
-      const waited = await argsInPlace(tab, { size: 'lg' }, 'Chip');
-      ok('…a render still ending is let end before the story is mounted anew', waited === true && await call(tab, () => !window.__broken));
-      // (short review of 2026-12-23: Storybook's phase `completing` waits for the story's animations and then says it drew)
-      await fresh('ok');
-      await call(tab, () => { window.__phase = 'completing'; setTimeout(() => { window.__phase = 'finished'; }, 200); });
-      const over = await argsInPlace(tab, { size: 'lg' }, 'Chip');
-      ok('…and one still waiting for its animations is let end too', over === true && await call(tab, () => !window.__broken));
-      await fresh('picture');
-      ok('…a picture still loading 5 s after fails the read, naming the component', /^Chip, its args changed on the open page: a picture was still loading after 5 s/.test(await failed(argsInPlace(tab, { size: 'sm' }, 'Chip')) || ''));
-      await fresh('ok');
-      ok('slots filled and drawn: none missing', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '[]');
-      // (2026-12-25: 16 of one library's components were read with no hover, press or focus, the state lost as a slot was filled)
-      await fresh('ok');
-      await argsInPlace(tab, { size: 'lg' }, 'Chip');
-      const over_ = { on: '#root > button', pseudo: 'hover' }, hovered = () => call(tab, () => document.querySelector('#root > button').matches(':hover'));
-      await forceAt(tab, over_);
-      const first = await hovered(); await slotsDrawn(tab, { slot: 'tolS' }, ['slot'], over_);
-      ok('…and the pointer state the render was held in is held on the element the slots were drawn in', first && await hovered());
-      await fresh('silent');
-      ok('…a preview that never says it drew fails the read', /did not say the story drew within 3 s/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
-      await fresh('drop');
-      ok('…a slot missing on a page that holds still is one the story does not draw there', JSON.stringify(await slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) === '["slot"]');
-      await fresh('busy');
-      ok('…and one missing while the page still changes fails the read, naming it', /a slot \(slot\): it had not drawn 5 s after the story drew, and the page was still changing/.test(await failed(slotsDrawn(tab, { slot: 'tolS' }, ['slot'])) || ''));
-      await fresh('fetching');
-      const { ReadStopped } = await import('../parity/hosts.mjs');
-      const loading = await slotsDrawn(tab, { slot: 'tolS' }, ['slot']).then(() => null, (e) => e);
-      ok('…and one missing while a request is still in flight, the page still, fails the read as a ReadStopped', loading instanceof ReadStopped && /a slot \(slot\): it had not drawn 5 s after the story drew, and the page was still loading/.test(loading.message), loading && loading.message);
-      await fresh('beacon');
-      const lasting = await slotsDrawn(tab, { slot: 'tolS' }, ['slot']).then((x) => JSON.stringify(x), (e) => e.message);
-      ok('…while a beacon or an event stream left open is no request in flight: the slot is one the story does not draw', lasting === '["slot"]', lasting);
-    } finally { await browser.close(); server.closeAllConnections(); server.close(); }
-  }
-}
 // a compared library's enums under the design's names and values, as the mapping joins them; what no join reached
 // listed; the person's skips said apart from the values the code was never driven to, which eval counts
-if (mine()) { const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge', 'tiny'], default: 'large' }, tone: { type: 'enum', figma: 'Tone', values: ['muted', 'loud'], default: 'muted' },
+{ const design = { props: { size: { type: 'enum', figma: 'Size', values: ['large', 'medium', 'huge', 'tiny'], default: 'large' }, tone: { type: 'enum', figma: 'Tone', values: ['muted', 'loud'], default: 'muted' },
     showLabel: { type: 'boolean', figma: 'Show label', default: true }, state: { type: 'enum', figma: 'State', role: 'interaction', values: ['enabled', 'hover', 'disabled'], default: 'enabled' }, label: { type: 'string', figma: 'Label' } } };
   const reading = { props: { size: { type: 'enum', code: 'size', values: ['sm', 'md', 'lg'], default: 'lg' }, variant: { type: 'enum', code: 'variant', values: ['muted', 'strong'], default: 'muted' }, state: { type: 'enum', role: 'interaction', values: ['rest', 'hover'], default: 'rest' } },
     variants: [{ when: { size: 'md' }, set: {} }, { when: { variant: 'strong', size: 'sm' }, set: {} }] };
@@ -6999,7 +3976,7 @@ if (mine()) { const design = { props: { size: { type: 'enum', figma: 'Size', val
     JSON.stringify(other.unmatched) === '["Tone"]' && other.unoffered.tone.map((x) => x.cause).join() === 'ambiguous' && other.unoffered.showLabel.map((x) => x.cause).join() === 'axis-held', JSON.stringify(other)); }
 // (report 6e4e7509: a clip with nothing past the box draws nothing, so a placed component computing no clip there is no
 // clip stopped; only one drawing something past its box is)
-if (mine()) { const { drawsPast } = await import('./from-code.mjs'), el = boxed;
+{ const { drawsPast } = await import('./from-code.mjs'), el = boxed;
   const style = (n) => ({ display: 'block', visibility: 'visible', opacity: '1', overflow: 'visible', ...n.st });
   ok('drawsPast: a box whose insides lie within it draws nothing past it; one with a part past it, at any depth, does',
     !drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], {}, [el([4, 4, 20, 20])])]), style)
@@ -7020,90 +3997,9 @@ if (mine()) { const { drawsPast } = await import('./from-code.mjs'), el = boxed;
   ok('…a hidden child\'s child shown again is read; and the edge is the padding box, inside the border',
     drawsPast(el([0, 0, 24, 24], {}, [el([0, 0, 24, 24], { visibility: 'hidden' }, [el([-8, 0, 20, 24], { visibility: 'visible' })])]), style)
     && drawsPast(el([0, 0, 24, 24], { borderLeftWidth: '2px' }, [el([1, 0, 20, 24])]), style)); }
-// smoothing is written to CSS as nothing (figma-fact:smoothing-drawn-closest-by-radius): Figma's smoothed outline (the
-// construction of figma-squircle, checked against Figma's own export of a 56×32 radius 12 smoothing 0.6 tag) against what
-// Chrome draws for a plain radius, a superellipse at the radius (smooth-corners' K) and one with the radius raised to
-// r(1 + s): the share of edge pixels, at 4×, whose coverage differs by more than a quarter
-if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate } = await import('../shared/cdp.mjs');
-  const rad = (x) => x * Math.PI / 180;
-  const figmaPath = (w, h, r, s) => {
-    r = Math.min(r, Math.min(w, h) / 2); const budget = Math.min(w, h) / 2; let p = (1 + s) * r; s = Math.max(0, Math.min(s, budget / r - 1)); p = Math.min(p, budget);
-    const arc = 90 * (1 - s), al = Math.sin(rad(arc / 2)) * r * Math.SQRT2, alpha = (90 - arc) / 2, p34 = r * Math.tan(rad(alpha / 2)), beta = 45 * s,
-      c = p34 * Math.cos(rad(beta)), d = c * Math.tan(rad(beta)), b = (p - al - c - d) / 3, a = 2 * b, t = a + b + c;
-    return [`M ${w - p} 0`, `c ${a} 0 ${a + b} 0 ${t} ${d}`, `a ${r} ${r} 0 0 1 ${al} ${al}`, `c ${d} ${c} ${d} ${b + c} ${d} ${t}`, `L ${w} ${h - p}`, `c 0 ${a} 0 ${a + b} ${-d} ${t}`,
-      `a ${r} ${r} 0 0 1 ${-al} ${al}`, `c ${-c} ${d} ${-(b + c)} ${d} ${-t} ${d}`, `L ${p} ${h}`, `c ${-a} 0 ${-(a + b)} 0 ${-t} ${-d}`, `a ${r} ${r} 0 0 1 ${-al} ${-al}`, `c ${-d} ${-c} ${-d} ${-(b + c)} ${-d} ${-t}`,
-      `L 0 ${p}`, `c 0 ${-a} 0 ${-(a + b)} ${d} ${-t}`, `a ${r} ${r} 0 0 1 ${al} ${-al}`, `c ${c} ${-d} ${b + c} ${-d} ${t} ${-d}`, 'Z'].join(' ');
-  };
-  const kOf = (s) => Math.log2(Math.LN2 / Math.log(1 / (1 - (1 - 1 / Math.SQRT2) / (1 + s))));
-  // (a project's tag, button and checkbox sizes; a grid of box and radius; the 400×120 radius 40 box caps the radius)
-  const shapes = [[56, 32, 12, 0.6], [16, 16, 4, 0.6], [134, 44, 12, 0.6], [320, 200, 16, 0.3], [320, 200, 24, 0.6], [320, 200, 40, 0.6], [400, 120, 40, 0.3], [400, 120, 40, 0.6], [320, 200, 16, 1], [320, 200, 40, 1], [400, 120, 40, 1]];
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to draw smoothing in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await tab.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1400, deviceScaleFactor: 4, mobile: false });
-      const rows = [];
-      for (const [w, h, r, s] of shapes) {
-        const W = w * 4, H = h * 4, K = kOf(s), rc = Math.min(r * (1 + s), Math.min(w, h) / 2), row = { w, h, r, s };
-        for (const [k, st] of Object.entries({ plain: `border-radius:${r}px`, superellipse: `border-radius:${r}px;corner-shape:superellipse(${K})`, raised: `border-radius:${rc}px;corner-shape:superellipse(${K})` })) {
-          await navigate(tab, 'http://smoothing.test/', { html: `<!doctype html><body style="margin:0;background:#fff"><canvas id=c width=${W} height=${H} style="width:${w}px;height:${h}px;display:block"></canvas><div style="position:absolute;left:0;top:${h + 20}px;width:${w}px;height:${h}px;background:#000;${st}"></div><script>const c=document.getElementById('c').getContext('2d');c.scale(4,4);c.fill(new Path2D(${JSON.stringify(figmaPath(w, h, r, s))}));window.ref=c.getImageData(0,0,${W},${H}).data</script>` });
-          const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: h + 20, width: w, height: h, scale: 1 } });
-          row[k] = await tab.evaluate(`(async () => { const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode(); const cv = document.createElement('canvas'); cv.width = ${W}; cv.height = ${H};
-            const x = cv.getContext('2d'); x.drawImage(img, 0, 0, ${W}, ${H}); const a = x.getImageData(0, 0, ${W}, ${H}).data; let diff = 0, edge = 0;
-            for (let i = 0; i < a.length; i += 4) { const css = 1 - a[i] / 255, fig = window.ref[i + 3] / 255; if (fig > 0.02 && fig < 0.98) edge++; if (Math.abs(css - fig) > 0.25) diff++; }
-            return diff / Math.max(edge, 1); })()`);
-        }
-        rows.push(row);
-      }
-      const show = JSON.stringify(rows.map((r) => [r.w, r.h, r.r, r.s, +r.plain.toFixed(3), +r.superellipse.toFixed(3), +r.raised.toFixed(3)]));
-      ok('a superellipse at the design\'s radius never draws Figma\'s smoothed corner closer than the plain radius', rows.every((r) => r.plain < r.superellipse), show);
-      ok('…the plain radius is the closest at every smoothing up to 0.6, and off by under 1 pixel per edge pixel', rows.filter((r) => r.s <= 0.6).every((r) => r.plain <= r.raised && r.plain < 1), show);
-      ok('…and at 1.0 off by under 2.5, where raising the radius wins only where the box leaves room and loses where it caps it (400×120, radius 40)', rows.filter((r) => r.s === 1).every((r) => r.plain < 2.5) && rows.some((r) => r.s === 1 && r.raised < r.plain) && rows.some((r) => r.s === 1 && r.raised > r.plain), show);
-    } finally { await browser.close(); }
-  }
-}
-// report b423ea43, end to end: the self leg draws a text of two colours as a span per run, coloured by the sheet, and
-// the reading reads the runs back at the design's places in the design's colours: no row on them
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
-  const { roundTrip } = await import('./to-figma.mjs');
-  const { derive } = createRequire(import.meta.url)('./derive.cjs');
-  const spec = { name: 'Count', id: '9:8', props: {}, variants: [{ name: 'Count', type: 'COMPONENT', w: 200, h: 30, layout: 'HORIZONTAL', pad: [0, 0, 0, 0], gap: 0, align: 'MIN/MIN', sizing: 'HUG/HUG', children: [{ type: 'TEXT', name: 'Label', text: '50 jobs of 586', w: 150, h: 26, x: 0, y: 0, textStyle: 'literal', fontSize: 20, fills: ['#161616'], fillRanges: [{ start: 0, end: 7, fills: ['#161616'] }, { start: 7, end: 14, fills: ['#8f8f8f'] }] }] }] };
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to read a text of two colours in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'colour-runs-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-      try {
-      put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-      put(path.join(repo, 'styles', '_tokens.scss'), ':root { --text-primary: #161616; --text-muted: #8f8f8f; }\n');
-      put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n'); put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans'));
-      put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Text: { modes: ['Light'], values: { Light: { 'Text/primary': '#161616', 'Text/muted': '#8f8f8f' } } } }, textStyles: [] });
-      put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-      const contract = derive(spec);
-      for (const e of Object.values(contract.anatomy)) if (e.kind === 'text') e.typography = 'literal 20/26 regular Kit Sans';
-      // (the runs bound to tokens, and a variant whose runs are cut elsewhere: the markup cuts at both, the reading merges
-      // the pieces of one colour back into the runs of each)
-      const [tid, t] = Object.entries(contract.anatomy).find(([, e]) => e.kind === 'text');
-      t.color = 'Text/primary'; t.colorRanges = [{ start: 0, end: 7, color: 'Text/primary' }, { start: 7, end: 14, color: 'Text/muted' }];
-      contract.props = { ...contract.props, muted: { type: 'boolean', default: false, figma: 'Muted', axis: true } };
-      contract.variants = [...(contract.variants || []), { when: { muted: true }, set: { [`${tid}.colorRanges`]: [{ start: 0, end: 2, color: 'Text/muted' }, { start: 2, end: 14, color: 'Text/primary' }] } }];
-      put(path.join(comps, 'count', 'contract.json'), contract); put(path.join(comps, 'count', 'figma.json'), spec);
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'count', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'count.json');
-      const got = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).asFigma : null;
-      const label = got && Object.values(got.anatomy).find((e) => e.kind === 'text'), rows = got ? roundTrip(contract, got, { layoutUnit: true }).rows : null;
-      ok('the self leg reads a text of two colours back as its two runs, at the design\'s places in its tokens, the pieces cut for another combination merged: no row on them',
-        r.status === 0 && !!label && JSON.stringify(label.colorRanges) === '[{"start":0,"end":7,"color":"Text/primary"},{"start":7,"end":14,"color":"Text/muted"}]' && !rows.some((x) => /colorRanges/.test(x.at)) && label.content === '50 jobs of 586',
-        JSON.stringify([r.status, label, rows, r.stderr.slice(-600)]));
-      // (roundTrip holds every combination, Muted on among them: there the runs start at 0 and 2)
-      const muted = got && roundTrip(contract, got, { layoutUnit: true, whens: true }).rows;
-      ok('…and at the combination that cuts them elsewhere, its own runs read back: no row there either', !!muted && !muted.some((x) => /colorRanges/.test(x.at)) && JSON.stringify(Object.keys(contract.props)) === '["muted"]', JSON.stringify([muted, Object.keys(contract.props)]));
-    } finally { fs.rmSync(home, { recursive: true, force: true }); }
-  }
-}
 // (coordinator, F36: a project's own box centring what it holds with display: grid and place-items declares no tracks:
 // no Figma grid, read as before, its padding alone; one whose sheet writes tracks is the grid css.mjs writes)
-if (mine()) { const { gridFromSheet } = await import('./rules.mjs');
+{ const { gridFromSheet } = await import('./rules.mjs');
   const read = { direction: 'grid', grid: { columns: 1, rows: 1, columnGap: 0, rowGap: 0 }, padding: { top: 4, end: 4, bottom: 4, start: 4 } };
   const centring = gridFromSheet(read, { columns: null, rows: 'none' });
   ok('a box centred by a grid with no tracks written is no Figma grid: its padding alone', !centring.grid && JSON.stringify(centring.layout) === JSON.stringify({ padding: read.padding }), JSON.stringify(centring));
@@ -7121,104 +4017,7 @@ if (mine()) { const { gridFromSheet } = await import('./rules.mjs');
   const token = gridFromSheet(read, { columns: 'var(--track) minmax(0, 1fr)', rows: null });
   ok('…a list it cannot read, or one unwritten, keeps no count of the browser\'s, said', token.grid && !('columns' in token.layout.grid) && !('rows' in token.layout.grid) && /grid-template-columns/.test(token.notes[0] || '') && /grid-template-rows is not written/.test(token.notes[1] || ''), JSON.stringify(token));
 }
-// 2026-12-15 (report 80790276): an inside ring a child covers, which to-code repeats over the children by the box's
-// ::after (box-shadow: inherit), reads back as the same inside stroke, no layer of its own; and a root size a variant
-// chooses, read through the root's hook, as its size at each size (review of 2026-12-17: the case had no variant, so no
-// hook was written)
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'covered-ring-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: { size: { type: 'enum', values: ['sm', 'md'], default: 'sm', figma: 'Size' } }, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 2 }, overflow: 'hidden' },
-      image: { kind: 'graphic', parent: 'root', order: 0, shape: 'rectangle', width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } } },
-      variants: [{ when: { size: 'md' }, set: { 'root.width': 64, 'root.height': 64, 'image.width': 64, 'image.height': 64 } }] });
-    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: { Size: { type: 'VARIANT', values: ['sm', 'md'], default: 'sm' } }, key: 'ka', default: { name: 'Size=sm', type: 'COMPONENT', w: 48, h: 48, sizing: 'FIXED/FIXED', children: [{ name: 'Image', type: 'RECTANGLE', w: 48, h: 48 }] }, variants: [{ name: 'Size=sm' }, { name: 'Size=md' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json');
-      const j = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract : null, b = j && j.anatomy.root.border;
-      const sheet = toCss(JSON.parse(fs.readFileSync(path.join(comps, 'ava', 'contract.json'), 'utf8')), 'ava', { naming: { kind: 'class', prefix: 'ds-', part: '__' } });
-      ok('an inside ring a full-size child covers, repeated by its box\'s ::after, reads back as the same inside stroke, no layer of its own',
-        r.status === 0 && !!b && b.width === 2 && !b.align && !b.inLayout && /ff00ff|255,\s*0,\s*255/i.test(JSON.stringify(b.color)) && !j.anatomy.root.shadow && Object.keys(j.anatomy).length === 2 && /::after/.test(sheet), JSON.stringify([j && j.anatomy, r.stderr.slice(-400)]));
-      const md = j && (j.variants || []).find((v) => v.when && v.when.size === 'md');
-      ok('…and a root size a variant chooses, read through the root\'s hook in the sheet, reads back as each size',
-        /var\(--[\w-]*ava__root__inline-size, 3rem\)/.test(sheet) && /var\(--[\w-]*ava__root__inline-size, 4rem\)/.test(sheet) && j.anatomy.root.width === 48 && j.anatomy.root.height === 48
-        && !!md && md.set['root.width'] === 64 && md.set['root.height'] === 64, JSON.stringify([j && j.anatomy.root, md, sheet.slice(0, 600)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// stage S3's cells a page alone answers: a component of a grid of three texts, each aligned its own way, in a box with a
-// stroke in its layout and a maximum width, one text with a glyph shadow; drawn by the self leg and read back as stated.
-// The contract's own values are the expected ones; the grid-gap, strokes-in-layout, max-width, align-left-center-right,
-// align-justified and shadow-on-text cells
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs'), { face } = await import('./fixtures/face.mjs');
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'read-back-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', stylesheets: ['styles/fonts.css'], graphics: false } });
-    put(path.join(repo, 'styles', 'fonts.css'), '@font-face { font-family: "Kit Sans"; src: url(kit.ttf); }\n');
-    put(path.join(repo, 'styles', 'kit.ttf'), face('Kit Sans', { advance: 500 }));
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --x: 0; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), {});
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const words = (order, more) => ({ kind: 'text', parent: 'cells', order, content: 'Words', typography: 'literal 16/24 regular Kit Sans', color: '#000000', width: 100, ...more });
-    const anatomy = { root: { kind: 'container', width: 300, maxWidth: 400, border: { color: '#ff00ff', width: 2, inLayout: true }, layout: { direction: 'column' } },
-      cells: { kind: 'container', parent: 'root', order: 0, width: 280, layout: { direction: 'grid', grid: { columns: 2, rows: 2, columnSizes: [track(100), track(100)], rowSizes: [track(24), track(24)], columnGap: 8, rowGap: 12 } } },
-      'cells/middle': words(0, { textAlign: 'center' }), 'cells/last': words(1, { textAlign: 'end' }), 'cells/both': words(2, { textAlign: 'justify', shadow: { layers: [{ type: 'DROP_SHADOW', x: 1, y: 2, blur: 3, spread: 0, color: '#0000ff' }] } }) };
-    put(path.join(comps, 'ava', 'contract.json'), { contract: 1, component: 'Ava', props: {}, anatomy, variants: [] });
-    put(path.join(comps, 'ava', 'figma.json'), { name: 'Ava', id: '5:1', page: 'P', description: '', props: {}, key: 'ka', default: { name: 'Ava', type: 'COMPONENT', w: 300, h: 100, sizing: 'FIXED/HUG', children: [{ name: 'Cells', type: 'FRAME', w: 280, h: 60, children: ['Middle', 'Last', 'Both'].map((name) => ({ name, type: 'TEXT', text: 'Words', w: 100, h: 24 })) }] }, variants: [{ name: 'Ava' }] });
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read a grid of texts in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', 'ava', '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off', TOOLKIT_SELF_DRAWN_CACHE: '0' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', 'ava.json'), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
-      const shown = JSON.stringify([a, r.stderr.slice(-400)]), grid = ((a.cells || {}).layout || {}).grid || {}, root = a.root || {};
-      ok('a text centred, at its end and justified reads back so', (a['cells/middle'] || {}).textAlign === 'center' && (a['cells/last'] || {}).textAlign === 'end' && (a['cells/both'] || {}).textAlign === 'justify', shown);
-      ok('…the grid that holds them with its two gaps', grid.columnGap === 8 && grid.rowGap === 12, shown);
-      ok('…the box with its stroke in the layout and its maximum width', (root.border || {}).inLayout === true && root.border.width === 2 && root.maxWidth === 400, shown);
-      const glow = (((a['cells/both'] || {}).shadow || {}).layers || [])[0] || {};
-      ok('…and a text\'s glyph shadow as its shadow', glow.type === 'DROP_SHADOW' && glow.x === 1 && glow.y === 2 && glow.blur === 3 && glow.spread === 0, shown);
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
-}
-// (review of 2026-12-17, report 80790276) the paint of an inside ring a child covers, on the toolkit's own markup and
-// sheet: the child is positioned (to-code places a scaled child absolute), which Chrome paints over an inset box-shadow
-// and over the box's outline alike; the box's ::after takes the ring over it. And an instance's override of that ring's
-// colour paints too: the ::after takes the box-shadow the override writes
-if (mine()) { const fs = await import('node:fs');
-  const { findChrome, launch, newPage, attach, navigate, waitFor, call, screenshot } = await import('../shared/cdp.mjs');
-  const { png } = await import('../parity/shots.mjs');
-  const { selfSiteFiles } = await import('./site.mjs'), { serveSite } = await import('./served.mjs');
-  const { HOUSE } = await import('./to-code.mjs');
-  const image = { kind: 'graphic', parent: 'root', shape: 'rectangle', order: 0, width: 48, height: 48, background: '#0000ff', absolute: { x: 0, y: 0 }, constraints: { horizontal: 'scale', vertical: 'scale' } };
-  const ava = { contract: 1, component: 'Ava', folder: 'ava', props: {}, anatomy: { root: { kind: 'container', width: 48, height: 48, background: '#eeeeee', border: { color: '#ff00ff', width: 4 }, overflow: 'hidden' }, image }, variants: [] };
-  const card = { contract: 1, component: 'Card', folder: 'card', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, ava: { kind: 'instance', parent: 'root', component: 'Ava', border: { color: '#00ff00', width: 4 } }, 'ava/image': { ...image, parent: 'ava' } }, variants: [] };
-  for (const c of [ava, card]) (await import('node:module')).createRequire(import.meta.url)('../snapshot/projects.cjs').recordSettings(c, HOUSE);
-  const library = { Ava: ava, Card: card }, files = selfSiteFiles(library, 'card', { settingsOf: always(HOUSE) });
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to paint a covered ring in (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({}), site = await serveSite(files);
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `${site.url}index.html`); await waitFor(tab, '!!window.ready', { timeout: 10000 });
-      // (each drawn at the page's corner in turn: the pixel 1px in from its left edge, half way down, read off a screenshot)
-      const at = async (name) => {
-        const r = await call(tab, (name) => { const s = document.createElement('section'); s.style.cssText = 'position:fixed;left:0;top:0'; s.append(window.R[name]({})); document.getElementById('stage').replaceChildren(s);
-          const b = (name === 'ava' ? s.firstElementChild : s.firstElementChild.firstElementChild).getBoundingClientRect(); return { x: b.left, y: b.top, h: b.height }; }, name);
-        const img = png(Buffer.from(await screenshot(tab), 'base64')), o = (Math.round(r.y + r.h / 2) * img.width + Math.round(r.x) + 1) * img.channels;
-        return [...img.data.subarray(o, o + 3)].join(',');
-      };
-      const own = await at('ava'), over = await at('card');
-      ok('an inside ring a positioned child covers paints over the child in Chrome, on the toolkit\'s own markup and sheet', own === '255,0,255', own);
-      ok('…and an instance\'s override of its colour paints in the new colour', over === '0,255,0', over);
-    } finally { await browser.close(); await site.close(); }
-  }
-}
-if (mine()) { // the one graphic a placed drawing is made of, nested in its boxes: what a colour on its mark names
+{ // the one graphic a placed drawing is made of, nested in its boxes: what a colour on its mark names
   const glyph = { kind: 'graphic', parent: 'box', background: 'C/icon', width: 4 };
   const g = markGlyph({ root: { kind: 'container' }, box: { kind: 'container', parent: 'root' }, 'box/glyph': glyph });
   ok('markGlyph: a drawing of boxes and one graphic names that graphic, the boxes it sits in, and each layer under the drawing',
@@ -7231,7 +4030,7 @@ if (mine()) { // the one graphic a placed drawing is made of, nested in its boxe
       { root: {}, a: { kind: 'graphic', parent: 'root' } },
       { root: {}, box: { kind: 'slot', parent: 'root' }, a: { kind: 'graphic', parent: 'box', background: 'C/a' } }].every((x) => markGlyph(x) === null));
 }
-if (mine()) { // (2026-12-20) a mode the markup says on a mark is its drawing's layer's (data-modes-in): moved there, where the reading holds it
+{ // (2026-12-20) a mode the markup says on a mark is its drawing's layer's (data-modes-in): moved there, where the reading holds it
   const r = { anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box' } },
     variants: [{ when: { a: true }, set: { 'mark.modes': { tone: 'danger' }, 'mark.modesIn': 'tone=box%2Fglyph' } }, { when: { b: true }, set: { 'mark.modes': { own: 'y' } } },
       { when: { c: true }, add: { lone: { kind: 'instance', parent: 'root', modes: { tone: 'warn' }, modesIn: 'tone=box%2Fglyph' } } }] };
@@ -7240,7 +4039,7 @@ if (mine()) { // (2026-12-20) a mode the markup says on a mark is its drawing's 
     && r.variants[0].set['mark/box/glyph.modes'].tone === 'danger' && JSON.stringify(r.variants[0].set['mark.modes']) === '{}' && !('mark.modesIn' in r.variants[0].set)
     && r.variants[1].set['mark.modes'].own === 'y' && r.variants[2].add.lone.modes.tone === 'warn' && !('modesIn' in r.variants[2].add.lone), JSON.stringify(r));
 }
-if (mine()) { // (2026-12-20, review) a variant never writes the base, a cleared modesIn says none, a set's modes replace the whole object
+{ // (2026-12-20, review) a variant never writes the base, a cleared modesIn says none, a set's modes replace the whole object
   const mk = (variants) => ({ anatomy: { root: { kind: 'container' }, mark: { kind: 'instance', parent: 'root', modes: { tone: 'warn', own: 'x' }, modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } }, variants });
   const a = mk([{ when: { a: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { tone: 'danger' }, modesIn: 'tone=box%2Fglyph' } } },
     { when: { e: true }, add: { mark: { kind: 'instance', parent: 'root', modes: { own: 'z' } } } }]);
@@ -7258,7 +4057,7 @@ if (mine()) { // (2026-12-20, review) a variant never writes the base, a cleared
     JSON.stringify(c.variants[0].set['mark.modes']) === '{}' && JSON.stringify(c.variants[0].set['mark/box/glyph.modes']) === '{"other":"o","tone":"danger"}'
     && JSON.stringify(c.variants[1].set['mark.modes']) === '{"own":"y"}' && JSON.stringify(c.variants[1].set['mark/box/glyph.modes']) === '{"other":"o"}', JSON.stringify(c));
 }
-if (mine()) { // (2026-12-20) the mark and its layers added by one variant, its mode set by a narrower one (an icon added by iconBefore, its mode set at iconBefore + isSelected): moved there too
+{ // (2026-12-20) the mark and its layers added by one variant, its mode set by a narrower one (an icon added by iconBefore, its mode set at iconBefore + isSelected): moved there too
   const r = { anatomy: { root: { kind: 'container' } }, variants: [
     { when: { i: true }, add: { mark: { kind: 'instance', parent: 'root', modesIn: 'tone=box%2Fglyph' }, 'mark/box': { kind: 'container', parent: 'mark' }, 'mark/box/glyph': { kind: 'graphic', parent: 'mark/box', modes: { other: 'o' } } } },
     { when: { i: true, s: true }, set: { 'mark.modes': { tone: 'sel' } } }, { when: { s: true }, set: { 'mark.modes': { tone: 'sel' } } }] };
@@ -7267,7 +4066,7 @@ if (mine()) { // (2026-12-20) the mark and its layers added by one variant, its 
     JSON.stringify(r.variants[1].set['mark/box/glyph.modes']) === '{"other":"o","tone":"sel"}' && JSON.stringify(r.variants[1].set['mark.modes']) === '{}'
     && r.variants[2].set['mark.modes'].tone === 'sel' && !('mark/box/glyph.modes' in r.variants[2].set), JSON.stringify(r));
 }
-if (mine()) { // (review, 2026-12-20) a mode set by a variant that partly overlaps the one adding the mark lands at both their props
+{ // (review, 2026-12-20) a mode set by a variant that partly overlaps the one adding the mark lands at both their props
   // on the added mark: a layer at both, moving it to the glyph; an emptied set a partly overlapping set's modes would
   // come back through is kept
   const r = { anatomy: { root: { kind: 'container' } }, variants: [
@@ -7283,7 +4082,7 @@ if (mine()) { // (review, 2026-12-20) a mode set by a variant that partly overla
   ok('…and an emptied set a partly overlapping variant\'s modes would come back through, once dropped, is kept; no layer is put in where none moves',
     JSON.stringify(q.variants[1].set['mark.modes']) === '{}' && q.variants[1].set['mark/box/glyph.modes'].tone === 'danger' && q.variants.length === 2, JSON.stringify(q.variants));
 }
-if (mine()) { // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
+{ // (2026-12-20) the mark a held drawing's instance in its own colour, so no colour put its layers under it (a button's
   // chevron added by iconAfter=true, its glyph's mode set at iconAfter + isSelected): its drawing's layers put there, the mode on its glyph
   const chev = { component: 'Chev', props: {}, anatomy: { root: { kind: 'container', width: 16 }, box: { kind: 'container', parent: 'root', width: 16 }, 'box/glyph': { kind: 'graphic', parent: 'box', background: 'C/icon', collections: { 'C/icon': 'Col' }, width: 16, paths: [{ data: 'M0' }] } }, variants: [] };
   const mains = (nm) => (nm === 'Chev' ? chev : null), atP = (m) => m.anatomy;
@@ -7313,94 +4112,5 @@ if (mine()) { // (2026-12-20) the mark a held drawing's instance in its own colo
   ok('…a mark the reading colours, in the base or a variant, keeps that colour alone: its glyph is laid down with no colour or collections of the main\'s',
     fa.anatomy['mark/glyph'] && fa.anatomy['mark/glyph'].modes.tone === 'glyph' && !('background' in fa.anatomy['mark/glyph']) && !('collections' in fa.anatomy['mark/glyph']) && fa.anatomy.mark.background === 'C/inverse'
     && fb.anatomy['mark/box/glyph'] && !('background' in fb.anatomy['mark/box/glyph']) && !('collections' in fb.anatomy['mark/box/glyph']) && fb.variants[0].set['mark/box/glyph.modes'].tone === 'sel', JSON.stringify([fa, fb]));
-}
-// how a page of a project's own cuts what a box holds, and stacks it: the computed style is Chrome's, never one written here
-if (mine()) { const fs = await import('node:fs'), { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { walkPage } = await import('./from-code-page.mjs');
-  if (!fs.existsSync(findChrome())) ok('Chrome is here to walk a page of block boxes and clipped ones (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      const walked = async (css, held) => { await navigate(tab, 'http://round-trip.test/', { html: `<!doctype html><style>body { margin: 0 } p { margin: 0 } .box { width: 200px; ${css} }</style><div id="stage"><div class="box">${held}</div></div>` });
-        const raw = await walkPage(walkOf(call, tab, '.box'));
-        return (raw || []).find((e) => e.parent == null) || {}; };
-      const cuts = async (css) => { const r = await walked(`display: flex; ${css}`, '<i>A</i><i>B</i>'); return [r.overflow ?? null, (r.unsaid || []).filter((w) => /overflow/.test(w)).map((w) => /`([^`]+)`/.exec(w)[1])]; };
-      // css-overflow-3 §3.1: clip cuts at the overflow clip edge, the padding box while overflow-clip-margin (§3.2) is 0; beside
-      // visible it cuts one axis, which Figma's one clipsContent cannot say; beside hidden both are cut (the spec computes that
-      // clip to hidden, Chrome 159 leaves it clip)
-      const cut = []; for (const css of ['overflow: hidden', 'overflow: clip', 'overflow-x: clip', 'overflow-y: clip', 'overflow: clip hidden', 'overflow: visible', 'overflow: clip; overflow-clip-margin: 4px']) cut.push(await cuts(css));
-      ok('a box that clips on both axes is read as one hidden is; on one axis, or past its edge, what is not held is said', JSON.stringify(cut) === JSON.stringify([['hidden', []], ['hidden', []], [null, ['overflow-x: clip']], [null, ['overflow-y: clip']], ['hidden', []], [null, []], ['hidden', ['overflow-clip-margin: 4px']]]), JSON.stringify(cut));
-      // CSS 2 §9.4.1: a block container's block-level boxes stand one under the other; how far apart is their margins, collapsed
-      // (§8.3.1), so it is measured between the boxes drawn
-      const stacks = async (held, css = '') => { const r = await walked(css, held); return [r.layout ? [r.layout.direction, r.layout.gap, r.layout.padding ? r.layout.padding.top : 0] : null, (r.unsaid || []).filter((w) => /^`display/.test(w)).map((w) => w.replace(/^`display: block`: |; how it lays out what it holds is not read$/g, ''))]; };
-      const p = (style, w = 'A') => `<p style="${style}">${w}</p>`;
-      const read = []; for (const [held, css] of [[p('') + p('margin-top: 8px')], [p('margin-bottom: 12px') + p('margin: 8px 0') + p('margin-top: 12px')], [p('') + p(''), 'padding: 4px'], [p('') + '<i style="position: absolute">x</i>' + p('margin-top: 8px')]]) read.push(await stacks(held, css));
-      ok('block boxes one under the other, as far apart each, are a column of the distance drawn, margins collapsed and a part out of the flow left out', JSON.stringify(read) === JSON.stringify([[['column', 8, 0], []], [['column', 12, 0], []], [['column', 0, 4], []], [['column', 8, 0], []]]), JSON.stringify(read));
-      const said = []; for (const [held, css] of [['<b>One</b> <i>Two</i>'], [p('') + p('margin-top: 8px') + p('margin-top: 9px')], [p('') + 'loose' + p('')], ['<p style="float: left">A</p>' + p('')], [p('') + p('margin-left: 10px')], [p('') + p('position: relative; top: 4px')], [p('') + p('visibility: hidden') + p('')], [p('')], [p('margin-top: 6px') + p(''), 'padding: 4px'], [p('') + p(''), 'columns: 2']]) said.push(await stacks(held, css));
-      ok('…and any other block box says why its layout is not read, none taken for it', said.every(([l, w]) => l === null && w.length === 1) && JSON.stringify(said.map(([, w]) => w[0])) === JSON.stringify(['it lays out inline content', 'its parts stand 8px, 9px apart', 'it lays out inline content', 'a part floats', 'a part stands off its start edge', 'a part is moved from its place', 'a part not drawn takes room', 'one part, so no distance between two', 'its first part stands 6px from its top', 'it lays out in columns']), JSON.stringify(said));
-      const moved = []; for (const css of ['rotate: x 60deg', 'scale: 0.5', "offset-path: path('M0 0 L 10 10')", 'rotate: 90deg', 'scale: -1 1']) moved.push(await stacks(p('') + p(`margin-top: 30px; ${css}`)));
-      ok('…nor where a part is turned out of the plane, sized or moved by a property of its own; one turned in the plane or mirrored is measured as laid out', JSON.stringify(moved) === JSON.stringify([...Array(3).fill([null, ['a part is moved from its place']]), ...Array(2).fill([['column', 30, 0], []])]), JSON.stringify(moved));
-      ok('…a flex box and a box of words alone say nothing of it', JSON.stringify([await stacks(p('') + p(''), 'display: flex'), await stacks('Words')].map(([, w]) => w)) === '[[],[]]');
-      tab.close();
-    } finally { await browser.close(); }
-  }
-}
-// the declaration a value came from, at a field no design can be held against (report 1c0af3e0): asked of the page's cascade
-if (mine()) { const { findChrome, launch, newPage, attach, navigate, call } = await import('../shared/cdp.mjs'), { fieldsStated, statedOut } = await import('./from-code-boxes.mjs'), { statedSo } = await import('./eval-compare.mjs'), { authoredValue, authoredRule } = await import('../parity/external.mjs');
-  if (!(await import('node:fs')).existsSync(findChrome())) ok('Chrome is here to ask a page what its rules write (none found: install Chrome, the toolkit\'s one browser)', false);
-  else {
-    const browser = await launch({});
-    try {
-      const tab = await attach(await newPage(browser.endpoint));
-      await navigate(tab, `data:text/html,${encodeURIComponent('<!doctype html><style>.box{--c:pointer;display:flex;cursor:var(--c)}.a{flex:0 3 auto}.b{flex-shrink:2}</style><div class="box"><i class="a"></i><i class="b"></i><i class="c"></i></div><p class="bare">x</p>')}`);
-      // (what a part is read as: each true at its element, and one read wrong beside it)
-      const parts = { box: { cursor: 'pointer', gap: 4 }, a: { flexShrink: 3, cursor: 'pointer' }, b: { flexShrink: 2 }, c: { flexShrink: 1 }, bare: { cursor: 'auto' } };
-      const read = async (anatomy) => { const out = new Map(); await fieldsStated(anatomy, out, { tab, call, styles: new Map(), at: (id) => `.${id}`, authoredValue, authoredRule }); return statedOut(out); };
-      const got = await read(parts), fields = Object.entries(parts).flatMap(([id, e]) => Object.entries(e).filter(([k]) => k !== 'gap').map(([k, v]) => [`${id}.${k}`, v]));
-      ok('each value read at a field Figma has none for keeps the rule it came from: a longhand, a shorthand, a variable, one inherited, CSS\'s initial where no rule writes it',
-        fields.every(([at, v]) => statedSo(got, at, v)) && got['a.flexShrink'][0].from === 'css' && got['b.flexShrink'][0].selector === '.b' && got['c.flexShrink'][0].from === 'initial' && got['bare.cursor'][0].from === 'initial' && !('box.gap' in got), JSON.stringify(got));
-      const wrong = { box: { cursor: 'wait' }, a: { flexShrink: 7 }, c: { flexShrink: 7 }, bare: { cursor: 'wait' }, gone: { cursor: 'wait' } }, no = await read(wrong);
-      ok('…and one the page does not say, read wrong or of no element there, is stated by none', Object.entries(wrong).flatMap(([id, e]) => Object.entries(e).map(([k, v]) => [`${id}.${k}`, v])).every(([at, v]) => !statedSo(no, at, v)), JSON.stringify(no));
-    } finally { await browser.close(); }
-  }
-}
-// 2026-12-24 (S3, tables): a placed component that is no cell itself stands in a cell its row's markup writes round it
-// (to-code cellOf, `[data-part-cell]`), a table's <td> or a list's <li>, and the reader took that cell for a layer the design
-// never had. It is read as the layer it wraps: its place, its order and its size on the cell its row lays out.
-if (mine()) { const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { spawnSync } = await import('node:child_process');
-  const { findChrome } = await import('../shared/cdp.mjs');
-  const put = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof x === 'string' ? x : JSON.stringify(x)); };
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cells-')), repo = path.join(home, 'p'), comps = path.join(repo, 'figma-design-system', 'snapshot', 'components');
-  try {
-    put(path.join(repo, 'snapshot.config.json'), { toolkit: path.resolve(import.meta.dirname, '..', '..'), project: 'p', paths: { tokens: 'figma-design-system/snapshot/tokens.json', components: 'figma-design-system/snapshot/components', styles: 'styles', graphics: false } });
-    put(path.join(repo, 'styles', '_tokens.scss'), ':root { --size-cap: 320px; --size-pin: 24px; --size-arm: 44px; }\n');
-    put(path.join(repo, 'figma-design-system', 'snapshot', 'tokens.json'), { collections: { Size: { modes: ['V'], defaultMode: 'V', values: { V: { 'size/cap': 320, 'size/pin': 24, 'size/arm': 44 } }, types: { 'size/cap': 'FLOAT', 'size/pin': 'FLOAT', 'size/arm': 'FLOAT' } } } });
-    put(path.join(repo, 'figma-design-system', 'design-system-context.md'), `# p\n\n\`\`\`json audit-settings\n${JSON.stringify({ language: 'en-US', libraries: { K: { name: 'P', components: { elements: { Rates: 'table', Steps: 'ul', Undo: 'button', Prices: 'table', Stock: 'table', Head: 'th', Sum: 'td' } }, code: { parity: { tiers: ['Light'] } } } } })}\n\`\`\`\n\n## Component kinds\n\n| Set | Kind | Part | Layers |\n|---|---|---|---|\n| Rates | table | table | body → body row group; row → row; name → cell; undo → cell; mark → cell |\n| Steps | list | list | one → item; two → item |\n| Undo | button | | |\n| Prices | table | table | heads → row; sums → row; total → cell |\n| Stock | table | table | plain → row; oak → cell; undo → cell; long → row; ash → cell; mark → cell |\n| Head | table | column header | |\n| Sum | table | cell | |\n\n\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: [{ key: 'K', roles: ['tokens', 'components'] }] } })}\n\`\`\`\n`);
-    const inst = (parent, order, component, more = {}) => within(parent, order, { kind: 'instance', component, ...more });
-    const drawings = {
-      Undo: { anatomy: { root: { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 60, height: 20, background: '#00ff00' } } },
-      Mark: { anatomy: { root: { kind: 'container', width: 30, height: 20, background: '#0000ff' } } },
-      Rates: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 300, height: 'hug' }, body: within('root', 0, { kind: 'container', layout: { direction: 'column', gap: 0 }, width: 'fill', height: 'hug' }), row: within('body', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }),
-        name: within('row', 0, { kind: 'container', width: 100, height: 20, background: '#ff0000' }), undo: inst('row', 1, 'Undo', { width: 'fill' }), mark: inst('row', 2, 'Mark') } },
-      Head: { anatomy: { root: { kind: 'container', width: 60, height: 20, background: '#eeeeee' } } }, Sum: { anatomy: { root: { kind: 'container', width: 40, height: 20, background: '#dddddd' } } },
-      Prices: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, heads: within('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), plan: inst('heads', 0, 'Head', { width: 'fill' }), cost: inst('heads', 1, 'Head'),
-        sums: within('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8 }, width: 'fill', height: 'hug' }), sum: inst('sums', 0, 'Sum', { width: 'fill' }), total: inst('sums', 1, 'Sum') } },
-      // (its first column as wide as its widest cell, which its rows take from the table's grid: to-code columnsOf)
-      Stock: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 6 }, width: 300, height: 'hug' }, plain: within('root', 0, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), oak: within('plain', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), dot: inst('oak', 0, 'Mark'), undo: inst('plain', 1, 'Undo', { width: 'fill' }),
-        long: within('root', 1, { kind: 'container', layout: { direction: 'row', gap: 8, crossAlign: 'start' }, width: 'fill', height: 'hug' }), ash: within('long', 0, { kind: 'container', layout: { direction: 'row', gap: 0 }, width: 'hug', height: 'hug' }), act: inst('ash', 0, 'Undo'), mark: inst('long', 1, 'Mark', { width: 'fill' }) } },
-      Steps: { anatomy: { root: { kind: 'container', layout: { direction: 'column', gap: 4 }, width: 200, height: 'hug' }, one: inst('root', 0, 'Undo', { width: 'fill', maxWidth: 'size/cap' }), two: inst('root', 1, 'Mark'), three: inst('root', 2, 'Pin'), four: inst('root', 3, 'Pin', { width: 'size/arm', rotation: 90 }) } },
-      Pin: { anatomy: { root: { kind: 'container', width: 'size/pin', height: 20, background: '#00ffff' } } },
-    };
-    for (const [name, d] of Object.entries(drawings)) { const f = name.toLowerCase(), r = d.anatomy.root;
-      const under = (up) => Object.entries(d.anatomy).filter(([, e]) => e.parent === up).map(([id, e]) => ({ name: id[0].toUpperCase() + id.slice(1), type: e.component ? 'INSTANCE' : 'FRAME', w: 30, h: 20, ...(e.component ? { component: e.component } : { children: under(id) }) }));
-      put(path.join(comps, f, 'contract.json'), { contract: 1, component: name, props: {}, variants: [], ...d });
-      put(path.join(comps, f, 'figma.json'), { name, id: `1:${name.length}${name.charCodeAt(0)}`, page: 'P', description: '', props: {}, key: `k-${f}`, default: { name, type: 'COMPONENT', w: r.width, h: 20, sizing: 'FIXED/HUG', children: under('root') }, variants: [] }); }
-    if (!fs.existsSync(findChrome())) ok('Chrome is here to read cells in (none found: install Chrome, the toolkit\'s one browser)', false);
-    else for (const [f, name, expect] of [['rates', 'a table\'s cell', { ids: 'root,body,body/row,body/row/name,body/row/undo,body/row/mark', at: { 'body/row/undo': ['body/row', 'fill', 20], 'body/row/mark': ['body/row', 30, 20] } }], ['steps', 'a list\'s item', { ids: 'root,one,two,three,four', at: { one: ['root', 'fill', 20], two: ['root', 30, 20], three: ['root', 'size/pin', 20], four: ['root', 'size/arm', 20] }, max: 'size/cap' }], ['prices', 'a table\'s cell in a row straight in its table', { ids: 'root,heads,plan,cost,sums,sum,total', gap: 6, at: { plan: ['heads', 'fill', 20], cost: ['heads', 60, 20], sum: ['sums', 'fill', 20], total: ['sums', 40, 20] } }], ['stock', 'a table\'s cell in a row that takes its columns from the table\'s grid', { ids: 'root,plain,plain/oak,plain/oak/dot,undo,long,long/ash,long/ash/undo,mark', like: true, at: { undo: ['plain', 'fill', 20], mark: ['long', 'fill', 20] } }]]) {
-      const r = spawnSync(process.execPath, [new URL('./from-code.mjs', import.meta.url).pathname, '--project', 'p', f, '--self'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_PROJECTS_ROOT: home, TOOLKIT_READ_CACHE: 'off' } });
-      const out = path.join(repo, 'figma-design-system', 'round-trip', 'self', 'from-code', `${f}.json`), a = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).contract.anatomy : {};
-      ok(`${name} written round a placed component is read as the component it wraps, its place and size on the cell: no layer the design never had`, r.status === 0 && Object.keys(a).join() === expect.ids && (!expect.max || a.one.maxWidth === expect.max) && (!expect.like || (a.root.layout.gap === 6 && a.root.layout.direction === 'column' && ['plain', 'long'].every((k) => a[k].layout.direction === 'row' && a[k].layout.gap === 8 && a[k].width === 'fill') && ['plain/oak', 'long/ash'].every((k) => a[k].width === 'hug' && a[k].height === 'hug') && !Object.values(a).some((e) => e.columns || e.cell))) && (!expect.gap || (a.root.layout.gap === expect.gap && a.sums.parent === 'root' && a.sums.order === 1)) && Object.entries(expect.at).every(([id, [parent, width, height]]) => a[id].kind === 'instance' && a[id].parent === parent && a[id].width === width && a[id].height === height), JSON.stringify([r.status, a, r.stderr.slice(-600)]));
-    }
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 }
 passed();

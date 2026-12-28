@@ -26,6 +26,9 @@ assert.deepEqual(uses('x.mjs', "const d = path.join(os.homedir(), 'Downloads');\
 assert.deepEqual(uses('x.mjs', "const F = process.env.TOOLKIT_X || path.join(os.homedir(), '.toolkit', 'x');\nfs.mkdirSync(F);"), ['home:toolkit unless TOOLKIT_X'], 'a home folder a variable moves is needed unless the start sets it'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "const h = homedir();\nfs.writeFileSync(h, '');"), ['home:? unless HOME'], 'a home path the grep cannot read is home:?'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "import { hold } from '../shared/lock.mjs';\nawait hold('x');"), ['lockdir unless TOOLKIT_LOCK_DIR'], 'the measuring lock is the lock folder'); // not-shared: a fixture
+// a library's lock folder is seen where its import takes it, never where only a function of it would (2026-12-30: own-lock.mjs, which the six from-code suites import, took it unseen)
+assert.deepEqual(uses('f.mjs', "import { lockDir } from '../shared/lock.mjs';\nassert.ok(lockDir());", { whole: false }), ['lockdir unless TOOLKIT_LOCK_DIR'], 'a library whose import takes the lock folder needs it'); // not-shared: a fixture
+assert.deepEqual(uses('f.mjs', "import { lockDir } from '../shared/lock.mjs';\nexport function at() { return lockDir(); }\nexport const of = () => lockDir();", { whole: false }), [], 'a library that only defines what takes it does not'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "import { hold } from './lock.mjs';\nhold(LOCK);"), [], "another folder's lock.mjs is not the measuring lock"); // not-shared: a fixture
 assert.deepEqual(uses('t.mjs', "const page = `<b>${x}</b>`;", { entry: true }), [], 'markup in a string is not a shell redirect'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "const h = path.relative(os.homedir(), out);\nconsole.log(h);\nfs.writeFileSync(out, '');"), [], 'a home path only printed is not home'); // not-shared: a fixture

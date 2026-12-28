@@ -76,7 +76,7 @@ jobs:
 
   whole:
     needs: part
-    if: always() # a part that failed leaves this red, never skipped: a skipped job reads as passed
+    if: ${{ !cancelled() }} # a part that failed leaves this red, never skipped: a skipped job reads as passed; a run cancelled by a newer one, none
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -100,7 +100,7 @@ jobs:
           test "${{ needs.part.result }}" = success
           bin/check --list --no-fix --part=0/1 | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"
       - name: the run's turn, from its start to here
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

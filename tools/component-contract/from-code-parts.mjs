@@ -75,7 +75,7 @@ export function sheetsOf(css, drawn) {
 /* Whose sheet a rule stands in, by its place in the one the page serves (`css`): the folder of the component whose own
    text (`sheets`, by folder) holds the line and column its selector starts at, or null where none does, or where the
    text there is not that selector (another sheet's rule). The page's own text, no component's (its reset, its tokens), is
-   given as the folder ''. Tested by test-from-code.mjs. */
+   given as the folder ''. Tested by test-from-code-rules.mjs. */
 export function sheetOwner(css, sheets) {
   const starts = [0]; for (let i = css.indexOf('\n'); i >= 0; i = css.indexOf('\n', i + 1)) starts.push(i + 1);
   const spans = Object.entries(sheets).map(([f, t]) => { const i = t ? css.indexOf(t) : -1; return [f, i, i + (t || '').length]; }).filter(([, i]) => i >= 0);
@@ -108,7 +108,7 @@ export function nestedRule(parts, elSel, instSel, outer, hook, reaches) {
    holds it (`holders`, their folders) is the holder's, the browser's and the page's own text no component's, any other
    untold. Only a component placed in itself, whose sheet is both, is asked what the selector proves (`outer`, the
    selectors of the instances of it that hold this one: nestedRule). Where the sheets are not known, a project's own page,
-   the selector's reach says (writtenByHolder). Tested by test-from-code.mjs. */
+   the selector's reach says (writtenByHolder). Tested by test-from-code-rules.mjs. */
 export async function holderOf(tab, call, rule, at, inst, { slug: own = null, owner = null, hook = null, holders = [], outer = [] } = {}) {
   if (!rule) return false;
   const last = (hook && (selectorParts(hook)[0] || { compounds: [] }).compounds.at(-1)) || null, parts = selectorParts(rule.selector);
@@ -560,7 +560,7 @@ export function shareOf(written, room, { positioned = false, border = false, box
 /* A turned part's far edges as derive writes them (derive.cjs place: the parent's size less its point less its own width
    or height), from those of the box Figma measures, its wrapper's (to-code.mjs turnedBox): on the parent's axes its
    width is its own height, so each far edge moves back by the difference. Where either own size is no number, the
-   far edges are not known so and are left out, never kept as the wrapper's. Tested by test-from-code.mjs. */
+   far edges are not known so and are left out, never kept as the wrapper's. Tested by test-from-code-turned.mjs. */
 export function turnedBack(at, width, height) {
   const out = { ...at }, d = width - height, known = typeof width === 'number' && typeof height === 'number';
   for (const [k, s] of [['end', -1], ['bottom', 1]]) if (k in out) { if (known && typeof out[k] === 'number') out[k] = +(out[k] + s * d).toFixed(6); else delete out[k]; }
@@ -605,7 +605,7 @@ export function paddingSaid(read, authored) {
 
 /* paddingSaid of an element's sides as the page writes them: `sideOf(longhand)` the side's written value (external.mjs
    authoredSide, which reads a side a shorthand writes with a var(), `padding: var(--x) 0 0 0`, whose longhands Chrome
-   lists empty). Tested by test-from-code.mjs, in Chrome. */
+   lists empty). Tested by test-from-code-text.mjs, in Chrome. */
 export async function paddingWritten(read, rtl, sideOf) {
   if (read) return null;
   const sides = {};
@@ -615,7 +615,7 @@ export async function paddingWritten(read, rtl, sideOf) {
 
 /* The token a square box's corners are written with: `tokOf(longhand)` asks each corner (border-top-left-radius and the
    rest) for the token its var names; the one token all four name, else null (one written raw, or two tokens, is no one
-   token for the box). Tested by test-from-code.mjs. */
+   token for the box). Tested by test-from-code-text.mjs. */
 export async function squareCorner(tokOf) {
   const ts = [];
   for (const c of ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius']) ts.push(await tokOf(c));
@@ -625,7 +625,7 @@ export async function squareCorner(tokOf) {
 /* An opacity as read (`n`, 0 to 1) named by the token the code wrote it with: `tokOf(pct, at)` asks the box at `at` for
    the token holding that percentage (a Figma opacity token holds 50 for 0.5), each of `ats` in turn (an instance's own
    box, then the box in its parent's flow, as placedBoxOf compounds them); the first token a box names, else `n` as read.
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-text.mjs. */
 export async function opacityRead(n, tokOf, ats) {
   const pct = +(n * 100).toFixed(3);
   for (const at of [...new Set(ats)]) { const t = await tokOf(pct, at); if (typeof t === 'string') return t; }
@@ -634,7 +634,7 @@ export async function opacityRead(n, tokOf, ats) {
 
 /* A box's padding as the reading settles it, on `layout` in place: a 0 padding the code writes said as four sides of 0
    (paddingWritten, each side as written, `sideOf(longhand)`), then each side's token (`tokOf(value, longhand)`, the
-   reader's tok). Tested by test-from-code.mjs, in Chrome, with the reader's own authoredSide. */
+   reader's tok). Tested by test-from-code-text.mjs, in Chrome, with the reader's own authoredSide. */
 export async function paddingRead(layout, rtl, sideOf, tokOf) {
   if (!layout.padding) { const said = await paddingWritten(layout.padding, rtl, sideOf); if (said) layout.padding = said; }
   if (layout.padding) for (const k of Object.keys(layout.padding)) layout.padding[k] = await tokOf(layout.padding[k], paddingCss(rtl)[k]);
@@ -649,7 +649,7 @@ export const boxPadding = (e) => (e && ((e.layout && e.layout.padding) || e.padd
 /* The padding of a box no layout lays out (css.mjs: a frame with no auto layout, derive's element-level `padding`), from
    the four sides as read (`read`, paddingOf's): each side that is not 0 or that the code writes (`sideOf(longhand)`,
    authoredSide), by its token (`tokOf(value, longhand)`), as the design says only the sides it binds; none, null. Tested by
-   test-from-code.mjs, in Chrome. */
+   test-from-code-text.mjs, in Chrome. */
 export async function ownPaddingRead(read, rtl, sideOf, tokOf) {
   const out = {};
   for (const [k, p] of Object.entries(paddingCss(rtl))) {
@@ -943,7 +943,7 @@ export function insetPadding(padding, direction, margins, first = direction === 
 }
 /* A box's padding as the contract's sides, from its computed style: start and end by its direction (right to left, the
    start is the right edge), as the design's start is the reading edge; `px` reads a length. Self-contained: run in the
-   page (from-code's walk). With paddingCss, the property each side's token is read from. Tested by test-from-code.mjs. */
+   page (from-code's walk). With paddingCss, the property each side's token is read from. Tested by test-from-code-props.mjs, test-from-code-rules.mjs and test-from-code-text.mjs. */
 export function paddingOf(s, px) {
   const rtl = s.direction === 'rtl';
   return { top: px(s.paddingTop), end: px(rtl ? s.paddingLeft : s.paddingRight), bottom: px(s.paddingBottom), start: px(rtl ? s.paddingRight : s.paddingLeft) };

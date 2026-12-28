@@ -17,7 +17,7 @@
    A clear outline (transparent, alpha 0) is none: to-code writes one beside a box-shadow ring so forced colours paint
    the stroke, and in any other mode it paints nothing.
    Runs in the page: passed as source, it uses nothing from here. One rule for both readers of a rendered page,
-   component-contract/from-code.mjs and parity/probe.mjs. Tested by test-from-code.mjs and parity/test-probe.mjs. */
+   component-contract/from-code.mjs and parity/probe.mjs. Tested by test-from-code-rules.mjs, test-from-code-walk.mjs and parity/test-probe.mjs. */
 export function outlineDrawn(s, n) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   if (s.outlineStyle === 'none') return null;

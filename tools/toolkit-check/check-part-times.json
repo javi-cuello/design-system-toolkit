@@ -1,5 +1,5 @@
 {
- "why": "Seconds each step of ten or more took on GitHub's machine: the middle of the last four runs of 2026-12-25, each with that machine's own speed taken out. A line with --part is worked out from its whole step's time, never measured; s_principles --part=3/4 holds the 90 s of the double reading made before it. `short`: what a step not named here counts.",
+ "why": "Seconds each step of ten or more took on GitHub's machine: the middle of the last four runs of 2026-12-25, each with that machine's own speed taken out. The six test-from-code-* suite lines are this machine's own runs of 2026-12-28, made when they were split out of test-from-code.mjs, not GitHub's. test-ships.mjs's three --part lines were measured on 2026-12-28; any other line with --part is worked out from its whole step's time, never measured; s_principles --part=3/4 holds the 90 s of the double reading made before it. `short`: what a step not named here counts.",
  "short": 2,
  "steps": {
   "s_principles --part=3/4": 120,
@@ -35,10 +35,12 @@
   "s_suite tools/shared/test-land.mjs --part=1/3": 50,
   "s_loose_ends_all": 46,
   "s_suite tools/claude-hooks/test-gates.mjs": 44,
-  "s_suite tools/component-contract/test-from-code.mjs --part=0/4": 54,
-  "s_suite tools/component-contract/test-from-code.mjs --part=1/4": 35,
-  "s_suite tools/component-contract/test-from-code.mjs --part=2/4": 162,
-  "s_suite tools/component-contract/test-from-code.mjs --part=3/4": 55,
+  "s_suite tools/component-contract/test-from-code-walk.mjs": 19,
+  "s_suite tools/component-contract/test-from-code-rules.mjs": 25,
+  "s_suite tools/component-contract/test-from-code-turned.mjs": 28,
+  "s_suite tools/component-contract/test-from-code-placed.mjs": 55,
+  "s_suite tools/component-contract/test-from-code-emptied.mjs": 77,
+  "s_suite tools/component-contract/test-from-code-text.mjs": 61,
   "s_suite tools/component-contract/test-from-code-run.mjs": 43,
   "s_suite tools/shared/test-lock.mjs": 43,
   "s_suite tools/claude-hooks/test-hooks.mjs": 41,

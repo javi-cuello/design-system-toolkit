@@ -5,21 +5,21 @@
       "id": "outline-offset-snaps-as-border-width",
       "fact": "Chrome computes outline-offset rounded as a border width: an offset under 1px in size goes up to 1px and a larger one down to whole px, its sign kept (a written -0.5px computes -1px). A reader comparing a written offset with the computed one snaps the written one first.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says\" (in Chrome); the rule is CSSWG issue #12906, resolved 2026-02 (https://github.com/w3c/csswg-drafts/issues/12906)",
+      "source": "tools/component-contract/test-from-code-emptied.mjs \"a 1px stroke across the edge computes a snapped offset, and its written one resolves to the half pixel it says\" (in Chrome); the rule is CSSWG issue #12906, resolved 2026-02 (https://github.com/w3c/csswg-drafts/issues/12906)",
       "on": "2026-11-26"
     },
     {
       "id": "number-serialised-six-significant-digits",
       "fact": "Chrome serialises an authored number to six significant digits, in exponent form below 1e-4: 0.9166666875rem comes back 0.916667rem and 0.0000625rem comes back 6.25e-05rem, where CSSOM asks for at most six decimals and no exponent (https://drafts.csswg.org/cssom/#serializing-css-values). A reader takes a length in exponent form as that length, and compares a read number with the design's within that precision.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"the self leg reads a frame 0.001 wide, its length serialised in scientific notation (6.25e-05rem)\" (in Chrome); first probed 2026-12-11",
+      "source": "tools/component-contract/test-from-code-turned.mjs \"the self leg reads a frame 0.001 wide, its length serialised in scientific notation (6.25e-05rem)\" (in Chrome); first probed 2026-12-11",
       "on": "2026-12-12"
     },
     {
       "id": "outline-zero-radius-stays-square",
       "fact": "An outline's corners follow the element's border-radius and grow by the offset and the width, but a zero radius does not grow: a box of border-radius 0 with a 6px outline at offset 6 draws square outer corners (so does a 12px spread shadow), while a radius of 1px grows to a rounded corner. Chrome 159.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance\" (in Chrome); knowledge/code/figma-handoff.md, Corners",
+      "source": "tools/component-contract/test-from-code-walk.mjs \"in Chrome, a ring the sheet draws on a box at its own edge, or rounder than its clearance, reads back at its clearance\" (in Chrome); knowledge/code/figma-handoff.md, Corners",
       "on": "2026-12-17"
     },
     {
@@ -42,14 +42,14 @@
       "id": "background-clip-text-unprefixed",
       "fact": "Chrome takes background-clip: text unprefixed (Chrome 120 on) and computes it as written: the background, its colour and every image layer, is painted only under the glyphs, and a text of color: transparent shows that background alone. getComputedStyle hands back the layers as background-color and background-image, as on a box.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list\" (in Chrome); https://developer.mozilla.org/en-US/docs/Web/CSS/background-clip (text, Baseline 2024)",
+      "source": "tools/component-contract/test-from-code-turned.mjs \"the self leg reads a text whose fills stack, written as background layers clipped to its glyphs, back as the fill list\" (in Chrome); https://developer.mozilla.org/en-US/docs/Web/CSS/background-clip (text, Baseline 2024)",
       "on": "2026-12-19"
     },
     {
       "id": "conic-stop-unit-kept",
       "fact": "Chrome hands a conic-gradient back from getComputedStyle with each colour stop in the unit it was written in: a stop at 0deg or 360deg stays in degrees, one at 0% or 100% in percent, though both place it at the same angle (CSS Images 4 conic colour stops take an <angle-percentage>). A default centre, at 50% 50%, is dropped from the serialisation.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"…and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds\" (in Chrome); https://drafts.csswg.org/css-images-4/#conic-gradients",
+      "source": "tools/component-contract/test-from-code-emptied.mjs \"…and the stops a paint has at 0 and 1 in one colour read back whole in Chrome, never taken for the seam the writer adds\" (in Chrome); https://drafts.csswg.org/css-images-4/#conic-gradients",
       "on": "2026-12-20"
     },
     {
@@ -63,7 +63,7 @@
       "id": "display-contents-passes-inheritance",
       "fact": "An element drawn display: contents generates no box, so a box value set on it (order, flex, a size, position, margin) lays nothing out; its children still inherit from it, so a value its child takes as inherit is the one set on it.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2\" and \"a control inside a contents host that takes its size by inherit reads the size its holder sets on the host: 24\" (in Chrome); CSS Display 3, display: contents (https://drafts.csswg.org/css-display-3/#valdef-display-contents): the element generates no box but stays in the element tree for inheritance; CSS Cascade 4, inheritance (https://drafts.csswg.org/css-cascade-4/#inheriting)",
+      "source": "tools/component-contract/test-from-code-emptied.mjs \"a placed instance drawn as a contents host with two children is ranked by the least order its children are laid out at: before a sibling at 2\" and \"a control inside a contents host that takes its size by inherit reads the size its holder sets on the host: 24\" (in Chrome); CSS Display 3, display: contents (https://drafts.csswg.org/css-display-3/#valdef-display-contents): the element generates no box but stays in the element tree for inheritance; CSS Cascade 4, inheritance (https://drafts.csswg.org/css-cascade-4/#inheriting)",
       "on": "2026-12-20"
     },
     {
@@ -84,28 +84,28 @@
       "id": "percent-height-resolves",
       "fact": "A height in per cent, alone or in a calc(), resolves only against a parent whose height is definite. Under a parent its content sizes, a block or a flex row alike, the box is its own content's height, and in a row of align-items: stretch it does not stretch, where a stated auto does: 50%, calc(50% - 4px) and 100% each draw 10px of content at 10 in a row 60 high. A grid cell gives it the row's height, under align-items: start too (30, 26 and 60 of 60). A parent itself sized in per cent passes a height on only where the box holding it has one; a parent with no height of its own that a flex row stretches has one, whether the row's height is stated or its content's, in a wrapping row and a grid cell too; under a margin-block of auto or an align-self of start it has none. So has one grown in a column of stated height or of its content's, one pinned top and bottom, and one sized by a ratio or by a share that itself resolves; one given only a least height, or pinned at the top alone, has none. Where it resolves, a height of calc(0% + 1px) and one of calc(0% + 2px) draw 1px apart; where it does not, both draw the content's height. In a hugging row, height: 100% with a max-height is the content's height, where align-self: stretch is the row's or the cap's, standing at the row's start when the cap holds it short, whatever align-items says.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each\" and \"…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell\" (in Chrome) and \"in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so\" (in Chrome), \"in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was\" (in Chrome) and \"in Chrome, a part that fills its row's height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said\" (in Chrome); CSS Flexbox 1 §9.4 (https://www.w3.org/TR/css-flexbox-1/#algo-stretch), CSS 2 §10.5 (https://www.w3.org/TR/CSS22/visudet.html#the-height-property), CSS Sizing 3 §5.2.1",
+      "source": "tools/component-contract/test-from-code-walk.mjs \"in Chrome, a height in per cent of a parent its content sizes leaves the box at its own content, in a row that stretches as in any other, and in a grid cell it is a share of the row; sizeFromCss says each\" and \"…and of a parent itself sized in per cent it is a share, or its own content, by what holds that parent, which sizeFromCss says it cannot tell\" (in Chrome) and \"in Chrome, a height in per cent of a parent that a row or a grid stretches is that share, and its own content where the parent is not stretched; it reads so\" (in Chrome), \"in Chrome, a height in per cent of a parent grown in a column of stated height, pinned top and bottom, sized by a share that resolves or by a ratio is that share, and its own content under one pinned at the top alone, given only a least height or sized by its content; it reads so, and the page is left as it was\" (in Chrome) and \"in Chrome, a part that fills its row's height up to a cap is as tall as the row or the cap, in a row that hugs as in one of stated height, and reads back a fill; where a hugging row centres it or ends it the cap holds it at the start, said\" (in Chrome); CSS Flexbox 1 §9.4 (https://www.w3.org/TR/css-flexbox-1/#algo-stretch), CSS 2 §10.5 (https://www.w3.org/TR/CSS22/visudet.html#the-height-property), CSS Sizing 3 §5.2.1",
       "on": "2026-12-23"
     },
     {
       "id": "unsupported-declaration-not-kept",
       "fact": "Chrome's CSSOM keeps no declaration of a property the browser lacks, so neither its value nor its !important can be read from the rule: of `@supports (hanging-punctuation: first) { .t { hanging-punctuation: first !important; } }` only the condition's text and the selector remain. The same text parsed with the property under a custom one's name keeps both.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie\" and \"…a linked sheet's and an imported one's read from its text; one the page has changed since is said, never guessed\" (in Chrome); the rule is CSS Syntax 3, https://www.w3.org/TR/css-syntax-3/#error-handling",
+      "source": "tools/component-contract/test-from-code-text.mjs \"…and of several rules that select the text the one the cascade picks is read: the heavier selector, then !important over it, the later where they tie\" and \"…a linked sheet's and an imported one's read from its text; one the page has changed since is said, never guessed\" (in Chrome); the rule is CSS Syntax 3, https://www.w3.org/TR/css-syntax-3/#error-handling",
       "on": "2026-12-23"
     },
     {
       "id": "native-control-overflow-clip-forced",
       "fact": "Chrome's own sheet writes `overflow: clip !important` on a select and on every input but range, checkbox and radio, so an author's `overflow: hidden` on one computes to clip and the computed value does not say whose the cut is; an img, a video and a canvas get the same clip without the !important, which an author's rule beats.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"a cut the browser forces on an input or a select is not the component\" and \"…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word\" (in Chrome), and on 2026-12-23 getComputedStyle and CDP CSS.getMatchedStylesForNode per element type (Chrome 159)",
+      "source": "tools/component-contract/test-from-code-walk.mjs \"a cut the browser forces on an input or a select is not the component\" and \"…an input its author cuts, computing to clip, is still read cut, through a token too, as a box is by either word\" (in Chrome), and on 2026-12-23 getComputedStyle and CDP CSS.getMatchedStylesForNode per element type (Chrome 159)",
       "on": "2026-12-23"
     },
     {
       "id": "textarea-scrolls-by-default",
       "fact": "The browser's own sheet writes `overflow: auto` on a textarea, so one whose author says nothing of overflow computes to auto on both axes and the computed value does not say whose the scroll is.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"a textarea's scroll is the browser's where no rule of its author's says how it overflows\" (in Chrome)",
+      "source": "tools/component-contract/test-from-code-walk.mjs \"a textarea's scroll is the browser's where no rule of its author's says how it overflows\" (in Chrome)",
       "on": "2026-12-23"
     },
     {
@@ -133,7 +133,7 @@
       "id": "matched-styles-list-longhands",
       "fact": "Chrome's matched styles (CDP CSS.getMatchedStylesForNode) list a rule's shorthand and each longhand it sets: of `flex: 0 3 auto` a flex-shrink of 3 is there under its own name, so a property's winning declaration is found by the longhand alone.",
       "status": "checked",
-      "source": "tools/component-contract/test-from-code.mjs \"each value read at a field Figma has none for keeps the rule it came from\"",
+      "source": "tools/component-contract/test-from-code-text.mjs \"each value read at a field Figma has none for keeps the rule it came from\"",
       "on": "2026-12-24"
     },
     {

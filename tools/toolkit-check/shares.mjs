@@ -87,7 +87,7 @@ function startedBy(src, file) {
   return text + '\n' + topEnv(src);
 }
 /* What a step's code is: its entry files and the scripts they start by path (its processes, one level), each read
-   whole, and the modules each imports directly, read for a Chrome launch and a launchctl call only. Deeper imports,
+   whole, and the modules each imports directly, read for a Chrome launch, a launchctl call and a lock folder their import takes only. Deeper imports,
    and a library's writes, are not read: which of a library's functions runs, with which folder, is past what a grep
    can see (a library writing under the home folder takes a folder from its caller or an environment variable). */
 const direct = new Map();
@@ -184,6 +184,9 @@ function names(c, shell) {
   }
   return { homeIn, tmpIn };
 }
+/* A module's statements that run on its import: each line at its top level but an import, a function or a class, or a
+   name set to one (an arrow). */
+const onImport = (c) => c.split('\n').filter((l) => /^[^\s}]/.test(l) && !/^(?:import\b|(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class)\b|(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>)/.test(l)).join('\n');
 export function uses(name, src, { entry: tree = false, whole = true } = {}) {
   let entry = tree;
   const kept = src.split('\n').filter((l) => !l.includes('not-shared:')).join('\n');
@@ -195,7 +198,11 @@ export function uses(name, src, { entry: tree = false, whole = true } = {}) {
   if (/\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync)\s*\(\s*['"`]launchctl\b/.test(c)) need.push('launchd');
   // a shell's launchctl is the one on PATH: a step that puts a stand-in there drives no service
   if (shell && /^\s*(?:[^'"#]*(?:&&|\|\||;|\{)\s*)?launchctl\s/m.test(c)) need.push('launchd unless PATH');
-  if (!whole) return need;
+  // the lock's folder: the measuring lock taken, or the read cache written; in a library only by a statement its import
+  // runs (a fixture that takes a lock folder of its own, or the one its caller gave), its functions being past what a grep sees
+  const lockImport = name.startsWith('tools/shared/') ? /['"`]\.\/lock\.mjs['"`]/ : /shared\/lock\.mjs['"`]/;
+  const locks = (t) => ((lockImport.test(c) && /\bhold\s*\(/.test(t)) || /\b(?:recorder|cacheDir|lockDir)\s*\(/.test(t)) && !/^tools\/shared\/lock\.mjs$|read-cache\.mjs$/.test(name);
+  if (!whole) { if (!shell && locks(onImport(c))) need.push('lockdir unless TOOLKIT_LOCK_DIR'); return need; }
   const { homeIn, tmpIn } = names(c, shell);
   const writes = (l) => (shell ? SH_WRITES.test(l) || shGit(l) : WRITES.test(l) || jsGit(l));
   // a shell that moves into a temp folder (cd "$SP/t", a clone) writes there from then on, not in the tree it was in
@@ -207,9 +214,7 @@ export function uses(name, src, { entry: tree = false, whole = true } = {}) {
     if (h) need.push(`home:${h.seg} unless ${h.moved}`);
     else if (entry) need.push('tree');
   }
-  // the lock's folder: the measuring lock taken, or the read cache written
-  const lockImport = name.startsWith('tools/shared/') ? /['"`]\.\/lock\.mjs['"`]/ : /shared\/lock\.mjs['"`]/;
-  if (((lockImport.test(c) && /\bhold\s*\(/.test(c)) || /\b(?:recorder|cacheDir|lockDir)\s*\(/.test(c)) && !/^tools\/shared\/lock\.mjs$|read-cache\.mjs$/.test(name)) need.push('lockdir unless TOOLKIT_LOCK_DIR');
+  if (locks(c)) need.push('lockdir unless TOOLKIT_LOCK_DIR');
   return [...new Set(need)];
 }
 /* What a step needs: each tag its entries, and what they start and import, use → where it is read. `own` is the shell

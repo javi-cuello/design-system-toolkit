@@ -108,7 +108,7 @@ node tools/shared/cloud-draw.mjs --broker                         # one cloud se
 | `screens-diff.mjs` | a screen at a saved version against now, by REST: each differing field (`--file --version --screen`), or `--versions` |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
 | `fixtures/slug-corpus.mjs` | every slug copy's test names |
-| `part.mjs` | a suite's parts, `--part=<i>/<n>` |
+| `part.mjs` | a suite's parts |
 | `built.mjs` | what a test's copy of the tree leaves out |
 | `prop-attr.mjs` | a prop's name as an HTML attribute |
 | `colour.js` | sRGB, contrast ratio and OKLab maths |

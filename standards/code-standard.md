@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.50.3** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.50.4** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -511,7 +511,7 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
     *Why:* Figma's smoothed corner is an arc joined to its sides by curves, and no superellipse draws it exactly. Three drawings were measured against Figma's own outline: a plain `border-radius` at the design's radius, a superellipse at that radius, and a superellipse with the radius raised to r(1 + s). Of these the plain radius is the closest at every smoothing up to 0.6, the superellipse at the radius is the farthest in every case, and the raised one wins only near smoothing 1 where the box leaves room. A superellipse with its radius and `K` both fitted to the smoothing comes closer than the plain radius from 0.6 up where the box leaves room, and loses at 0.3 (on a 320×200 box, radius 16) and where the box caps the radius (figures: [`knowledge/code/tokens.md`](../knowledge/code/tokens.md), *A superellipse fitted to the smoothing*). Whether the box leaves room is what a stylesheet cannot know.
 
-    *Evidence:* one project shipped `corner-shape: superellipse(1.7775)` for smoothing 0.6 and its buttons and tags looked visibly squarer than in Figma; on its 21 smoothed shapes the plain radius was off by 0 to 0.49 differing pixels per edge pixel and the superellipse by 1.37 to 6.87, and on a grid of 36 boxes the superellipse was the worst in all (2026-12-09, figma-fact:smoothing-drawn-closest-by-radius). **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('no corner-shape for smoothing', 70" (each project's check calls it); the measurement, `tools/component-contract/test-from-code.mjs` "a superellipse at the design's radius never draws Figma's smoothed corner closer than the plain radius".
+    *Evidence:* one project shipped `corner-shape: superellipse(1.7775)` for smoothing 0.6 and its buttons and tags looked visibly squarer than in Figma; on its 21 smoothed shapes the plain radius was off by 0 to 0.49 differing pixels per edge pixel and the superellipse by 1.37 to 6.87, and on a grid of 36 boxes the superellipse was the worst in all (2026-12-09, figma-fact:smoothing-drawn-closest-by-radius). **Mechanical.** *Checked:* `tools/css-lint/check.mjs` "gate('no corner-shape for smoothing', 70" (each project's check calls it); the measurement, `tools/component-contract/test-from-code-text.mjs` "a superellipse at the design's radius never draws Figma's smoothed corner closer than the plain radius".
 
 ## Cleanliness and simplicity
 

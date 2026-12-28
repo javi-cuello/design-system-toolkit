@@ -345,7 +345,7 @@ export function angularRingCss(e) {
 /* angularRingCss's ::after read back, as the page computes it ({ image: its background-image, left, top, width, height,
    padLeft, padTop: px numbers, transform: its computed matrix }) on a part `W` x `H`: the stroke's width, outside,
    and each conic layer back to Figma's angular paint (a seam stop the writer added, written 0deg or 360deg, dropped; a
-   stop in % the paint's own, Chrome's computed background-image keeping each stop's unit: browser-fact:conic-stop-unit-kept). Null where it is not that ring. Tested by test-from-code.mjs. */
+   stop in % the paint's own, Chrome's computed background-image keeping each stop's unit: browser-fact:conic-stop-unit-kept). Null where it is not that ring. Tested by test-from-code-emptied.mjs. */
 export function angularRingRead(o, W, H) {
   if (!o || !/conic-gradient/.test(o.image || '')) return null;
   const m = String(o.transform || '').match(/^matrix\(([^)]*)\)$/), mm = m && m[1].split(',').map(Number);

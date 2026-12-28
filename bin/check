@@ -852,7 +852,13 @@ tools/component-contract/test-forced-colors.mjs                  chrome
 tools/component-contract/test-from-code-capabilities.mjs         -
 tools/component-contract/test-from-code-layers.mjs               chrome
 tools/component-contract/test-from-code-props.mjs                chrome  # a page read in the browser
-tools/component-contract/test-from-code.mjs                      chrome,lockdir 4
+tools/component-contract/test-from-code-walk.mjs                 chrome,lockdir
+tools/component-contract/test-from-code-rules.mjs                chrome,lockdir
+tools/component-contract/test-from-code-turned.mjs               chrome,lockdir
+tools/component-contract/test-from-code-placed.mjs               chrome,lockdir
+tools/component-contract/test-from-code-emptied.mjs              chrome,lockdir
+tools/component-contract/test-from-code-text.mjs                 chrome,lockdir
+tools/component-contract/test-from-code.mjs                      -
 tools/component-contract/test-from-code-run.mjs                  chrome
 tools/component-contract/test-geometry.mjs                       -
 tools/component-contract/test-gone-code.mjs                      -
@@ -1158,7 +1164,8 @@ steps_list() {
     l -        s_dep_links
     l -        s_owned
     # (lockdir: the base's slow counts are kept in the lock's folder)
-    # (one machine counts them in one step: divided, each part clones the base again)
+    # (one machine counts them in one step: divided, each part clones the base again; 4, the whole step's time over the
+    # two minutes a part is dealt, its four lines in check-part-times.json)
     PRINCIPLES_PARTS=4; i=0
     if [ -n "$PART" ]; then while [ "$i" -lt "$PRINCIPLES_PARTS" ]; do l tree,lockdir s_principles "--part=$i/$PRINCIPLES_PARTS"; i=$((i + 1)); done; else l tree,lockdir s_principles; fi
     l -        s_project_paths

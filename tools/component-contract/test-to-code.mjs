@@ -2789,7 +2789,7 @@ ok('a placed component stretched by its insets takes no size from its main', dec
     has(css, /data-open.*\.ds-brd__head$/, { 'inset-inline-start': '-0.0625rem', 'inset-inline-end': '-0.0625rem' }) && has(css, '.ds-brd > .ds-brd__head', { 'inset-inline-start': '0' }) && selfCheck(some).length === 0, css);
   // (report 511854bd: the insets are logical and the borders were physical, so right to left the inline-start inset took
   // the left border off while it measured from the right; the start and end borders are logical too, so each flips with
-  // its inset: the Chrome case in test-from-code.mjs places them)
+  // its inset: the Chrome case in test-from-code-rules.mjs places them)
   // covers to-code: constraint-stretch
   ok('a border\'s start and end are written as the inline axis\'s, as the insets measured inside them are; top and bottom as they are',
     has(cu, /\.ds-brd$/, { 'border-inline-end': '2px solid var(--c-line)', 'border-inline-start': '1px solid var(--c-line)', 'border-top': '1px solid var(--c-line)', 'border-bottom': '1px solid var(--c-line)' }) && !/border-(left|right)\b/.test(cu), cu);

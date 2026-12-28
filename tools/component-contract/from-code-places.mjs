@@ -73,7 +73,7 @@ export function unplacedIn(raw, e, layoutOf = (u) => u.layout, mainOf = null) {
 /* Where each part sits in its parent, all four edges measured from the parent's box, as Figma measures x and y, each turn
    and mirror set aside (unturn): by part id. A host that draws no box (display: contents, a placed button's custom
    element around its <button>) is measured by the box it shows, its first child, as the parent is. Runs in the page
-   (passed as source, `unturnSrc` and `turnSrc` unturn's and turnOf's); tested by test-from-code.mjs. */
+   (passed as source, `unturnSrc` and `turnSrc` unturn's and turnOf's); tested by test-from-code-emptied.mjs. */
 /* The CSS properties a minimum or maximum is written in, each with the contract field it says (rules.mjs's sizes). */
 export const BOUND_CSS = [['min-height', 'minHeight'], ['min-block-size', 'minHeight'], ['min-width', 'minWidth'], ['min-inline-size', 'minWidth'], ['max-height', 'maxHeight'], ['max-block-size', 'maxHeight'], ['max-width', 'maxWidth'], ['max-inline-size', 'maxWidth']];
 /* Every size a part may state, with the properties that write it, the logical one first: each side alone, least and most. */
@@ -97,7 +97,7 @@ export const EMPTY_FORMS = [EMPTY_ONLY, ':not(:has(> *))', ':empty'];
    then the last, wins; a value
    that comes to no length). `matched`: the selectors that held. `hiddenAll`: every element `n` holds is drawn as none
    (display: none), so the rule does not apply though the box draws nothing. With `n` null, `rules`: every empty-only
-   selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code.mjs. */
+   selector the sheets hold (`sel`), and whether the component (the element `within` selects) or an element in it is the box it names (`present`). `seen`: the selectors whose box is `n`, taken or not (an :empty on a box holding text beside its elements is not: said). Runs in the page (passed as source); tested by test-from-code-capabilities.mjs, test-from-code-emptied.mjs and test-from-code-text.mjs. */
 export const emptyRuleSource = () => `(n, forms, min, within) => (${emptyRuleOf})(n, forms, min, within ?? null, ${JSON.stringify(UNSIZED)}, ${selectorsOf}, ${sheetOff})`;
 function emptyRuleOf(n, forms, min, within = null, unsized = UNSIZED, selectors = selectorsOf, off = sheetOff) {
   const { split, heavier, weightOf } = selectors();
@@ -319,7 +319,7 @@ export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = null) {
    transform's turn read the same way). A mirror is set aside with it, as Figma measures a flipped layer's children in its
    own axes (a glyph 11.14 from the left of a flipped frame is 11.14 from its left, never from its right): which way each
    was mirrored kept (`mirrors`, 'x' or 'y'), since its style says none while it is set aside. Runs in the page (passed as
-   source); tested by test-from-code.mjs. An animation that never ends (a spinner's turn, a shimmer's fade) is set aside
+   source); tested by test-from-code-emptied.mjs. An animation that never ends (a spinner's turn, a shimmer's fade) is set aside
    first and put back with the rest: left running, each read sampled another angle and each became a row (settled()
    leaves such animations running); paused at its first keyframe, a fade would read that keyframe's opacity. Set aside,
    the element reads as its own style, as the design draws it still. */

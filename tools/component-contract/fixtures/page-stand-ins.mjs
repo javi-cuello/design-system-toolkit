@@ -11,6 +11,11 @@ export const boxed = (r, st = {}, kids = []) => ({ r, st, children: kids, getBou
 export const saysNothing = () => ({});
 // the style of an element that holds its own (`style`), or that is one
 export const styleOf = (x) => x.style || x;
+// a token as the sheet writes it (`varOf`), a declaration list as one style attribute (`declared`), a path's numbers to four
+// places (`at4`)
+export const varOf = (t) => `var(--${t})`;
+export const declared = (d) => d.map(([p, v]) => `${p}:${v}`).join(';');
+export const at4 = (ps) => (ps || []).map((p) => ({ ...p, data: p.data.replace(/-?\d*\.?\d+/g, (x) => String(+(+x).toFixed(4) + 0)) }));
 // what an element the page lays out answers, marked by no attribute
 export const laidOut = { hasAttribute: always(false), getClientRects: always([1]) };
 // the selector of a part by the id the walk marks it with

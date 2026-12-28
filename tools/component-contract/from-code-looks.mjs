@@ -536,11 +536,11 @@ export function elementOfLayer(q, id, kind, rootRe, others) {
    `0%`) counts the edge in, which the design's line draws across no size. `width`: the stroke's widths per side, read;
    `raw`: as the box measured them. Changes the part in place. Tested by test-from-code.mjs. */
 /* An outline offset as Chrome computes it (browser-fact:outline-offset-snaps-as-border-width). The reader's test that a
-   written offset is the one that computed. Tested by test-from-code.mjs. */
+   written offset is the one that computed. Tested by test-from-code-emptied.mjs. */
 /* A length as written (a calc, a custom property) resolved at an element, in px, through a property Chrome does not
    snap (a text indent, a length alone, on a hidden child no stylesheet names, with the element's font, which inherits its
    custom properties); null where it is no length there, or a CSS-wide keyword (`wide`, web-names.mjs's CSS_WIDE: one
-   would resolve against the wrong property). Runs in the page, so the words are handed in. Tested by test-from-code.mjs. */
+   would resolve against the wrong property). Runs in the page, so the words are handed in. Tested by test-from-code-emptied.mjs. */
 export const lengthAt = ([sel, val, wide]) => { const n = document.querySelector(sel); if (!n || wide.includes(String(val).trim().toLowerCase())) return null; const t = document.createElement('x-length'); t.style.cssText = 'position:absolute;visibility:hidden;font:inherit'; t.style.textIndent = val; if (!t.style.textIndent) return null; n.appendChild(t); const m = parseFloat(getComputedStyle(t).textIndent); t.remove(); return Number.isFinite(m) ? m : null; };
 export const snappedOffset = (v) => (v === 0 ? 0 : Math.sign(v) * (Math.abs(v) < 1 ? 1 : Math.floor(Math.abs(v))));
 /* A line's square cap as css.mjs draws it: a box with a border on one side only (`bw`, top, right, bottom, left, px)
@@ -654,7 +654,7 @@ export function filterRead(css) {
 /* The blend a stated isolation says: isolate makes the element a group its children blend within (Compositing 1,
    https://www.w3.org/TR/compositing-1/#isolation), which is Figma's NORMAL. A sheet to-code wrote isolates to
    keep a stacking order too and marks it so (`stacks`, rules.mjs FIGMA_STACKS), and writes `mix-blend-mode: normal` beside
-   one that is the blend (css.mjs), so a marked one is read only with that (`authored`). Null where nothing says it. Tested by test-from-code.mjs. */
+   one that is the blend (css.mjs), so a marked one is read only with that (`authored`). Null where nothing says it. Tested by test-from-code-capabilities.mjs. */
 export function isolatedBlend(isolation, authored, stacks) {
   return isolation === 'isolate' && (!stacks || authored === 'normal') ? 'normal' : null;
 }
@@ -928,7 +928,7 @@ export function styleUnsaid(field, vars, styles, table, names = {}) {
 }
 /* A `<video>` element's fill (`s` its computed style): Figma's VIDEO paint at the scale mode its object-fit says
    (capabilities.json, fill-video), none where Figma has no word for that fit; `unsaid` what the contract holds no place
-   for: which video it is, such a fit, and a place other than the middle, CSS's initial. Tested by test-from-code.mjs. */
+   for: which video it is, such a fit, and a place other than the middle, CSS's initial. Tested by test-from-code-capabilities.mjs. */
 export function videoPaint(s) {
   const mode = { cover: 'FILL', contain: 'FIT' }[s.objectFit], unsaid = ['a video fills it: which video, its `src`, the contract has no word for'];
   if (!mode) unsaid.push(`\`object-fit: ${s.objectFit}\` on a video: no Figma scale mode says it`);
@@ -937,7 +937,7 @@ export function videoPaint(s) {
 }
 /* How a vector's SVG stroke is drawn, beside its colour and width (`v`: its computed cap, dash, join and miter limit),
    as the contract's `border` fields: butt, the miter join and the limit 4 are both sides' defaults, left out as derive
-   leaves them; `unsaid` a join Figma has no word for. Tested by test-from-code.mjs. */
+   leaves them; `unsaid` a join Figma has no word for. Tested by test-from-code-capabilities.mjs. */
 export function svgStroke(v) {
   const dash = v.dash && v.dash !== 'none' ? v.dash.split(/[\s,]+/).filter(Boolean).map(px2) : null;
   return { stroke: { ...(dash && { dash }), ...(/^(round|square)$/.test(v.cap) && { cap: v.cap }), ...(/^(round|bevel)$/.test(v.join) && { join: v.join }), ...(v.miter && px2(v.miter) !== 4 && { strokeMiterLimit: px2(v.miter) }) },

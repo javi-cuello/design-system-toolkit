@@ -4,6 +4,7 @@
 // Run: node tools/component-contract/test-from-code-layers.mjs
 import { createRequire } from 'node:module';
 import { ok, passed } from './fixtures/drawn-offline.mjs';
+import { thrown, heard as listen } from './fixtures/cases.mjs';
 import { attrsOf, boxed, laidOut } from './fixtures/page-stand-ins.mjs';
 import { same as sameJson } from './read-cache.mjs';
 import { markColourInside, modesInside, stackLikeDesign, stackPaths, statedIn, unplacedIn, placedLayoutOf } from './from-code.mjs';
@@ -418,6 +419,37 @@ const box = (order, parent) => ({ kind: 'container', parent, order });
   // (2026-12-25: `<td data-cell="price">`, a mark other code writes for its own ends, was taken for the cell to-markup writes, and dropped)
   { const p = el({}); el({ display: 'flex' }, { 'data-contract-id': 'row' }, [el({}, { 'data-cell': 'price' }, [p])]);
     ok('…and a page\'s own data-cell is no wrapper of ours', kept(p, 'row', 0, styled, laid, orderOf) === null); }
+}
+
+// (2026-12-23, principle J: a project that starts from a contract stores no figma.json, and each of its readings by --self
+// died of a TypeError) the design's view from the contract alone: the drawing's own variants, every layer of the markup found
+{ const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), { governedSource } = await import('./from-code.mjs');
+  const { storedView, contractView, sourceParts: parts } = await import('./from-code-boxes.mjs'), { plan } = await import('./to-figma.mjs'), { selfMapping } = await import('./site.mjs');
+  const { contractLibrary } = await import('./layers.mjs'), { governedReading: reading } = await import('./from-code-sources.mjs'), { expand: grown } = await import('../parity/project.mjs');
+  const at = new URL('../contract-editor/sample/components/', import.meta.url).pathname;
+  const lib = contractLibrary(fs.readdirSync(at).map((f) => [f, JSON.parse(fs.readFileSync(path.join(at, f, 'contract.json'), 'utf8'))]));
+  const names = (xs) => xs.map((n) => n.split(', ').sort().join()).sort().join('\n'), off = [];
+  for (const c of Object.values(lib)) {
+    const v = contractView(c, lib), m = selfMapping(c, { library: lib });
+    const mapping = { ...m, layers: Object.fromEntries(Object.entries(m.layers).filter(([, s]) => typeof s === 'string')) }, variants = grown(mapping, v.variants);
+    const els = reading({ mapping, variants }, v.bridge, {}).elements(), missing = Object.keys(v.bridge.paths).filter((id) => !els[id]);
+    if (names(v.variants.map((x) => x.name)) !== names(plan(c).variants.map((x) => x.name || c.component)) || variants.size !== v.variants.length || els.skipped.length || missing.length) off.push([c.folder, els.skipped, missing]);
+  }
+  ok('a contract with no stored design gives the reading the drawing\'s own variants and every layer its markup draws', Object.keys(lib).length > 5 && off.length === 0, JSON.stringify(off));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-design-'));
+  try {
+    for (const f of ['alone', 'broken']) fs.mkdirSync(path.join(dir, f));
+    fs.writeFileSync(path.join(dir, 'broken', 'figma.json'), '{ "name": ');
+    ok('…only where none is stored: a figma.json that does not parse is refused, never read from the contract', storedView(dir, 'alone') === null && /does not parse/.test(thrown(() => storedView(dir, 'broken'))), thrown(() => storedView(dir, 'broken')));
+    const project = { targets: [], config: { project: 'p' }, paths: { components: dir } };
+    const e = await governedSource(project, 'alone').then(() => null, (x) => x);
+    ok('…and the browser leg, which reads code against its design, says none is stored and the way on', e?.refusal === true && e.kind === 'no-design' && /no Figma design is stored .*take a snapshot, or .*--self/.test(e.message), String(e && e.message));
+    const { said: heard, say } = listen(), err = console.error; console.error = say;
+    let none, seen;
+    try { none = parts(project, 'governed', false, () => ({ mapping: { root: '.a', layers: {} }, variants: new Map() }))('alone');
+      seen = parts(project, 'self', false, () => ({ mapping: { root: '.a', layers: { Label: '.b' } }, variants: new Map(), view: { bridge: { paths: { label: ['Label'] }, ids: { Label: ['label'] }, props: {}, clashes: [] } } }))('alone'); } finally { console.error = err; }
+    ok('…a placed component\'s parts by the view its target carries, and with none stored said by name, never a TypeError', none === null && seen?.label === '.b' && heard.length === 1 && /no stored design at .*alone\/figma\.json: take a snapshot/.test(heard[0]), JSON.stringify([none, seen, heard]));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 passed();

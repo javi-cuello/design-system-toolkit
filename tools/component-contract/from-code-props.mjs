@@ -785,7 +785,7 @@ function takeDrivers(props, drawn, read) {
 /* A placed component's booleans read from whether their layers are drawn in it: only where its main draws that layer
    at the props read so far with the boolean on; where it draws it there at no value (a checkbox's error part, drawn
    only when invalid), being unseen says nothing, and the boolean is left unread; so where it is unseen only as a box
-   around its layer is not drawn (null). Off alike where the layer is hidden or gone (shownState). Tested by test-from-code.mjs. */
+   around its layer is not drawn (null). Off alike where the layer is hidden or gone (shownState). Tested by test-from-code-props.mjs. */
 export function shownRead(fc, w, shown) {
   const out = {};
   for (const [p, v] of Object.entries(shown || {})) {

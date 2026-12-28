@@ -479,7 +479,7 @@ export async function giveRoom(tab, { root, container, climb, width }) {
 /* A story's args changed on the page it is open on, the story mounted anew at them (hosts.mjs giveArgs), instead of a reload (`args` the read's, an arg left unset
    undefined): Storybook's word that it drew, then the fonts and its pictures (hosts.mjs imagesAnswered, failing at its
    cap). False where the change cannot be made on the open page (an option no arg names, no word in 3 s, its error screen), so
-   the caller reloads, which redraws whole. Tested by test-from-code.mjs. */
+   the caller reloads, which redraws whole. Tested by test-from-code-text.mjs. */
 export async function argsInPlace(tab, args, name) {
   const { call } = await import('../shared/cdp.mjs'), { giveArgs } = await import('../parity/hosts.mjs');
   // an arg left unset (where the component's own default draws) is a word on its way in, as JSON drops undefined
@@ -537,7 +537,7 @@ export async function argsInPlace(tab, args, name) {
    args went in; a beacon, an event stream or a socket aside) and none starting; otherwise, and where the story never says it drew, the read stops (ReadStopped).
    Filling them mounts the story anew, so the pointer state the render was held in (`at`) goes with the element it was
    forced on: it is forced again on the one now there. Returns the slots whose words the page does not show. Tested by
-   test-from-code.mjs. */
+   test-from-code-text.mjs. */
 export async function slotsDrawn(tab, args, wait, at = null) {
   const { call } = await import('../shared/cdp.mjs');
   const { ReadStopped, giveArgs } = await import('../parity/hosts.mjs');

@@ -38,7 +38,7 @@ export function typeBound(t, fields, vars, table, names = {}) {
    rule that states it, on the element or where it inherits from, through the custom properties it is written with. An
    inherited em or percentage is the length it came to, still a share of this text's size where nothing between states
    another size. Only one that comes to the px drawn: another element's rule (a placeholder's own) or a layer order not
-   read says nothing of this text. `authoredStated` external.mjs's, handed in as the page's other readers are. Tested by test-from-code.mjs. */
+   read says nothing of this text. `authoredStated` external.mjs's, handed in as the page's other readers are. Tested by test-from-code-walk.mjs. */
 export async function sharesStated(t, authoredStated, tab, selector, cache = null) {
   const read = async (property, px, fromCss) => {
     const said = px ? await authoredStated(tab, selector, property, cache) : null;
@@ -125,7 +125,7 @@ export const sheetOff = (x) => !!(x.disabled || (x.media && x.media.mediaText &&
    under media that does not match, and what a feature test it fails holds (the test itself is handed over first, so
    `take` may read it). A sheet of another origin gives its rules to no script (cssom-1, cssRules): passed over
    here, said once by name in from-code-places emptyRuleOf, whose own walk keeps each rule's parent and layer. Runs in the
-   page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code.mjs. */
+   page, handed in as source (textTypeSource, stateModesSource). Tested by test-from-code-text.mjs. */
 export const eachRuleSource = () => `(sheets, take) => (${eachRule})(sheets, take, ${sheetOff})`;
 export function eachRule(sheets, take, off = sheetOff) {
   const fails = (r) => !!r.constructor && r.constructor.name === 'CSSSupportsRule' && !CSS.supports(r.conditionText);

@@ -483,7 +483,7 @@ export function markStandIns(drawn, other, given = []) {
   walk(drawn, other);
 }
 /* An element's attributes as they read back: each a text prop is carried in as its stand-in (markStandIns), the mark
-   itself left out. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   itself left out. Runs in the page (passed as source); tested by test-from-code-placed.mjs. */
 export function standInAttrs(n) {
   const { 'data-stand-in': said, ...attrs } = Object.fromEntries([...n.attributes].map((a) => [a.name, a.value]));
   return said ? { ...attrs, ...JSON.parse(said).attrs } : attrs;
@@ -569,7 +569,7 @@ export function fillsBox(box, glyph) {
 /* An icon mark's fill of its own (`cs` its computed style, `clear` whether a colour paints nothing: seeThrough): its box
    painted, where no mask cuts a glyph out of it, so a placed component the library does not hold keeps the fill to-code
    writes on it as a box's (a navigation bar's surface), never read as the glyph's colour; else null. Tested by
-   test-from-code.mjs. */
+   test-from-code-props.mjs. */
 export function markFill(cs, clear) {
   const c = String(cs.backgroundColor || '');
   if (!c || clear(c)) return null;
@@ -584,7 +584,7 @@ export { barePx } from '../shared/page-place.mjs';
    rect (a Range over them) against the box's content box, where the box has height to spare beyond them; centre where
    the room above and below is even, end where it is below the words' least, else the top, which reads nothing, as does
    a box with no room to spare. `n` the text's element, `s` its computed style. Run in the page. Tested by
-   test-from-code.mjs. */
+   test-from-code-text.mjs. */
 export function alignedOf(n, s) {
   const r = document.createRange(); r.selectNodeContents(n);
   const w = r.getBoundingClientRect(), b = n.getBoundingClientRect(), px = parseFloat; // (a drawn box's border and padding are computed in px)
@@ -624,7 +624,7 @@ export const ringCorner = (named, radius, clear) => (typeof named === 'string' ?
    that token's 16); else the number. A full corner keeps its old reading where nothing names the grown one (ringCorner).
    An ::after's outline grows by how far it stands past that box's own edge (`o.grow`), not past the ringed box's: a box at
    the ring layer's own edge, its outline inside it, draws its corner as written (to-code's ringBox `layer`).
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-walk.mjs. */
 export async function ringRadius(o, clear, tok) {
   // (a square box's ring stays square: browser-fact:outline-zero-radius-stays-square)
   if (!o.radius) return 0;
@@ -639,7 +639,7 @@ export async function ringRadius(o, clear, tok) {
    (that box stands `d` inside it: the box's border less the ::after's inset), its own corner (`corner`, the walk's
    cornerOf, at its own size) and how far its outline stands past its own edge, which that corner grows by (`grow`,
    ringRadius). Null where it draws no outline (`drawn`, shared/outline.mjs outlineDrawn). Runs in the page: passed as
-   source, it uses nothing from here. Tested by test-from-code.mjs (in Chrome). */
+   source, it uses nothing from here. Tested by test-from-code-walk.mjs (in Chrome). */
 export function afterRing(s, f, r, corner, drawn) {
   const px = (v) => +(+parseFloat(v) || 0).toFixed(2);
   const fo = f.content && f.content !== 'none' && f.position === 'absolute' && drawn(f);
@@ -668,7 +668,7 @@ export function ownLayer(m, n, q, isRoot) {
    swaps (`layerGlyphs`, [layer id, names] as the page orders the layers; `sels`, their selectors by id, each element
    itself included): only where the layer is found, since a selector that matches nothing says nothing. A mark names its
    glyph, left empty or with the project's own icon drawn in it (to-markup's data-own-icon). Runs in the page
-   (passed as source). Tested by test-from-code.mjs. */
+   (passed as source). Tested by test-from-code-rules.mjs. */
 export function glyphsDrawn(n, sels, iconRe, isRoot, ownLayer) {
   const ICON = 'svg, [data-icon]:empty, [data-icon]:has(> [data-own-icon])', all = [...n.querySelectorAll('*')];
   const names = (els) => els.flatMap((g) => [g.getAttribute('data-icon'), ...(iconRe ? [...g.classList].map((c) => (c.match(new RegExp(iconRe)) || [])[1]) : [])].filter(Boolean));
@@ -712,7 +712,7 @@ export function storedView(dir, folder) {
    the drawing names it (layerName), so its path is the one the store would spell (spec.cjs layerPaths). A boolean that
    only shows layers is no axis (booleanRoles), as in Figma: every tree has it on, and a part drawn only with one off
    takes its path there. Not to-figma's plan, which draws the same names: a reading would then be stale at every change to
-   the drawing's code. Tested by test-from-code.mjs, which holds the two to the same names. */
+   the drawing's code. Tested by test-from-code-layers.mjs, which holds the two to the same names. */
 export function contractView(c, library = {}) {
   const x = openForeign(c, library), props = x.props || {}, roles = booleanRoles(x), D = variantDefaults(x);
   const figma = (k) => props[k].figma || k;
@@ -775,7 +775,7 @@ export function nameInside(inside, id, markup, names) {
 /* The props a pointer state gives a placed component drawn once (a tag holding a dismiss button inside a dropdown at
    focus, to-code pointerRestyledOf), as the sheet states them at the forced state in its own custom property
    (figmaWithProperty, read in the page through statedName): URL search parameters by Figma's names, each over what the
-   instance's markup says, which no pointer state changes; none stated, the markup's stand. Tested by test-from-code.mjs. */
+   instance's markup says, which no pointer state changes; none stated, the markup's stand. Tested by test-from-code-rules.mjs. */
 export function withStated(w, stated) {
   if (stated) Object.assign(w, Object.fromEntries(new URLSearchParams(stated)));
   return w;
@@ -785,7 +785,7 @@ export function withStated(w, stated) {
    undone (w3.org/TR/css-syntax-3/#consume-escaped-code-point), an empty one naming nothing (''); null where none is
    stated (the property unset, its computed value empty: the markup's data-figma-name says it). A value set that is no
    single string, which no sheet of the toolkit's writes, is refused, never read as the attribute. An unregistered custom property's computed value is its specified value, var() substituted
-   (w3.org/TR/css-variables-1/#defining-variables). Runs in the page (passed as source); tested by test-from-code.mjs. */
+   (w3.org/TR/css-variables-1/#defining-variables). Runs in the page (passed as source); tested by test-from-code-rules.mjs. */
 export function statedName(value) {
   const raw = String(value ?? '').trim();
   if (!raw) return null;
@@ -842,7 +842,7 @@ export function edgesOf(constraints, inset) {
    and the border the parent draws in its layout on that side (`border`, as read: its width, or its four `sides`). The
    inset alone where the parent draws none; null where either is no number, or the border no whole px, which Chrome
    snaps to the device's pixels as it lays it out (css-values-4, https://drafts.csswg.org/css-values-4/#snap-a-length-as-a-border-width):
-   the caller then takes the edge as measured. Tested by test-from-code.mjs. */
+   the caller then takes the edge as measured. Tested by test-from-code-rules.mjs. */
 export function farEdge(px, border, side) {
   if (typeof px !== 'number') return null;
   if (!border || !border.inLayout) return px;
@@ -853,7 +853,7 @@ export function farEdge(px, border, side) {
 /* A border's widths as Figma's sides (top, end, bottom, start) from the four Chrome computes (`bw`: top, right, bottom,
    left): start and end by the box's direction, as css.mjs writes them (border-inline-start and -end, CSS Logical 1 §6.3,
    https://drafts.csswg.org/css-logical-1/#border-width): right to left, the start is the right, as paddingOf reads a
-   padding. One width where all four are one, else each side's. Tested by test-from-code.mjs. */
+   padding. One width where all four are one, else each side's. Tested by test-from-code-props.mjs and test-from-code-rules.mjs. */
 export function borderSides(bw, rtl = false) {
   const fw = rtl ? [bw[0], bw[3], bw[2], bw[1]] : bw;
   return fw.every((v) => v === fw[0]) ? { width: fw[0] } : { width: fw, sides: { top: fw[0], end: fw[1], bottom: fw[2], start: fw[3] } };
@@ -1006,7 +1006,7 @@ export const markDesignFill = (isMark, here, id) => {
    drawn, one placed out of the flow, or two whose boxes meet, a box of either's own descendants included (a part that
    spills out of its parent). Where they cannot, the order they paint in shows nowhere (stackLikeDesign). Not counted: a
    pseudo-element's box and what a shadow root draws, which no element box here reports. `box` the instance's own box
-   (ownBoxOf), `style` getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs, in Chrome. */
+   (ownBoxOf), `style` getComputedStyle. Runs in the page (passed as source); tested by test-from-code-text.mjs, in Chrome. */
 export function childrenMeet(box, style) {
   const kids = [...box.children].filter((c) => c.getClientRects().length && style(c).display !== 'none');
   if (kids.length < 2) return false;

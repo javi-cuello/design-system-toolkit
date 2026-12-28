@@ -15,7 +15,7 @@ const req = createRequire(import.meta.url);
 
 /* A flex box's direction and gaps from its computed style: the gap along the flow (a row's the column gap, a column's
    the row gap; the gap shorthand computes as both, row first) and, wrapped, the one between its lines, the contract's
-   crossGap; normal is 0. Self-contained: run in the page (from-code's walk). Tested by test-from-code.mjs. */
+   crossGap; normal is 0. Self-contained: run in the page (from-code's walk). Tested by test-from-code-props.mjs and test-from-code-text.mjs. */
 export function flowOf(s, px) {
   const col = /column/.test(s.flexDirection), g = (v) => (v === 'normal' ? 0 : px(v));
   return { direction: col ? 'column' : 'row', gap: g(col ? s.rowGap : s.columnGap), ...(/^wrap/.test(s.flexWrap) && { crossGap: g(col ? s.columnGap : s.rowGap) }) };
@@ -662,7 +662,7 @@ export async function forceAt(tab, at, also = []) {
 /* The placed components the holder's sheet draws at a pointer value of their own with nothing forced (to-code's
    drawnAsOf), each `{ selector, pseudo }`, that the page shows so: each one's look, it and every element in it, the same
    unforced as forced to that pseudo-class. Only those are read at that value; one the page draws otherwise stays a
-   difference. Lets go of what it forced. Tested by test-from-code.mjs. */
+   difference. Lets go of what it forced. Tested by test-from-code-placed.mjs. */
 export async function drawnAsSeen(tab, targets) {
   const { forceState, releaseStates, call } = await import('../shared/cdp.mjs');
   // (its computed look, its ::before and ::after's too, never its custom properties: one alone draws nothing,

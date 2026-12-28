@@ -369,8 +369,9 @@ if (isMain) {
   else {
     const gates = uncounted(phasesIn(root), list), bad = [...wrongs(list, root), ...gates.red], base = await against(root, { list, own, after: now, tell: console.log });
     bad.push(...(base ? base.bad : ['not compared: no origin/main here to count from; git fetch origin main', ...worse({}, now, { was: [], tell: console.log })]));
-    // (the tree as it was before and after: one written to while it was counted is no commit's)
-    if (tree) { const rest = await counts(root, { list: [{ parts: gates.rest }] }); if (cleanTree(root) === tree) leave(tree, { ...now, ...rest }); }
+    // (the tree as it was before and after: one written to while it was counted is no commit's; a part's counts are not
+    // the tree's, so a part leaves none)
+    if (tree && !process.argv.some((x) => x.startsWith('--part'))) { const rest = await counts(root, { list: [{ parts: gates.rest }] }); if (cleanTree(root) === tree) leave(tree, { ...now, ...rest }); }
     // (the worse lines under a heading of their own, apart from the ones only told above it, which look the same: report 52c1773e)
     if (bad.length) console.log(`— worse or wrong (${bad.length}):`);
     for (const b of bad) console.log(b);
