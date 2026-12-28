@@ -5722,7 +5722,7 @@
   "rows": [],
   "source": "https://developers.figma.com/docs/plugins/api/FrameNode/",
   "cssSource": "",
-  "note": "Design-only: code draws the radius alone, the closest CSS comes to Figma's smoothed corner (figma-fact:smoothing-drawn-closest-by-radius)."
+  "note": "Design-only: code draws the radius alone (code-standard rule 70; what was measured, figma-fact:smoothing-drawn-closest-by-radius)."
  },
  {
   "id": "radius-full",

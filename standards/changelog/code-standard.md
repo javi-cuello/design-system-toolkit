@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.50.2 (2026-12-28): rule 70's *Why* says only what was measured, three drawings, and points at the figures of a fourth, a superellipse fitted to the smoothing. No requirement changed.
 - 1.50.1 (2026-12-26): rules 1 and 60 name the tests that hold them; 60's is new (`tools/css-lint`), and its text says a scope starting at `:root` matches no `:root` selector either. No requirement changed.
 - 1.50.0 (2026-12-24): rule 16: each theme's block declares its own `color-scheme`, as the project states it. Rule 53: the system's preference stands aside for every mode a page can choose, not the base alone; breakpoint modes are written narrowest first.
 - 1.49.2 (2026-12-25): rule 55 lists `commitTrailers`, the trailers a project's hooks want on the commit a land makes in it; one refused a land's re-derived contracts (report 4e500279).
