@@ -13,7 +13,7 @@ import { cleared } from './scratch-repo.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock'); // set here, not in the bench: bin/check reads from a suite whose lock it takes
-const { trainCalled, calledTo, events, land, queued, judgeInForTest, readingsKept, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
+const { trainCalled, events, land, queued, judgeInForTest, readingsKept, remote, main, count, git, READS, runs, wt, edit, remoteHas, quiet } = await landBench(tmp);
 
 // (PS2 re-review M2) a freeze past its budget is stopped with every process it started, the root unset and the reason said:
 // never "not frozen (exit null)" with a child of it still writing
@@ -860,15 +860,13 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
     plan('a', row('L1', 9, '2026-12-27T16:00') + row('reading', 1, '2026-12-27T16:00') + row('L1', 0) + row('L2', 5) + row('reading', 1));
     plan('b');
     edit(L, 'c.txt', 'later1\n');
-    const n = trainCalled(), r = await quiet(() => land(L));
+    const r = await quiet(() => land(L));
     assert.equal(r.code, 0, r.out); assert.equal(remoteHas('c.txt'), 'later1', 'an item past its count refuses no land');
     assert.match(r.out, /the list plans\/a leaves for later, as read 2026-12-27T17:56 by hand, [^\n]+ ago \(later-readings\.tsv\):\n {2}L1 {4}0\n {2}L2 {4}5\n {2}1 past its count and not put off/, 'its last reading, with its age');
     assert.ok(!/L1 {4}9/.test(r.out), 'an earlier reading is not shown');
     assert.match(r.out, /warning: plans\/a\/later\.md: 1 item\(s\) past its count/, 'a plan past its count is warned of');
     assert.match(r.out, /warning: plans\/b\/later\.md has no stored reading/, 'a plan with no reading is warned of');
     assert.ok(!fs.existsSync(marker), 'nothing in a plan folder is run');
-    // (this land emptied the queue: the call it starts in the background writes into `tmp`, and is over before that goes)
-    assert.equal(await calledTo(n + 1), n + 1, 'the call to bin/train measure is over');
   } finally { process.env.TOOLKIT_PLANS_DIR = was; } }
 
 fs.rmSync(tmp, { recursive: true, force: true });

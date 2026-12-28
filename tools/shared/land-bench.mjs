@@ -24,8 +24,9 @@ export async function landBench(tmp) {
   // its own state dir and session: a failed land's event (events.mjs) never reaches the session running these tests
   process.env.TOOLKIT_STATE_DIR = path.join(tmp, 'state'); process.env.CLAUDE_CODE_SESSION_ID = 'test-land-session';
   // bin/train measure, which a green land that empties the queue starts (report 30d8e619): a stub that records each call
-  const trainCalls = path.join(tmp, 'train-calls');
-  fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n');\n`);
+  // (it runs in the background and may outlive the suite: it adds to a file that is there and never makes one, so `tmp` can go at any moment)
+  const trainCalls = path.join(tmp, 'train-calls'); fs.writeFileSync(trainCalls, '');
+  fs.writeFileSync(path.join(tmp, 'train-stub.mjs'), `import fs from 'node:fs'; fs.appendFileSync(${JSON.stringify(trainCalls)}, process.argv.slice(2).join(' ') + '\\n', { flag: fs.constants.O_WRONLY | fs.constants.O_APPEND });\n`);
   process.env.TOOLKIT_TRAIN_MJS = path.join(tmp, 'train-stub.mjs');
   const trainCalled = (how) => { try { return fs.readFileSync(trainCalls, 'utf8').split('\n').filter((l) => l === (how || 'measure')).length; } catch { return 0; } };
   const calledTo = async (n, how) => { for (const t0 = Date.now(); trainCalled(how) < n && Date.now() - t0 < 5000;) await new Promise((res) => setTimeout(res, 50)); return trainCalled(how); };
