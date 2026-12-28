@@ -1299,7 +1299,7 @@ else
     if [ -n "$PART" ] && ! node tools/toolkit-check/check-part.mjs "$PART" < "$ST/steps" > "$ST/part"; then rm -rf "$ST"; echo "== 1 FAILED: part $PART of the check could not be dealt, so nothing ran"; exit 1; fi
     TOOLKIT_CHECK_FIX="$FIX" node tools/toolkit-check/check-parallel.mjs --workers "$WORKERS" --limit "$LIMITS" --durations "$ST/after" --state "$ST" -- sh "$REPO/bin/check" --step < "$ST/$([ -n "$PART" ] && echo part || echo steps)"
     gather "$ST" $?
-    [ -n "$PART" ] && [ "$FAIL" = "0" ] && cp "$ST/part" "$RAN" # what the closing job counts (check-part.mjs --whole)
+    [ -n "$PART" ] && [ "$FAIL" = "0" ] && { node tools/toolkit-check/check-part.mjs --ran "$ST/steps" < "$ST/part" > "$RAN" || { rm -f "$RAN"; FAIL=1; }; } # what the closing job counts (--whole)
     node tools/toolkit-check/step-times.mjs --keep "$ST/before" "$ST/after" --durations "$DUR" || echo "warn this run's step times were not kept"
     rm -rf "$ST"; trap unfreeze EXIT
 fi

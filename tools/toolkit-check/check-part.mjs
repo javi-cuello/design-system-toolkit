@@ -7,20 +7,21 @@
  *   bin/check --list | node tools/toolkit-check/check-part.mjs --table <n>   every part: its steps and its reckoned time
  *   bin/check --list | node tools/toolkit-check/check-part.mjs --whole <folder>   the closing job's: exit 1 unless the lines the
  *     green parts left there (bin/check writes check-part-ran in its tree's git dir, only where its part is green) are the list, each once
+ *   node tools/toolkit-check/check-part.mjs --ran <the run's steps> < its part   that part's lines as --list words them (bin/check)
  *
  * Nothing is assigned by hand: every part deals the whole list the same way and takes its own share, so a new suite is in
  * one part from the commit that adds it. Each part first holds its deal to the list (wrongDeal): a step in no part or in two
  * stops the run with exit 2, and so does a part with nothing to run, which would read as green.
  * A deal goes by check-part-times.json, each long step's seconds on GitHub's machine; a step it lacks counts `short`. A time
  * gone stale makes one part longer than another and loses nothing.
- * It cannot see a machine whose own list differs (a project registered there): the runners hold none.
+ * A machine whose own list differs (a project registered there) turns the closing job red; the runners hold no project.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nameOf } from './step-times.mjs';
 
-const WORKERS = 4, CHROMES = 2; // how many steps a runner takes at once, and how many of them a browser (bin/check --workers, LIMITS)
+export const WORKERS = 4, CHROMES = 2; // how many steps a runner takes at once, and how many of them a browser (bin/check --workers, LIMITS)
 const sum = (steps) => steps.reduce((n, s) => n + s.seconds, 0);
 /* The seconds a part takes at the least: its longest step, its work over its workers, its Chrome steps over theirs, and
    the steps of any other one tag, which never overlap. */
@@ -44,13 +45,25 @@ export function wrongDeal(lines, parts) {
   const count = (xs) => xs.reduce((m, l) => m.set(l, (m.get(l) || 0) + 1), new Map()), want = count(lines), got = count(parts.flat().map((s) => s.line));
   return [...new Set([...want.keys(), ...got.keys()])].filter((l) => (want.get(l) || 0) !== (got.get(l) || 0)).map((l) => `${l.split('\t').slice(1).join(' ')}: in the list ${want.get(l) || 0} time(s), dealt ${got.get(l) || 0}`);
 }
+/* A run's lines as `bin/check --list` words them: a run names the copies it froze, a new folder on each machine, where a
+   list, which freezes nothing, holds a placeholder. `all` is the run's whole list, whose s_judged_copies names that folder. */
+export function asListed(lines, all) {
+  const root = all.map((l) => l.split('\t')).find((f) => f[1] === 's_judged_copies')?.[2];
+  return lines.map((l) => l.split('\t')).map((f) => (f[1] === 's_judged_copies' ? [f[0], f[1], '-', ...f.slice(3).map(() => '')] : f.map((x) => (root && x === root ? '<frozen at run>' : x))).join('\t'));
+}
 export const TIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-part-times.json');
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const stop = (why) => { console.error(`check-part: ${why}`); process.exit(2); };
+  const read = (text) => text.split('\n').filter((l) => l.trim());
+  if (process.argv[2] === '--ran') {
+    if (!process.argv[3]) stop("--ran takes the file that holds the run's whole list");
+    process.stdout.write(asListed(read(fs.readFileSync(0, 'utf8')), read(fs.readFileSync(process.argv[3], 'utf8'))).map((l) => `${l}\n`).join(''));
+    process.exit(0);
+  }
   if (process.argv[2] === '--whole') {
     if (!process.argv[3]) stop('--whole takes the folder the parts left what they ran in');
-    const read = (text) => text.split('\n').filter((l) => l.trim()), lines = read(fs.readFileSync(0, 'utf8'));
+    const lines = read(fs.readFileSync(0, 'utf8'));
     const files = fs.existsSync(process.argv[3]) ? fs.readdirSync(process.argv[3], { recursive: true, withFileTypes: true }).filter((f) => f.isFile()) : [];
     const wrong = wrongDeal(lines, files.map((f) => read(fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')).map((line) => ({ line }))));
     if (!lines.length || wrong.length) { console.error(`the green parts are not the whole check:\n${wrong.join('\n') || 'the list is empty'}`); process.exit(1); }
@@ -58,7 +71,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exit(0);
   }
   const table = process.argv[2] === '--table', [, i, n] = /^(\d+)\/(\d+)$/.exec(table ? `0/${process.argv[3]}` : process.argv[2] || '') || [];
-  if (!(+n >= 1 && +i < +n)) stop('usage: check-part.mjs <i>/<n> | --table <n>, i from 0 and under n');
+  if (!(+n >= 1 && +i < +n)) stop('usage: check-part.mjs <i>/<n> | --table <n> | --whole <folder> | --ran <steps>, i from 0 and under n');
   const lines = fs.readFileSync(0, 'utf8').split('\n').filter((l) => l.trim()), parts = deal(lines, +n, JSON.parse(fs.readFileSync(TIMES, 'utf8'))), wrong = wrongDeal(lines, parts);
   if (wrong.length) stop(`the parts are not the list:\n${wrong.join('\n')}`);
   const empty = parts.findIndex((p) => !p.length);

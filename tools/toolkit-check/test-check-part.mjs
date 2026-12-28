@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { deal, wrongDeal, reckoned, TIMES } from './check-part.mjs';
+import { deal, wrongDeal, reckoned, TIMES, WORKERS, CHROMES } from './check-part.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '../..'), TOOL = path.join(HERE, 'check-part.mjs');
 const env = { ...process.env, TOOLKIT_LOCK_HELD: '1' };
@@ -46,7 +46,15 @@ assert.deepEqual(out.flatMap((r) => r.stdout.split('\n').filter(Boolean)).sort()
 for (const bad of ['10/10', '0/0', 'x', `0/${lines.length + 1}`]) { const r = run([bad]); assert.ok(r.status === 2 && r.stdout === '', `${bad} runs nothing: ${r.stderr}`); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-part-'));
 try {
-  out.forEach((r, i) => { fs.mkdirSync(path.join(tmp, `ran-${i}`)); fs.writeFileSync(path.join(tmp, `ran-${i}`, 'check-part-ran'), r.stdout); });
+  // each machine froze its copies in a folder of its own, which its lines name: what it leaves is worded as the list is
+  out.forEach((r, i) => {
+    const frozen = (t) => t.replaceAll('<frozen at run>', `/tmp/frozen-${i}`).replace(/\ts_judged_copies\t.*/, `\ts_judged_copies\t/tmp/frozen-${i}\tkept 0`);
+    const steps = path.join(tmp, `steps-${i}`); fs.writeFileSync(steps, frozen(listed.stdout));
+    const left = run(['--ran', steps], frozen(r.stdout)); fs.rmSync(steps);
+    assert.ok(left.status === 0 && !left.stdout.includes('/tmp/frozen-'), `part ${i} names no folder of its own`);
+    fs.mkdirSync(path.join(tmp, `ran-${i}`)); fs.writeFileSync(path.join(tmp, `ran-${i}`, 'check-part-ran'), left.stdout);
+  });
+  assert.match(listed.stdout, /<frozen at run>/, 'the list holds the placeholder a run replaces');
   assert.equal(run(['--whole', tmp]).status, 0, 'every part ran');
   assert.equal(run(['--whole', tmp], `${listed.stdout}-\ts_suite\ttools/x/test-brand-new.mjs\n`).status, 1, 'a step of the list no part ran');
   fs.rmSync(path.join(tmp, 'ran-9'), { recursive: true });
@@ -59,6 +67,8 @@ try {
 const flow = (f) => fs.readFileSync(path.join(ROOT, '.github/workflows', f), 'utf8'), y = flow('check-parts.yml');
 const asked = /^ +part: \[([\d, ]+)\]$/m.exec(y)[1].split(',').map(Number);
 assert.deepEqual(asked, asked.map((_, i) => i), 'the parts asked for are 0 to n-1');
+assert.equal(+/--workers=(\d+)/.exec(y)[1], WORKERS, 'the machines take as many steps at once as the deal reckons');
+assert.equal(+/^LIMITS="chrome=(\d+)"$/m.exec(fs.readFileSync(path.join(ROOT, 'bin/check'), 'utf8'))[1], CHROMES, 'and as many browsers');
 const setup = (t) => t.slice(t.indexOf('      - uses: actions/checkout'), t.indexOf("      - name: the sample's code, read twice"));
 assert.ok(setup(y).length > 500 && setup(y) === setup(flow('check.yml')), 'a part is set up as the whole run is');
 console.log('ok the check in parts');
