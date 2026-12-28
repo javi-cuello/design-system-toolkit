@@ -1,0 +1,7 @@
+{
+ "report": "ec787b6e",
+ "at": 1798450742,
+ "test": "tools/shared/test-status-ends.mjs",
+ "case": "a new fault in a file the stage's own commit changed is held under the name a later commit gave it",
+ "red": "2026-12-28"
+}

@@ -622,6 +622,13 @@ function sweepRead(text, plan, stage, root) {
   const said = got && `full read at ${got.at}; ${after(got.at).filter((c) => c.its).length} commit(s) of its work after it, in short reads; ${others} commit(s) of other sessions after the last read, in none`;
   return { full: got ? judged(true) : [], said, others, refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nOne full read: fresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or, all on that one line, "<area>: <n> left, <find>; <find>". What they find is fixed and landed. Then a short read: one more fresh reader, sent "sweep of ${stage} at <the last commit> since <the full read's>", the word "fixes" and each find, word for word, reads that diff alone, whatever is in it, and reports "fixes: clean" or "fixes: <n> left, <find>; <find>"; what it finds is fixed and only that diff read again. Write in the plan, under "# Log"${got ? ', in the one block' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${got?.at || now} (${got?.date || new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}\n(an area with finds) <area>: ${LEFT_BY}\n(after the full read, where it found anything or a commit came after it) fixes at ${now}: ${SWEPT_BY}` : '' };
 }
+/* The files commit `x` changed, by the names they have at HEAD: each later rename followed, commit by commit. Read with -z, or git quotes a name that is not ASCII. */
+function touchedNow(git, x) {
+  const names = new Set(git('show', '-m', '--first-parent', '--format=', '--name-only', '-z', x).split('\0').filter(Boolean));
+  const later = git('log', '--reverse', '--topo-order', '--find-renames', '--diff-filter=R', '--name-status', '--format=', '-z', `${x}..HEAD`).split('\0').filter(Boolean);
+  for (let i = 0; i < later.length; i += 3) if (names.delete(later[i + 1])) names.add(later[i + 2]);
+  return [...names];
+}
 /* The numbers a review sets at another commit's door (moves.mjs BESIDE) → { excused: { <counter>: [what is printed] }, open: [<counter>], why: each such line that excuses nothing, touched: the files the stage's own commits changed }.
    Facts alone are asked, and what the commit moved is none of them. The number is in `red`, worse than when the stage began. One that was not 0 then (`was`) had something open already: its new faults are let go, save one in a file of `touched`, and it is in `open`, so its letter still says not met, by its report. The commit is on main, and was not when the stage began: at the exit before it, or with none, at the plan's first commit, and never one the numbers' own start (`from`) already held.
    A session that is not the plan's signed it, and the review's one "Its commits:" line does not name it. Whether that line is whole is its reviewer's to answer for. */
@@ -639,7 +646,7 @@ function movedBy(beside, text, plan, stage, git, now, red, was, from) {
     } catch (e) { no = e.message; }
     if (no) why.push(`"${l}" excuses nothing: ${no}`); else (excused[id] ||= []).push(`${id} is ${now[id].n} of ${now[id].of}, said by the review to be moved by ${sha}, not checked, and not held against ${stage}: ${said}`);
   }
-  return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched: Object.keys(excused).length ? [...new Set((its || []).flatMap((x) => git('show', '-m', '--first-parent', '--format=', '--name-only', x).split('\n')).filter(Boolean))] : [] };
+  return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched: Object.keys(excused).length ? [...new Set((its || []).flatMap((x) => touchedNow(git, x)))] : [] };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
    not. Read in the tree at `root`. */
