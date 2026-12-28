@@ -35,6 +35,8 @@ process.env.TOOLKIT_JUDGED_DIR = path.join(tmp, 'judged');
 process.env.TOOLKIT_PLANS_DIR = path.join(tmp, 'plans'); // (no real plan's list left for later is printed: state-dir.mjs laterList)
 delete process.env.TOOLKIT_LOCK_HELD; delete process.env.TOOLKIT_CHECK_FRESH; delete process.env.TOOLKIT_JUDGED_ROOT;
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'land-contracts-state-')); // a failed land's event stays here (events.mjs)
+// bin/train measure, which a green land starts in the background: a stub that writes nothing, as this suite's folders go when it ends
+process.env.TOOLKIT_TRAIN_MJS = path.join(tmp, 'train-stub.mjs'); fs.writeFileSync(process.env.TOOLKIT_TRAIN_MJS, '');
 process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = 't';
 process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL = 't@t';
 const { land } = await import('./land.mjs'), { TEMP_STALE_MS } = await import('./worktree.mjs');

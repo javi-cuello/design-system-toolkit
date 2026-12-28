@@ -13,7 +13,7 @@ import { landBench } from './land-bench.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-projects-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock'); // set here, not in the bench: bin/check reads from a suite whose lock it takes
-const { land, main, git, wt, remoteHas, quiet } = await landBench(tmp);
+const { trainCalled, calledTo, land, main, git, wt, remoteHas, quiet } = await landBench(tmp);
 const registered = path.join(tmp, 'round-trip-roots'); // (where the bench set TOOLKIT_ROUND_TRIP_ROOTS)
 
 // a landing that moves derive re-derives each project's contracts after its push, from the landed tree, and commits
@@ -292,7 +292,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   const X = wt('n17'), hangs = path.join(tmp, 'hangs');
   fs.writeFileSync(path.join(X, 'tools', 'snapshot', 'spec.cjs'), 's3\n'); git(X, 'commit', '-qam', 'spec: moved again');
   Object.assign(process.env, { TOOLKIT_CHECK_HANGS: hangs, TOOLKIT_AFTER_STEPS_MS: '15000' });
-  const t0 = Date.now(), cut = await quiet(() => land(X));
+  const n = trainCalled(), t0 = Date.now(), cut = await quiet(() => land(X));
   delete process.env.TOOLKIT_CHECK_HANGS; delete process.env.TOOLKIT_AFTER_STEPS_MS;
   assert.equal(cut.code, 0, cut.out);
   assert.ok(Date.now() - t0 < 200000, 'the land waited for the derive');
@@ -302,6 +302,7 @@ for (const d of fs.readdirSync(dir)) if (process.argv[3] !== '--only' || only.in
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before, cut.out);
   const pids = fs.readFileSync(hangs, 'utf8').trim().split('\n').map(Number);
   assert.ok(pids.length && pids.every((p) => { try { process.kill(p, 0); return false; } catch { return true; } }), `a derive left running: ${pids}`);
+  assert.equal(await calledTo(n + 1), n + 1, 'the call this last land starts in the background is over before its folder goes');
   r = quietLand;
   assert.equal(r.code, 0, r.out);
   assert.equal(git(tracked.origin, 'rev-parse', 'main'), before);

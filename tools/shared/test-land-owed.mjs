@@ -13,7 +13,7 @@ import { ok, passed } from '../component-contract/fixtures/cases.mjs';
 const LAND = path.join(path.dirname(fileURLToPath(import.meta.url)), 'land.mjs');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-land-owed-')));
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'lock');
-const { land, main, git, wt, quiet, remoteHas } = await landBench(tmp);
+const { trainCalled, calledTo, land, main, git, wt, quiet, remoteHas } = await landBench(tmp);
 const { run: check } = await import('./check-cache.mjs');
 try {
   // the check: `words` holds a line per library, "<library> slow|judged [<base>]", from this change's base where none is
@@ -96,8 +96,9 @@ echo green
   r = await quiet(() => land(branch('unread', 'q judged\n')));
   ok('a record of what is owed that does not read keeps the tag back', r.code === 0 && !tagged() && /not judged there: a record that cannot be read or written/.test(r.out), r.out);
   fs.rmSync(owedFile); fs.mkdirSync(owedFile);
-  r = await quiet(() => land(branch('unwritten', 'q slow\n')));
+  const n = trainCalled(); r = await quiet(() => land(branch('unwritten', 'q slow\n')));
   ok('…as does one that cannot be written', r.code === 0 && !tagged() && /not judged there: a record that cannot be read or written/.test(r.out), r.out);
+  ok('…and the call its land starts in the background is over before the folder goes', await calledTo(n + 1) === n + 1);
   fs.rmSync(owedFile, { recursive: true });
   const { judgeOwed } = await import('./owed.mjs'), here = tip();
   git(main, 'checkout', '-q', '--detach', 'origin/main');
