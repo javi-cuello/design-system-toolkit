@@ -63,6 +63,13 @@ const body = (fn) => { const m = src.match(new RegExp(`^${fn}\\(\\) \\{\\n([\\s\
 const list = execFileSync(path.join(REPO, 'bin/check'), ['--list'], { cwd: REPO, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' } })
   .trim().split('\n').map((l) => { const [shares, fn, ...args] = l.split('\t'); return { shares: shares === '-' ? [] : shares.split(','), fn, args }; });
 assert.ok(list.length > 100, `bin/check --list lists its steps (${list.length})`);
+// …and no step's git takes the repo's index.lock to refresh the index: each call is asked through a git of the test's own, first on PATH
+{ const at = fs.mkdtempSync(path.join(os.tmpdir(), 'check-git-')), said = path.join(at, 'said');
+  fs.writeFileSync(path.join(at, 'git'), `#!/bin/sh\necho "locks=\${GIT_OPTIONAL_LOCKS-}" >> '${said}'\nPATH="\${PATH#*:}" exec git "$@"\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${at}:${process.env.PATH}`, TOOLKIT_CHECK_STATE: path.join(at, 'state') }; delete env.GIT_OPTIONAL_LOCKS;
+  execFileSync(path.join(REPO, 'bin/check'), ['--step', 's_uncommitted'], { cwd: REPO, encoding: 'utf8', env });
+  const calls = fs.readFileSync(said, 'utf8').trim().split('\n'); fs.rmSync(at, { recursive: true, force: true });
+  assert.deepEqual([...new Set(calls)], ['locks=0'], 'every git a step of bin/check starts has its optional locks off'); }
 const misses = [];
 for (const s of list) {
   const label = s.fn === 's_suite' ? s.args[0] : `${s.fn}${s.args[0] ? ' ' + s.args[0] : ''}`;

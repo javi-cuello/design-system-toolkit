@@ -18,6 +18,8 @@ set -u
 # write into this one instead: one set core.bare and a test user in the real
 # config (2026-10-31). Each git call below finds its repo from its own folder.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_PREFIX GIT_NAMESPACE
+# No git status a step starts takes index.lock to refresh the index, as in the hooks (tools/claude-hooks/hooks.mjs).
+export GIT_OPTIONAL_LOCKS=0
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 # One measuring lock (tools/shared/lock.mjs): a second bin/check, or an eval beside it, waits and says who holds

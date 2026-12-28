@@ -31,7 +31,7 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   const git = (...a) => { const r = spawnSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }); assert.equal(r.status, 0, `git ${a[0]}: ${r.stderr}`); };
   git('checkout', '-qB', 'work'); git('add', '-A'); git('commit', '-qam', 'the tree as it stands', '--allow-empty'); git('branch', '-f', 'main'); git('remote', 'set-url', 'origin', repo); git('fetch', '-q', 'origin'); git('remote', 'set-head', 'origin', 'main');
   const env = { ...process.env, TMPDIR: tmp, TOOLKIT_STATE_DIR: tmp, TOOLKIT_VALIDATE: 'off' };
-  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY;
+  delete env.TOOLKIT_GATES; delete env.TOOLKIT_EVAL_COPY; delete env.GIT_OPTIONAL_LOCKS; // (bin/check sets it: the hooks' own is what is asked)
   const hook = (m, pl) => spawnSync('node', [path.join(repo, 'tools/claude-hooks/hooks.mjs'), m], { input: JSON.stringify(pl), encoding: 'utf8', env });
   const session_id = `test-loop-${process.pid}-${Date.now()}`;
   const transcript_path = path.join(tmp, `${session_id}.jsonl`);
@@ -70,8 +70,14 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   fs.writeFileSync(big.file_path, big.new_string);
   git('add', '-A'); git('commit', '-qm', 'the work');
   add(result('e1'));
+  // (each git the next hook calls is asked through one of the test's own, first on PATH: a git status takes no index.lock with its optional locks off)
+  const bin = path.join(tmp, 'bin'), said = path.join(tmp, 'git-said'), PATH = env.PATH; fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho "locks=\${GIT_OPTIONAL_LOCKS-} $*" >> '${said}'\nPATH="\${PATH#*:}" exec git "$@"\n`, { mode: 0o755 });
+  env.PATH = `${bin}:${PATH}`;
   // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
   assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' })), null);
+  env.PATH = PATH; const calls = fs.readFileSync(said, 'utf8').trim().split('\n').filter((l) => /^locks=/.test(l));
+  assert.ok(calls.some((l) => / status /.test(l)), 'the hook asks for a git status'); assert.deepEqual(calls.filter((l) => !l.startsWith('locks=0 ')), [], 'every git a hook starts has its optional locks off');
   const push = { session_id, transcript_path, cwd: repo, tool_name: 'Bash', tool_input: { command: 'git push' } };
   assert.ok(denied(hook('edit', push)), 'unreviewed full-size work is not pushed');
   // 4. a fresh read-only reviewer reports: the close's lines are owed

@@ -48,6 +48,9 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 // the toolkit as a message names it: where this checkout is, never a folder assumed (~ for the home folder)
 const SHOWN = TOOLKIT.startsWith(os.homedir() + path.sep) ? '~' + TOOLKIT.slice(os.homedir().length) : TOOLKIT;
 const mode = process.argv[2];
+// no git status a hook starts takes index.lock to refresh the index (git-status, "Background refresh"): one killed while it holds the lock leaves it, and every commit after fails.
+// git diff does not read this: beside a file touched and not changed it takes the lock all the same
+process.env.GIT_OPTIONAL_LOCKS = '0';
 const STARTED = Date.now();
 let payload = {};
 try { payload = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { process.exit(0); }
