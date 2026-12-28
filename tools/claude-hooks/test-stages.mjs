@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planGate, stopGate, planPath, advance, openPlans, OUTCOME, methodGaps, methodTerms } from './gates.mjs';
 import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, stageList, placesOf, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
-import { principleList, principleGaps, judged } from './moves.mjs';
+import { principleList, principleGaps, judged, ownedElsewhere } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
 import { gatesBench, TOOLKIT, REPOS, ticking, gitIn, touched, user, PLAN_TEXT, DONE, call, edit, review, withId, at, lines } from './gates-bench.mjs';
@@ -604,4 +604,29 @@ test('stages.mjs brings no gate, land or loose-ends file into what the kept read
   const { importClosure } = await import('../shared/import-closure.mjs'), { fileURLToPath } = await import('node:url');
   const names = importClosure([fileURLToPath(new URL('./stages.mjs', import.meta.url))]).map((f) => f.split('/').pop());
   assert.deepEqual(names.filter((n) => ['loose-ends.mjs', 'gates.mjs', 'moves.mjs', 'land.mjs'].includes(n)), []);
+});
+
+// (2026-12-28: a debt of the whole toolkit's could be held only under a stage of the exiting plan, which would never pay it)
+test('a debt goes to a stage of another shared plan only where its own row names the report, and never from a last stage', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'owned-')), was = process.env.TOOLKIT_PLANS_DIR, id = 'd0e0d0e0', mine = path.join(dir, 'mine.md'), other = path.join(dir, 'other.md');
+  const plan = (stages, end = '') => `# Plan: x\n\n## Current stage: ${stages[0].slice(0, 2)}\n\n| Stage | Goal | Measure | Exit | Needs |\n|---|---|---|---|---|\n${stages.map((s) => `| ${s} | \`true\` | |\n`).join('')}${end}`;
+  const own = plan(['S1 now | g | m', 'S2 next | g | m']), owns = (text, held = 'S9', report = id) => ownedElsewhere(text, mine, 'S1')(report, held);
+  process.env.TOOLKIT_PLANS_DIR = dir;
+  try {
+    const row = `S9 Debts | paid | a count, report ${id}`;
+    fs.writeFileSync(mine, own); assert.equal(owns(own), false, 'no other plan');
+    fs.writeFileSync(other, plan([row]));
+    assert.equal(owns(own), true, 'the row names it');
+    assert.equal(judged(`not met — report ${id}`, { trees: [], stages: ['S2'], held: () => 'S9', report: () => 'open', elsewhere: ownedElsewhere(own, mine, 'S1') }), '', '…and the answer stands');
+    assert.match(judged(`not met — report ${id}`, { trees: [], stages: ['S2'], held: () => 'S9', report: () => 'open' }), /held for no stage of the plan still to run \(S2\), nor for one whose row/, 'without the owner it does not');
+    assert.equal(owns(own, 'S9', 'e1e1e1e1'), false, 'a stage nobody told owns nothing');
+    fs.writeFileSync(other, plan(['S9 Debts | paid | a count']).replace('`true` | |', `\`true\` | report ${id} |`)); assert.equal(owns(own), false, 'a stage that waits on the report does not own it');
+    fs.writeFileSync(other, plan([row]));
+    assert.equal(owns(own, 'S8'), false, 'a stage that is nowhere');
+    assert.equal(owns(plan(['S1 now | g | m'])), false, 'a last stage settles what it owes');
+    assert.equal(owns(plan(['S1 now | g | m', 'S2 next | g | m', 'S9 mine | g | m'])), false, "an id of the plan's own table is the plan's own");
+    fs.writeFileSync(other, plan([row], '\nStatus: done\n')); assert.equal(owns(own), false, 'a plan that is done pays nothing');
+    fs.writeFileSync(other, plan(['S8 Other | g | m'], `\n# Log\n${row}\n`)); assert.equal(owns(own), false, 'a row in the log is history');
+    fs.rmSync(other); fs.mkdirSync(other); assert.throws(() => owns(own), /the plan other\.md was not read/, 'a plan that cannot be read is said');
+  } finally { if (was === undefined) delete process.env.TOOLKIT_PLANS_DIR; else process.env.TOOLKIT_PLANS_DIR = was; fs.rmSync(dir, { recursive: true, force: true }); }
 });

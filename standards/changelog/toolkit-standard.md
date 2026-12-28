@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.147.1 (2026-12-28): §D 28: a debt an exit leaves may be held for a stage of another shared plan, where that stage's own row names the report and the exiting plan has a stage left to run. A plan's last stage leaves none.
 - 2.147.0 (2026-12-28): §D 10: a plan is put to the person only when each gap it knows has a way to close it that a proof has shown to work, checked by `tools/shared/plan-gaps.mjs`; §D 28 points to it.
 - 2.146.2 (2026-12-28): §C clause F names its one exception, a setting on the `ASKED` list, which the library says itself. §D 28: a principles review has a line for each principle §D 0 lists, whose letters are typed there alone. No requirement changed.
 - 2.146.1 (2026-12-27): §D 28: a stage's review may set a number at the door of the landed commit that moved it, where that commit is not the stage's. The review names the stage's own commits, and the exit prints both. An exit also waits for the list its plan leaves for later to be read, clean.

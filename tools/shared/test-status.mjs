@@ -304,6 +304,11 @@ git(['checkout', '-q', '.']);
   put(claim, hold('waits on a run')); refusedExit('…or held and naming no stage', /held for no stage/);
   put(claim, hold('stage S0: later')); refusedExit('…or held for the stage that exits', /held for no stage/);
   put(claim, hold('stage S9: later')); refusedExit('…or for one the plan does not have', /held for no stage/);
+  // (every other case of it: test-stages.mjs, ownedElsewhere)
+  { const other = path.join(tmp, 'other-plan.md'); fs.writeFileSync(other, `# Plan: another\n\n| Stage | Goal | Measure | Exit | Needs |\n|---|---|---|---|---|\n| S9 Debts | paid | report ${id} | \`true\` | |\n`);
+    put(claim, { ...hold('stage S9: later'), plans: ['other-plan.md'] }); reviewed(REVIEW('S0', landed, [`B: not met — report ${id}`]));
+    refusedExit('…and taken for a stage of another shared plan whose row names it: the other letter alone is asked for', /A · Derived: no answer/, 'S0', /B · Same/);
+    fs.rmSync(other); reviewed(REVIEW('S0', landed, [A, `B: not met — report ${id}`])); }
   put(claim, hold('stage S1: built there'));
   inKit('data/b', '1'); reviewed(REVIEW('S0', landed, [`A: not met — report ${id}`, `B: not met — report ${id}`]));
   refusedExit('a number worse than at the stage\'s start is refused, with nothing to write', /A1: newly bad: data\/b \(node tools\/count\.mjs --count --items\)/, 'S0', /Principles review of|B · Same/);

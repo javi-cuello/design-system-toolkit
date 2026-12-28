@@ -82,7 +82,7 @@ import { fileURLToPath } from 'node:url';
 import { planPath, plansDir, laterList, laterShown } from '../claude-hooks/state-dir.mjs';
 import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordTree, REPORTS_SHAPE, OFF_SHAPE, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
 import { progressOf, sourceOf, drawnText, TABLE_HEAD, MILESTONE_HEAD } from '../claude-hooks/progress.mjs';
-import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
+import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, ownedElsewhere, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { LINES } from '../claude-hooks/gates.mjs';
 import { TRAILER, linesOf, sessionNamed, sessionsOf, signedOf, touchedNow, unnamed } from './phase-checkout.mjs';
 import { listOf, counts, worse, against, oneStore, calledThen } from '../toolkit-check/principles.mjs';
@@ -664,8 +664,10 @@ async function principlesReview(text, plan, stage, root) {
   if (!got) why.push(`the plan holds no review of ${stage}'s work against the principles`);
   else {
     why.push(...unlanded('review', got, at, git, workers(text, plan)));
-    const gaps = principleGaps(principleAnswers(got.body, list, got.first), { trees: [root], stages: openStages(text, plan, stage), held: heldStage, diff: at ? [from || `${at}^`, at] : null, now, excused: Object.keys(excused).filter((id) => !open.includes(id)) }, list);
-    if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
+    try {
+      const gaps = principleGaps(principleAnswers(got.body, list, got.first), { trees: [root], stages: openStages(text, plan, stage), elsewhere: ownedElsewhere(text, plan, stage), held: heldStage, diff: at ? [from || `${at}^`, at] : null, now, excused: Object.keys(excused).filter((id) => !open.includes(id)) }, list);
+      if (gaps.length) why.push(`its review answers ${list.length - gaps.length} of the ${list.length} principles\n${gaps.map((g) => `    ${g.id} · ${g.name}: ${g.why}`).join('\n')}`);
+    } catch (e) { why.push(`its review was not judged: ${e.message}`); }
   }
   const mission = await statementsOf(got, stage, root, text, list); why.push(...mission.why);
   const write = why.length > 0;
