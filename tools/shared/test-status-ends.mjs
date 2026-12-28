@@ -109,7 +109,7 @@ git('init', '-q');
     // a git that cannot answer is no answer that nothing came after
     const bin = path.join(tmp, 'bin'), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" --numstat "*) echo "fatal: unable to read a blob" >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
-    ok('a git call that failed refuses, said, never read as no work after', /git log did not answer, so the work after a read cannot be told: fatal: unable to read a blob/.test(by('sess-two', { PATH: `${bin}${path.delimiter}${process.env.PATH}` })));
+    ok('a git call that failed refuses, said, never read as no work after', /the work after a read cannot be told: git log did not answer: fatal: unable to read a blob/.test(by('sess-two', { PATH: `${bin}${path.delimiter}${process.env.PATH}` })));
     fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" rev-list "*) echo "fatal: bad object" >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
     ok('…nor one that says what main held when a reader was asked', /git rev-list did not answer[^]*fatal: bad object/.test(by('sess-two', { PATH: `${bin}${path.delimiter}${process.env.PATH}` })));
     // a session whose transcript names no id: said with the line that frees it
@@ -257,6 +257,12 @@ git('init', '-q');
     for (const [name, was, ...moves] of [['a new fault in a file the stage\'s own commit changed is held under the name a later commit gave it', 'c', 'r'], ['…and where git would quote its name', 'c', 'ñ'], ['…and where it had such a name from the start', 'ñ', 'é'],['…and renamed, then back', 'c', 'r', 'c']]) {
       const now = moves.at(-1), x = judge({ then: (t) => { t.put(`data/${was}`, '1'); const own = t.by('11', 'mine'); let at = was; for (const to of moves) { t.g('12', 'mv', `data/${at}`, `data/${to}`); t.by('12', 'theirs'); at = to; } return own; }, said: (sha, { own }) => LINE(sha, own) });
       ok(name, x.status === 2 && x.stderr.includes(`- A1: newly bad: data/${now}: in data/${now}, which a commit`), x.all); }
+    { // (a git that cannot tell which files the stage's own commit changed refuses the exit, said, never lets a fault in them go)
+      const bin = fs.mkdtempSync(path.join(tmp, 'git-')), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), was = env.PATH;
+      fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" log "*" --diff-filter=R "*) echo "fatal: no renames read" >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+      env.PATH = `${bin}${path.delimiter}${was}`;
+      const x = judge({ then: (t) => { t.put('data/c', '1'); return t.by('11', 'mine'); }, said: (sha, { own }) => LINE(sha, own) }); env.PATH = was;
+      ok('…and a git that cannot tell the files the stage\'s own commit changed refuses, saying why in its own words', x.status === 2 && /the files its own commits changed cannot be told, so no fault in them can be let go: git log did not answer: fatal: no renames read/.test(x.stderr) && !/work after a read/.test(x.stderr), x.all); }
     ok('…and the review answers for a commit it leaves off that line', hid.status === 0, hid.all); }
   { const r = judge({ then: (t) => { for (const x of 'cdefgh') t.put(`data/${x}`, '1'); return t.by('11', 'theirs'); } }); ok('every new fault of a number is let go, past the five a land names', r.status === 0 && (r.stdout.match(/not held against S0: A1: newly bad/g) || []).length === 7, r.all); }
   for (const more of ['B · Same: not met', 'B is not met', '1.1: false']) { const r = judge({ said: (sha) => LINE(sha).replace('work\n', `work ${more}\n`) }); ok(`…nor one written another way: "${more}"`, r.status === 2 && /two answers on one line/.test(r.stderr), r.all); }

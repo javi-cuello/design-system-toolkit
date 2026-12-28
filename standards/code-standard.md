@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.50.2** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.50.3** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 

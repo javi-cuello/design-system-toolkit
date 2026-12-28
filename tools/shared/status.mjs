@@ -557,7 +557,7 @@ function leftOf(text, stage, plan) {
 }
 /* Why a block of the plan (its principles review, its exit sweep) does not cover the stage's work: `at`, its commit, is not in this
    tree's history, has not landed, or a commit of the stage's work came after it. */
-function unlanded(...of) { try { return behind(...of); } catch (e) { if (!(e instanceof UnreadGit)) throw e; return [e.message]; } }
+function unlanded(...of) { try { return behind(...of); } catch (e) { if (!(e instanceof UnreadGit)) throw e; return [`the work after a read cannot be told: ${e.message}`]; } }
 function behind(kind, got, at, git, { by, why: lost }) {
   // (no remote here: this tree's history is all there is)
   const main = git('rev-parse', '--verify', '--quiet', 'origin/main'), late = at && git('merge-base', at, 'HEAD') === at ? unreviewed(at, git, main, by).filter((c) => c.its).map((c) => c.said) : null, why = [...lost];
@@ -572,7 +572,7 @@ class UnreadGit extends Error {}
 /* git in `root`: what it said, '' where it failed. */
 const gitIn = (root) => {
   const run = (a) => spawnSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
-  return Object.assign((...a) => { const r = run(a); return r.status === 0 ? r.stdout.trim() : ''; }, { must: (...a) => { const r = run(a); if (r.status !== 0) throw new UnreadGit(`git ${a[0]} did not answer, so the work after a read cannot be told: ${(r.stderr || r.error?.message || `it ended ${r.signal || r.status}`).trim().split('\n')[0]}`); return r.stdout.trim(); } });
+  return Object.assign((...a) => { const r = run(a); return r.status === 0 ? r.stdout.trim() : ''; }, { must: (...a) => { const r = run(a); if (r.status !== 0) throw new UnreadGit(`git ${a[0]} did not answer: ${(r.stderr || r.error?.message || `it ended ${r.signal || r.status}`).trim().split('\n')[0]}`); return r.stdout.trim(); } });
 };
 /* When a commit of `root` was made, by its name in a plan. */
 
@@ -606,7 +606,7 @@ function earlyRead(text, plan, stage, at, began, git, by, finds) {
    bear it out; `full`, what is wrong with its full read alone; `said`, what it read, and `others`, the commits other sessions
    made after its last read: no reader was asked for those, so they are counted, and refuse nothing. */
 function sweepOf(...of) {
-  try { return sweepRead(...of); } catch (e) { if (!(e instanceof UnreadGit)) throw e; return { full: [e.message], said: '', others: 0, refused: `\n  - ${e.message}` }; }
+  try { return sweepRead(...of); } catch (e) { if (!(e instanceof UnreadGit)) throw e; const said = `the work after a read cannot be told: ${e.message}`; return { full: [said], said: '', others: 0, refused: `\n  - ${said}` }; }
 }
 function sweepRead(text, plan, stage, root) {
   const git = gitIn(root), sha = (c) => git('rev-parse', '--verify', '--quiet', `${c}^{commit}`);
