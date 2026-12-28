@@ -91,6 +91,13 @@ export function signedOf(sessions, signs = []) {
   if (!ids.size) throw new Error(unnamed('', ''));
   return (t) => { const its = t.trim().split(/\s+/).filter(Boolean).map((x) => x.split('/').pop().replace(/^session_/, '')); return its.length ? its.some((i) => ids.has(i)) : null; };
 }
+/* The files commit `x` changed, by the names they have at HEAD: each later rename followed, commit by commit. Read with -z, or git quotes a name that is not ASCII. */
+export function touchedNow(git, x) {
+  const names = new Set(git('show', '-m', '--first-parent', '--format=', '--name-only', '-z', x).split('\0').filter(Boolean));
+  const later = git('log', '--reverse', '--topo-order', '--find-renames', '--diff-filter=R', '--name-status', '--format=', '-z', `${x}..HEAD`).split('\0').filter(Boolean);
+  for (let i = 0; i < later.length; i += 3) if (names.delete(later[i + 1])) names.add(later[i + 2]);
+  return [...names];
+}
 /* The ids `session` signs its commits with (a session has had more than one): its transcript holds each. One that names
    none cannot tell its commits from another's, and is said. */
 const asked = new Map(); // (a transcript is long: read once)
