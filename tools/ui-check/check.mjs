@@ -212,20 +212,24 @@ async function shoot(tab, url, dir, L, width) {
   return out;
 }
 
+/* How many pages are checked at once, each in a window of its own (cdp.mjs newPage: a tab behind another paints nothing). A
+   page's time is nearly all waits for it to settle, so side by side they cost one page's. */
+const AT_ONCE = 4;
 export async function checkPages(urls, { project, width, shots, allow } = {}) {
   const L = limits(project);
   const browser = await launch({ chrome: CHROME });
-  const results = [];
-  try {
+  const results = [], left = [...urls.entries()];
+  const checker = async () => {
     const tab = await attach(await newPage(browser.endpoint));
     await viewport(tab, width || L.viewportWidth, L.viewportHeight);
-    for (const url of urls) {
+    for (let next; (next = left.shift());) {
+      const [at, url] = next;
       try {
         // a blank page first, so what the last page said as it unloaded is not charged to this one
         await navigate(tab, 'about:blank');
         await navigate(tab, url, { until: 'networkIdle' });
         const broke = crashed(tab.trouble, allow);
-        if (broke.length) { results.push({ url, error: crashNote(broke, 'while it loaded') }); continue; }
+        if (broke.length) { results[at] = { url, error: crashNote(broke, 'while it loaded') }; continue; }
         const s = await call(tab, survey, HEADINGS, PHRASING);
         // narrow, then wide again, before a tab is pressed: the page as it opens is what stacks
         await call(tab, besides);
@@ -240,10 +244,11 @@ export async function checkPages(urls, { project, width, shots, allow } = {}) {
         // a crash on a tab switch, or one late after load, is a finding beside the rest, which were measured
         for (const t of crashed(tab.trouble, allow)) findings.push(`the page failed after it loaded (a tab switch, or late work): ${t}`);
         const files = shots ? await shoot(tab, url, shots, L, width || L.viewportWidth) : [];
-        results.push({ url, findings, files, notMeasured: skipped.map((n) => `tabs "${n}" are links, so switching them was not measured`) });
-      } catch (e) { results.push({ url, error: String(e.message || e).split('\n')[0] }); }
+        results[at] = { url, findings, files, notMeasured: skipped.map((n) => `tabs "${n}" are links, so switching them was not measured`) };
+      } catch (e) { results[at] = { url, error: String(e.message || e).split('\n')[0] }; }
     }
-  } finally { await browser.close(); }
+  };
+  try { await Promise.all(Array.from({ length: Math.min(AT_ONCE, urls.length) }, checker)); } finally { await browser.close(); }
   return results;
 }
 

@@ -244,10 +244,10 @@ export function storybook({ base, themeGlobal, frameGlobal }) {
       if (!await until(tab, `${here} && document.readyState !== 'loading' && document.body.classList.contains('sb-show-main') && ${drawn}`, 300)) throw await why(tab, url, 'story');
       await settle(tab, { root: '#storybook-root', keepFocus });
       /* An explicit stamp, with no default: unstamped means "follow the
-         machine", and a run that accepts it measures whichever tier the
-         developer's OS is in. */
+         browser", which launch() starts light, and a run that accepts it
+         measures light whichever tier was asked for. */
       const stamped = themeGlobal ? await tab.evaluate(`document.documentElement.getAttribute('data-theme')`) : tierName(tier);
-      if (stamped !== tierName(tier)) throw new Error(`tier not applied: asked for ${tierName(tier)}, page says ${stamped === null ? 'nothing (it would follow the machine)' : stamped}`);
+      if (stamped !== tierName(tier)) throw new Error(`tier not applied: asked for ${tierName(tier)}, page says ${stamped === null ? 'nothing (it would follow the browser, which is light)' : stamped}`);
       /* Storybook drops a URL arg its story does not declare, silently, and
          renders the default: four components measured `Value=True` with an
          empty field, in green. What it applied is read back. */

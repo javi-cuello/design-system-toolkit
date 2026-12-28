@@ -453,6 +453,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a run's words on what is owed a judging: whether each names its library unjudged)
   const wordsTo = (name) => ({ TOOLKIT_OWED_FILE: path.join(R, `words-${name}`) }), owedIn = (name) => { try { return fs.readFileSync(path.join(R, `words-${name}`), 'utf8').trim().split('\n').map((l) => JSON.parse(l).slow).join(); } catch { return 'none said'; } };
   const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 300000 });
+  // (runs of one commit that share no file, each with a cache of its own, go side by side: GATES at once, started in the
+  // order asked. `more`: a run's settings, or a function that gives them as it starts)
+  const GATES = 4, queue = []; let running = 0;
+  const later = async (more = {}) => {
+    if (running < GATES) running++; else await new Promise((r) => queue.push(r));
+    try {
+      return await new Promise((done) => {
+        const p = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { env: { ...env, ...(typeof more === 'function' ? more() : more) }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 }), out = { stdout: '', stderr: '' };
+        for (const k of ['stdout', 'stderr']) p[k].setEncoding('utf8').on('data', (d) => { out[k] += d; });
+        p.on('close', (status) => done({ status, ...out }));
+      });
+    } finally { if (queue.length) queue.shift()(); else running--; }
+  };
+  const allOf = async (runs) => Object.fromEntries(await Promise.all(Object.entries(runs).map(async ([k, p]) => [k, await p])));
   const said = (r) => r.stdout + r.stderr;
   const untouched = () => pgit('status', '--porcelain').stdout === '' && !fs.existsSync(path.join(home, 'round-trip', 'read.json'));
 
@@ -460,39 +474,43 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
   { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
-    const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), sidesRead = () => fs.readFileSync(startsAt, 'utf8').trim().split('\n').map((l) => path.basename(l)).join(' ');
+    const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), startsNoRoom = path.join(R, 'starts-no-room'), keptStarts = path.join(R, 'starts-kept'), sidesRead = (f = startsAt) => fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => path.basename(l)).join(' ');
     fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
-    const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-again'), STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+    const quick = (name, more = {}) => later(() => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...(typeof more === 'function' ? more() : more) }));
+    const runs = {
+      again: quick('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
+      hung: quick('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
+      shot: later({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-shot'), KILL_MEASURE: path.join(R, 'measure-shot') }),
+      reads: quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' }),
+      own: quick('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
+      refused: quick('refused', { HEAD_REFUSED: '1' }), refusedOnce: quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once'), ...wordsTo('refused-once') }),
+      refusedBoth: quick('refused-both', { HEAD_REFUSED: '1', BOTH: '1', ...wordsTo('refused-both') }),
+      gone: quick('lost', { HEAD_LOST: 'box' }), goneOnce: quick('lost-once', { HEAD_LOST: 'box', ONCE: path.join(R, 'lost-once') }),
+      goneBoth: quick('lost-both', { HEAD_LOST: 'box', BOTH: '1', ...wordsTo('lost-both') }),
+      late: quick('base-late', { BASE_REFUSED: path.join(R, 'base-refused'), HEAD_LOST: 'box' }),
+      noRoom: quick('no-room', () => ({ STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' })),
+    };
+    // (the refused run's cache again, once it is done: the base's counts kept, this change's never)
+    runs.kept = runs.refused.then(() => quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }));
+    runs.keptBoth = runs.kept.then(() => quick('refused', { HEAD_REFUSED: '1', BOTH: '1' }));
+    const { again, hung, shot, reads, own, refused, refusedOnce, refusedBoth, gone, goneOnce, goneBoth, late, noRoom, kept, keptBoth } = await allOf(runs);
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
-    const hung = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung'), HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12', TOOLKIT_READING_GATE_GRACE_MS: '300' });
     ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
-    const shot = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-shot'), KILL_MEASURE: path.join(R, 'measure-shot') });
     ok('a measure a signal killed is read again once, never a red of this change\'s', shot.status === 0 && fs.existsSync(path.join(R, 'measure-shot')) && /it could not be measured.*: read again, once/.test(shot.stdout), said(shot));
-    const quick = (name, more) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), last = (r, re) => re.test(r.stdout.split('\n').filter((l) => l.startsWith(`${aliasOf('p')}: `) || l.startsWith(`skip: ${aliasOf('p')}: `)).at(-1) || '');
-    const reads = quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' });
+    const last = (r, re) => re.test(r.stdout.split('\n').filter((l) => l.startsWith(`${aliasOf('p')}: `) || l.startsWith(`skip: ${aliasOf('p')}: `)).at(-1) || '');
     ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 6 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));
-    const own = quick('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
     ok('a measure has a limit of its own, never what its reading left', own.status === 0 && !/took over/.test(own.stdout), said(own));
-    const refused = quick('refused', { HEAD_REFUSED: '1' }), refusedOnce = quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once'), ...wordsTo('refused-once') });
     ok('a reading of this change that no Chrome gives its version twice, the base read whole, is this change\'s: red, never a skip', refused.status === 1 && /read again, once, alone/.test(refused.stdout) && last(refused, /this change's reading: .*version could not be read.*, read again alone, while the base's did not fail so: this change's$/) && !/^skip: /m.test(refused.stdout), said(refused));
-    const refusedBoth = quick('refused-both', { HEAD_REFUSED: '1', BOTH: '1', ...wordsTo('refused-both') });
     ok('…and a skip where the base\'s side is refused so too', refusedBoth.status === 77 && last(refusedBoth, /^skip: .*version could not be read/), said(refusedBoth));
     ok('…and judged where the second reading is given one', refusedOnce.status === 0 && /read again, once, alone/.test(refusedOnce.stdout) && !/^skip: /m.test(refusedOnce.stdout), said(refusedOnce));
-    const gone = quick('lost', { HEAD_LOST: 'box' }), goneOnce = quick('lost-once', { HEAD_LOST: 'box', ONCE: path.join(R, 'lost-once') });
     ok('a component whose browser went away in both this change\'s readings and not in the base\'s is this change\'s: red, said why', gone.status === 1 && /read again, once, alone/.test(gone.stdout) && /lost in both this change's readings and not in the base's, so this change's: second box, self box \(ECHROMEGONE/.test(gone.stdout) && /self box: 0 → not measured/.test(gone.stdout) && !/^skip: /m.test(gone.stdout), said(gone));
-    const goneBoth = quick('lost-both', { HEAD_LOST: 'box', BOTH: '1', ...wordsTo('lost-both') });
     ok('…and a skip naming it where the base\'s lost it so too, never a fall', goneBoth.status === 77 && /^skip: .*not judged, lost in this change's reading, the base's reading lost it too: second box, self box \(ECHROMEGONE/m.test(goneBoth.stdout) && !/not measured/.test(goneBoth.stdout), said(goneBoth));
     ok('…what the machine kept from being judged is owed, a component of a project judged for the rest too; one judged on its second try is not', owedIn('refused-both') === 'true' && owedIn('lost-both') === 'true' && owedIn('refused-once') === 'false', ['refused-both', 'lost-both', 'refused-once'].map(owedIn));
-    // (the refused run's cache again: the base's counts kept, this change's never)
-    const keptStarts = path.join(R, 'starts-kept'), kept = quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }), keptBoth = quick('refused', { HEAD_REFUSED: '1', BOTH: '1' });
     ok('a reading refused twice over base counts kept from another run is held to the base read in this one: red where it reads', kept.status === 1 && /the base's did not fail so: this change's$/m.test(kept.stdout) && fs.readFileSync(keptStarts, 'utf8').includes(`${path.sep}base-again\n`), said(kept));
     ok('…and a skip where the base is refused so too', keptBoth.status === 77 && last(keptBoth, /^skip: .*version could not be read.*\(the base's reading ended before it was read\)$/), said(keptBoth));
-    const late = quick('base-late', { BASE_REFUSED: path.join(R, 'base-refused'), HEAD_LOST: 'box' });
     ok('a side never read on the first try, its base refused, has its own second try before it is judged', late.status === 1 && (late.stdout.match(/: read again, once, /g) || []).length === 2 && /lost in both this change's readings and not in the base's, so this change's: second box, self box/.test(late.stdout), said(late));
     ok('…and judged where the second reading keeps its browser', goneOnce.status === 0 && !/^skip: /m.test(goneOnce.stdout), said(goneOnce));
-    fs.rmSync(startsAt);
-    const noRoom = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-no-room'), STARTS: startsAt, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' });
-    ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead() === 'base', `${sidesRead()}\n${said(noRoom)}`);
+    ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead(startsNoRoom) === 'base', `${sidesRead(startsNoRoom)}\n${said(noRoom)}`);
     git('reset', '-q', '--hard', at);
   }
   { // (report 65cce3bd: the project edited between the copy the key was hashed from and the copy the base read; the
@@ -550,46 +568,49 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     // gained and another lost is a gain, whatever the counts say. e53e0fa99 held the outside libraries alone)
     const at = git('rev-parse', 'HEAD').stdout.trim(), p = aliasOf('p'), q = JSON.stringify, heldFile = path.join(home, 'round-trip', 'held-out.json');
     fs.appendFileSync(evalFile, '\n// a change to the reader\n'); git('commit', '-qam', 'the reader touched');
-    let qn = 0; const qg = (was, now, more = {}) => gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${++qn}`), ...(was && { QUALITY_BASE: q(was) }), ...(now && { QUALITY_HEAD: q(now) }), ...more });
-    const same = qg({ box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} });
+    const { folderKey } = await import('./static-gates.mjs');
+    const qg = (name, was, now, more = {}) => later({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${name}`), ...(was && { QUALITY_BASE: q(was) }), ...(now && { QUALITY_HEAD: q(now) }), ...more });
+    const made = (n, hash) => q({ bytes: { box: { sheet: n, markup: 1 } }, contracts: { [folderKey('box')]: hash }, inputs: 'i', generator: 'g' }), clean = { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: {} }) };
+    const side = (r) => ({ STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: r }) }), once = q({ notRun: { box: ['css:x'] }, again: { box: ['css:x'] } }), brokeOn = (k) => qg(`broke-${k}`, { box: {} }, { box: {} }, { ...side(k === 'BASE' ? { 'css:x': 1 } : {}), [`SIZES_${k}`]: once, ...wordsTo(`broke-${k}`) });
+    const runs = {
+      same: qg('same', { box: { a: 1 }, rule: {} }, { box: { a: 1 }, rule: {} }),
+      gated: qg('gated', { box: {} }, { box: {} }, { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: { 'css:x': 1 } }) }), first: qg('first', { box: {} }, { box: {} }, { STATIC_HEAD: q({ box: { 'css:x': 1 } }) }),
+      grown: qg('grown', { box: {} }, { box: {} }, { ...clean, SIZES_BASE: made(10, 'k'), SIZES_HEAD: made(9999, 'k2') }),
+      swap: qg('swap', { box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} }),
+      onBase: brokeOn('BASE'), onHead: brokeOn('HEAD'),
+      fewer: qg('fewer', { box: { a: 2 }, rule: { c: 1 } }, { box: { a: 1 }, rule: {} }),
+      old: qg('old', null, { box: { a: 1 }, rule: {} }), lost: qg('lost', { box: {}, rule: {} }, { box: {} }),
+      fresh: qg('fresh', { box: {} }, { box: {}, rule: { b: 1 } }), neither: qg('neither', { box: {} }, { box: {} }),
+      missBoth: qg('miss-both', { box: {}, rule: {} }, { box: {}, rule: { b: 1 } }, { MISS: 'rule' }), missBase: qg('miss-base', { box: {}, rule: {} }, { box: {}, rule: { b: 1 } }, { MISS_BASE: 'rule' }),
+    };
+    // (each over the counts the run before it kept)
+    runs.kept = runs.grown.then(() => qg('grown', {}, {}, clean));
+    runs.again = runs.swap.then(() => qg('swap', {}, {}));
+    runs.next = runs.onBase.then(() => qg('broke-BASE', { box: {} }, { box: {} }, side({ 'css:x': 1 })));
+    const { same, gated, first, grown, swap, onBase, onHead, fewer, old, lost, fresh, neither, missBoth, missBase, kept, again, next } = await allOf(runs);
     ok('private accessibility: the findings the base has pass, said', same.status === 0 && same.stdout.includes(`${p}: self: no component worse on accessibility than at the base (2 held to it)`), said(same));
-    const gated = qg({ box: {} }, { box: {} }, { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: { 'css:x': 1 } }) }), first = qg({ box: {} }, { box: {} }, { STATIC_HEAD: q({ box: { 'css:x': 1 } }) });
     ok('private static gates: a finding the base has not is refused where the base ran the gate, and held to nothing, said, where it did not', gated.status === 1 && gated.stdout.includes('box: worse on accessibility (css:x 0 → 1)') && first.status === 0 && first.stdout.includes('gate(s) the base did not run: nothing to hold them to: css:x on 1'), said(gated) + said(first));
     { // (S3's criterion bytes, in a private project's land too: judgeQuality said none, 2026-12-24)
-      const { folderKey: keyed } = await import('./static-gates.mjs'), made = (n, hash) => q({ bytes: { box: { sheet: n, markup: 1 } }, contracts: { [keyed('box')]: hash }, inputs: 'i', generator: 'g' }), clean = { STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: {} }) };
-      const grown = qg({ box: {} }, { box: {} }, { ...clean, SIZES_BASE: made(10, 'k'), SIZES_HEAD: made(9999, 'k2') });
       ok('private sizes: a sheet that grew is named with its cause and refuses nothing', grown.status === 0 && grown.stdout.includes(`${p}: self: size: box 10 → 9999 bytes of sheet, 1 → 1 of markup: its contract changed`), said(grown));
-      const kept = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}), ...clean });
       ok('…and is said again from the counts kept', kept.status === 0 && /the base's counts reused, this change's counts reused/.test(kept.stdout) && kept.stdout.includes('size: box 10 → 9999'), said(kept));
-      const { privateSizes } = await import('./reading-gate.mjs'), { folderKey } = await import('./static-gates.mjs'), of = (n, h = 'k') => ({ bytes: { a: { sheet: n, markup: 1 }, h: { sheet: n, markup: 2 } }, contracts: { [folderKey('a')]: 'k', [folderKey('h')]: h }, inputs: 'i', generator: 'g' }), both = privateSizes('x', of(1), of(5, 'k2'), ['h']);
+      const { privateSizes } = await import('./reading-gate.mjs'), of = (n, h = 'k') => ({ bytes: { a: { sheet: n, markup: 1 }, h: { sheet: n, markup: 2 } }, contracts: { [folderKey('a')]: 'k', [folderKey('h')]: h }, inputs: 'i', generator: 'g' }), both = privateSizes('x', of(1), of(5, 'k2'), ['h']);
       ok('private sizes: a held-out one is said and never named', both.length === 2 && both[0].startsWith('x: self: size: a 1 → 5') && both[1].startsWith('x: self: held-out: size: a held-out component 1 → 5'), both.join('\n'));
       ok('private sizes: with no size read on this change, that is said', /^x: self: size: no size was read on this change/.test(privateSizes('x', of(1), null).join('\n')), privateSizes('x', of(1), null));
       ok('…and its contract is told as a cause of the other set\'s, never the generator', both[0].endsWith(': another contract of its library changed') && both[1].endsWith(': its contract changed'), both.join('\n'));
     }
-    const swap = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
     ok('private accessibility: one finding lost and another gained is refused, by its rule, with the trailer that says it is meant', swap.status === 1 && swap.stdout.includes('box: worse on accessibility (b 0 → 1)') && swap.stdout.includes(`Reading: ${p}/box: b: <why>`), said(swap));
-    const again = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({}), QUALITY_HEAD: q({}) });
     ok('…and is refused again from the counts kept: the findings are kept with them', again.status === 1 && /the base's counts reused, this change's counts reused/.test(again.stdout) && again.stdout.includes('b 0 → 1'), said(again));
     // (2026-12-26: a page that broke that once was kept, and its component made worse then landed as new)
-    const side = (r) => ({ STATIC_BASE: q({ box: {} }), STATIC_HEAD: q({ box: r }) }), once = q({ notRun: { box: ['css:x'] }, again: { box: ['css:x'] } }), brokeOn = (k, more) => qg({ box: {} }, { box: {} }, { ...side(k === 'BASE' ? { 'css:x': 1 } : {}), [`SIZES_${k}`]: once, ...wordsTo(`broke-${k}`), ...more }), onBase = brokeOn('BASE');
     ok('private static gates: a base whose page broke that once is a skip and owed, never "the base did not run it"', onBase.status === 77 && /^skip: .*self: gate\(s\) the base's reading could not run that once .*and owed: css:x on 1$/m.test(onBase.stdout) && !/nothing to hold them to/.test(onBase.stdout) && owedIn('broke-BASE') === 'true', [said(onBase), owedIn('broke-BASE')]);
-    const next = gate({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-q-${qn}`), QUALITY_BASE: q({ box: {} }), QUALITY_HEAD: q({ box: {} }), ...side({ 'css:x': 1 }) });
     ok('…and is read again, not kept: the next land refuses what that one could not judge', next.status === 1 && next.stdout.includes('box: worse on accessibility (css:x 0 → 1)'), said(next));
-    const onHead = brokeOn('HEAD');
     ok('…one that broke on this change is owed the same', onHead.status === 77 && owedIn('broke-HEAD') === 'true', [said(onHead), owedIn('broke-HEAD')]);
-    const fewer = qg({ box: { a: 2 }, rule: { c: 1 } }, { box: { a: 1 }, rule: {} });
     ok('private accessibility: fewer findings pass', fewer.status === 0, said(fewer));
-    const old = qg(null, { box: { a: 1 }, rule: {} });
     ok('private accessibility: a base that judged none holds this change to nothing, said', old.status === 0 && /accessibility judged on this change alone/.test(old.stdout), said(old));
-    const lost = qg({ box: {}, rule: {} }, { box: {} });
     ok('private accessibility: a component the base judged and this change did not is a skip, named', lost.status === 77 && /^skip: .*not judged on accessibility.*: rule$/m.test(lost.stdout), said(lost));
     ok('…the project named by its alias alone, wherever it is said', !/(^|[\s"'`])p[/:]/m.test(said(swap)) && !said(swap).includes(home), said(swap));
-    const fresh = qg({ box: {} }, { box: {}, rule: { b: 1 } });
     ok('private accessibility: a component this change alone judged has nothing to be held to, said, never a fall', fresh.status === 0 && /1 component\(s\) judged on accessibility by this change alone: nothing to hold them to: rule$/m.test(fresh.stdout) && !/worse on accessibility \(/.test(fresh.stdout), said(fresh));
-    const neither = qg({ box: {} }, { box: {} });
     ok('private accessibility: a component read with no accessibility part on either side is said as not judged', neither.status === 0 && /1 component\(s\) not judged on accessibility on either side: rule$/m.test(neither.stdout), said(neither));
-    for (const [how, more] of [['on either side', { MISS: 'rule' }], ['at the base', { MISS_BASE: 'rule' }]]) {
-      const gone = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } }, more);
+    for (const [how, gone] of [['on either side', missBoth], ['at the base', missBase]]) {
       ok(`private accessibility: a component with no count ${how} (none stored, or stale) is said as not judged, never a fall on accessibility`, /^(skip|stale): .*\brule\b/m.test(gone.stdout) && gone.status !== 1 && !/worse on accessibility \(/.test(gone.stdout), said(gone));
     }
     { // (a waiver the project's parity mapping records, read by the real loadParity from each side's copy)
@@ -600,25 +621,25 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
       const parity = { host: { kind: 'fragments', base: 'http://localhost:1', url: '/c/{component}' }, tiers: ['light'], mappings: { components: { json: 'parity.json' } } };
       const block = req('../snapshot/projects.cjs').jsonBlock;
       fs.writeFileSync(path.join(home, 'design-system-context.md'), `# p\n\n${block('audit-settings', { language: 'en-US', libraries: { PpPpPpPpPp12: { name: 'P', code: { repo: path.join(R, 'p'), parity } } } })}\n${block('snapshot-routing', { files: { library: { key: 'PpPpPpPpPp12', id: 'PpPpPpPpPp12', roles: ['components', 'tokens'] } } })}`);
-      const mapped = (waivers) => { fs.writeFileSync(path.join(home, 'parity.json'), JSON.stringify({ box: { waivers } })); pgit('add', '.'); pgit('commit', '-qm', 'mapped'); return qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} }); };
-      const waived = mapped({ 'Size=md :: a11y:b': { reason: 'r', decision: true } });
+      const mapped = (name, waivers) => { fs.writeFileSync(path.join(home, 'parity.json'), JSON.stringify({ box: { waivers } })); pgit('add', '.'); pgit('commit', '-qm', 'mapped'); return qg(name, { box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} }); };
+      const waived = await mapped('waived', { 'Size=md :: a11y:b': { reason: 'r', decision: true } });
       ok('private accessibility: a finding the project\'s parity mapping waives is none', waived.status === 0 && waived.stdout.includes('no component worse on accessibility'), said(waived));
-      const other = mapped({ 'Size=md :: a11y:a': { reason: 'r', decision: true } });
+      const other = await mapped('waived-other', { 'Size=md :: a11y:a': { reason: 'r', decision: true } });
       ok('…and a waiver of another rule excuses nothing', other.status === 1 && other.stdout.includes('b 0 → 1'), said(other));
       pgit('reset', '-q', '--hard', pAt);
     }
     git('commit', '-q', '--allow-empty', '-m', `a row\n\nReading: ${p}/box: its width moves now`);
-    const row = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
+    const row = await qg('row', { box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
     ok('private accessibility: a Reading trailer that names no rule excuses no finding', row.status === 1 && /b 0 → 1\), which its Reading trailer does not name/.test(row.stdout), said(row));
     git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading: ${p}/box: b: the page asks for it now`);
-    const meant = qg({ box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
+    const meant = await qg('meant', { box: { a: 1 }, rule: {} }, { box: { b: 1 }, rule: {} });
     ok('private accessibility: a Reading trailer naming the component and its rule excuses it, one about a row beside it, said with why', meant.status === 0 && /box: worse on accessibility \(b 0 → 1\), as the change says: the page asks for it now/.test(meant.stdout), said(meant));
     // (a held-out component: counted, never named, and excused by its count alone)
     fs.writeFileSync(heldFile, JSON.stringify({ components: ['rule'] })); pgit('add', '.'); pgit('commit', '-qm', 'held out');
-    const hid = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
+    const hid = await qg('hid', { box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
     ok('private accessibility: a held-out component worse is refused as a count, never named', hid.status === 1 && /1 held-out component\(s\) worse on accessibility/.test(hid.stdout) && !/[ /]rule\b/.test(hid.stdout.replace(/eval\.mjs's own rule|a fall's rule/g, '')), said(hid));
     git('commit', '-q', '--allow-empty', '-m', `meant\n\nReading-held-out: ${p}: 1: b: the page asks for it now`);
-    const counted = qg({ box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
+    const counted = await qg('counted', { box: {}, rule: {} }, { box: {}, rule: { b: 1 } });
     ok('…and passes where a Reading-held-out trailer states that count', counted.status === 0, said(counted));
     pgit('reset', '-q', '--hard', 'HEAD~1'); git('reset', '-q', '--hard', at);
   }
@@ -642,16 +663,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   fs.cpSync(path.join(R, 'p'), path.join(R, 'w'), { recursive: true });
   fs.writeFileSync(path.join(R, 'w', 'figma-design-system', 'design-system-context.md'), '# w\n\n```json project\n{ "name": "W", "phase": "archived" }\n```\n');
   // (the stand-in eval reads by its env, never its inputs: each outside run its own kept readings, report 48ec009a)
-  let ogN = 0; const og = (e = {}) => gate({ ...e, TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-out-${++ogN}`) });
+  let ogN = 0; const outEnv = (e) => ({ ...e, TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-out-${++ogN}`) }), og = (e = {}) => gate(outEnv(e)), ogLater = (e = {}) => later(outEnv(e));
   const same = gate();
   fs.rmSync(path.join(R, 'w'), { recursive: true, force: true });
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('…nor an archived project\'s, said by its alias', new RegExp(`^archived: ${aliasOf('w')}: its accepted readings are not judged$`, 'm').test(same.stdout) && !/^w:/m.test(same.stdout), said(same));
   ok('an outside library is held to its ledger\'s self line on the base, read on a copy, its live ledger untouched; a line no base commit wrote is not its base', /^outside: the self leg alone \(second leg not read at land\), every library at once$/m.test(same.stdout) && /^outside: q: panel: 2 the same, as at the ledger's last self line on the base/m.test(same.stdout) && fs.readFileSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length === 2, said(same));
-  const outFall = og({ OUTSIDE_FALL: 'rule' });
+  const startsFile = path.join(R, 'outside-starts'), greenStarts = path.join(R, 'outside-starts-green');
+  const { outFall, outLost, outBoth, outOther, outDied, notShared, greenRun } = await allOf({
+    outFall: ogLater({ OUTSIDE_FALL: 'rule' }), outLost: ogLater({ OUTSIDE_LOST: 'box' }), outBoth: ogLater({ OUTSIDE_LOST: 'box', BOTH: '1', ...wordsTo('out-both') }),
+    outOther: ogLater({ OUTSIDE_LOST: 'box', BOTH: '1', OUTSIDE_FALL: 'rule' }), outDied: ogLater({ HEAD_EXIT: '2' }),
+    notShared: ogLater({ OUTSIDE_FALL: 'rule', STARTS: startsFile }), greenRun: ogLater({ STARTS: greenStarts }),
+  });
   ok('…a panel component the change leaves out of its sameSet is red, named by the library\'s label', outFall.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*, no longer the same: rule$/m.test(outFall.stdout), said(outFall));
   // (one component lost twice hid every other fall of its library, and a change that breaks Chrome was a skip)
-  const outLost = og({ OUTSIDE_LOST: 'box' }), outBoth = og({ OUTSIDE_LOST: 'box', BOTH: '1', ...wordsTo('out-both') }), outOther = og({ OUTSIDE_LOST: 'box', BOTH: '1', OUTSIDE_FALL: 'rule' }), outDied = og({ HEAD_EXIT: '2' });
   ok('an outside component this change\'s readings lost twice and the base\'s did not is red, said why', outLost.status === 1 && /^outside: q: lost in both this change's readings and not in the base's, so this change's: box \(ECHROMEGONE/m.test(outLost.stdout) && /no longer the same: box$/m.test(outLost.stdout), said(outLost));
   ok('…one the base\'s lost so too is not judged, named, the rest of the library judged', outBoth.status === 77 && /^skip: outside: q: not judged, lost in this change's reading, the base's reading lost it too: box \(/m.test(outBoth.stdout) && /^outside: q: panel: 1 the same/m.test(outBoth.stdout), said(outBoth));
   ok('…and the library is owed for it', owedIn('out-both').split(',').includes('true'), owedIn('out-both'));
@@ -662,12 +687,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('reset', '-q', '--hard', 'HEAD~1');
   // (review of 905f4b0ca: a fall is read on the base again; one the base does not share stays red, and a run where nothing
   // fell reads no base)
-  const startsFile = path.join(R, 'outside-starts'), basesRead = () => { try { return fs.readFileSync(startsFile, 'utf8').split('\n').filter((l) => /-base(\/|$)/.test(l)).length; } catch { return 0; } };
-  fs.rmSync(startsFile, { force: true });
-  const notShared = og({ OUTSIDE_FALL: 'rule', STARTS: startsFile });
-  ok('a fall the base read again does not share stays red, named, held to the line and the base', notShared.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: rule$/m.test(notShared.stdout) && !/already moved on main/.test(notShared.stdout) && basesRead() > 0, said(notShared));
-  fs.rmSync(startsFile, { force: true });
-  const greenRun = og({ STARTS: startsFile });
+  const basesRead = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter((l) => /-base(\/|$)/.test(l)).length; } catch { return 0; } };
+  ok('a fall the base read again does not share stays red, named, held to the line and the base', notShared.status === 1 && /^outside: q: 1 panel component\(s\) the same at .*and on the base read again, no longer the same: rule$/m.test(notShared.stdout) && !/already moved on main/.test(notShared.stdout) && basesRead(startsFile) > 0, said(notShared));
   // (report 48ec009a: --warm, then the gate on the same tree and cache: the warmed reading is a hit, never read again;
   // a head reading that exits 1 is never kept, so the next run reads it again)
   const outsideReads = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.includes(`${path.sep}outside${path.sep}`) && !/-base(\/|$)/.test(l)).length; } catch { return 0; } };
@@ -710,7 +731,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const partCache = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-part') }, partStarts = path.join(R, 'part-starts');
   gate({ ...partCache, HEAD_EXIT: '1' }); gate({ ...partCache, STARTS: partStarts });
   ok('a head outside reading that exits 1 is never kept: the next run reads it again', outsideReads(partStarts) > 0);
-  ok('…and a run where nothing fell reads no base', greenRun.status === 0 && /^outside: q: panel: 2 the same/m.test(greenRun.stdout) && basesRead() === 0 && fs.existsSync(startsFile), said(greenRun));
+  ok('…and a run where nothing fell reads no base', greenRun.status === 0 && /^outside: q: panel: 2 the same/m.test(greenRun.stdout) && basesRead(greenStarts) === 0 && fs.existsSync(greenStarts), said(greenRun));
   ok('…and passes where a Reading trailer names it, said', outMeant.status === 0 && /^outside: q\/rule: no longer the same, as the change says: the rule is drawn as a part now$/m.test(outMeant.stdout), said(outMeant));
   // (the step's ceiling bounds it: a step begun 29 minutes ago leaves less than a minute past the margin, so each outside
   // library is a skip said, never the step killed at its ceiling; 2026-12-18, a carbon land's gate killed at 30 min)
@@ -743,15 +764,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // Main's move is said as main's, never the batch's red; a component the batch itself moves stays red)
   const workWas = git('rev-parse', 'HEAD').stdout.trim(), dropsBy = (d) => fs.writeFileSync(evalFile, fs.readFileSync(evalFile, 'utf8').replace(/: process\.env\.OUTSIDE_FALL\) \|\| '[^']*'\)/, `: process.env.OUTSIDE_FALL) || '${d}')`));
   git('checkout', '-q', 'main'); dropsBy('rule'); git('commit', '-qam', 'main moves rule'); git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main');
-  const mainMove = og();
+  const { mainMove, basePartial, baseEmpty, baseShort } = await allOf({ mainMove: ogLater(), basePartial: ogLater({ BASE_ROUND: '{"partial":true}' }), baseEmpty: ogLater({ BASE_ROUND: '{"sameSet":[]}' }), baseShort: ogLater({ BASE_EXIT: '1' }) });
   ok('an outside fall main made since the ledger\'s line is main\'s: said with the re-read owed, the land green', mainMove.status === 0 && /^outside: q: 1 panel component\(s\) already moved on main since .*: main's, re-read owed \(eval\.mjs --refresh, then --diff --round\): rule$/m.test(mainMove.stdout) && /^outside: q: panel: 1 the same, as at .*and on the base read again$/m.test(mainMove.stdout), said(mainMove));
   // (review of 905f4b0ca: a base reading that is a part of the set, holds nothing the same, or did not read a component
   // never excuses: the red stays, held to the ledger's line, said with why)
-  const basePartial = og({ BASE_ROUND: '{"partial":true}' });
   ok('a base reading that is a part of the set excuses nothing: red, held to the ledger\'s line, said', basePartial.status === 1 && /^outside: q: not read on the base too \(its panel line is a part of the set\): held to the ledger's line alone$/m.test(basePartial.stdout) && /^outside: q: 1 panel component\(s\) the same at the ledger's last self line on the base, [0-9a-f]+, no longer the same: rule$/m.test(basePartial.stdout), said(basePartial));
-  const baseEmpty = og({ BASE_ROUND: '{"sameSet":[]}' });
   ok('…nor one holding nothing the same', baseEmpty.status === 1 && /^outside: q: not read on the base too \(its panel line holds nothing the same\)/m.test(baseEmpty.stdout), said(baseEmpty));
-  const baseShort = og({ BASE_EXIT: '1' });
   ok('…nor one whose reading exits 1, a component not read', baseShort.status === 1 && /^outside: q: not read on the base too \(eval --self .* exited 1/m.test(baseShort.stdout), said(baseShort));
   dropsBy('rule,box'); git('commit', '-qam', 'the batch moves box');
   const batchMove = og();
@@ -797,14 +815,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
 
   // (a component both sides refuse the same way, on the self and second legs: stale, said once, neither a skip nor a refusal; eval's own --outcomes record is what says it)
   const kept = (k) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-stale-${k}`), STARTS: path.join(R, `starts-${k}`) });
-  const staleSelf = gate({ ...kept('self'), REFUSE: 'box=unsaid-why' });
+  let startsBefore = null; const startsSelf = () => fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length, staleRun = () => later({ ...kept('self'), REFUSE: 'box=unsaid-why' }), staleFirst = staleRun();
+  const { staleSelf, staleAgain, words, counts } = await allOf({
+    staleSelf: staleFirst, staleAgain: staleFirst.then(() => { startsBefore = startsSelf(); return staleRun(); }),
+    words: later({ ...kept('words'), REFUSE: 'box=unsaid-why', REFUSE_WORDS_HEAD: ' (now another mapping)' }), counts: later({ ...kept('counts'), REFUSE: 'box=unsaid-why', REFUSE_HEAD: '-' }),
+  });
   ok('a self and second component both sides refuse the same way is stale, one line, and the gate passes', staleSelf.status === 0 && new RegExp(`^stale: ${aliasOf('p')}: accepted second/self readings the base cannot read \\(unsaid-why: box\\): re-accept them or fix what refuses$`, 'm').test(staleSelf.stdout) && !/^skip:|^refused:/m.test(staleSelf.stdout) && /1 of 2|\(1 of 2/.test(staleSelf.stdout), said(staleSelf));
-  const startsBefore = fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length;
-  const staleAgain = gate({ ...kept('self'), REFUSE: 'box=unsaid-why' });
-  ok('…and a land of the same tree again is served from the cache, refusals kept beside the counts: nothing is read, the stale line stays', staleAgain.status === 0 && /the base's counts reused, this change's counts reused/.test(staleAgain.stdout) && new RegExp(`^stale: ${aliasOf('p')}: `, 'm').test(staleAgain.stdout) && fs.readFileSync(path.join(R, 'starts-self'), 'utf8').split('\n').length === startsBefore, said(staleAgain));
-  const words = gate({ ...kept('words'), REFUSE: 'box=unsaid-why', REFUSE_WORDS_HEAD: ' (now another mapping)' });
+  ok('…and a land of the same tree again is served from the cache, refusals kept beside the counts: nothing is read, the stale line stays', staleAgain.status === 0 && /the base's counts reused, this change's counts reused/.test(staleAgain.stdout) && new RegExp(`^stale: ${aliasOf('p')}: `, 'm').test(staleAgain.stdout) && startsSelf() === startsBefore, said(staleAgain));
   ok('…while the same kind with another message (another mapping refused) is judged as a gap: a skip, never stale', words.status === 77 && !/^stale:/m.test(words.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(words.stdout), said(words));
-  const counts = gate({ ...kept('counts'), REFUSE: 'box=unsaid-why', REFUSE_HEAD: '-' });
   ok('…and a base that refuses where this change reads a count is judged as a gap too: a skip', counts.status === 77 && !/^stale:/m.test(counts.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: .*self box`, 'm').test(counts.stdout), said(counts));
 
   // (a project a session left on a local branch is judged at its default branch's tip, said in a line; its own work on
@@ -909,9 +927,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a re-derive past its own limit: its check stood in for by one that waits, in the working tree)
   const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
   fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\nif (process.argv.includes('--against') && process.env.SPECS_LONG) { const json = JSON.stringify; JSON.stringify = (x, ...a) => { const s = json(x, ...a); return s && s.includes('"rederive"') ? s.replace(/\}$/, () => ',"long":"' + 'x'.repeat(Number(process.env.SPECS_LONG)) + '"}') : s; }; }\n`));
-  const long = gate({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') });
+  const slowDerive = { SPECS_WAIT_MS: '20000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '6', TOOLKIT_READING_GATE_GRACE_MS: '300' };
+  const { long, ownHang, hung } = await allOf({ long: later({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') }), ownHang: later(slowDerive), hung: later({ ...slowDerive, WRITE_WAIT_MS: '20000' }) });
   ok('a contract check whose answer is over 1 MB is read whole', long.status === 0 && /re-derived on its copy, as the land will: button/.test(long.stdout), said(long));
-  const slowDerive = { SPECS_WAIT_MS: '20000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '6', TOOLKIT_READING_GATE_GRACE_MS: '300' }, ownHang = gate(slowDerive), hung = gate({ ...slowDerive, WRITE_WAIT_MS: '20000' });
   ok('a re-derive of this change past its limit twice, the base\'s own ended within it, is a hang of this change\'s: red', ownHang.status === 1 && /re-derived as the land will: its contracts' check against the base took over 6 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(ownHang.stdout), said(ownHang));
   ok('…and one the base\'s own takes as long over is a skip said as slow and the base\'s too, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 6 s and was stopped \(the base's own re-derive was stopped or failed too\)/m.test(hung.stdout), said(hung));
   ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));
@@ -938,18 +956,18 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   git('commit', '-q', '--allow-empty', '-m', `another branch\n\nReading: ${aliasOf('p')}/cell: another branch's reason`);
   const batched = gate();
   ok('a trailer anywhere since the base excuses its component on every leg, whichever commit moved it', batched.status === 0 && /self predicted cell: 0 → 1, as the change says: another branch's reason/.test(batched.stdout), said(batched));
-  const missing = gate(miss);
+  const missFirst = later(miss), missOwn = { MISS: 'cell', FAILED_READ: 'cell' };
+  const { missing, missAgain, neither, failed, sameFail } = await allOf({
+    missing: missFirst, missAgain: missFirst.then(() => later(miss)), neither: later({ MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-neither') }),
+    failed: later({ ...missOwn, FAILED_READ_WORDS_HEAD: ' (another cause)', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-failed') }), sameFail: later({ ...missOwn, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-same-fail') }),
+  });
   ok('an accepted component the base gives no count is a skip naming it, and the gate a skip, never a pass', missing.status === 77 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(missing.stdout) && /^skip: not judged, each said above: 1 component\(s\); the rest as at the base/m.test(missing.stdout), said(missing));
   // (this change's side, whole, is kept where the next land's base looks it up: only the base's partial one is not)
-  const missAgain = gate(miss);
   ok('…and the base\'s partial leg is not kept: the next land reads it again, its whole leg reused', /the base's second counts reused, self read\b/.test(missAgain.stdout), said(missAgain));
   // (PS3b, round-trip's ruling: neither side gives it a count, neither refusing it: unmoved, said stale, and the gate passes)
-  const neither = gate({ MISS: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-neither') });
   // (PS3b's review: a component each side tried to read and failed on is not unmoved: its failure is no reading, so a gap)
-  const failed = gate({ MISS: 'cell', FAILED_READ: 'cell', FAILED_READ_WORDS_HEAD: ' (another cause)', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-failed') });
   ok('…while one each side failed to read for another cause is a gap, a skip, never stale', failed.status === 77 && !/^stale: /m.test(failed.stdout) && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: self cell`, 'm').test(failed.stdout), said(failed));
   // (the third review: a read each side failed in the same words, the machine's (a timeout), is never unmoved)
-  const sameFail = gate({ MISS: 'cell', FAILED_READ: 'cell', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-same-fail') });
   ok('…and one each side failed to read in the same words is a gap too, never stale', sameFail.status === 77 && !/^stale: /m.test(sameFail.stdout), said(sameFail));
   // (round-trip's note: a refusals record that names other components but not this one is "no count either side" too)
   ok('…a refusals record that does not name the component says nothing of it: open, absence never evidence', staleOf([{ key: 'self', component: 'q' }], { self: { other: { kind: 'unsaid-why', message: 'other: say why' } } }, { self: {} }, {}).open.length === 1);
@@ -1041,29 +1059,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and bin/check\'s step for it, which the land runs, reads that as FAIL, not skip', /FAIL/.test(stepRun.stdout) && !/skip \(/.test(stepRun.stdout) && stepRun.status !== 0, stepRun.stdout + stepRun.stderr);
   fs.rmSync(path.join(repo, 'bin'), { recursive: true, force: true });
   if (chrome) {
-    const bsame = gate(bcache('same'));
+    const nobaseStarts = path.join(R, 'starts-nobase'), refusedStarts = path.join(R, 'starts-refused'), killedWords = path.join(R, 'owed-killed');
+    const { bsame, nobase, broke, unopened, killed } = await allOf({
+      bsame: later(bcache('same')), nobase: later({ ...bcache('miss'), MISS_BASE: 'bx', STARTS: nobaseStarts }), refusedBase: later({ ...bcache('stale-starts'), REFUSE: 'bx=unsaid-why', STARTS: refusedStarts }),
+      broke: later({ ...bcache('base-broke'), BREAK_BASE: '1' }), unopened: later({ ...bcache('base-unopened'), BREAK_BASE: 'unopened' }), killed: later({ ...bcache('base-killed'), BREAK_BASE: 'signal', TOOLKIT_OWED_FILE: killedWords }),
+    });
     ok('a change that moves the browser read\'s code but no browser reading passes: the accepted browser readings as at the base, the project owing a re-pin', bsame.status === 0 && new RegExp(`^${aliasOf('p')}: every accepted self and browser reading as at the base \\(3 of 3`, 'm').test(bsame.stdout) && new RegExp(`^re-pin owed: ${aliasOf('p')}: `, 'm').test(bsame.stdout), said(bsame));
     // (the base gives no browser count for a component, this change does: a moved reading, refused with the browser code moved)
-    const nobaseStarts = path.join(R, 'starts-nobase');
-    const nobase = gate({ ...bcache('miss'), MISS_BASE: 'bx', STARTS: nobaseStarts });
     ok('a browser component the base gives no count (an unsaid-why refusal) is a skip line naming it, and with the browser code moved the gate refuses (1), never passes', nobase.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: not judged, the base .* gave no count: browser bx$`, 'm').test(nobase.stdout) && new RegExp(`^refused: ${aliasOf('p')}: its browser readings were not judged`, 'm').test(nobase.stdout), said(nobase));
     // (PS3b: this change's side is always read, since it decides stale (no count there either) or a gap (a count there).
     // The 719 s a land once spent on such a side, 2026-12-11, is paid again where the base gives no count)
     const nobaseSides = fs.readFileSync(nobaseStarts, 'utf8').trim().split('\n');
     ok('…and this change\'s side is read: it decides stale or a gap', nobaseSides.some((s) => /\/head$/.test(s)) && !/this change's reading not started/.test(nobase.stdout), `${nobaseSides.join(', ')}\n${said(nobase)}`);
     // (a base that refuses it is not doomed: this change may refuse it the same way, stale, so its side is read)
-    const refusedStarts = path.join(R, 'starts-refused');
-    gate({ ...bcache('stale-starts'), REFUSE: 'bx=unsaid-why', STARTS: refusedStarts });
     ok('…while a gap the base refuses as a finding still reads this change\'s side, which may refuse it the same way', fs.readFileSync(refusedStarts, 'utf8').trim().split('\n').some((s) => /\/head$/.test(s)));
     // (the base's own code cannot read the project at all: the project's own red, the same on main, warned with its fix,
     // never a refusal of a land it is not this change's. 2026-12-11: a stale contract in one project refused every land
     // that moved the browser read)
-    const broke = gate({ ...bcache('base-broke'), BREAK_BASE: '1' });
     ok('a base that cannot read the project (its own data) warns, naming the project, the cause and the fix, and never refuses the land', broke.status !== 1 && new RegExp(`^warn: ${aliasOf('p')}: the base \\([0-9a-f]{9}\\) cannot read it, the project's own .*not what their specs derive now.*: fix it in the project`, 'm').test(broke.stdout) && !/^refused:/m.test(broke.stdout) && !/as at the base/.test(broke.stdout), said(broke));
     // (a file the system would not open at the base excused the whole project, whatever fell: gate-says' closing review, 2026-12-22)
-    const unopened = gate({ ...bcache('base-unopened'), BREAK_BASE: 'unopened' });
     ok('…while a base that could not open a file (the machine, not the project) is a skip, never the project\'s own red', unopened.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*does not parse: EMFILE`, 'm').test(unopened.stdout) && !/^warn:/m.test(unopened.stdout), said(unopened));
-    const killedWords = path.join(R, 'owed-killed'), killed = gate({ ...bcache('base-killed'), BREAK_BASE: 'signal', TOOLKIT_OWED_FILE: killedWords });
     ok('…and is owed by name, as a reading out of time is', fs.existsSync(killedWords) && fs.readFileSync(killedWords, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).some((w) => w.library === aliasOf('p') && w.slow === true));
     ok('…while a base reading killed by a signal (the machine, not the project) stays a skip, and with the browser code moved, refused', killed.status === 1 && new RegExp(`^skip: ${aliasOf('p')}: the base .*broke`, 'm').test(killed.stdout) && !/^warn:/m.test(killed.stdout), said(killed));
     // (report 37cce45b: a project whose routing does not parse, its browser readings accepted, with the browser read's code

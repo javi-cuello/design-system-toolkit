@@ -1213,16 +1213,17 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
    state never enters. Each line masked (maskHeld), a failure of any step a skip; lines said library by library.
    `takes`: whether a library, by its name, is this pass's. { lines, failed, skipped (count), judged, words: each
    library read (`read`) or out of time (`slow`) } */
-/* The base's tools, standards and knowledge (where the base has it) taken out of `repo` at `base` into `to`, through one
-   archive → the tools folder. A reader reads the knowledge pages (knowledge/ui/components): without them an outside
+/* The base's tools, standards and knowledge (where the base has it) taken out of `repo` at `base` into `to` → the tools
+   folder. Git's own parallel checkout writes them: at times a file made waits 5 ms on the disk with no work done, and 1400
+   one after another were 5 to 8 s of every run that read a base (2026-12-28). A reader reads the knowledge pages (knowledge/ui/components): without them an outside
    library's base read broke on ENOENT and fell back to its ledger line, a fall already on the base refused as the
    change's (2026-12-21). Tested by test-reading-gate.mjs. */
 export function takeBase(repo, base, to) {
   const has = (d) => { try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${base}:${d}`], { stdio: 'ignore' }); return true; } catch { return false; } };
-  const tar = `${to}.tar`;
-  execFileSync('git', ['-C', repo, 'archive', `--output=${tar}`, base, 'tools', 'standards', ...['knowledge'].filter(has)], { stdio: 'ignore' }); // not-shared: into `to`, the caller's temp folder
-  fs.mkdirSync(to); // not-shared: the caller's temp folder
-  execFileSync('tar', ['-xf', tar, '-C', to], { stdio: 'ignore' }); // not-shared: into the caller's temp folder
+  // (an index of its own beside the copy, never the repo's)
+  const git = (...a) => execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore', env: { ...process.env, GIT_INDEX_FILE: `${path.resolve(to)}.index` } }); // not-shared: into `to`, the caller's temp folder
+  for (const d of ['tools', 'standards', ...['knowledge'].filter(has)]) git('read-tree', `--prefix=${d}/`, `${base}:${d}`);
+  git('-c', 'checkout.workers=16', '-c', 'checkout.thresholdForParallelism=1', 'checkout-index', '--all', `--prefix=${path.resolve(to)}/`);
   // (TypeScript is installed there, in no commit: with none the base's types would never be checked, and nothing held to them)
   const packages = path.join(repo, 'tools', 'tokens', 'node_modules'), at = path.join(to, 'tools', 'tokens');
   if (fs.existsSync(packages) && fs.existsSync(at)) fs.symlinkSync(fs.realpathSync(packages), path.join(at, 'node_modules')); // not-shared: the caller's temp folder

@@ -222,7 +222,7 @@ When two passes do disagree, print the property and both values. "A measurement 
 
 The colour scheme is stamped on the rendered page and asserted afterwards, never inherited. So is anything else the host decides for a headless run: locale, time zone, viewport, fonts.
 
-Headless Chrome takes `prefers-color-scheme` from the machine. An unstamped check measures whichever tier the developer's OS is in, and never the other one.
+The toolkit starts headless Chrome in the light scheme. A Chrome started any other way takes `prefers-color-scheme` from the machine. Either way, an unstamped check measures one tier and never the other.
 
 Both tiers ship, so both are measured. A run says which it measured (code-standard rule 35).
 
