@@ -869,5 +869,5 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
     assert.ok(!fs.existsSync(marker), 'nothing in a plan folder is run');
   } finally { process.env.TOOLKIT_PLANS_DIR = was; } }
 
-fs.rmSync(tmp, { recursive: true, force: true });
+fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20 }); // (a land with an empty queue leaves its count running, which may still write here)
 console.log('test-land: passed');

@@ -2,6 +2,7 @@
  "why": "Each step's milliseconds at its last green run when it was recorded, and the share over it a later run may take. The margin is chosen, not measured, and is the least a step is allowed; a `spread` wider than it takes its place: that is measured, the most one of the step's kept runs took over another under a lower load, taken once by --record when the scheduler has kept enough runs. A time is moved here only with the date and what made the step longer, in `moved`.",
  "margin": 1,
  "moved": {
+  "s_suite tools/shared/test-status-progress.mjs": "2026-12-28: 1000 was its author's guess; run alone it takes 2.0 to 2.1 s, three runs",
   "s_suite tools/shared/test-land.mjs": "2026-12-24: 253566 less the share its order cases took with them, 29.6 of 232.5 s of processor time",
   "s_suite tools/component-contract/test-to-markup-icons.mjs": "2026-12-24: 128 was its author's run of it alone; its two runs inside a check took 254 and 318",
   "s_principles": "2026-12-24: 3402 was taken with 12 counters on the list; it has 43 since 2026-12-23, asked of this tree and of main's. 48922 is the shortest of its clean kept runs, of those the machine keeps",
@@ -373,7 +374,7 @@
   "s_suite tools/shared/test-phases.mjs": 204,
   "s_suite tools/shared/test-status-checkout.mjs": 18000,
   "s_suite tools/shared/test-status-ends.mjs": 39000,
-  "s_suite tools/shared/test-status-progress.mjs": 1000,
+  "s_suite tools/shared/test-status-progress.mjs": 2100,
   "s_suite tools/shared/test-status.mjs": 8805,
   "s_suite tools/shared/test-text-units.mjs": 110,
   "s_suite tools/shared/test-train.mjs": 141410,
