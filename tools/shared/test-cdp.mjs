@@ -245,6 +245,17 @@ try {
   ok('media sets what a media query answers', dark && await tab.evaluate('matchMedia("(prefers-color-scheme: light)").matches'));
   ok('the browser has a mouse on every machine, so a hover rule is measured', await tab.evaluate('["(hover: hover)", "(any-hover: hover)", "(pointer: fine)"].every((q) => matchMedia(q).matches)'));
 
+  { // (2026-12-28: a page whose reader stated no scheme took the machine's, dark every evening, and its reading moved with the hour)
+    const night = await launch({ chrome: CHROME, args: ['--force-dark-mode'] });
+    try {
+      const nt = await attach(await newPage(night.endpoint)), scheme = () => nt.evaluate('matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"'), read = [];
+      await within(10_000, navigate(nt, `${SITE}/shot`), 'navigate on a dark machine');
+      read.push(await scheme());
+      for (const f of [{ 'forced-colors': 'active' }, { 'prefers-reduced-motion': 'reduce' }, { 'prefers-color-scheme': 'dark' }, {}]) { await media(nt, f); read.push(await scheme()); }
+      ok('a page on a machine in dark mode is light, other media features set or none, unless its reader says dark', read.join() === 'light,light,light,dark,light', read.join());
+    } finally { await night.close(); }
+  }
+
   await within(10_000, navigate(tab, `${SITE}/shot`), 'navigate shot');
   ok('screenshot without a clip is the viewport', JSON.stringify(pngSize(await screenshot(tab))) === '[375,500]');
   ok('screenshot of a clip is the clip, rounded, beyond the viewport too',

@@ -436,6 +436,17 @@ if (fs.existsSync(findChrome())) {
       ok('a hook read outright, or that nothing reads with a value to fall back on, is a token nothing defines', /do not define: --ours$/.test(await unread('.x { color: var(--ours); } .y { color: var(--ours, red); }')) && /do not define: --ours$/.test(await unread('.x { --its: var(--ours); }')));
       same('…while one handed on whole to a placed component\'s may be unset: the placed one takes its own value', await unread('.x { --its: var(--ours); } .y { color: var(--ours, red); }'), '');
     }
+    { // (2026-12-28: one library's text that fails contrast counted 16 by day and 32 in the evening, the machine's own appearance turned dark)
+      const K = { markup, code, layers, official, gates, site, names, projects, dir: path.join(OWN, 'tools/component-contract') };
+      fresh(); const L = { ...(await libraryOf(own + '/figma-design-system', K)), G: K, only: new Set(['tag']) }, nameOf = namerOf(L, K), light = tokensCssOf(L.tokens, {}, nameOf, bareOf(L)), ink = /[^-]color: var\((--[\w-]+)/.exec(gates.drawnEach(L.library, { settingsOf: L.settingsOf }).drawn.tag.sheet)[1];
+      const [holds] = Object.entries(L.tokens.collections).find(([, c]) => Object.values(c.values).some((v) => Object.hasOwn(v, L.settings.ground)));
+      const night = path.join(root, 'night'), of = async (tokensCss) => (await reading({ ...L, library: { ...L.library }, tokensCss }, K, Infinity)).components.tag, was = process.env.CHROME;
+      fs.writeFileSync(night, `#!/bin/sh\nexec '${findChrome()}' --force-dark-mode "$@"\n`, { mode: 0o755 });
+      const day = await of(light); let dark;
+      process.env.CHROME = night;
+      try { dark = await of(`${light}\n@media (prefers-color-scheme: dark) { :root { ${ink}: var(${nameOf(holds, L.settings.ground)}); } }`); } finally { if (was === undefined) delete process.env.CHROME; else process.env.CHROME = was; }
+      ok('a page read on a machine in dark mode reads as on one in light', !day.unread && JSON.stringify(dark) === JSON.stringify(day), [dark, day]);
+    }
     // (a library whose build keeps two collections' names apart: 2026-12-24, no component of one could be read, its
     // tokens written by their bare names)
     const named = namerOf({ library: { t: { folder: 't' } }, settingsOf: () => ({ prefixedTokens: ['look\0a.b', 'old\0a.b'] }) }, { names });

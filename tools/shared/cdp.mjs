@@ -54,7 +54,11 @@ const FLAGS = ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scro
   '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
   // a mouse, whatever the machine has: with none (a Linux runner), `@media (hover: hover)` is false and no hover rule is
   // measured (2026-12-26: four suites green on a Mac, red in CI). Blink's own numbers: hover 2, a fine pointer 4
-  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'];
+  // the light scheme (Blink's 1), whatever the machine's appearance: one that turns dark in the evening gave a page whose
+  // reader stated none another reading than by day (2026-12-28). Set here and not on the page, where media() for another
+  // feature would take it away; a reader that wants dark says it with media()
+  // (browser-fact:scheme-is-the-machines-unless-stated)
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,preferredColorScheme=1'];
 
 /*
  * Start a headless browser and return its DevTools `endpoint` and `close`.
@@ -469,7 +473,8 @@ export async function viewport(tab, width, height) {
   await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 }
 
-/* Media features as the page should see them: `{ 'prefers-color-scheme': 'dark' }`. */
+/* Media features as the page should see them: `{ 'prefers-color-scheme': 'dark' }`, in place of those set before. One not
+   named is the browser's own, whose colour scheme launch() makes light. */
 export async function media(tab, features) {
   await tab.send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) });
 }
@@ -515,8 +520,8 @@ export async function waitFor(tab, expression, { timeout = 30_000, every = 100 }
  */
 /* `env` pins what the host would otherwise decide for the machine
    (code-standard 35): the time zone and the locale every window renders in,
-   set once on each new window. A colour scheme is a tier and is set per
-   render by whoever opens the page. */
+   set once on each new window. A colour scheme is a tier, set per render by
+   whoever opens the page, light where nobody does (FLAGS). */
 export function pool(endpoint, env = {}) {
   const free = [];
   return {

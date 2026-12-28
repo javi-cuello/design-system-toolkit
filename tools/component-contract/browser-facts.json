@@ -135,6 +135,13 @@
       "status": "checked",
       "source": "tools/component-contract/test-from-code.mjs \"each value read at a field Figma has none for keeps the rule it came from\"",
       "on": "2026-12-24"
+    },
+    {
+      "id": "scheme-is-the-machines-unless-stated",
+      "fact": "Headless Chrome answers prefers-color-scheme from the machine's own appearance, dark in the evening where the system turns by itself, unless something states it. Emulation.setEmulatedMedia states it on one page and replaces every feature set there before, so a later call for forced-colors alone gives the scheme back to the machine. Started with --blink-settings=preferredColorScheme=1 it is light on every page, on a machine in dark mode too (--force-dark-mode), and light again where an emulation leaves the scheme out; an emulated dark still wins.",
+      "status": "checked",
+      "source": "tools/shared/test-cdp.mjs \"a page on a machine in dark mode is light, other media features set or none, unless its reader says dark\" (in Chrome 160); https://chromedevtools.github.io/devtools-protocol/tot/Emulation/#method-setEmulatedMedia",
+      "on": "2026-12-28"
     }
   ]
 }

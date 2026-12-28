@@ -180,11 +180,13 @@ try {
   ok('the tier is the colour scheme the browser reports, whichever the machine is in', dark === 'rgb(1, 2, 3)'
     && (await tab.evaluate(`getComputedStyle(document.querySelector('main')).color`)) !== 'rgb(1, 2, 3)');
   // log14 (2026-11-22): a tier named for no scheme (Mode 1) was passed as one, and the page kept the machine's, dark at night
-  { const night = await launch({ chrome: CHROME, args: ['--force-dark-mode'] }), nt = await attach(await newPage(night.endpoint));
+  // (the dark is said on the page: launch() opens every browser light, whatever the machine is in)
+  { const night = await launch({ chrome: CHROME }), nt = await attach(await newPage(night.endpoint));
+    await nt.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     await A.open(nt, { route: '/projects/:project', tier: 'Mode 1' });
     const color = await nt.evaluate(`getComputedStyle(document.querySelector('main')).color`);
     await night.close();
-    ok('a tier named for no colour scheme is read light, the base tier\'s, on a machine in dark mode',
+    ok('a tier named for no colour scheme is read light, the base tier\'s, on a page that was dark before it',
       color !== 'rgb(1, 2, 3)' && schemeOf('White Theme') === 'light' && schemeOf('Dark') === 'dark' && schemeOf('light') === 'light'); }
   // Review 2026-10-02 item 25: the readback was the emulation, never the page
   ok('an app that stamps its own tier is refused when the stamp is not the tier asked',
