@@ -113,8 +113,8 @@ export const section = (text, h) => {
   return out.length ? out.join('\n') + '\n' : '';
 };
 /* A plan's work items and how far each is, for the progress table the person is shown (progress.mjs): the list items of
-   the head's "## Progress" section, that name alone, `- <work item> | <0–100>% | <waits on, or empty>`. An item of another shape, or a line with a "|", goes to
-   `unread`, never dropped. */
+   the head's "## Progress" section, that name alone, `- <work item> | <0–100>% | <waits on, or empty>`. An item of another shape, a line with a "|", or a row at 100% that still
+   waits on something goes to `unread`, never dropped. */
 export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
 export const PROGRESS_SHAPE = '- <work item> | <0–100>% | <waits on, or empty>';
 const SETTLED = /^(done\b.*|(nothing|none)\.?|[—–-])$/i; // what a finished row may say under "Waits on"

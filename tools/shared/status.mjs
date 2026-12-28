@@ -622,7 +622,7 @@ function sweepRead(text, plan, stage, root) {
   const said = got && `full read at ${got.at}; ${after(got.at).filter((c) => c.its).length} commit(s) of its work after it, in short reads; ${others} commit(s) of other sessions after the last read, in none`;
   return { full: got ? judged(true) : [], said, others, refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}\nOne full read: fresh readers, each sent a task that holds "sweep of ${stage} at <commit>" and names its areas, go through all ${stage} put on main and report a line an area, "<area>: clean" or, all on that one line, "<area>: <n> left, <find>; <find>". What they find is fixed and landed. Then a short read: one more fresh reader, sent "sweep of ${stage} at <the last commit> since <the full read's>", the word "fixes" and each find, word for word, reads that diff alone, whatever is in it, and reports "fixes: clean" or "fixes: <n> left, <find>; <find>"; what it finds is fixed and only that diff read again. Write in the plan, under "# Log"${got ? ', in the one block' : ''}, and nothing else before the next heading:\n### ${SWEEP} of ${stage} at ${got?.at || now} (${got?.date || new Date().toLocaleDateString('sv')})\n${SWEPT.map((a) => `${a}: ${SWEPT_BY}`).join('\n')}\n(an area with finds) <area>: ${LEFT_BY}\n(after the full read, where it found anything or a commit came after it) fixes at ${now}: ${SWEPT_BY}` : '' };
 }
-/* The numbers a review sets at another commit's door (moves.mjs BESIDE) → { excused: { <counter>: [what is printed] }, open: [<counter>], why: each such line that excuses nothing, touched: the files the stage's own commits changed }.
+/* The numbers a review sets at another commit's door (moves.mjs BESIDE) → { excused: { <counter>: [what is printed] }, open: [<counter>], why: each such line that excuses nothing, and why touched cannot be told, touched: the files the stage's own commits changed }.
    Facts alone are asked, and what the commit moved is none of them. The number is in `red`, worse than when the stage began. One that was not 0 then (`was`) had something open already: its new faults are let go, save one in a file of `touched`, and it is in `open`, so its letter still says not met, by its report. The commit is on main, and was not when the stage began: at the exit before it, or with none, at the plan's first commit, and never one the numbers' own start (`from`) already held.
    A session that is not the plan's signed it, and the review's one "Its commits:" line does not name it. Whether that line is whole is its reviewer's to answer for. */
 function movedBy(beside, text, plan, stage, git, now, red, was, from) {
@@ -640,7 +640,7 @@ function movedBy(beside, text, plan, stage, git, now, red, was, from) {
     if (no) why.push(`"${l}" excuses nothing: ${no}`); else (excused[id] ||= []).push(`${id} is ${now[id].n} of ${now[id].of}, said by the review to be moved by ${sha}, not checked, and not held against ${stage}: ${said}`);
   }
   let touched = [];
-  if (Object.keys(excused).length) try { touched = [...new Set((its || []).flatMap((x) => touchedNow(git, x)))]; } catch (e) { why.push(`the files its own commits changed cannot be told, so no fault in them can be let go: ${e.message}`); }
+  if (Object.keys(excused).length) try { touched = [...new Set((its || []).flatMap((x) => touchedNow(git, x)))]; } catch (e) { if (!(e instanceof UnreadGit)) throw e; why.push(`the files its own commits changed cannot be told, so no fault in them can be let go: ${e.message}`); }
   return { excused, open: Object.keys(excused).filter((id) => was(id) !== 0), why, own, touched };
 }
 /* → { said, refused, held }: each principle's numbers at the stage's start and now, and why the exit waits, '' when it does
@@ -855,9 +855,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (owned) {
       const r = laterList(owned), { table } = laterShown(r);
       if (table) console.log(table);
-      // (null where git did not answer: a time not known is never an old one)
-      const asked = (d, ...a) => { const r = spawnSync('git', ['-C', d, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; }, ct = (d, ...only) => Number(asked(d, 'log', '-1', '--format=%ct', ...only)) * 1000;
-      const at = path.join(plansDir(), owned), head = ct(recordTree(), 'HEAD'), list = asked(at, 'status', '--porcelain', '--', 'later.md') === '' && ct(at, 'HEAD', '--', 'later.md'), newest = Math.max(head, list);
+      // (a time git does not give is 0, not old; a status, unsaved)
+      const ct = (d, ...only) => Number(gitIn(d)('log', '-1', '--format=%ct', ...only)) * 1000;
+      const at = path.join(plansDir(), owned), head = ct(recordTree(), 'HEAD'), list = (() => { try { return gitIn(at).must('status', '--porcelain', '--', 'later.md') === ''; } catch (e) { if (!(e instanceof UnreadGit)) throw e; return false; } })() && ct(at, 'HEAD', '--', 'later.md'), newest = Math.max(head, list);
       const local = (ms) => new Date(ms).toLocaleString('sv').slice(0, 16).replace(' ', 'T');
       const why = r.missing ? 'has no stored reading (later-readings.tsv)' : r.unread ? `was last read with a signal unread (${r.unread})` : r.past ? `has ${r.past} item(s) past its count and not put off at its last reading: take each in, or have the person put it off, under its "Taken in, or put off"` : !list ? 'is not saved in git as it stands, so whether its reading covers it is not known: commit it' : !head ? 'is read against the toolkit\'s HEAD, which git did not give' : !(r.at >= Math.floor(newest / 60000) * 60000) ? `was last read at ${r.when}, before the last change it reads, the toolkit's HEAD or later.md's last commit (${local(newest)}), so that reading does not cover it` : '';
       if (why) { console.error(`status: ${stage}'s exit is refused, nothing logged: plans/${owned}/later.md ${why}; then read it again with its later.py, in its owning session`); process.exit(2); }
