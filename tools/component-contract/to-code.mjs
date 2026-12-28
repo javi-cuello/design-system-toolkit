@@ -3447,15 +3447,21 @@ const forcedOutline = (c, r, decls) => Object.keys(r.when).some((k) => (c.props[
    every fill is the canvas's colour there, every text's and border's one system colour, and no shadow is drawn, so the
    state would show nothing (knowledge/code/accessibility.md, *Forced colours: what else the palette takes*). Drawn as a
    border's image, which forced colours leave (CSS Color Adjustment 1 §3.1,
-   https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties), as wide as `medium` is (CSS Backgrounds 3
-   §3.3, https://drafts.csswg.org/css-backgrounds-3/#border-width): it takes no room, so nothing moves; the outline stays
-   hover's and the focus ring's, so a checked control still shows its focus; and what the part holds keeps its own
-   ground, where a fill of Highlight would put a glyph in the text's colour on it. A text's own stands outside its box
-   (border-image-outset, CSS Backgrounds 3 §5.4, https://drafts.csswg.org/css-backgrounds-3/#border-image-outset): forced
-   colours paint a plate behind each line, over what the box draws (CSS Color Adjustment 1 §3.1), which hides one inside. */
-export const FORCED_FRAME = 'linear-gradient(Highlight, Highlight) 1 / 3px';
+   https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties): it takes no room, so nothing moves, and the
+   outline stays hover's and the focus ring's. On a box it is twice `medium` wide (CSS Backgrounds 3 §3.3,
+   https://drafts.csswg.org/css-backgrounds-3/#border-width), half inside the edge and half out: a 3px focus ring drawn on
+   either side leaves the other half, and a glyph in a small box is covered no further in than 3px. Its colour is neither
+   of a ring's two, Highlight on the focused element itself and the text's on the label around a native input, but the
+   links' (CSS Color 4 §6.2), which a theme sets apart from both to be read on the canvas; a theme that gives two of the
+   three one colour hides a ring over it. In Highlight and inside alone, ring and frame were one, told apart only while
+   Chrome drew Highlight see-through (159 did, 160 does not; report 88106804). An ancestor that clips cuts the outer
+   half. A text's own stands wholly outside its box (border-image-outset, CSS Backgrounds 3 §5.4,
+   https://drafts.csswg.org/css-backgrounds-3/#border-image-outset): forced colours paint a plate behind each line, over
+   what the box draws (CSS Color Adjustment 1 §3.1), which hides one inside. */
+export const FORCED_FRAME = 'linear-gradient(LinkText, LinkText) 1';
+const FRAME_ON = { box: ' / 6px / 3px', text: ' / 3px / 3px' }; // width / how far out
 /* Its rule with why its width is no token, where the rule draws one (code-standard rule 22). */
-const framed = (rule) => (rule.includes(FORCED_FRAME) ? `${rule} /* as wide as a medium border, which has no token: forced colours paint no fill */` : rule);
+const framed = (rule) => (rule.includes(FORCED_FRAME) ? `${rule} /* in widths of a medium border, which has no token: forced colours paint no fill, and a focus ring leaves half */` : rule);
 const checkedFrames = (c, t) => framesOf(c).map((r) => ({ ...r, parts: hooked({ ...r.parts }, expand(c, { ...variantDefaults(c), ...r.when }), t) })).filter((r) => Object.keys(r.parts).length);
 /* What a glyph drawn as a box cut to its shape (a mask, a clip-path) takes in forced colours, where every fill is the
    canvas's colour and a gradient is dropped, so it would vanish (knowledge/code/accessibility.md, *Forced colours: what
@@ -3494,7 +3500,7 @@ function glyphsOnce(c, rules, shaped) {
 /* Whether two rules can hold at once: no prop at two values, but the pointer's, whose states a browser can hold together. */
 const holdTogether = (c, a, b) => Object.entries(a.when).every(([k, v]) => !(k in b.when) || b.when[k] === v || (c.props[k] || {}).role === 'interaction');
 /* What a rule's part takes in forced colours, by property. */
-const forcedMarks = (c, r, id, decls) => (r.frame ? [['border-image', (allOf(c)[id] || {}).kind === 'text' ? `${FORCED_FRAME} / 3px` : FORCED_FRAME]] : forcedOutline(c, r, decls) ? [['outline', FORCED_OUTLINE]] : []);
+const forcedMarks = (c, r, id, decls) => (r.frame ? [['border-image', FORCED_FRAME + FRAME_ON[(allOf(c)[id] || {}).kind === 'text' ? 'text' : 'box']]] : forcedOutline(c, r, decls) ? [['outline', FORCED_OUTLINE]] : []);
 
 export const placesAny = (c) => JSON.stringify([c.anatomy, (c.variants || []).map((v) => [v.add, v.set])]).includes('"instance"') || /"[^"]*component":/.test(JSON.stringify(c.variants || []));
 /* The hooks one component `c` of `library` sets on what it places, each as the component that reads it does:

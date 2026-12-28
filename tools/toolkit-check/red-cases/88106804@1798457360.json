@@ -1,0 +1,7 @@
+{
+ "report": "88106804",
+ "at": 1798457360,
+ "test": "tools/component-contract/test-access-facts.mjs",
+ "case": "a chosen control that is focused shows both in forced colours",
+ "red": "2026-12-28"
+}
