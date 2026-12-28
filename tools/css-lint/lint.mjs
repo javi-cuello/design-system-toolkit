@@ -182,7 +182,7 @@ export const important = (source, { indented = false } = {}) => {
 };
 
 /* Code-standard rule 70: `corner-shape` with a superellipse or squircle value (on the property or any corner's own) stands in
-   for Figma's corner smoothing, which the plain radius draws closer (figma-fact:smoothing-drawn-closest-by-radius). The
+   for Figma's corner smoothing, which nothing is written for (figma-fact:smoothing-drawn-closest-by-radius). The
    other keywords (bevel, scoop, notch) are a different corner, not smoothing, and pass. Returns the lines. */
 export const cornerShapeSmoothing = (source) => blankComments(source).split('\n').flatMap((l, i) => (/(?<![\w-])corner(?:-(?:top|bottom)-(?:left|right|start|end))?-shape\s*:[^;}]*\b(?:superellipse|squircle)\b/.test(l) ? [i + 1] : []));
 
