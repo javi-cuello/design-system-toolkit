@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.146.2 (2026-12-28): §C clause F names its one exception, a setting on the `ASKED` list, which the library says itself. §D 28: a principles review has a line for each principle §D 0 lists, whose letters are typed there alone. No requirement changed.
 - 2.146.1 (2026-12-27): §D 28: a stage's review may set a number at the door of the landed commit that moved it, where that commit is not the stage's. The review names the stage's own commits, and the exit prints both. An exit also waits for the list its plan leaves for later to be read, clean.
 - 2.146.0 (2026-12-26): §D 0: principle K, good code, holds what F read of the generated code; J is retired and its parts are C's; a counter keeps its number when its letter moves. §C clause D: a new rule needs a check, with no trade against an old one.
 - 2.145.3 (2026-12-26): §D 28: no stage exits without its closed list. A plan's sessions are the ones it names, never the one that asks. A list of another project's gone plan holds no new one's stage, and a git call that failed refuses.
