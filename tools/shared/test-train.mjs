@@ -584,7 +584,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) { console.log("noise"); 
       assert.match(train(main, 'status', '--plan', plan).out, /: stopped; measure `sh .*held\.sh`/, 'a reused pid is no running measure');
       r = train(main, 'stop', 'worktree-rd'); assert.doesNotMatch(r.out, /stopped/, r.out); assert.ok(up(other.pid)); other.kill(); }
     fs.writeFileSync(gate2, ''); fs.rmSync(sg); await new Promise((res) => setTimeout(res, 1500));
-    fs.writeFileSync(plan, table('prose', `\`sh ${tmp}/exit.sh\``)); } }
+    // (no command from here on: a land then starts nothing in the background, which could write under tmp as it is removed)
+    fs.writeFileSync(plan, table('prose', 'prose')); } }
+const startedBefore = runsLog().filter((x) => x.measure?.log).length;
 
 // review of 9e82d86a: the command whole's last run is only its own; flat compares runs of one library; a compound
 // command takes no --projects; a pid file is taken whole and atomically, a stale one replaced, a live one kept
@@ -664,5 +666,6 @@ echo "          1      1     3  detail     p1  self:gap/missing"
   r = train(main, 'next', '--plan', plan); assert.equal(r.code, 2, r.out); assert.match(r.out, /no ranker named for stage S8/, r.out);
   r = train(main, 'unclaim', 'nobody'); assert.equal(r.code, 1, r.out); }
 
+assert.equal(runsLog().filter((x) => x.measure?.log).length, startedBefore, 'the last cases start no background measure, so none can write as the folder is removed');
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('test-train: ok');
