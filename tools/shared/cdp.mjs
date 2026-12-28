@@ -202,20 +202,25 @@ export async function pageTarget(cdp, tries = 30, timeout = 90_000) {
  */
 /* A browser that goes away while the window is asked for fails the call: nothing listened for the close here, the one wait
    with no ceiling found on the path of a reader that sat 48 minutes on a measuring slot after its Chrome was killed (report aa1e3809). */
-export async function newPage(cdp, { timeout = 90_000 } = {}) {
+// (`alone`: in a browser context of its own, so it shares no localStorage or cookie with another window's page of the same origin)
+export async function newPage(cdp, { timeout = 90_000, alone = false } = {}) {
   const end = Date.now() + timeout; // one for every wait below: each its own took a slow browser past three times it
   const { webSocketDebuggerUrl } = await (await ask(`${cdp}/json/version`, timeout)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
   await orClosed(ws, new Promise((res) => ws.addEventListener('open', res)), 'opened it', timeout, end);
-  const reply = new Promise((res, rej) => {
-    ws.addEventListener('message', (e) => {
-      const m = JSON.parse(e.data);
-      if (m.id !== 1) return;
-      if (m.error) rej(new Error(JSON.stringify(m.error))); else res(m.result);
+  const asked = (id, method, params) => {
+    const reply = new Promise((res, rej) => {
+      ws.addEventListener('message', (e) => {
+        const m = JSON.parse(e.data);
+        if (m.id !== id) return;
+        if (m.error) rej(new Error(JSON.stringify(m.error))); else res(m.result);
+      });
     });
-  });
-  ws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }));
-  const { targetId } = await orClosed(ws, reply, 'opened a window', timeout, end);
+    ws.send(JSON.stringify({ id, method, params }));
+    return orClosed(ws, reply, 'opened a window', timeout, end);
+  };
+  const { browserContextId } = alone ? await asked(1, 'Target.createBrowserContext', {}) : {};
+  const { targetId } = await asked(2, 'Target.createTarget', { url: 'about:blank', newWindow: true, browserContextId });
   ws.close();
   for (let i = 0; i < 50 && Date.now() < end; i++) {
     const list = await ask(`${cdp}/json/list`, Math.max(1, end - Date.now())).then((r) => r.json()).catch(() => []);

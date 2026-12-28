@@ -1215,7 +1215,7 @@ export async function judgeFalls(name, last, now, { excused = new Map(), heldExc
    library read (`read`) or out of time (`slow`) } */
 /* The base's tools, standards and knowledge (where the base has it) taken out of `repo` at `base` into `to` → the tools
    folder. Git's own parallel checkout writes them: at times a file made waits 5 ms on the disk with no work done, and 1400
-   one after another were 5 to 8 s of every run that read a base (2026-12-28). A reader reads the knowledge pages (knowledge/ui/components): without them an outside
+   one after another were then 5 to 8 s of a run that read a base (2026-12-28). A reader reads the knowledge pages (knowledge/ui/components): without them an outside
    library's base read broke on ENOENT and fell back to its ledger line, a fall already on the base refused as the
    change's (2026-12-21). Tested by test-reading-gate.mjs. */
 export function takeBase(repo, base, to) {

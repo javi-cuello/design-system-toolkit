@@ -46,6 +46,7 @@ const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-te
 // (the alias key and the roots file, the test's own, never this machine's)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
+aliasOf('p'); // (the key made now: of gates started side by side, one read the file another had opened and not yet written)
 
 { // which refused reads are the machine's, by the words eval really ends with (review of 03556c6ff: two of its three readers)
   const { unopened, faultIn } = await import('./reading-gate.mjs');
@@ -453,14 +454,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a run's words on what is owed a judging: whether each names its library unjudged)
   const wordsTo = (name) => ({ TOOLKIT_OWED_FILE: path.join(R, `words-${name}`) }), owedIn = (name) => { try { return fs.readFileSync(path.join(R, `words-${name}`), 'utf8').trim().split('\n').map((l) => JSON.parse(l).slow).join(); } catch { return 'none said'; } };
   const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 300000 });
-  // (runs of one commit that share no file, each with a cache of its own, go side by side: GATES at once, started in the
-  // order asked. `more`: a run's settings, or a function that gives them as it starts)
+  // (runs of one commit go side by side, GATES at once, started in the order asked; two that share a cache or a file go one
+  // after the other, and one held to a limit of seconds goes alone, by gate(): beside others it runs over for the load)
   const GATES = 4, queue = []; let running = 0;
   const later = async (more = {}) => {
     if (running < GATES) running++; else await new Promise((r) => queue.push(r));
     try {
       return await new Promise((done) => {
-        const p = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { env: { ...env, ...(typeof more === 'function' ? more() : more) }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 }), out = { stdout: '', stderr: '' };
+        const p = spawn(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 300000 }), out = { stdout: '', stderr: '' };
         for (const k of ['stdout', 'stderr']) p[k].setEncoding('utf8').on('data', (d) => { out[k] += d; });
         p.on('close', (status) => done({ status, ...out }));
       });
@@ -476,24 +477,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
     const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), startsNoRoom = path.join(R, 'starts-no-room'), keptStarts = path.join(R, 'starts-kept'), sidesRead = (f = startsAt) => fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => path.basename(l)).join(' ');
     fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
-    const quick = (name, more = {}) => later(() => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...(typeof more === 'function' ? more() : more) }));
+    const quickly = (name, more) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), quick = (name, more) => later(quickly(name, more)), alone = (name, more) => gate(quickly(name, more));
     const runs = {
-      again: quick('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
-      hung: quick('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
       shot: later({ TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-shot'), KILL_MEASURE: path.join(R, 'measure-shot') }),
-      reads: quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' }),
-      own: quick('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' }),
       refused: quick('refused', { HEAD_REFUSED: '1' }), refusedOnce: quick('refused-once', { HEAD_REFUSED: '1', ONCE: path.join(R, 'refused-once'), ...wordsTo('refused-once') }),
       refusedBoth: quick('refused-both', { HEAD_REFUSED: '1', BOTH: '1', ...wordsTo('refused-both') }),
       gone: quick('lost', { HEAD_LOST: 'box' }), goneOnce: quick('lost-once', { HEAD_LOST: 'box', ONCE: path.join(R, 'lost-once') }),
       goneBoth: quick('lost-both', { HEAD_LOST: 'box', BOTH: '1', ...wordsTo('lost-both') }),
       late: quick('base-late', { BASE_REFUSED: path.join(R, 'base-refused'), HEAD_LOST: 'box' }),
-      noRoom: quick('no-room', () => ({ STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' })),
     };
     // (the refused run's cache again, once it is done: the base's counts kept, this change's never)
     runs.kept = runs.refused.then(() => quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }));
     runs.keptBoth = runs.kept.then(() => quick('refused', { HEAD_REFUSED: '1', BOTH: '1' }));
-    const { again, hung, shot, reads, own, refused, refusedOnce, refusedBoth, gone, goneOnce, goneBoth, late, noRoom, kept, keptBoth } = await allOf(runs);
+    const { shot, refused, refusedOnce, refusedBoth, gone, goneOnce, goneBoth, late, kept, keptBoth } = await allOf(runs);
+    const again = alone('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12' }), hung = alone('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
+    const reads = alone('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' }), own = alone('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
+    const noRoom = alone('no-room', { STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '2', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '2000' });
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
     ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
     ok('a measure a signal killed is read again once, never a red of this change\'s', shot.status === 0 && fs.existsSync(path.join(R, 'measure-shot')) && /it could not be measured.*: read again, once/.test(shot.stdout), said(shot));
@@ -928,7 +927,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
   fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\nif (process.argv.includes('--against') && process.env.SPECS_LONG) { const json = JSON.stringify; JSON.stringify = (x, ...a) => { const s = json(x, ...a); return s && s.includes('"rederive"') ? s.replace(/\}$/, () => ',"long":"' + 'x'.repeat(Number(process.env.SPECS_LONG)) + '"}') : s; }; }\n`));
   const slowDerive = { SPECS_WAIT_MS: '20000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '6', TOOLKIT_READING_GATE_GRACE_MS: '300' };
-  const { long, ownHang, hung } = await allOf({ long: later({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') }), ownHang: later(slowDerive), hung: later({ ...slowDerive, WRITE_WAIT_MS: '20000' }) });
+  const long = gate({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') }), ownHang = gate({ ...slowDerive, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own-hang') }), hung = gate({ ...slowDerive, WRITE_WAIT_MS: '20000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung-derive') });
   ok('a contract check whose answer is over 1 MB is read whole', long.status === 0 && /re-derived on its copy, as the land will: button/.test(long.stdout), said(long));
   ok('a re-derive of this change past its limit twice, the base\'s own ended within it, is a hang of this change\'s: red', ownHang.status === 1 && /re-derived as the land will: its contracts' check against the base took over 6 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(ownHang.stdout), said(ownHang));
   ok('…and one the base\'s own takes as long over is a skip said as slow and the base\'s too, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 6 s and was stopped \(the base's own re-derive was stopped or failed too\)/m.test(hung.stdout), said(hung));
@@ -1271,6 +1270,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('takeBase: a base with knowledge/ gives its pages beside tools', fs.existsSync(path.join(t1, '..', 'knowledge/ui/components/button.md')) && fs.existsSync(path.join(t1, 'a.mjs')));
   ok('takeBase: the packages installed beside the token build, in no commit, are the base\'s too: its types are checked', [t1, t2].every((t) => fs.existsSync(path.join(t, 'tokens/node_modules/typescript/package.json'))));
   ok('takeBase: a base without knowledge/ is taken out all the same', fs.existsSync(path.join(t2, 'a.mjs')) && !fs.existsSync(path.join(t2, '..', 'knowledge')));
+  fs.writeFileSync(path.join(d, 'out3'), ''); // (a file where the copy goes: git can write none of it)
+  assert.throws(() => takeBase(d, bare, path.join(d, 'out3')), /checkout-index/); ok('takeBase: a base git could not write out is an error, never a copy with files missing', true);
   fs.rmSync(d, { recursive: true, force: true });
 }
 console.log(`${n} passed`);

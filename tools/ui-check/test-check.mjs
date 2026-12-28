@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkPages, judge, limits } from './check.mjs';
+import { atOnce, checkPages, judge, limits } from './check.mjs';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -26,6 +26,7 @@ ok('rule 5: a hidden option', hit({ menus: [{ name: 'm', disabled: false, first:
 ok('rule 12: a menu opening on a bare "All (5)"', hit({ menus: [{ name: 'm', disabled: false, first: 'All (5)', choosable: 2, hidden: 0 }] }).some((x) => /rule 12/.test(x)));
 ok('rule 2: a tab switch that moves the bar 62px', hit({}, [424, 362, 424]).some((x) => /rule 2/.test(x)));
 ok('…and none within the tolerance', !hit({}, [424, 424 + L.shiftTolerance]).some((x) => /rule 2/.test(x)));
+ok('pages are read four at a time at the most, and no more than the machine has cores', [1, 2, 12].map(atOnce).join() === '1,2,4');
 
 // The browser half: the survey and the tab switch read a real page.
 const CHROME = (await import('../shared/cdp.mjs')).findChrome();
@@ -59,7 +60,13 @@ const wide = write('wide.html', '<div style="display:flex"><div style="width:400
 const cut = ['html { overflow-x: hidden }', 'body { overflow-x: hidden }', 'html { overflow-x: clip }', 'html { overflow-x: auto } body { overflow-x: hidden; width: 900px }'].map((css, i) => write(`cut${i}.html`, `<style>${css}</style><div style="display:flex"><div style="width:400px;flex:none">A</div><div style="width:400px;flex:none">B</div></div>`));
 const ROW = (what, below, beside) => `<p>Text before.</p><p>More.</p><div style="display:flex;gap:8px;margin:16px 0 ${below}px"><h2>${what}</h2>${beside}</div><p>Its text.</p>`;
 const rows = write('rows.html', `<style>${GAPS}</style>${ROW('By a button', 60, '<button>Add</button>')}${ROW('By a count', 60, '<span>12</span>')}${ROW('By an icon link', 60, '<div><a href="#"><svg width="16" height="16"></svg></a></div>')}${ROW('Near its text', 8, '<button>Add</button>')}${ROW('Its text beside', 60, '<div><p>Its own text, beside it.</p></div>')}`);
-const [farR, wrappedR, narrowR, wideR, rowsR, ...cutR] = await checkPages([far, wrapped, narrow, wide, rows, ...cut]);
+// Read side by side: two pages of one origin that write the same key, each moving its tabs where the key is not its own; and
+// one that takes over half the settle time to move, after a tab switch and after it narrows.
+const TABS = (two) => `<div id="lift" style="height:20px"></div><div role="tablist" aria-label="Files"><button role="tab" onclick="lift.style.height='20px'">One</button><button role="tab" onclick="${two}">Two</button></div>`;
+const store = ['a', 'b'].map((k) => write(`store-${k}.html`, `<script>localStorage.setItem('page', '${k}')</script>${TABS(`lift.style.height=localStorage.getItem('page')==='${k}'?'20px':'80px'`)}`));
+const LATE = L.settleMs * 0.6;
+const settles = write('settles.html', `${TABS(`setTimeout(()=>lift.style.height='80px',${LATE})`)}<div id="box">Box</div><script>addEventListener('resize', () => setTimeout(() => { box.style.width = innerWidth < 600 ? '800px' : ''; }, ${LATE}))</script>`);
+const [storeA, storeB, settlesR, farR, wrappedR, narrowR, wideR, rowsR, ...cutR] = await checkPages([...store, settles, far, wrapped, narrow, wide, rows, ...cut]);
 const of = (r, rule) => (r.findings || [r.error]).filter((x) => x.includes(`rule ${rule}:`));
 ok('rule 7: a heading as far from its text as from what is above it is found; one near its text, one under a kicker, one with no text of its own and one straight under another heading are not', of(farR, 7).length === 1 && /"As far below as above" .*24px.*24px/.test(of(farR, 7)[0]));
 ok('rule 7: a heading in a header is measured to the section above and to the text after its header, and a card beside another is not measured against it', of(wrappedR, 7).length === 1 && /"In a header" .*20px.*16px/.test(of(wrappedR, 7)[0]));
@@ -67,6 +74,17 @@ ok('rule 7: a heading in a row with a button, a count or an icon is measured fro
 ok('rule 19: a page whose sideways overflow is hidden does not scroll; one whose body alone is, under a root that scrolls, does', cutR.map((r) => of(r, 19).filter((x) => /scrolls sideways/.test(x)).length).join() === '0,0,0,1', JSON.stringify(cutR));
 ok('rule 19: columns that stack in the wrong order, or one over the other, are found at phone width; ones that stack in order are not', of(narrowR, 19).length === 2 && of(narrowR, 19).some((x) => /"swap-preview" .*above "swap-list"/.test(x)) && of(narrowR, 19).some((x) => /"over-preview" .*over "over-list"/.test(x)));
 ok('rule 19: a page that scrolls sideways at phone width is found, with by how much', of(wideR, 19).length === 1 && /sideways by \d+px at 390px/.test(of(wideR, 19)[0]));
+ok('two pages of one origin read at once do not write each other\'s storage', [storeA, storeB].every((r) => r.findings && !r.findings.length), JSON.stringify([storeA, storeB]));
+ok('a page read beside others is given its whole settle time, on a tab switch and at phone width', of(settlesR, 2).length === 1 && of(settlesR, 19).length === 1, JSON.stringify(settlesR));
+// A window that does not open (its socket to the browser refused): the others read its pages, and with none open each page is named.
+const Socket = globalThis.WebSocket;
+const refusing = async (windows) => {
+  let asked = 0;
+  globalThis.WebSocket = class extends Socket { constructor(url) { if (/\/devtools\/browser\//.test(url) && ++asked <= windows) throw new Error('no window today'); super(url); } };
+  try { return await checkPages([wrapped, wide]); } finally { globalThis.WebSocket = Socket; }
+};
+if (atOnce() > 1) ok('a window that does not open leaves its pages to the others', (await refusing(1)).map((r) => r.findings?.length).join() === '1,1');
+ok('…and with none open each page is an error, by name', (await refusing(Infinity)).map((r) => `${r.url} ${r.error}`).join() === [wrapped, wide].map((u) => `${u} not read: no window opened for it (no window today)`).join());
 // report e8864f15: a page that threw, or whose error boundary logged, is not checked, never clean
 const threw = write('threw.html', '<script>throw new TypeError("boom on load")</script>');
 const bounded = write('bounded.html', '<script>console.error("The above error occurred in the <Form> component")</script>');

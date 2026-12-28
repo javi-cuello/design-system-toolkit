@@ -27,6 +27,7 @@
  * read by whoever runs the audit, who looks the rule up.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -212,16 +213,22 @@ async function shoot(tab, url, dir, L, width) {
   return out;
 }
 
-/* How many pages are checked at once, each in a window of its own (cdp.mjs newPage: a tab behind another paints nothing). A
-   page's time is nearly all waits for it to settle, so side by side they cost one page's. */
-const AT_ONCE = 4;
+/* How many pages are checked at once, each in a window of its own (cdp.mjs newPage: a tab behind another paints nothing) and
+   a browser context of its own, so two pages of one site never write each other's storage. A page's time is nearly all
+   waits for it to settle, so side by side they cost one page's; no more than the machine has cores, or a page settles late. */
+export const atOnce = (cores = os.availableParallelism()) => Math.max(1, Math.min(4, cores));
 export async function checkPages(urls, { project, width, shots, allow } = {}) {
   const L = limits(project);
   const browser = await launch({ chrome: CHROME });
   const results = [], left = [...urls.entries()];
+  let unopened = '';
   const checker = async () => {
-    const tab = await attach(await newPage(browser.endpoint));
-    await viewport(tab, width || L.viewportWidth, L.viewportHeight);
+    let tab;
+    // a window that does not open leaves its pages to the others
+    try {
+      tab = await attach(await newPage(browser.endpoint, { alone: true }));
+      await viewport(tab, width || L.viewportWidth, L.viewportHeight);
+    } catch (e) { unopened = String(e.message || e).split('\n')[0]; return; }
     for (let next; (next = left.shift());) {
       const [at, url] = next;
       try {
@@ -248,7 +255,8 @@ export async function checkPages(urls, { project, width, shots, allow } = {}) {
       } catch (e) { results[at] = { url, error: String(e.message || e).split('\n')[0] }; }
     }
   };
-  try { await Promise.all(Array.from({ length: Math.min(AT_ONCE, urls.length) }, checker)); } finally { await browser.close(); }
+  try { await Promise.all(Array.from({ length: Math.min(atOnce(), urls.length) }, checker)); } finally { await browser.close(); }
+  for (const [at, url] of left) results[at] = { url, error: `not read: no window opened for it (${unopened})` };
   return results;
 }
 
