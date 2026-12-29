@@ -102,6 +102,7 @@ A session whose plan is open shows the person where each work item stands, witho
 
 - The rows are the plan's, under `## Progress` in its head: `- <work item> | <0–100>% | <waits on, or empty>` (`progressRows` in `stages.mjs`). They count against neither `HEAD_LINES` nor `PLAN_LINES`. A line of another shape, or a row at 100% that still waits on something, is named, never drawn or dropped.
 - `bin/status --progress [--plan <file>]` draws them under Phase, Done, Progress and Waits on. A name's count (`W1, 0 of 13: The route`) stands under Done.
+- In a plan with a stage table every row is a stage of it, by its id or a phase id in its Stage cell, with a count, in the table's order. Any other row is not drawn: it is named with why, exit 2.
 - Under them, a second table as wide holds the milestones of the phase in work, where the plan or its `Source:` document lists any (`progressOf`). A milestone's Done cell is a count, `<yyyy-mm-dd>: <evidence>` or "done" (a full bar), or "no", "not started" or nothing (an empty one). What is not done carries no date: a cell that begins with one is read as done. Any other text has no bar and is named as not read.
 - A long cell goes on over more lines. In a cell a `│` is drawn as `|`, and a tab or another control character as a space. A table is read back by the border its lines start with, so a `|` in a cell is text.
 - It is due after an hour of work with no table shown (`SHOW_EVERY`). It is also due when a row is new, reached 100% or moved ten points (`MOVED`) since the last table shown.

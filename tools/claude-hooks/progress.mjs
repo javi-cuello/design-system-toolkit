@@ -27,7 +27,8 @@ export const drawnText = (s) => String(s).replace(/│/g, '|').replace(/[\p{Cc}\
 const PHASE = /^[A-Z]{1,3}\d+[a-z]?$/, COUNT = /^(\d+)(?: of |\/)(\d+)$/, NONE = /^([—–-]?|no|not started)\.?$/i, FULL = /^(done\.?$|\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d))/i;
 /* A progress line's item as it is shown: "W1, 0 of 13: The route" is { id: W1, item: "W1 The route", done: "0/13" }.
    An item with no count has none. */
-function named(item) {
+function named(said) {
+  const item = said.replace(/^([*_`]+)((?:(?!\1).)+)\1$/, '$2').replace(/^([*_`]+)(\w+)\1/, '$2'); // (an id, or the whole item, in bold or code)
   const m = item.match(/^(.*?),\s*(\d+)(?: of |\/)(\d+)(?:\s+[\w-]+)?\s*(?::\s*(.*))?$/), front = m ? m[1] : item.split(/[\s:,]/)[0], rest = m?.[4] || '';
   const id = PHASE.test(front) ? front : '';
   return { id, item: !m ? item : !rest ? front : `${front}${id ? '' : ':'} ${rest}`, done: m ? `${m[2]}/${m[3]}` : '' };
@@ -46,6 +47,8 @@ function milestonesOf(text, id) {
     const c = l.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((x) => x.trim().replace(/\\\|/g, '|'));
     if (!head) { head = /^no\.?$/i.test(c[0]) && /^milestone$/i.test(c[1] || '') ? c.map((x) => x.toLowerCase()) : []; continue; }
     const no = c[0].replace(/[*`]/g, '');
+    // (a task among the milestones is named; another phase's milestone is that phase's to show)
+    if (head.length && !/^[A-Z]{1,3}\d+[a-z]?(\.\w+)*$/.test(no) && !/^[\s:-]*$/.test(no)) { unread.push(`${l.slice(0, 80)} (no milestone's id)`); continue; }
     if (!head.length || !no.startsWith(`${id}.`)) continue;
     // (a "|" inside a cell moves the ones after it: its Done would be read from another column)
     if (c.length > head.length || !c[1]) { unread.push(l.slice(0, 80)); continue; }
@@ -68,12 +71,26 @@ function milestonesOf(text, id) {
 /* The document a plan's "Source:" line names, by its path under plans/ ("wow/plan.md"), else ''. The line may be bold or a list item.
    It is read in the plan's head alone: a line of its log is history. */
 export const sourceOf = (text) => (/^[ \t>*_+-]*Source[*_]*:[^\n]*?\bplans\/((?:[\w-][\w.-]*\/)*(?:[\w-][\w.-]*)?)/m.exec(shownText(headText(text))) || [])[1]?.replace(/\.+$/, '') || '';
+/* The rows a staged plan may show: each a stage of its table, by id or by a phase id in its Stage cell ("S26 W0 Ready"), with a count, in the
+   table's order. Any other goes to `unread` with why: a list of tasks told the person nothing of the plan (report 5a6fcba7).
+   A plan with no stage table shows its own work items, as they are. */
+function staged(rows, stages, unread) {
+  const at = new Map(stages.flatMap((r, i) => String(cellOf(r, 'stage') || '').split(/[\s*`]+/).filter((w) => PHASE.test(w)).map((id) => [id, i])));
+  stages.forEach((r, i) => at.set(r.id, i)); // (a row's own id over one its cell only names)
+  if (!at.size) return rows;
+  let last = -1;
+  return rows.filter((r) => {
+    const i = at.get(r.id), why = i === undefined ? 'no stage of the plan\'s stage table: "<stage id>, <n> of <m>: <name>"' : !r.done ? 'no count: "<stage id>, <n> of <m>: <name>"' : i < last ? 'out of the stage table\'s order' : '';
+    if (why) unread.push(`${r.item} (${why})`); else last = i;
+    return !why;
+  });
+}
 /* What a plan says of its progress → { rows, milestones, unread, missed }: its "## Progress" lines, and the milestones of the phase in work.
    `unread` holds the lines that did not read, `missed` the milestones that did not.
    The phase in work is the one its "Current stage:" line names, by id or in its row ("S26 W0 Ready"), else the first not finished.
    Milestones stand in the plan, or in the document its Source line names (plans/<plan>/<file>.md). */
 export function progressOf(text) {
-  const { rows, unread } = progressRows(text), phases = rows.map((r) => ({ ...r, ...named(r.item) })), stages = stageRows(text);
+  const { rows, unread } = progressRows(text), stages = stageRows(text), phases = staged(rows.map((r) => ({ ...r, ...named(r.item) })), stages, unread);
   const said = currentStages(text).flatMap((s) => [s, ...String(cellOf(stages.find((r) => r.id === s), 'stage') || '').split(/[\s*`]+/)]);
   const phase = phases.find((r) => r.id && said.includes(r.id)) || phases.find((r) => r.id && r.pct < 100);
   let got = phase ? milestonesOf(text, phase.id) : { rows: [], unread: [] };
@@ -155,11 +172,11 @@ export async function ask({ plan, transcript, now, last = '' }) {
   let shown;
   try { shown = here ? { rows: here, worked: 0 } : lastShown(transcript, now); } catch (e) { return { unread: `Whether the person was shown the progress table is not judged: this session's transcript was not read (${String(e?.message ?? e).split('\n')[0]}).` }; }
   const why = dueWhy(rows, shown);
-  const odd = [unread.length && `Not read under "## Progress" in ${plan}, so not in the table (write each as "${PROGRESS_SHAPE}"): ${unread.join(' / ')}`, missed.length && `Milestones not read, so not in the table: ${missed.join(' / ')}`].filter(Boolean).join('\n');
+  const odd = [unread.length && `Not read under "## Progress" in ${plan}, so not in the table (write each as ${PROGRESS_SHAPE}): ${unread.join(' / ')}`, missed.length && `Milestones not read, so not in the table: ${missed.join(' / ')}`].filter(Boolean).join('\n');
   if (!why.length) return odd ? { unread: odd } : {};
   const lead = `The person is owed the progress table (toolkit-standard §D 28): ${why.join('; ')}.`;
   const bad = odd && `\n${odd}`;
-  if (!rows.length) return { due: `${lead} The plan has no rows to draw: under a "## Progress" heading in the head of ${plan}, write one line a work item, "${PROGRESS_SHAPE}", then show the person the table \`bin/status --progress --plan ${plan}\` draws, in a code block, in your next text.${bad}` };
+  if (!rows.length) return { due: `${lead} The plan has no rows to draw: under a "## Progress" heading in the head of ${plan}, write one line a work item, ${PROGRESS_SHAPE}, then show the person the table \`bin/status --progress --plan ${plan}\` draws, in a code block, in your next text.${bad}` };
   const { progressTables } = await import('../shared/status.mjs');
   return { due: `${lead} Update any row under "## Progress" in ${plan} that moved (\`bin/status --progress --plan ${plan}\` draws it again), then show this table to the person, in its code block, in your next text:\n\`\`\`\n${progressTables(rows, milestones)}\n\`\`\`${bad}` };
 }

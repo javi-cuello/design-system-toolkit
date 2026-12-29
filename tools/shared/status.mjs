@@ -767,7 +767,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let text; try { text = fs.readFileSync(file, 'utf8'); } catch { console.error(`status: no plan to read (${file || 'no --plan and no CLAUDE_CODE_SESSION_ID'})`); process.exit(2); }
     const { rows, milestones, unread, missed } = progressOf(text);
     if (rows.length) console.log(progressTables(rows, milestones));
-    if (unread.length || !rows.length) console.error(`status: ${unread.length ? `not read under "## Progress": ${unread.join(' / ')}` : 'the plan\'s head has no rows under "## Progress"'}; write each as "${PROGRESS_SHAPE}"`);
+    if (unread.length || !rows.length) console.error(`status: ${unread.length ? `not read under "## Progress": ${unread.join(' / ')}` : 'the plan\'s head has no rows under "## Progress"'}; write each as ${PROGRESS_SHAPE}`);
     if (missed.length) console.error(`status: milestones not read: ${missed.join(' / ')}`);
     process.exit(unread.length || missed.length || !rows.length ? 2 : 0);
   }
