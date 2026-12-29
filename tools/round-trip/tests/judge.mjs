@@ -58,26 +58,27 @@ function alignOf(side, main, cross, vertical) {
   return vertical ? `${c}, ${m}` : `${m}, ${c}`;
 }
 
-const word = (s) => String(s).trim().toLowerCase();
+/* Two words the same, without case or outer space. */
+export const sameWord = (a, b) => [a, b].map((s) => String(s).trim().toLowerCase()).reduce((x, y) => x === y);
 /* Exactly: numbers as numbers, words without case or outer space; a hugging box by its px where the answer gives one.
    A placed icon (name, key, import) holds when the reading gives a key or an import and every field it gives is the
    answer's: Figma reads the key, code the resolved import; a name alone links nothing. */
 function same(want, got) {
   if (want.value && typeof want.value === 'object') {
     if (!got || typeof got !== 'object' || !(got.key || got.import)) return false;
-    return Object.entries(got).every(([k, v]) => word(want.value[k]) === word(v));
+    return Object.entries(got).every(([k, v]) => sameWord(want.value[k], v));
   }
   if (want.value === 'hug' && want.px !== undefined) return Number(got) === want.px;
   if (typeof want.value === 'number') return got !== '' && got !== null && Number(got) === want.value;
   if (typeof want.value === 'boolean') return got === want.value;
-  return word(want.value) === word(got);
+  return sameWord(want.value, got);
 }
 
-export function judge(expected, reading, ties = {}, { leg = 'leg', skip = () => false } = {}) {
+export function judge(expected, reading, ties = {}, { leg = 'leg', skip } = {}) {
   const faults = [], unchecked = [];
   for (const c of expected.cases) for (const [mode, answers] of Object.entries(c.values)) for (const [key, want] of Object.entries(answers)) {
     const at = `${c.name} · ${mode} · ${key}`;
-    const why = skip(key, want, c, mode);
+    const why = skip?.(key, want, c, mode);
     if (why) { unchecked.push(`${at}: ${why}`); continue; }
     const got = reading?.[c.name]?.[mode]?.[key];
     if (!got) { faults.push(`${at}: missing, the ${leg} gave no reading of this fact`); continue; }

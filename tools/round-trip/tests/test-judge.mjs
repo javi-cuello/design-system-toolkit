@@ -2,7 +2,12 @@
 /* Testing the tests (README.md): m1-button's comparison, judge.mjs, run on hand-made fakes. A sound web component's
    computed values pass in silence; a wrong value, a dropped tie, a stray tie and a missing fact are each named. Exit 0
    when every fake is judged as it should be. Written by the test's hand. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { loadCase } from './case.mjs';
+import { oneSideWords } from './m2-button.mjs';
+import { reachesAnswers } from '../exit.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
 const { expected } = loadCase();
@@ -63,5 +68,24 @@ for (const l of layers) {
   if (faults.some((f) => f.includes(' · dark · ') && /missing/.test(f))) console.log(`dark forgotten: red, ${faults.length} fault(s)`);
   else { bad++; console.log('dark forgotten: NOT red'); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read`);
+/* exit.mjs's source scan, on a hand-made tool folder: a clean tool passes; one that reads the answers is named by file and line. */
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-scan-'));
+  fs.writeFileSync(path.join(dir, 'round-trip.mjs'), "import fs from 'node:fs';\nexport const take = (d) => fs.readdirSync(d);\n");
+  fs.mkdirSync(path.join(dir, 'tests')); fs.writeFileSync(path.join(dir, 'tests', 'm1.mjs'), "readJson('cases/go-button/expected.json');\n");
+  const clean = reachesAnswers(dir);
+  fs.mkdirSync(path.join(dir, 'lib')); fs.writeFileSync(path.join(dir, 'lib', 'peek.mjs'), "// a helper\nconst a = JSON.parse(fs.readFileSync(new URL('../tests/cases/go-button/expected.json', import.meta.url)));\n");
+  const caught = reachesAnswers(dir);
+  if (!clean.length && caught.length === 1 && caught[0] === 'the tool reaches for the answers: lib/peek.mjs:2') console.log(`planted read: named: ${caught[0]}`);
+  else { bad++; console.log(`planted read: clean tool named ${clean.length}, planted read gave ${JSON.stringify(caught)}`); }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+/* 2d: a neutral value type is no side's name; a CSS property as a value still is. */
+{
+  const neutral = oneSideWords({ facts: [{ id: 'F012', value: { type: 'color', value: '{plate.ground}' } }] }, 'GoButton.contract.json');
+  const named = oneSideWords({ facts: [{ id: 'F012', value: { type: 'color', value: '{plate.ground}' }, field: 'background-color' }] }, 'GoButton.contract.json');
+  if (!neutral.length && named.length === 1) console.log(`2d value.type "color": passes; a CSS name still named: ${named[0]}`);
+  else { bad++; console.log(`2d value.type "color": named ${JSON.stringify(neutral)}; CSS name gave ${JSON.stringify(named)}`); }
+}
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read and 2d's neutral type judged`);
 process.exitCode = bad ? 1 : 0;

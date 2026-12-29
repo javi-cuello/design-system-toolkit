@@ -4,7 +4,7 @@
    milestones 1 to 7 hold for the button and the alert and milestone 8's one joint test holds (`exit.mjs 8`, tests/m8.mjs).
    A milestone with no written test does not hold, and says so. Every run is written by this file to <plan>/runs.tsv
    (time, milestone, kind, commit, "handed in" or "own", exit code); `--handed-in`, given by the test's hand on a frozen
-   commit, marks it handed in, and a dirty tree refuses it; it also writes a hash of tests/ to <plan>/tests.sha, and every
+   commit, marks it handed in, and a dirty tree refuses it; it also writes a hash of tests/, this file and the shared modules the tests import to <plan>/tests.sha, and every
    other run is red while tests/ differs from it or it is missing. Each test runs at most 10 minutes, then is red, "timed out".
    Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -74,20 +74,47 @@ function lot(n, kind) {
   return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
 }
 
-/* The tests as handed in: a sha256 of every file under tests/, by path and bytes, written to <plan>/tests.sha by the
-   test's hand's `--handed-in` run and compared on every other, so a builder's edit to tests/ turns every milestone red. */
+/* The tests as handed in: a sha256 of every file under tests/, this file, and the shared modules the tests import, by
+   path and bytes (dotfiles such as .DS_Store aside), written with the list of files it covers to <plan>/tests.sha by the
+   test's hand's `--handed-in` run and compared on every other, so a builder's edit to any of them turns every milestone red. */
 const TESTS = path.join(HERE, 'tests');
 const SHA = path.join(PLAN, 'tests.sha');
+const SHARED = ['cdp.mjs', 'figma-route.mjs'].map((f) => path.join(ROOT, 'tools', 'shared', f));
+function hashed() {
+  const out = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else out.push(f); } };
+  walk(TESTS);
+  const imported = SHARED.filter((f) => fs.readdirSync(TESTS).some((t) => t.endsWith('.mjs') && fs.readFileSync(path.join(TESTS, t), 'utf8').includes(`shared/${path.basename(f)}`)));
+  return [...out, path.join(HERE, 'exit.mjs'), ...imported].map((f) => path.relative(ROOT, f)).sort();
+}
 function testsHash() {
   const h = crypto.createHash('sha256');
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else h.update(`${path.relative(TESTS, f)}\0`).update(fs.readFileSync(f)).update('\0'); } };
-  walk(TESTS);
-  return h.digest('hex');
+  const list = hashed();
+  for (const f of list) h.update(`${f}\0`).update(fs.readFileSync(path.join(ROOT, f))).update('\0');
+  return { hash: h.digest('hex'), list };
 }
 function testsRed(n, kind) {
   if (HANDED) return null;
   if (!fs.existsSync(SHA)) return `m${n} ${kind}: tests not yet handed in (no ${SHA})`;
-  return fs.readFileSync(SHA, 'utf8').trim() === testsHash() ? null : `m${n} ${kind}: tests changed since handed in`;
+  return fs.readFileSync(SHA, 'utf8').split('\n')[0].trim() === testsHash().hash ? null : `m${n} ${kind}: tests changed since handed in`;
+}
+
+/* The tool must not reach the answers (tests/README.md, Hidden material): every file of the tool, tools/round-trip/**
+   save tests/, this file and the prose (.md), that names one of these is red before any milestone runs. */
+const ANSWER_WORDS = ['tests/', 'cases/', 'expected.json', 'facts.json', 'plants.json', 's34-hidden', 'ROUND_TRIP_HIDDEN'];
+export function reachesAnswers(dir = HERE) {
+  const hits = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith('.')) continue;
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (!(d === dir && e.name === 'tests')) walk(f); continue; }
+      if ((d === dir && e.name === 'exit.mjs') || e.name.endsWith('.md')) continue;
+      fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (ANSWER_WORDS.some((w) => line.includes(w))) hits.push(`the tool reaches for the answers: ${path.relative(dir, f)}:${i + 1}`); });
+    }
+  };
+  walk(dir);
+  return hits;
 }
 /* A milestone's test runs at most this long; past it, the run is red. */
 const CEILING = 10 * 60 * 1000;
@@ -95,6 +122,8 @@ const CEILING = 10 * 60 * 1000;
 /* One milestone's test, run once: { code, out, first }. A missing test, or one whose plan rules are red, does not hold (code 1).
    Milestone 8 is one joint test (kind "joint"): the plan's rules are asked for both kinds. */
 function test(n, kind) {
+  const reach = reachesAnswers();
+  if (reach.length) return { code: 1, out: reach.join('\n'), first: reach[0] };
   for (const k of kind === 'joint' ? KINDS : [kind]) {
     const red = rulesRed(n, k);
     if (red) return { ...red, first: red.out.split('\n')[0] };
@@ -132,31 +161,33 @@ function run(n, kind) {
 /* Milestone 8's first line says both counts ("8a: N of 4 buttons …; 8b: M of 4 alerts …"); read from that one test. */
 const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.first); return r.code === 2 || !m ? 0 : Number(m[1]); };
 
-if (ARGS[0] === '--lot') {
-  const [, ln, lk = 'button'] = ARGS;
-  if (!MILESTONES.includes(Number(ln)) || !KINDS.includes(lk)) { console.log('usage: exit.mjs --lot <1-8> [button|alert]'); process.exit(2); }
-  const r = lot(Number(ln), lk); console.log(r.out); process.exit(r.code);
-}
-if (HANDED && (git('status', '--porcelain').stdout || '').trim()) {
-  console.log('--handed-in refused: the tree has changes not committed; hand in a frozen commit');
-  process.exit(2);
-}
-if (HANDED) fs.writeFileSync(SHA, `${testsHash()}\n`);
-const [n, given = 'button'] = ARGS;
-if (n !== undefined) {
-  const kind = Number(n) === 8 ? 'joint' : given;
-  if (!MILESTONES.includes(Number(n)) || !(KINDS.includes(kind) || kind === 'joint')) {
-    console.log(`usage: exit.mjs [<1-7> [button|alert] | 8] [--handed-in] | --lot <1-8> [button|alert], not "${ARGS.join(' ')}"`);
+if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
+  if (ARGS[0] === '--lot') {
+    const [, ln, lk = 'button'] = ARGS;
+    if (!MILESTONES.includes(Number(ln)) || !KINDS.includes(lk)) { console.log('usage: exit.mjs --lot <1-8> [button|alert]'); process.exit(2); }
+    const r = lot(Number(ln), lk); console.log(r.out); process.exit(r.code);
+  }
+  if (HANDED && (git('status', '--porcelain').stdout || '').trim()) {
+    console.log('--handed-in refused: the tree has changes not committed; hand in a frozen commit');
     process.exit(2);
   }
-  const r = run(Number(n), kind);
-  console.log(r.out);
-  process.exit(r.code);
-}
+  if (HANDED) { const t = testsHash(); fs.writeFileSync(SHA, `${t.hash}\n${t.list.join('\n')}\n`); }
+  const [n, given = 'button'] = ARGS;
+  if (n !== undefined) {
+    const kind = Number(n) === 8 ? 'joint' : given;
+    if (!MILESTONES.includes(Number(n)) || !(KINDS.includes(kind) || kind === 'joint')) {
+      console.log(`usage: exit.mjs [<1-7> [button|alert] | 8] [--handed-in] | --lot <1-8> [button|alert], not "${ARGS.join(' ')}"`);
+      process.exit(2);
+    }
+    const r = run(Number(n), kind);
+    console.log(r.out);
+    process.exit(r.code);
+  }
 
-const results = [];
-for (const m of MILESTONES) for (const k of m === 8 ? ['joint'] : KINDS) results.push({ m, k, ...run(m, k) });
-const eight = results.find((r) => r.m === 8);
-console.log(`8a: ${count(eight, 'buttons')} of 4 buttons go round; 8b: ${count(eight, 'alerts')} of 4 alerts go round`);
-for (const r of results) console.log(`${r.code === 0 ? 'holds' : r.code === 2 ? 'could not run' : 'does not hold'}: ${r.first}`);
-process.exit(results.every((r) => r.code === 0) ? 0 : 1);
+  const results = [];
+  for (const m of MILESTONES) for (const k of m === 8 ? ['joint'] : KINDS) results.push({ m, k, ...run(m, k) });
+  const eight = results.find((r) => r.m === 8);
+  console.log(`8a: ${count(eight, 'buttons')} of 4 buttons go round; 8b: ${count(eight, 'alerts')} of 4 alerts go round`);
+  for (const r of results) console.log(`${r.code === 0 ? 'holds' : r.code === 2 ? 'could not run' : 'does not hold'}: ${r.first}`);
+  process.exit(results.every((r) => r.code === 0) ? 0 : 1);
+}

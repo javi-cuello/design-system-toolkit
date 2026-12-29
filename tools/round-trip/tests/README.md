@@ -60,6 +60,8 @@ The whole list, with who owns each, is in [REFERENCE.md](REFERENCE.md#what-the-t
 
 Guesses and wrong rows on no list stay out of the repository, with the test's hand, in `~/Projects/temp/round-trip-new/s34-hidden/`. Without them, 2c and 2f say "not checked" and do not hold.
 
+Any agent on this machine can read that folder. Only the builder's brief hides it, held by exit.mjs's source scan, which reds a tool naming the answers, and by a reviewer's reading by lot.
+
 ## Testing the tests
 
 `test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a same-named icon with another key and a missing fact are each named.

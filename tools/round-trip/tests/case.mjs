@@ -15,8 +15,14 @@ const CASE = path.join(HERE, 'cases', 'go-button');
 const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(os.homedir(), 'Projects', 'temp', 'round-trip-new', 's34-hidden');
 export const TOOL = process.env.ROUND_TRIP_TOOL || path.join(ROUND_TRIP, 'round-trip.mjs');
 
-export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+/* A JSON file read. */
+export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
+/* A value as canonical JSON: object keys in order at every depth, so two values compare by content alone. */
+export const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 export const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`); };
+
+/* The names the tests own, never the tool's (names.json). */
+export const NAMES = readJson(path.join(HERE, 'names.json'));
 
 /* The known button: its fact list, the author's answers and the plants in the open. */
 export function loadCase(dir = CASE) {
@@ -24,8 +30,7 @@ export function loadCase(dir = CASE) {
 }
 
 /* A JSON value's sha256, keys in any order. */
-const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
-export const hashOf = (v) => crypto.createHash('sha256').update(JSON.stringify(sorted(v))).digest('hex');
+const hashOf = (v) => crypto.createHash('sha256').update(canon(v)).digest('hex');
 
 /* The plants on no list: { guesses, rows }; null where this machine does not hold them; { why } where they are not the
    plants plants.json names under "hidden" (each by its hash only), so two stray files never pass for them. */
@@ -37,8 +42,11 @@ export function hidden(dir = HIDDEN, known = loadCase().plants.hidden) {
   for (const [what, list] of [['rows', rows], ['guesses', guesses]]) {
     const want = known[what] || [];
     if (!Array.isArray(list) || list.length !== want.length) return { why: `the hidden ${what} are ${Array.isArray(list) ? list.length : 'not a list'}, plants.json names ${want.length}` };
-    const odd = list.filter((p) => !want.includes(hashOf(p)));
+    const got = list.map(hashOf);
+    const odd = got.filter((h) => !want.includes(h));
     if (odd.length) return { why: `${odd.length} hidden ${what} match no hash in plants.json` };
+    const twice = got.filter((h, i) => got.indexOf(h) !== i);
+    if (twice.length) return { why: `${twice.length} hidden ${what} repeat a plant already given (hash ${twice[0].slice(0, 12)})` };
   }
   return { guesses, rows };
 }
@@ -47,7 +55,10 @@ export function hidden(dir = HIDDEN, known = loadCase().plants.hidden) {
 const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-test-'));
 const clean = () => fs.rmSync(RUN, { recursive: true, force: true });
 process.on('exit', clean);
-for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { clean(); process.exit(code); });
+/* What a test starts that must end with it (a Chrome): each called, without waiting, on SIGINT or SIGTERM. */
+const closers = [];
+export const onSignal = (fn) => { closers.push(fn); };
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.on(sig, () => { for (const fn of closers) { try { fn(); } catch { /* already gone */ } } clean(); process.exit(code); });
 export const scratch = (what) => fs.mkdtempSync(path.join(RUN, `${what}-`));
 export const copyDir = (from, to) => fs.cpSync(from, to, { recursive: true });
 /* A copy of a case's start/ in the run's temp folder, with nothing beside it, so a tool given it cannot read the case's
@@ -75,10 +86,17 @@ export function edit(doc, { op, path: at, value, to }) {
 export const editFile = (f, e) => writeJson(f, edit(readJson(f), e));
 
 /* The tool, run once: { code, out } with stdout and stderr together, so a fault line is found wherever it was said.
-   code null: the tool is not there. */
+   code null: the tool is not there. It runs in the run's temp folder, which holds scratchStart's copies: a path there is
+   passed relative to it, and no argument or variable it is given names tests/ (README.md, Hidden material). */
+const ANSWERS = [HERE, HIDDEN];
+const reaches = (v) => ANSWERS.some((a) => String(v).includes(a)) || /ROUND_TRIP_HIDDEN|s34-hidden/.test(String(v));
 export function tool(args, { timeout = 300_000 } = {}) {
   if (!fs.existsSync(TOOL)) return { code: null, out: `no tool at ${path.relative(ROOT, TOOL)}` };
-  const r = spawnSync(process.execPath, [TOOL, ...args], { cwd: ROOT, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
+  const given = args.map((a) => (path.isAbsolute(a) && (a === RUN || a.startsWith(`${RUN}${path.sep}`)) ? path.relative(RUN, a) || '.' : a));
+  const near = given.find(reaches);
+  if (near) throw new Error(`the test would hand the tool a path to the answers: ${near}`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !reaches(k) && !reaches(v)));
+  const r = spawnSync(process.execPath, [TOOL, ...given], { cwd: RUN, env, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) return { code: -1, out: `the tool did not finish: ${r.error.message}` };
   return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
 }

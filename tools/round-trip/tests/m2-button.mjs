@@ -5,8 +5,9 @@
    itself could not run. Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readings, judged } from './m1-button.mjs';
-import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, scratchStart, copyDir, readJson, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files } from './case.mjs';
+import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, scratchStart, copyDir, readJson, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES } from './case.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -22,12 +23,7 @@ const notChecked = (why) => ({ say: `not checked: ${why}` });
 const few = (list) => `${list.slice(0, 5).join('; ')}${list.length > 5 ? `; and ${list.length - 5} more` : ''}`;
 
 /* Deep equality on parsed JSON, keys in any order. */
-const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-function sorted(v) {
-  if (Array.isArray(v)) return v.map(sorted);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]));
-  return v;
-}
+const same = (a, b) => canon(a) === canon(b);
 /* Every key of the pattern is in the actual value and the same; arrays and plain values must be the same. */
 function within(pattern, actual) {
   if (pattern && typeof pattern === 'object' && !Array.isArray(pattern)) return actual && typeof actual === 'object' && Object.entries(pattern).every(([k, v]) => within(v, actual[k]));
@@ -36,20 +32,25 @@ function within(pattern, actual) {
 
 /* The test's own names, never the tool's table, so a name the table leaves out is still seen (2b, 2d). A name on both
    lists (opacity, width) belongs to both sides. */
-const CSS_NAMES = new Set(['display', 'align-items', 'justify-content', 'gap', 'column-gap', 'row-gap', 'padding', 'padding-block', 'padding-inline',
-  'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding-inline-start', 'padding-inline-end', 'padding-block-start', 'padding-block-end',
-  'border', 'border-width', 'border-style', 'border-color', 'border-radius', 'background', 'background-color', 'box-shadow', 'color', 'font-family',
-  'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
-  'opacity', 'outline', 'outline-offset', 'flex-direction', 'flex-grow', 'flex-shrink', 'flex-basis', 'cursor', 'fill', 'stroke']);
-const FIGMA_NAMES = new Set(['layoutMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'paddingTop', 'paddingRight',
-  'paddingBottom', 'paddingLeft', 'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'fills', 'strokes',
-  'strokeWeight', 'strokeAlign', 'dashPattern', 'effects', 'fontName', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'textCase', 'opacity', 'width', 'height',
-  'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'layoutGrow', 'layoutAlign', 'layoutSizingHorizontal', 'layoutSizingVertical',
-  'primaryAxisSizingMode', 'counterAxisSizingMode', 'characters', 'visible']);
+const CSS_NAMES = new Set(NAMES.cssNames.names);
+const FIGMA_NAMES = new Set(NAMES.figmaNames.names);
 const oneSide = (n) => CSS_NAMES.has(n) !== FIGMA_NAMES.has(n);
+/* A value's type is no side's name (F012-F019 hold value.type "color"): the test's own list, judged only as a type's value. */
+const NEUTRAL_TYPES = new Set(NAMES.neutralTypes.names);
+/* Every key and word of a parsed JSON file that is one side's name only (2d): ["<file>: <pointer>: the key|value <w>"]. */
+export function oneSideWords(doc, file) {
+  const one = [];
+  const walk = (v, at, key) => {
+    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, key));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, k); }
+    else if (typeof v === 'string' && oneSide(v) && !((key === 'type' || key === '$type') && NEUTRAL_TYPES.has(v))) one.push(`${file}: ${at}: the value ${v}`);
+  };
+  walk(doc, '', null);
+  return one;
+}
 /* What the button's Figma side and CSS side must at least hold (2b). */
-const FIGMA_MUST = ['layoutMode', 'itemSpacing', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'cornerRadius', 'fills', 'effects'];
-const CSS_MUST = ['display', 'align-items', 'justify-content', 'gap', 'padding-block', 'padding-inline-start', 'padding-inline-end', 'border-radius', 'background-color', 'box-shadow'];
+const FIGMA_MUST = NAMES.figmaMust.names;
+const CSS_MUST = NAMES.cssMust.names;
 
 /* Every key of a parsed JSON value. */
 function keysOf(v, out = new Set()) {
@@ -199,7 +200,7 @@ async function mark2b(c, out, mine, took) {
     if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
     const got = factsOf(back, null);
     if (got.why) { why.push(`${side} read back: ${got.why}`); continue; }
-    const key = (f) => JSON.stringify(sorted(asListed(f, null)));
+    const key = (f) => canon(asListed(f, null));
     const a = new Set(mine.raw.map(key)), b = new Set(got.raw.map(key));
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
@@ -263,15 +264,9 @@ function mark2c(c, table, hide) {
 
 function mark2d(out, took) {
   if (took) return fails(took);
-  const one = [];
-  const walk = (v, at, file) => {
-    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, file));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, file); }
-    else if (typeof v === 'string' && oneSide(v)) one.push(`${file}: ${at}: the value ${v}`);
-  };
   const json = files(out).filter((f) => f.endsWith('.json'));
   if (!json.length) return fails('the contract folder holds no JSON file');
-  for (const f of json) walk(readJson(path.join(out, f)), '', f);
+  const one = json.flatMap((f) => oneSideWords(readJson(path.join(out, f)), f));
   return one.length ? fails(`${one.length} words are a CSS or Figma name only: ${few(one)}`) : holds();
 }
 
@@ -393,14 +388,16 @@ function mark2f(c, out, took, table, hide) {
   return hide ? holds() : notChecked(`the open guesses are stopped; the hidden guesses are not on this machine`);
 }
 
-let results;
-try { results = await main(); } catch (e) {
-  console.log(`m2 button: the test could not run: ${e.message}`);
-  process.exit(2);
+if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
+  let results;
+  try { results = await main(); } catch (e) {
+    console.log(`m2 button: the test could not run: ${e.message}`);
+    process.exit(2);
+  }
+  const held = results.filter((r) => r.say === 'holds').length;
+  console.log(`m2 button: ${held} of ${MARKS.length} marks hold`);
+  MARKS.forEach(([id, words], i) => console.log(`${id} ${words}: ${results[i].say}`));
+  /* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
+  console.log('pictures: not checked: milestone 3\'s comparer does not exist yet');
+  process.exit(1);
 }
-const held = results.filter((r) => r.say === 'holds').length;
-console.log(`m2 button: ${held} of ${MARKS.length} marks hold`);
-MARKS.forEach(([id, words], i) => console.log(`${id} ${words}: ${results[i].say}`));
-/* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
-console.log('pictures: not checked: milestone 3\'s comparer does not exist yet');
-process.exit(1);

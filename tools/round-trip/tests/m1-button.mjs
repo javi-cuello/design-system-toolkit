@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { loadCase, tool, toolThere, scratch, scratchStart, firstLine, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
-import { judge, verdict, ALIGN, cssAlign } from './judge.mjs';
+import { NAMES, loadCase, tool, toolThere, scratch, scratchStart, firstLine, onSignal, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
+import { judge, verdict, ALIGN, cssAlign, sameWord } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
 
@@ -144,7 +144,7 @@ async function readAccess(tab) {
   return {
     ...dom, buttons: buttons.length, name: b?.name?.value ?? null,
     axDisabled: !!b?.properties?.find((p) => p.name === 'disabled')?.value?.value,
-    graphics: shown.filter((n) => ['image', 'img', 'graphics-symbol', 'graphics-document', 'SvgRoot'].includes(n.role?.value)).length,
+    graphics: shown.filter((n) => NAMES.imageRoles.names.includes(n.role?.value)).length,
   };
 }
 /* Each case's access reading held against the facts and the case: the root's element (its part fact), the type
@@ -162,13 +162,12 @@ function accessFaults(kase, access, leg) {
     if (element && r.element !== element) faults.push(`${at}: element ${r.element} where the facts say ${element}`);
     if (kase.expected.type && r.type !== kase.expected.type) faults.push(`${at}: type ${r.type} where the answer is ${kase.expected.type}`);
     if (r.buttons !== 1) faults.push(`${at}: ${r.buttons} buttons in the accessibility tree, not 1`);
-    if (word(r.name) !== word(c.props.wording)) faults.push(`${at}: spoken name ${JSON.stringify(r.name)} where the answer is ${JSON.stringify(c.props.wording)}`);
+    if (!sameWord(r.name, c.props.wording)) faults.push(`${at}: spoken name ${JSON.stringify(r.name)} where the answer is ${JSON.stringify(c.props.wording)}`);
     if (r.disabled !== !!c.props.disabled || r.axDisabled !== !!c.props.disabled) faults.push(`${at}: disabled ${r.disabled} in the DOM and ${r.axDisabled} in the accessibility tree where the case says ${!!c.props.disabled}`);
     if (icon && c.props.caret && r.caret && (!r.caretHidden || r.graphics)) faults.push(`${at}: the caret is not hidden from assistive tech (aria-hidden ${r.caretHidden ? 'set' : 'not set'}, ${r.graphics} graphic(s) exposed)`);
   }
   return faults;
 }
-const word = (s) => String(s ?? '').trim().toLowerCase();
 
 /* The token file switches dark (README.md, How a fact is read): `data-mode` on any element, the nearest counting, and
    the system setting only when the page chose nothing. Each mode is read in more than one run, and every run must agree:
@@ -189,6 +188,7 @@ async function readPages(kase, page, ties, icon) {
   const points = pointsOf(kase, ties);
   const browser = await launch().catch((e) => e);
   if (browser instanceof Error) return { why: `the browser did not start: ${browser.message}`, unchecked: true };
+  onSignal(() => { browser.close(); }); /* its kill is sent at once, before close() first waits */
   const reading = {}, access = {};
   try {
     const tab = await attach(await newPage(browser));
@@ -333,6 +333,6 @@ async function main() {
   process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
   main().catch((e) => { console.log(`m1 button: could not run: ${e.message}`); process.exitCode = 2; });
 }
