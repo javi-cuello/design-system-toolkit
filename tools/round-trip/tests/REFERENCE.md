@@ -115,3 +115,25 @@ The test finds the parts as a person would: the root is the first `button` of th
 ## The hidden plants
 
 `~/Projects/temp/round-trip-new/s34-hidden/guesses.json` and `rows.json`, in the shapes of `plants.json`'s `guesses` and `rows`.
+
+## How the marks are held
+
+- The tool is given `scratchStart()`'s copy of `start/` (case.mjs), alone in the run's temp folder, never the case's folder, so `facts.json` and `expected.json` are out of its reach. 2a also takes a second start, `step.small` edited by the test to 7px, and F003 must follow.
+- 2b reads `figma.json`'s keys against the test's own Plugin API field names (some must be there, no CSS name may be a key) and parses the CSS, which must declare the button's properties. 2d judges by the test's own CSS and Figma name lists, never the tool's table. 2c also hands the tool two sound tables, its rows reordered and one true row added, which it must take.
+- The hidden plants count only when they are the ones `plants.json` names under `hidden`, each by its hash; otherwise 2c and 2f fail.
+
+## What the tests leave out
+
+- The alert, and milestones 3 to 8.
+- Behaviour beyond the root's element, type, spoken name and disabled state: the walk is milestone 6's.
+- Where each box stands beyond the caret's side.
+- The values of a hidden caret, and the ring layer's corners.
+- In Figma: font fallbacks, the style and colour of a line 0 wide, a part's shrink and basis.
+- Colour and type the root passes to the label may come back from Figma on either.
+- The React leg of the tests' own cases (`test-judge.mjs`): React is not installed in the toolkit yet.
+- Reading the real Figma file: not written; the Figma reader owns it, starting with the scratch-file probe. Until then the Figma leg says "not checked" and never holds.
+- A picture of each mode, the plan's second witness for a second mode: milestone 3's comparer owns it. Until it exists, m1 and m2 print "pictures: not checked" and never hold.
+
+## Runs and hand-in
+
+exit.mjs writes every run to the plan's `runs.tsv`: time, milestone, kind, commit, "handed in" or "own", exit code. `--handed-in` is the test's hand's alone, on a frozen commit; a dirty tree refuses it. It also writes the hash of `tests/` to the plan's `tests.sha`, and any later run whose `tests/` differs is red. A handed-in red with no `## S0-M<n>-<kind>` section in `misses.md` is printed as owed. Milestone 8's marks: at least 6 of 8 go round, 1 of 2 from each start, 3 of 4 alerts with the close button linked; its first line says "8a: N of 4 buttons …; 8b: M of 4 alerts …".

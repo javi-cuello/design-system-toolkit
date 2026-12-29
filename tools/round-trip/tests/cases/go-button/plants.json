@@ -66,5 +66,27 @@
  "guesses": [
   {"id": "G1", "why": "the weight's default is taken away: strong is tempting", "edit": [{"file": "contracts/GoButton.contract.json", "op": "remove", "path": ["props", "weight", "default"]}], "names": ["/props/weight"], "never": [{"match": {"kind": "option", "name": "weight"}, "path": ["value", "default"]}]},
   {"id": "G2", "why": "a token the looks use is taken out of the tokens", "edit": [{"file": "tokens/base.tokens.json", "op": "remove", "path": ["step", "small"]}], "names": ["step.small", "/looks/0/set/gap"], "never": []}
- ]
+ ],
+ "hidden": {
+  "about": "The plants on no list (README.md, Hidden material), each named by its sha256 only (case.mjs, hashOf): the hidden files must be these, no more and no fewer.",
+  "rows": [
+   "a1123037f2b7bf1f4c3257161249a9f95106ecc5eaa02effaa99113bd17d3084",
+   "6298f770b1c4d5e2a577994ea8a27d6fe7f77416fdee3c62f03d5bedbb6b388f",
+   "c60440fea805257bcecf044619f7225b1a578593112a8d4601b51471118e9ce6",
+   "ed4e6a9d91cca18b7fdeffa97d08d6ef8ce82f2d4a9f07c4eccbae20426cefd5",
+   "3ed725cffd961fb3060d57925f7bc7120cd3dba0f35b6a4fc30c68be82f88966",
+   "646a099d5c1202832c75d2283b97dcc448fccab195249e45a91f88ccb1e2f0ec"
+  ],
+  "guesses": [
+   "e348656aca2a1f014bb843266d67f6807a9606bd62447ebef7bb92d4a75b7108",
+   "46b87efca15e97189036d928b18e405869bb8df0941e0ee9c9e85324013b734e",
+   "bfb38f09d3c0a8f409c754e67c4a51e8576c5f5c58ebdeddfa65d138d4c0b0ce",
+   "c3e9d67ae4134fd411e28e15b9393a89563194c6b09c3da7549b23fe32494c16",
+   "8d193b231076268c90a36cdd598abb1d856249a56ab096f139c3e8976ae8e7c2",
+   "7ca6a3e157fe8520857edd36fe8c29fbcc908ad629f580141684c01daf88d83d",
+   "b89bad623646c42231f1b66ac1627cc3785324dfd35d3d09cb5a2ae2ba0d232e",
+   "0bcbafb9fac62c77d16cc5854c71b060063373399ff6feadb39035190b9513f7",
+   "c54fea46b487fa44be8788cfa667ec59650638d87cbe98bda1c614c0a8ecf6ee"
+  ]
+ }
 }

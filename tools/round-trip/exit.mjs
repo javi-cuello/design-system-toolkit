@@ -4,9 +4,12 @@
    milestones 1 to 7 hold for the button and the alert and milestone 8's one joint test holds (`exit.mjs 8`, tests/m8.mjs).
    A milestone with no written test does not hold, and says so. Every run is written by this file to <plan>/runs.tsv
    (time, milestone, kind, commit, "handed in" or "own", exit code); `--handed-in`, given by the test's hand on a frozen
-   commit, marks it handed in, and a dirty tree refuses it.
+   commit, marks it handed in, and a dirty tree refuses it; it also writes a hash of tests/ to <plan>/tests.sha, and every
+   other run is red while tests/ differs from it or it is missing. Each test runs at most 10 minutes, then is red, "timed out".
    Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
+import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,10 +19,10 @@ const ROOT = path.resolve(HERE, '..', '..');
 const KINDS = ['button', 'alert'];
 const MILESTONES = [1, 2, 3, 4, 5, 6, 7, 8];
 
-/* The plan's own check runs before each milestone's test (the round trip's plan, rule 12 and the rest it holds):
+/* The plan's own check runs before each milestone's test (the round trip's masterplan: its looked-before-building rule and the rest it holds):
    check-rules.py in the plan folder, ROUND_TRIP_PLAN or the default below. It is not in the toolkit, which is public,
    because what it reads names the trials. */
-const PLAN = process.env.ROUND_TRIP_PLAN || '/Users/javier/Projects/toolkit-state/plans/round-trip-new';
+const PLAN = process.env.ROUND_TRIP_PLAN || path.join(os.homedir(), 'Projects/toolkit-state/plans/round-trip-new');
 const RULES = path.join(PLAN, 'check-rules.py');
 function lookedFile(n, kind) { return path.join(PLAN, 'looked', `S0-M${n}-${kind}.md`); }
 
@@ -57,7 +60,7 @@ function rulesRed(n, kind) {
   return { code: 1, out: `m${n} ${kind}: the plan's rules are not kept\n${lines}` };
 }
 
-/* One source by lot, for the test's hand to open and confirm (rule 12; check-rules.py asks for the verdict line, not
+/* One source by lot, for the test's hand to open and confirm (the masterplan's looked-before-building rule; check-rules.py asks for the verdict line, not
    which source): seeded by today's date, the milestone and kind. */
 function lot(n, kind) {
   const f = lookedFile(n, kind);
@@ -71,6 +74,24 @@ function lot(n, kind) {
   return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
 }
 
+/* The tests as handed in: a sha256 of every file under tests/, by path and bytes, written to <plan>/tests.sha by the
+   test's hand's `--handed-in` run and compared on every other, so a builder's edit to tests/ turns every milestone red. */
+const TESTS = path.join(HERE, 'tests');
+const SHA = path.join(PLAN, 'tests.sha');
+function testsHash() {
+  const h = crypto.createHash('sha256');
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else h.update(`${path.relative(TESTS, f)}\0`).update(fs.readFileSync(f)).update('\0'); } };
+  walk(TESTS);
+  return h.digest('hex');
+}
+function testsRed(n, kind) {
+  if (HANDED) return null;
+  if (!fs.existsSync(SHA)) return `m${n} ${kind}: tests not yet handed in (no ${SHA})`;
+  return fs.readFileSync(SHA, 'utf8').trim() === testsHash() ? null : `m${n} ${kind}: tests changed since handed in`;
+}
+/* A milestone's test runs at most this long; past it, the run is red. */
+const CEILING = 10 * 60 * 1000;
+
 /* One milestone's test, run once: { code, out, first }. A missing test, or one whose plan rules are red, does not hold (code 1).
    Milestone 8 is one joint test (kind "joint"): the plan's rules are asked for both kinds. */
 function test(n, kind) {
@@ -78,12 +99,15 @@ function test(n, kind) {
     const red = rulesRed(n, k);
     if (red) return { ...red, first: red.out.split('\n')[0] };
   }
+  const changed = testsRed(n, kind);
+  if (changed) return { code: 1, out: changed, first: changed };
   const test = path.join(HERE, 'tests', kind === 'joint' ? `m${n}.mjs` : `m${n}-${kind}.mjs`);
   if (!fs.existsSync(test)) {
     const first = `m${n} ${kind}: no test written yet`;
     return { code: 1, out: first, first };
   }
-  const r = spawnSync(process.execPath, [test], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(process.execPath, [test], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: CEILING, killSignal: 'SIGTERM' });
+  if (r.error?.code === 'ETIMEDOUT') { const first = `m${n} ${kind}: timed out after ${CEILING / 60000} minutes`; return { code: 1, out: first, first }; }
   if (r.error) { const first = `m${n} ${kind}: the test did not finish: ${r.error.message}`; return { code: 2, out: first, first }; }
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
   const first = out.split('\n')[0] || `m${n} ${kind}: the test printed nothing`;
@@ -117,6 +141,7 @@ if (HANDED && (git('status', '--porcelain').stdout || '').trim()) {
   console.log('--handed-in refused: the tree has changes not committed; hand in a frozen commit');
   process.exit(2);
 }
+if (HANDED) fs.writeFileSync(SHA, `${testsHash()}\n`);
 const [n, given = 'button'] = ARGS;
 if (n !== undefined) {
   const kind = Number(n) === 8 ? 'joint' : given;

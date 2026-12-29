@@ -7,6 +7,8 @@ Today it holds only the tests. A hand that does not build the tool wrote them fi
 ```sh
 node tools/round-trip/exit.mjs
 node tools/round-trip/exit.mjs 2 button
+node tools/round-trip/exit.mjs 2 button --handed-in   # the test's hand only, on a frozen commit
+node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn by the date, to open and confirm
 ```
 
 | File | What it is |

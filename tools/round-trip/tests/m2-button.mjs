@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readings, judged } from './m1-button.mjs';
-import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, copyDir, readJson, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files } from './case.mjs';
+import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, scratchStart, copyDir, readJson, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files } from './case.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -32,6 +32,49 @@ function sorted(v) {
 function within(pattern, actual) {
   if (pattern && typeof pattern === 'object' && !Array.isArray(pattern)) return actual && typeof actual === 'object' && Object.entries(pattern).every(([k, v]) => within(v, actual[k]));
   return same(pattern, actual);
+}
+
+/* The test's own names, never the tool's table, so a name the table leaves out is still seen (2b, 2d). A name on both
+   lists (opacity, width) belongs to both sides. */
+const CSS_NAMES = new Set(['display', 'align-items', 'justify-content', 'gap', 'column-gap', 'row-gap', 'padding', 'padding-block', 'padding-inline',
+  'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'padding-inline-start', 'padding-inline-end', 'padding-block-start', 'padding-block-end',
+  'border', 'border-width', 'border-style', 'border-color', 'border-radius', 'background', 'background-color', 'box-shadow', 'color', 'font-family',
+  'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+  'opacity', 'outline', 'outline-offset', 'flex-direction', 'flex-grow', 'flex-shrink', 'flex-basis', 'cursor', 'fill', 'stroke']);
+const FIGMA_NAMES = new Set(['layoutMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'itemSpacing', 'counterAxisSpacing', 'paddingTop', 'paddingRight',
+  'paddingBottom', 'paddingLeft', 'cornerRadius', 'topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius', 'fills', 'strokes',
+  'strokeWeight', 'strokeAlign', 'dashPattern', 'effects', 'fontName', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'textCase', 'opacity', 'width', 'height',
+  'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'layoutGrow', 'layoutAlign', 'layoutSizingHorizontal', 'layoutSizingVertical',
+  'primaryAxisSizingMode', 'counterAxisSizingMode', 'characters', 'visible']);
+const oneSide = (n) => CSS_NAMES.has(n) !== FIGMA_NAMES.has(n);
+/* What the button's Figma side and CSS side must at least hold (2b). */
+const FIGMA_MUST = ['layoutMode', 'itemSpacing', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'cornerRadius', 'fills', 'effects'];
+const CSS_MUST = ['display', 'align-items', 'justify-content', 'gap', 'padding-block', 'padding-inline-start', 'padding-inline-end', 'border-radius', 'background-color', 'box-shadow'];
+
+/* Every key of a parsed JSON value. */
+function keysOf(v, out = new Set()) {
+  if (Array.isArray(v)) v.forEach((x) => keysOf(x, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); keysOf(x, out); }
+  return out;
+}
+/* A small CSS reader: { props } (every property declared), or { why } where it does not parse. Comments and strings
+   stripped; braces must balance; every declaration inside a block reads `name: value`. */
+function parseCss(text) {
+  const t = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+  const props = new Set();
+  let depth = 0, buf = '';
+  for (const ch of t) {
+    if (ch === '{') { depth++; buf = ''; continue; }
+    if (ch === '}' || ch === ';') {
+      const d = buf.trim();
+      if (d && depth > 0) { const m = /^(--[\w-]+|-?[a-z][a-z-]*)\s*:\s*\S[\s\S]*$/.exec(d); if (!m) return { why: `not a declaration: ${d.slice(0, 80)}` }; props.add(m[1]); }
+      if (ch === '}' && --depth < 0) return { why: 'a } closes nothing' };
+      buf = ''; continue;
+    }
+    buf += ch;
+  }
+  if (depth) return { why: `${depth} { left open` };
+  return props.size ? { props } : { why: 'no declaration' };
 }
 
 /* The tool's table, by word: { word: [css…] } and every CSS and Figma name it holds. */
@@ -90,11 +133,12 @@ async function main() {
   }
   const table = loadTable();
   const hide = hidden();
+  if (hide?.why) return MARKS.map(([id]) => (id === '2c' || id === '2f' ? fails(hide.why) : notChecked('the hidden plants are not the ones plants.json names')));
   const out = path.join(scratch('take'), 'contract');
-  const take = tool(['take', c.start, '--out', out]);
+  const take = tool(['take', scratchStart('go-button'), '--out', out]);
   const took = take.code === 0 ? null : `take of start/ exited ${take.code}: ${firstLine(take.out)}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(out, table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table) {
@@ -105,6 +149,22 @@ function mark2a(c, mine, table) {
   const why = [];
   if (homeless.length) why.push(`${homeless.length} of ${c.facts.length} facts have no home: ${few(homeless)}`);
   if (unsourced) why.push(`${unsourced} facts listed with no source`);
+  /* A second contract, so a tool that prints facts.json back is caught: step.small edited from 6px to 7px by the test,
+     and F003 must follow the edit. */
+  const edited = scratchStart('go-button');
+  editFile(path.join(edited, 'tokens', 'base.tokens.json'), { op: 'set', path: ['step', 'small', '$value', 'value'], value: 7 });
+  const eout = path.join(scratch('take-edited'), 'contract');
+  const t = tool(['take', edited, '--out', eout]);
+  if (t.code !== 0) why.push(`take of the edited start exited ${t.code}: ${firstLine(t.out)}`);
+  else {
+    const got = factsOf(eout, table);
+    const want = c.facts.map((f) => (f.id === 'F003' ? { ...f, value: { ...f.value, any: '7px' } } : f));
+    if (got.why) why.push(`the edited start: ${got.why}`);
+    else {
+      const lost = want.filter((f) => !got.facts.some((g) => stands(f, g))).map((f) => f.id);
+      if (lost.length) why.push(`the edited start (step.small 7px): ${lost.length} facts do not follow: ${few(lost)}`);
+    }
+  }
   return why.length ? fails(why.join('; ')) : holds();
 }
 
@@ -118,7 +178,23 @@ async function mark2b(c, out, mine, took) {
     const o = scratch(`write-${side}`), back = path.join(scratch(`read-${side}`), 'contract');
     const w = tool(['write', out, '--to', side, '--out', o]);
     if (w.code !== 0) { why.push(`write --to ${side} exited ${w.code}: ${firstLine(w.out)}`); continue; }
-    if (side === 'figma' && !fs.existsSync(path.join(o, 'figma.json'))) { why.push('write --to figma wrote no figma.json'); continue; }
+    if (side === 'figma') {
+      if (!fs.existsSync(path.join(o, 'figma.json'))) { why.push('write --to figma wrote no figma.json'); continue; }
+      let keys;
+      try { keys = keysOf(readJson(path.join(o, 'figma.json'))); } catch (e) { why.push(`figma.json does not parse: ${e.message}`); continue; }
+      const absent = FIGMA_MUST.filter((k) => !keys.has(k)), css = [...keys].filter((k) => CSS_NAMES.has(k) && !FIGMA_NAMES.has(k));
+      if (absent.length) why.push(`figma.json holds none of the Plugin API fields ${few(absent)}`);
+      if (css.length) why.push(`figma.json holds CSS names as keys: ${few(css)}`);
+      if (absent.length || css.length) continue;
+    } else {
+      const sheets = files(o).filter((f) => f.endsWith('.css'));
+      if (!sheets.length) { why.push('write --to css wrote no .css file'); continue; }
+      const props = new Set(), bad = [];
+      for (const f of sheets) { const p = parseCss(fs.readFileSync(path.join(o, f), 'utf8')); if (p.why) bad.push(`${f}: ${p.why}`); else p.props.forEach((x) => props.add(x)); }
+      if (bad.length) { why.push(`the CSS does not parse: ${few(bad)}`); continue; }
+      const absent = CSS_MUST.filter((k) => !props.has(k));
+      if (absent.length) { why.push(`the CSS declares none of ${few(absent)}`); continue; }
+    }
     const r = tool(['read', o, '--from', side, '--out', back]);
     if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
     const got = factsOf(back, null);
@@ -167,18 +243,31 @@ function mark2c(c, table, hide) {
     if (r.code !== 1) missed.push(`${p.id} (${p.why}): table exited ${r.code}`);
     else if (!said(r.out, planted.words)) missed.push(`${p.id} (${p.why}): refused without naming ${planted.words.join(' or ')}`);
   }
+  /* Sound changes must be accepted, so a tool refusing any table unlike its own is caught: the rows reordered, and a true
+     row added (one of these the table does not hold yet). */
+  const reordered = { ...table.doc, rows: [...table.doc.rows].reverse() };
+  const TRUE_ROWS = [['seethrough', 'opacity', 'opacity'], ['leastwide', 'min-width', 'minWidth'], ['mostwide', 'max-width', 'maxWidth'], ['leasttall', 'min-height', 'minHeight']];
+  const spare = TRUE_ROWS.find(([w, css, figma]) => !table.words.has(w) && !table.names.has(css) && !table.names.has(figma));
+  const sound = [['reordered', reordered]];
+  if (spare) sound.push([`added ${spare[1]}`, { ...table.doc, rows: [...table.doc.rows, { word: spare[0], css: spare[1], figma: spare[2] }] }]);
+  else missed.push('no true row is left to add: the table holds all of them');
+  for (const [what, doc] of sound) {
+    const f = path.join(scratch(`sound-${what.replace(/\W/g, '-')}`), 'table.json');
+    writeJson(f, doc);
+    const r = tool(['table', '--table', f]);
+    if (r.code !== 0) missed.push(`a sound table (${what}) refused: exit ${r.code}: ${firstLine(r.out)}`);
+  }
   if (missed.length) return fails(few(missed));
-  return hide ? holds() : notChecked(`the ${c.plants.rows.length} open rows are caught; the hidden rows are not on this machine`);
+  return hide ? holds() : notChecked(`the ${c.plants.rows.length} open rows are caught and the sound tables taken; the hidden rows are not on this machine`);
 }
 
-function mark2d(out, table, took) {
+function mark2d(out, took) {
   if (took) return fails(took);
-  if (table.why) return fails(table.why);
   const one = [];
   const walk = (v, at, file) => {
     if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, file));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (table.names.has(k) && !table.words.has(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, file); }
-    else if (typeof v === 'string' && table.names.has(v) && !table.words.has(v)) one.push(`${file}: ${at}: the value ${v}`);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, file); }
+    else if (typeof v === 'string' && oneSide(v)) one.push(`${file}: ${at}: the value ${v}`);
   };
   const json = files(out).filter((f) => f.endsWith('.json'));
   if (!json.length) return fails('the contract folder holds no JSON file');
@@ -259,7 +348,7 @@ function mark2f(c, out, took, table, hide) {
       else if (!names(r.out, fact.file, fact.pointer)) why.push(`${verb[0]} refused without naming ${fact.file}: ${fact.pointer}`);
     }
   }
-  /* Two plants in a hand-written start (rules 2 and 9). An unknown word is refused by its place and named, its words
+  /* Two plants in a hand-written start (the masterplan's in-the-contract-or-named and no-guess rules). An unknown word is refused by its place and named, its words
      kept in the contract, and the rest goes round. A fact with no source stops the whole start: no contract. */
   const handFact = aSourcedFact(c.start);
   if (!handFact) why.push('the start holds no fact with a value and a source to plant in');

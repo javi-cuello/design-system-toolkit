@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { loadCase, tool, toolThere, scratch, firstLine, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
+import { loadCase, tool, toolThere, scratch, scratchStart, firstLine, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
 import { judge, verdict, ALIGN, cssAlign } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
@@ -46,6 +46,18 @@ function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
     const wrong = [!at(h, box.left, box.right, u.left, u.right, kids.map((k) => k.width)) && `not ${h} across`, !at(v, box.top, box.bottom, u.top, u.bottom, kids.map((k) => k.height)) && `not ${v} down`].filter(Boolean);
     return wrong.length ? `${h}, ${v} (the parts' places say ${wrong.join(' and ')})` : `${h}, ${v}`;
   };
+  /* A.width: "hug" when the root is as wide as its content at max-content, "fill" when as wide as its container's
+     content box, else its px. Each is measured by setting the width, reading, and restoring the width it had. */
+  const widthOf = () => {
+    const w = A.getBoundingClientRect().width, was = [A.style.getPropertyValue('width'), A.style.getPropertyPriority('width')];
+    A.style.setProperty('width', 'max-content', 'important');
+    const hug = A.getBoundingClientRect().width;
+    if (was[0]) A.style.setProperty('width', was[0], was[1]); else A.style.removeProperty('width');
+    if (Math.abs(w - hug) <= 0.5) return 'hug';
+    const box = A.parentElement || A.getRootNode().host, s = box && getComputedStyle(box);
+    if (s && Math.abs(w - (box.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight))) <= 0.5) return 'fill';
+    return w;
+  };
   const read = () => {
     const a = A && getComputedStyle(A), b = B && getComputedStyle(B), c = C && getComputedStyle(C), p = C && C.querySelector('path');
     const v = {};
@@ -56,7 +68,7 @@ function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
     Object.assign(v, {
       'A.ground': hex(a.backgroundColor), 'A.corner.tl': px(a.borderTopLeftRadius), 'A.corner.tr': px(a.borderTopRightRadius), 'A.corner.br': px(a.borderBottomRightRadius), 'A.corner.bl': px(a.borderBottomLeftRadius),
       'A.pad.top': px(a.paddingTop), 'A.pad.bottom': px(a.paddingBottom), 'A.pad.left': px(a.paddingLeft), 'A.pad.right': px(a.paddingRight), 'A.gap': px(a.columnGap),
-      'A.height': A.getBoundingClientRect().height, 'A.align': alignOf(a), 'A.opacity': +a.opacity, 'A.shadow': a.boxShadow,
+      'A.width': widthOf(), 'A.height': A.getBoundingClientRect().height, 'A.align': alignOf(a), 'A.opacity': +a.opacity, 'A.shadow': a.boxShadow,
       'A.ring.width': a.outlineStyle === 'none' ? 0 : px(a.outlineWidth), 'A.ring.offset': px(a.outlineOffset), 'A.ring.colour': hex(a.outlineColor),
     });
     if (b) Object.assign(v, { 'B.words': B.textContent.trim(), 'B.face': b.fontFamily.split(',')[0].replace(/["']/g, '').trim(), 'B.weight': +b.fontWeight, 'B.size': px(b.fontSize), 'B.lineHeight': px(b.lineHeight), 'B.letterSpacing': px(b.letterSpacing), 'B.colour': hex(b.color), 'B.case': b.textTransform, 'B.underline': b.textDecorationLine });
@@ -108,6 +120,56 @@ function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
   return res;
 }
 
+/* The root as assistive tech finds it, the test's own reading (README.md, Milestone 1): from the DOM, the root's
+   element, type and disabled state and whether an aria-hidden="true" on the caret or an ancestor inside the root hides
+   it; from Chrome's accessibility tree (CDP Accessibility.getFullAXTree), the button's spoken name and disabled state
+   and whether any image or graphic is exposed. Runs in the page, then in node. */
+function readAccessDom() {
+  const deep = (root, test) => { for (const el of root.querySelectorAll('*')) { if (test(el)) return el; if (el.shadowRoot) { const f = deep(el.shadowRoot, test); if (f) return f; } } return null; };
+  const A = deep(document, (e) => e.localName === 'button');
+  if (!A) return { unread: 'no button on the page' };
+  const C = deep(A, (e) => e.localName === 'svg') || (A.shadowRoot && deep(A.shadowRoot, (e) => e.localName === 'svg'));
+  let hidden = false;
+  for (let n = C; n && n !== A; n = n.parentNode || n.host) if (n.nodeType === 1 && n.getAttribute('aria-hidden') === 'true') hidden = true;
+  return { element: A.localName, type: A.type, disabled: A.matches(':disabled'), caret: !!C, caretHidden: C ? hidden : null };
+}
+async function readAccess(tab) {
+  const dom = await call(tab, readAccessDom);
+  if (dom.unread) return dom;
+  await tab.send('Accessibility.enable');
+  const { nodes } = await tab.send('Accessibility.getFullAXTree');
+  const shown = nodes.filter((n) => !n.ignored);
+  const buttons = shown.filter((n) => n.role?.value === 'button');
+  const b = buttons[0];
+  return {
+    ...dom, buttons: buttons.length, name: b?.name?.value ?? null,
+    axDisabled: !!b?.properties?.find((p) => p.name === 'disabled')?.value?.value,
+    graphics: shown.filter((n) => ['image', 'img', 'graphics-symbol', 'graphics-document', 'SvgRoot'].includes(n.role?.value)).length,
+  };
+}
+/* Each case's access reading held against the facts and the case: the root's element (its part fact), the type
+   (expected.json's type), one button whose spoken name is the wording, disabled as the case says in both readings,
+   and a placed caret hidden from assistive tech when the caret's root carries aria-hidden="true" in the facts. */
+function accessFaults(kase, access, leg) {
+  const comp = kase.expected.component;
+  const element = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'root')?.value?.element;
+  const icon = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'icon') && kase.facts.find((f) => f.kind === 'attribute' && f.part === 'root' && f.name === 'aria-hidden' && f.value === 'true' && f.component !== comp);
+  const faults = [];
+  for (const c of kase.expected.cases) {
+    const r = access?.[c.name], at = `${c.name} · access`;
+    if (!r) { faults.push(`${at}: missing, the ${leg} gave no reading of the root's element, type, name or disabled state`); continue; }
+    if (r.unread) { faults.push(`${at}: ${r.unread}`); continue; }
+    if (element && r.element !== element) faults.push(`${at}: element ${r.element} where the facts say ${element}`);
+    if (kase.expected.type && r.type !== kase.expected.type) faults.push(`${at}: type ${r.type} where the answer is ${kase.expected.type}`);
+    if (r.buttons !== 1) faults.push(`${at}: ${r.buttons} buttons in the accessibility tree, not 1`);
+    if (word(r.name) !== word(c.props.wording)) faults.push(`${at}: spoken name ${JSON.stringify(r.name)} where the answer is ${JSON.stringify(c.props.wording)}`);
+    if (r.disabled !== !!c.props.disabled || r.axDisabled !== !!c.props.disabled) faults.push(`${at}: disabled ${r.disabled} in the DOM and ${r.axDisabled} in the accessibility tree where the case says ${!!c.props.disabled}`);
+    if (icon && c.props.caret && r.caret && (!r.caretHidden || r.graphics)) faults.push(`${at}: the caret is not hidden from assistive tech (aria-hidden ${r.caretHidden ? 'set' : 'not set'}, ${r.graphics} graphic(s) exposed)`);
+  }
+  return faults;
+}
+const word = (s) => String(s ?? '').trim().toLowerCase();
+
 /* The token file switches dark (README.md, How a fact is read): `data-mode` on any element, the nearest counting, and
    the system setting only when the page chose nothing. Each mode is read in more than one run, and every run must agree:
    [system, data-mode on the form, data-mode on the document's root]. */
@@ -127,7 +189,7 @@ async function readPages(kase, page, ties, icon) {
   const points = pointsOf(kase, ties);
   const browser = await launch().catch((e) => e);
   if (browser instanceof Error) return { why: `the browser did not start: ${browser.message}`, unchecked: true };
-  const reading = {};
+  const reading = {}, access = {};
   try {
     const tab = await attach(await newPage(browser));
     const keys = [...new Set(kase.expected.cases.flatMap((c) => Object.values(c.values).flatMap((m) => Object.keys(m))))];
@@ -136,6 +198,8 @@ async function readPages(kase, page, ties, icon) {
       const p = page(c);
       await navigate(tab, 'http://round-trip.test/m1.html', { html: p.html });
       if (p.after) await p.after(tab);
+      await releaseStates(tab);
+      access[c.name] = await readAccess(tab);
       for (const mode of Object.keys(c.values)) {
         const pseudo = { hover: 'hover', press: 'active', focus: 'focus-visible' }[c.state];
         for (const [system, near, far] of RUNS[mode]) {
@@ -151,9 +215,9 @@ async function readPages(kase, page, ties, icon) {
     }
   } catch (e) { await browser.close(); return { why: `the browser run broke: ${e.message}` }; }
   await browser.close();
-  return { reading };
+  return { reading, access };
 }
-const leg = (name, r, ties) => (r.why ? (r.unchecked ? unchecked(name, r.why) : fail(name, r.why)) : { name, reading: r.reading, ties });
+const leg = (name, r, ties) => (r.why ? (r.unchecked ? unchecked(name, r.why) : fail(name, r.why)) : { name, reading: r.reading, access: r.access, ties });
 const sheets = (made, dir) => (made.css || []).map((f) => `<style>${fs.readFileSync(path.join(dir, f), 'utf8')}</style>`).join('');
 
 async function webComponentLeg(kase, made, dir) {
@@ -253,12 +317,14 @@ export async function readings(kase, dir, out) {
 export function judged(kase, l) {
   if (l.fails) return { holds: false, line: `${l.name}: fails: ${l.fails}`, detail: [] };
   if (l.unchecked) return { holds: false, line: `${l.name}: not checked: ${l.unchecked}`, detail: [] };
-  return verdict(l.name, judge(kase.expected, l.reading, l.ties, { leg: l.name }));
+  const j = judge(kase.expected, l.reading, l.ties, { leg: l.name });
+  return verdict(l.name, { ...j, faults: [...(j.faults || []), ...accessFaults(kase, l.access, l.name)] });
 }
 
 async function main() {
   const kase = loadCase();
-  const legs = (await readings(kase, kase.start, scratch('m1'))).map((l) => judged(kase, l));
+  /* A copy of start/ with nothing beside it, so the tool cannot read the answers (case.mjs scratchStart). */
+  const legs = (await readings(kase, scratchStart(path.basename(kase.dir)), scratch('m1'))).map((l) => judged(kase, l));
   const held = legs.filter((l) => l.holds).length;
   console.log(`m1 button: ${held} of ${legs.length} legs hold`);
   for (const l of legs) { console.log(`  ${l.line}`); for (const d of l.detail.slice(0, 20)) console.log(`    ${d}`); }
