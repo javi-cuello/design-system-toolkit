@@ -1,0 +1,285 @@
+#!/usr/bin/env node
+/* Milestone 2 on the button (README.md, The marks of milestone 2): marks 2a to 2f on cases/go-button, through the verbs of
+   the tool's interface (REFERENCE.md) and nothing else of it. First line: how many marks hold; then one line per mark,
+   "holds", "fails: <why>" or "not checked: <why>". Exit 0 only when all six hold, 1 when any does not, 2 when the test
+   itself could not run. Written by the test's hand; the builder never edits it (masterplan rule 10). */
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, copyDir, readJson, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files } from './case.mjs';
+
+const MARKS = [
+  ['2a', 'every fact has a home'],
+  ['2b', 'written to Figma\'s words and to CSS and read back the same, and the values hold in a browser and in Figma'],
+  ['2c', 'a planted wrong row of the table is caught'],
+  ['2d', 'no word belongs to one side alone'],
+  ['2e', 'a person writes and edits a contract with the tool and is told what is wrong'],
+  ['2f', 'a fact without its source stops the tool, and guesses the hand hides, on no list, are stopped too'],
+];
+const holds = () => ({ say: 'holds' });
+const fails = (why) => ({ say: `fails: ${why}` });
+const notChecked = (why) => ({ say: `not checked: ${why}` });
+const few = (list) => `${list.slice(0, 5).join('; ')}${list.length > 5 ? `; and ${list.length - 5} more` : ''}`;
+
+/* Deep equality on parsed JSON, keys in any order. */
+const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+function sorted(v) {
+  if (Array.isArray(v)) return v.map(sorted);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])]));
+  return v;
+}
+/* Every key of the pattern is in the actual value and the same; arrays and plain values must be the same. */
+function within(pattern, actual) {
+  if (pattern && typeof pattern === 'object' && !Array.isArray(pattern)) return actual && typeof actual === 'object' && Object.entries(pattern).every(([k, v]) => within(v, actual[k]));
+  return same(pattern, actual);
+}
+
+/* The tool's table, by word: { word: [css…] } and every CSS and Figma name it holds. */
+function loadTable() {
+  const f = path.join(ROUND_TRIP, 'table.json');
+  if (!fs.existsSync(f)) return { why: `no table at ${path.relative(ROOT, f)}` };
+  const t = readJson(f);
+  if (!Array.isArray(t.rows)) return { why: 'table.json holds no "rows" list' };
+  const list = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+  const css = new Map(t.rows.map((r) => [r.word, list(r.css)]));
+  return { file: f, doc: t, css, words: new Set(t.rows.map((r) => r.word)), names: new Set(t.rows.flatMap((r) => [...list(r.css), ...list(r.figma)])), list };
+}
+
+/* A tool fact made comparable with facts.json: its word read as CSS through the table, its token as `{path}`. */
+function asListed(f, table) {
+  const out = { ...f };
+  delete out.source;
+  if (f.kind === 'look') {
+    if ('word' in f) { out.css = table?.css.get(f.word) ?? [`(no row for the word ${f.word})`]; delete out.word; }
+    if (f.token && out.value === undefined) out.value = `{${f.token}}`;
+    if (f.token) delete out.token;
+  }
+  return out;
+}
+/* Does a tool fact stand for this listed fact? Keys of the listed fact, id aside, must match; a look's css is any of the row's. */
+function stands(listed, got) {
+  for (const [k, v] of Object.entries(listed)) {
+    if (k === 'id') continue;
+    if (k === 'css') { const c = Array.isArray(got.css) ? got.css : [got.css]; if (!c.includes(v)) return false; continue; }
+    if (k === 'when') { if (!same(v ?? null, emptyWhen(got.when))) return false; continue; }
+    if (!same(v, got[k])) return false;
+  }
+  return true;
+}
+/* `when` null and `when` with nothing in it say the same. */
+function emptyWhen(w) {
+  if (!w) return null;
+  const c = Object.fromEntries(Object.entries(w).filter(([, v]) => v != null && !(typeof v === 'object' && !Object.keys(v).length)));
+  return Object.keys(c).length ? c : null;
+}
+
+/* The tool's facts of a folder, made comparable, or { why }. */
+function factsOf(dir, table) {
+  const r = listFacts(dir);
+  return r.why ? r : { raw: r.facts, facts: r.facts.map((f) => asListed(f, table)) };
+}
+/* A refusal names this place: a line holding the file and the pointer. */
+const names = (out, file, pointer) => out.split('\n').some((l) => l.includes(file) && l.includes(pointer));
+const said = (out, any) => any.some((n) => out.includes(n));
+
+function main() {
+  const c = loadCase();
+  if (!toolThere()) {
+    const why = `no tool at ${path.relative(ROOT, TOOL)}`;
+    return MARKS.map(() => fails(why));
+  }
+  const table = loadTable();
+  const hide = hidden();
+  const out = path.join(scratch('take'), 'contract');
+  const take = tool(['take', c.start, '--out', out]);
+  const took = take.code === 0 ? null : `take of start/ exited ${take.code}: ${firstLine(take.out)}`;
+  const mine = took ? { why: took } : factsOf(out, table);
+  return [mark2a(c, mine, table), mark2b(out, mine, took), mark2c(c, table, hide), mark2d(out, table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+}
+
+function mark2a(c, mine, table) {
+  if (mine.why) return fails(mine.why);
+  if (table.why) return fails(`a look's word cannot be read as CSS: ${table.why}`);
+  const homeless = c.facts.filter((f) => !mine.facts.some((g) => stands(f, g))).map((f) => f.id);
+  const unsourced = mine.raw.filter((f) => typeof f.source !== 'string' || !f.source.trim()).length;
+  const why = [];
+  if (homeless.length) why.push(`${homeless.length} of ${c.facts.length} facts have no home: ${few(homeless)}`);
+  if (unsourced) why.push(`${unsourced} facts listed with no source`);
+  return why.length ? fails(why.join('; ')) : holds();
+}
+
+function mark2b(out, mine, took) {
+  if (took) return fails(took);
+  if (mine.why) return fails(mine.why);
+  const why = [];
+  for (const side of ['figma', 'css']) {
+    const o = scratch(`write-${side}`), back = path.join(scratch(`read-${side}`), 'contract');
+    const w = tool(['write', out, '--to', side, '--out', o]);
+    if (w.code !== 0) { why.push(`write --to ${side} exited ${w.code}: ${firstLine(w.out)}`); continue; }
+    if (side === 'figma' && !fs.existsSync(path.join(o, 'figma.json'))) { why.push('write --to figma wrote no figma.json'); continue; }
+    const r = tool(['read', o, '--from', side, '--out', back]);
+    if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
+    const got = factsOf(back, null);
+    if (got.why) { why.push(`${side} read back: ${got.why}`); continue; }
+    const key = (f) => JSON.stringify(sorted(asListed(f, null)));
+    const a = new Set(mine.raw.map(key)), b = new Set(got.raw.map(key));
+    const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
+    if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
+  }
+  if (why.length) return fails(why.join('; '));
+  return notChecked('both sides read back the same; the 32 answers of expected.json against figma.json, the browser and Figma are milestone 1\'s comparison, not run by this test');
+}
+
+/* A plant of the open or the hidden list, put in a copy of the table: the word the tool must name, or { why }. */
+function plantRow(table, plant) {
+  const doc = JSON.parse(JSON.stringify(table.doc));
+  const find = (any) => doc.rows.find((r) => table.list(r.css).some((c) => any.includes(c)));
+  if (plant.swap) {
+    const a = find(plant.swap.a), b = find(plant.swap.b);
+    if (!a || !b) return { why: `${plant.id}: the table has no row for ${!a ? plant.swap.a[0] : plant.swap.b[0]}` };
+    [a.figma, b.figma] = [b.figma, a.figma];
+    return { doc, words: [a.word, b.word] };
+  }
+  const r = find(plant.set.row);
+  if (!r) return { why: `${plant.id}: the table has no row for ${plant.set.row[0]}` };
+  if (same(r.figma, plant.set.figma)) return { why: `${plant.id}: the row ${r.word} already writes ${plant.set.figma}` };
+  r.figma = plant.set.figma;
+  return { doc, words: [r.word] };
+}
+
+function mark2c(c, table, hide) {
+  if (table.why) return fails(table.why);
+  const clean = tool(['table']);
+  if (clean.code !== 0) return fails(`the tool's own table is refused: exit ${clean.code}: ${firstLine(clean.out)}`);
+  const plants = [...c.plants.rows, ...(hide ? hide.rows : [])];
+  const missed = [];
+  for (const p of plants) {
+    const planted = plantRow(table, p);
+    if (planted.why) { missed.push(planted.why); continue; }
+    const f = path.join(scratch(`row-${p.id}`), 'table.json');
+    writeJson(f, planted.doc);
+    const r = tool(['table', '--table', f]);
+    if (r.code !== 1) missed.push(`${p.id} (${p.why}): table exited ${r.code}`);
+    else if (!said(r.out, planted.words)) missed.push(`${p.id} (${p.why}): refused without naming ${planted.words.join(' or ')}`);
+  }
+  if (missed.length) return fails(few(missed));
+  return hide ? holds() : notChecked(`the ${c.plants.rows.length} open rows are caught; the hidden rows are not on this machine`);
+}
+
+function mark2d(out, table, took) {
+  if (took) return fails(took);
+  if (table.why) return fails(table.why);
+  const one = [];
+  const walk = (v, at, file) => {
+    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, file));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (table.names.has(k) && !table.words.has(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, file); }
+    else if (typeof v === 'string' && table.names.has(v) && !table.words.has(v)) one.push(`${file}: ${at}: the value ${v}`);
+  };
+  const json = files(out).filter((f) => f.endsWith('.json'));
+  if (!json.length) return fails('the contract folder holds no JSON file');
+  for (const f of json) walk(readJson(path.join(out, f)), '', f);
+  return one.length ? fails(`${one.length} words are a CSS or Figma name only: ${few(one)}`) : holds();
+}
+
+function mark2e(c, table) {
+  if (table.why) return fails(table.why);
+  const { write, edit: change } = c.plants.session;
+  const why = [];
+  /* The person writes a new contract beside the start, with its mistakes, and is told each one. */
+  const hand = path.join(scratch('session'), 'hand');
+  copyDir(c.start, hand);
+  const file = path.join(hand, write.file);
+  writeJson(file, write.contract);
+  const first = tool(['take', hand, '--out', path.join(scratch('session-out'), 'contract')]);
+  if (first.code !== 1) why.push(`the contract with ${write.mistakes.length} mistakes: take exited ${first.code}, not a refusal`);
+  else { const unsaid = write.mistakes.filter((m) => !names(first.out, write.file, m.at)).map((m) => `${m.at} (${m.why})`); if (unsaid.length) why.push(`mistakes not named as ${write.file}: <pointer>: ${few(unsaid)}`); }
+  for (const m of write.mistakes) editFile(file, m.mend);
+  const mended = tool(['take', hand, '--out', path.join(scratch('session-out'), 'contract')]);
+  if (mended.code !== 0) why.push(`the mended contract: take exited ${mended.code}: ${firstLine(mended.out)}`);
+  /* The person edits the Go button, and the facts move as the edits say. */
+  const hand2 = path.join(scratch('session-edit'), 'hand');
+  copyDir(c.start, hand2);
+  for (const e of change.edits) editFile(path.join(hand2, change.file), e);
+  const out2 = path.join(scratch('session-edit-out'), 'contract');
+  const took = tool(['take', hand2, '--out', out2]);
+  if (took.code !== 0) why.push(`the edited Go button: take exited ${took.code}: ${firstLine(took.out)}`);
+  else {
+    const got = factsOf(out2, table);
+    if (got.why) why.push(`the edited Go button: ${got.why}`);
+    else {
+      /* A gone pattern's `when` is met by any fact under it; a changed one's must be the fact's own. */
+      const match = (p, exact) => got.facts.filter((f) => f.component === 'c_go_button' && Object.entries(p).every(([k, v]) => {
+        if (k === 'css') return (Array.isArray(f.css) ? f.css : [f.css]).includes(v);
+        if (k === 'when') return exact ? same(emptyWhen(v), emptyWhen(f.when)) : within(v, f.when || {});
+        return within(v, f[k]);
+      }));
+      const kept = change.differs.gone.filter((p) => match(p, false).length);
+      const missing = change.differs.changed.filter((p) => !match(p, true).length);
+      if (kept.length) why.push(`facts still there after the edit: ${few(kept.map((p) => JSON.stringify(p)))}`);
+      if (missing.length) why.push(`facts the edit should have made: ${few(missing.map((p) => JSON.stringify(p)))}`);
+    }
+  }
+  return why.length ? fails(why.join('; ')) : holds();
+}
+
+/* The first JSON object in the contract folder holding a value and a source: { file, pointer, doc, at }. */
+function aSourcedFact(out) {
+  for (const f of files(out).filter((x) => x.endsWith('.json'))) {
+    const doc = readJson(path.join(out, f));
+    let hit = null;
+    const walk = (v, at) => {
+      if (hit || !v || typeof v !== 'object') return;
+      if (!Array.isArray(v) && 'value' in v && typeof v.source === 'string' && v.source.trim()) { hit = at; return; }
+      for (const [k, x] of Object.entries(v)) walk(x, [...at, Array.isArray(v) ? Number(k) : k]);
+    };
+    walk(doc, []);
+    if (hit) return { file: f, at: hit, pointer: `/${hit.map((k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}` };
+  }
+  return null;
+}
+
+function mark2f(c, out, took, table, hide) {
+  if (took) return fails(took);
+  const why = [];
+  /* A fact without its source stops check, write and make, naming its place. */
+  const fact = aSourcedFact(out);
+  if (!fact) why.push('the contract folder holds no fact with a value and a source');
+  else {
+    const bare = path.join(scratch('unsourced'), 'contract');
+    copyDir(out, bare);
+    editFile(path.join(bare, fact.file), { op: 'remove', path: [...fact.at, 'source'] });
+    for (const verb of [['check', bare], ['write', bare, '--to', 'css', '--out', scratch('unsourced-css')], ['make', bare, '--out', scratch('unsourced-make')]]) {
+      const r = tool(verb);
+      if (r.code !== 1) why.push(`${verb[0]} on a fact with no source exited ${r.code}`);
+      else if (!names(r.out, fact.file, fact.pointer)) why.push(`${verb[0]} refused without naming ${fact.file}: ${fact.pointer}`);
+    }
+  }
+  /* Each guess is refused or asked, naming its place, and its facts hold nothing the guess would have filled. */
+  const guesses = [...c.plants.guesses, ...(hide ? hide.guesses : [])];
+  for (const g of guesses) {
+    const hand = path.join(scratch(`guess-${g.id}`), 'hand');
+    copyDir(c.start, hand);
+    try { for (const e of g.edit) editFile(path.join(hand, e.file), e); } catch (e) { why.push(`${g.id}: the plant does not fit the start: ${e.message}`); continue; }
+    const gout = path.join(scratch(`guess-${g.id}-out`), 'contract');
+    const r = tool(['take', hand, '--out', gout]);
+    if (r.code !== 0 && r.code !== 1) { why.push(`${g.id} (${g.why}): take exited ${r.code}: ${firstLine(r.out)}`); continue; }
+    if (!said(r.out, g.names)) { why.push(`${g.id} (${g.why}): ${r.code === 1 ? 'refused' : 'taken'} without naming ${g.names.join(' or ')}`); continue; }
+    if (r.code === 0 && g.never.length) {
+      const got = factsOf(gout, table.why ? null : table);
+      if (got.why) { why.push(`${g.id}: ${got.why}`); continue; }
+      const filled = g.never.filter((n) => got.raw.some((f) => within(n.match, f) && n.path.reduce((o, k) => (o == null ? o : o[k]), f) !== undefined));
+      if (filled.length) why.push(`${g.id} (${g.why}): a fact holds the guess at ${filled.map((n) => n.path.join('.')).join(', ')}`);
+    }
+  }
+  if (why.length) return fails(few(why));
+  return hide ? holds() : notChecked(`the open guesses are stopped; the hidden guesses are not on this machine`);
+}
+
+let results;
+try { results = main(); } catch (e) {
+  console.log(`m2 button: the test could not run: ${e.message}`);
+  process.exit(2);
+}
+const held = results.filter((r) => r.say === 'holds').length;
+console.log(`m2 button: ${held} of ${MARKS.length} marks hold`);
+MARKS.forEach(([id, words], i) => console.log(`${id} ${words}: ${results[i].say}`));
+process.exit(held === MARKS.length ? 0 : 1);
