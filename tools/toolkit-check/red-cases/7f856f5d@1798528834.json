@@ -1,0 +1,7 @@
+{
+ "report": "7f856f5d",
+ "at": 1798528834,
+ "test": "tools/component-contract/test-reading-gate.mjs",
+ "case": "a first reading keeps to what its step has left, stopped there as a skip and owed, never the step killed",
+ "red": "2026-12-29"
+}

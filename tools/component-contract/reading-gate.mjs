@@ -1540,7 +1540,8 @@ async function judgeFrom(base, { repo, say, takes, word, older = null }) {
       unjudgedComponents += r.unjudgedComponents || 0;
     };
     const unsettled = [];
-    await Promise.all(tasks.map(async (task) => { const seen = { head: [], base: [] }, r = await judge(task, { seen }); if (r.again) unsettled.push({ task, r, seen }); else settle(task, r); }));
+    // (its first try too keeps to what the step has left: what other lands left owed is read before it and may have taken all but seconds, and the step was killed, report 7f856f5d)
+    await Promise.all(tasks.map(async (task) => { const seen = { head: [], base: [] }, r = await judge(task, { seen, until: Date.now() + stepLeftMs() }); if (r.again) unsettled.push({ task, r, seen }); else settle(task, r); }));
     // (one stopped for its time, refused by the machine or edited as it was copied says nothing of the change: judged once
     // more, and again where its other side is yet to have its second try, every other reading over,
     // in what the step has left (report 851858ef). The outside libraries, still read, are waited for only while the step keeps a reading's whole limit for each: they may take all of it)
