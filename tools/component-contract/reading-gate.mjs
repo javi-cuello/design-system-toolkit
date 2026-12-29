@@ -1443,8 +1443,10 @@ export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say =
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
   const outside = OUTSIDE_PAUSED ? outsideNames() : null;
+  // (their one word to the land, whatever moved: what is owed them holds no green tag back, owed.mjs)
+  for (const n of outside || []) noteOwed(READING, n, base, false, true);
   const codes = await judgeOwed(repo, READING, base, async (from, takes, older) => {
-    const heard = new Set(), word = (library, slow) => { heard.add(library); noteOwed(READING, library, from, slow); };
+    const heard = new Set(), word = (library, slow) => { heard.add(library); if (!outside?.has(library)) noteOwed(READING, library, from, slow); };
     const code = await judgeFrom(from, { repo, say, takes, older, word });
     // (each owed library this pass had no word on, its accepted readings gone or not parsed, say: it stays owed, and is named)
     for (const o of owedOf(repo)) if (o.check === READING && o.base === from && takes(o.library) && !heard.has(o.library)) say(`owed: ${o.library}: not judged from ${from.slice(0, 9)}: still owed`);

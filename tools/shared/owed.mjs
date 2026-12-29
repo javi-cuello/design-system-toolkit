@@ -65,9 +65,10 @@ export async function judgeOwed(repo, check, base, judge, { say, ours = null }) 
   return codes;
 }
 /* A check's word on one library, for the land that runs it (TOOLKIT_OWED_FILE, check-cache.mjs): judged from `base`, or
-   left unjudged by the machine (`slow`: out of time, killed, a browser gone). Nothing where no land or full check asked. */
-export function noteOwed(check, library, base, slow) {
-  if (process.env.TOOLKIT_OWED_FILE) fs.appendFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check, library, base, slow })}\n`);
+   left unjudged by the machine (`slow`: out of time, killed, a browser gone), or not read since the person paused it
+   (`paused`). Nothing where no land or full check asked. */
+export function noteOwed(check, library, base, slow, paused = undefined) {
+  if (process.env.TOOLKIT_OWED_FILE) fs.appendFileSync(process.env.TOOLKIT_OWED_FILE, `${JSON.stringify({ check, library, base, slow, paused })}\n`);
 }
 /* The words a run left in the file it was handed. */
 export function wordsIn(file) {
@@ -82,12 +83,14 @@ export const heardAgain = (words, again) => [...words.filter((w) => !again.some(
    that commit or one before it; judged from there and out of time from the run's own base, it is owed from that base, one
    land. A commit HEAD does not hold can be judged from by nothing: the run's own takes its place. Only a
    judging clears one: a library since removed stays listed, and its being gone is no check's to guess.
+   One paused stays on the record as it is, for the day it is read again, and holds no tag back: the person ruled it no
+   part of what a project pins (2026-12-30).
    → { lines, unjudged }: `unjudged` what this land's tip was not judged on, still owed or owed from a commit now gone. */
 export function settleOwed(repo, words) {
   const was = owedOf(repo), next = [...was], lines = [], gone = [];
   const at = (b) => b.slice(0, 9);
   // (one library may have several words, a pass from each base or two roots with its name: out of time in any is out of time)
-  for (const all of Map.groupBy(words, (w) => JSON.stringify([w.check, w.library])).values()) {
+  for (const all of Map.groupBy(words.filter((w) => !w.paused), (w) => JSON.stringify([w.check, w.library])).values()) {
     const i = next.findIndex((o) => sameOwed(o, all[0])), had = next[i], reaches = (x) => isAt(repo, 'merge-base', '--is-ancestor', x.base, had.base);
     const w = all.find((x) => x.slow) || (had && all.find(reaches)) || all[0], held = had && isAt(repo, 'merge-base', '--is-ancestor', had.base, 'origin/main');
     if (w.slow) {
@@ -106,7 +109,7 @@ export function settleOwed(repo, words) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(next)); fs.renameSync(`${file}.${process.pid}.tmp`, file);
   }
-  return { lines, unjudged: [...next, ...gone].map((o) => `${o.library} (${o.check})`) };
+  return { lines, unjudged: [...next, ...gone].filter((o) => { const its = words.filter((w) => sameOwed(w, o)); return !its.length || its.some((w) => !w.paused); }).map((o) => `${o.library} (${o.check})`) };
 }
 /* What is owed now, a line each (land.mjs --queue). */
-export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: ${landsOf(o) === 1 ? 'a land' : `${landsOf(o)} lands`} could not judge it (a library removed for good: take its entry out of ${fileOf(repo)})`);
+export const sayOwed = (repo) => owedOf(repo).map((o) => `${o.library} owed to ${o.check} from ${o.base.slice(0, 9)}: ${landsOf(o) === 1 ? 'a land' : `${landsOf(o)} lands`} could not judge it (one whose reading is paused holds no tag back; a library removed for good: take its entry out of ${fileOf(repo)})`);

@@ -510,7 +510,7 @@ async function step(main, me, state) {
   try { const o = settleOwed(main, got.owed || []); o.lines.forEach((l) => say(l)); unjudged = o.unjudged; } catch (e) { say(`what this land had no time to judge was not recorded: ${e.message.split('\n')[0]}`); unjudged = ['a record that cannot be read or written']; }
   // the tip this land checked whole, tagged on origin (`green/<UTC time>`), the only commits a project may pin (pin.mjs,
   // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
-  // One a library was not judged at is not checked whole: no tag, and the land that judges the last of them tags its own tip.
+  // One a library was not judged at is not checked whole (one whose reading is paused aside: settleOwed): no tag, and the land that judges the last of them tags its own tip.
   const tag = greenTag(), tagged = unjudged.length ? null : tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
   if (unjudged.length) say(`${checked.slice(0, 10)} carries no ${tag.split('/')[0]}/ tag, so no project can pin it: not judged there: ${unjudged.join(', ')} (bin/land --queue says what is owed)`);
   else if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);

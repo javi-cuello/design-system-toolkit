@@ -688,8 +688,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   { // (paused: the project is judged, the library neither read nor its debt from an older base touched)
     const owed = path.join(repo, '.git', 'land-queue', '.owed.json'), debt = JSON.stringify([{ check: 'the reading gate', library: 'q', base: git('rev-parse', 'main~1').stdout.trim(), lands: 1 }]);
     fs.mkdirSync(path.dirname(owed), { recursive: true }); fs.writeFileSync(owed, debt); pausedAs("'2026-12-29'");
-    const p = og(); pausedAs('null');
+    const wordsAt = path.join(R, 'paused-words'), p = og({ TOOLKIT_OWED_FILE: wordsAt }); pausedAs('null');
+    const told = fs.readFileSync(wordsAt, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((w) => w.paused).map((w) => w.library);
+    ok('…and tells the land that library, and no project of a private root, is paused', told.join() === 'q', told.join());
     ok('outside paused: a land judges its projects, reads no public library, says it once and leaves what is owed', p.status === 0 && /for 1 of 1 project/.test(p.stdout) && (p.stdout.match(/^outside: /gm) || []).length === 1 && !/\bq: /.test(p.stdout) && fs.readFileSync(owed, 'utf8') === debt, said(p));
+    // (landed so, and a change after it that moves nothing the gate reads: the library's one word is still that it is paused)
+    const at = git('rev-parse', 'HEAD').stdout.trim(), main = git('rev-parse', 'main').stdout.trim(), wordsStill = path.join(R, 'paused-still');
+    pausedAs("'2026-12-29'"); git('commit', '-qam', 'paused'); git('update-ref', 'refs/heads/main', 'HEAD'); git('commit', '-q', '--allow-empty', '-m', 'nothing the gate reads');
+    const still = og({ TOOLKIT_OWED_FILE: wordsStill }); git('reset', '-q', '--hard', at); git('update-ref', 'refs/heads/main', main);
+    const its = fs.readFileSync(wordsStill, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((w) => w.library === 'q');
+    ok('…nor is it said judged by a land that moves nothing the gate reads', still.status === 0 && /no reading can move/.test(still.stdout) && its.length === 1 && its[0].paused === true, said(still) + JSON.stringify(its));
     fs.rmSync(owed);
   }
   const startsFile = path.join(R, 'outside-starts'), greenStarts = path.join(R, 'outside-starts-green');

@@ -23,8 +23,8 @@ cd "$(dirname "$0")/.."
 case " $* " in *" --quick "*|*" --list "*|*" --step "*) exit 0;; esac
 B=$(git merge-base HEAD origin/main)
 if [ -f words ] && [ -n "$TOOLKIT_OWED_FILE" ]; then while read -r lib how base; do
-  [ "$how" = slow ] && s=true || s=false
-  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s}\\n' "$lib" "\${base:-$B}" "$s" >> "$TOOLKIT_OWED_FILE"
+  [ "$how" = slow ] && s=true || s=false; [ "$how" = paused ] && z=true || z=false
+  printf '{"check":"the drawing","library":"%s","base":"%s","slow":%s,"paused":%s}\\n' "$lib" "\${base:-$B}" "$s" "$z" >> "$TOOLKIT_OWED_FILE"
 done < words; fi
 if git grep -q BAD -- ':!bin'; then echo "== 1 FAILED (the drawing)"; echo "  - the drawing"; exit 1; fi
 echo green
@@ -83,6 +83,17 @@ echo green
   r = await quiet(() => land(branch('cleared', `q judged ${b3}\nq judged\n`)));
   ok('…and judged from both, owed no longer', r.code === 0 && owed().length === 0, `${r.out}\n${owed().join('\n')}`);
   ok('…and the tip of the land that judged the last one is tagged', tagged(), r.out);
+  // (the person, 2026-12-30: a library whose reading they paused is no part of what a project pins)
+  const b6 = tip(), rec = (...ls) => fs.writeFileSync(owedFile, JSON.stringify(ls.map((library) => ({ check: 'the drawing', library, base: b6, lands: 2 }))));
+  rec('q');
+  r = await quiet(() => land(branch('paused', 'q paused\n')));
+  ok('a paused library stays owed as it was and holds no tag back', r.code === 0 && tagged() && owed().join() === `the drawing: q from ${b6}` && !/q: /.test(r.out), r.out);
+  rec('p', 'q');
+  r = await quiet(() => land(branch('beside', 'q paused\n', { 'c.new': 'c\n' })));
+  ok('…while one owed beside it, not paused, still does', r.code === 0 && !tagged() && /not judged there: p \(the drawing\) /.test(r.out), r.out);
+  rec('q');
+  r = await quiet(() => land(branch('half', `q paused\nq slow ${b6}\n`)));
+  ok('…nor one paused in one pass and out of time in another', r.code === 0 && !tagged() && /not judged there: q \(the drawing\) /.test(r.out), r.out);
   // (report 95e6d2df: a library that never fitted a land's time was owed for ever, read beside every other each time)
   const b5 = tip(), record = (o) => fs.writeFileSync(owedFile, JSON.stringify(o)), lands = () => JSON.parse(fs.readFileSync(owedFile, 'utf8')).map((o) => `${o.library} ${o.lands}`).join();
   record([{ check: 'the drawing', library: 'q', base: b5 }]);
