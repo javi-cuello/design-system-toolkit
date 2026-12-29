@@ -1832,6 +1832,15 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   assert.equal(send('x2', `cd ${apart} && bin/land`), 'null', 'one that holds none of it goes');
   process.env.GIT_CONFIG_COUNT = '1'; process.env.GIT_CONFIG_KEY_0 = 'push.default'; process.env.GIT_CONFIG_VALUE_0 = 'matching';
   try { assert.match(send('x3', 'git push'), /^Not pushed: [^]*Class: /, 'push.default matching'); } finally { for (const k of ['COUNT', 'KEY_0', 'VALUE_0']) delete process.env[`GIT_CONFIG_${k}`]; }
+  // a git that is killed before it answers is no answer: the push waits
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-git-')), PATH = process.env.PATH, real = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
+  try {
+    process.env.PATH = `${bin}:${PATH}`;
+    for (const [k, asked] of ['--get-regexp', 'origin/main...HEAD'].entries()) {
+      fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase "$*" in *${asked}*) kill -9 $$;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
+      assert.match(send(`y${k}`, `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, `git killed at ${asked}`);
+    }
+  } finally { process.env.PATH = PATH; fs.rmSync(bin, { recursive: true, force: true }); }
   more(withId(call('Bash', { command: 'git push' }), 't2'), result('t2', false));
   assert.match(at(s, 't3', W), /Class: [^]*Replaced: /, 'and its push leaves the other tree its questions');
   // a state kept in the older shape, one list for all trees, still owes them

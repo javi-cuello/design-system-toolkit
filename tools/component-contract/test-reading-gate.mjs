@@ -46,7 +46,6 @@ const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-te
 // (the alias key and the roots file, the test's own, never this machine's)
 process.env.TOOLKIT_ALIAS_KEY_FILE = path.join(R, 'alias-key');
 const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
-aliasOf('p'); // (the key made now: of gates started side by side, one read the file another had opened and not yet written)
 
 { // which refused reads are the machine's, by the words eval really ends with (review of 03556c6ff: two of its three readers)
   const { unopened, faultIn } = await import('./reading-gate.mjs');

@@ -656,7 +656,7 @@ const shipsAlone = (cmd, cwd, repos, st) => {
   if (!ALONE.test(cmd)) return null;
   const d = pushDir(cmd, cwd, repos), repo = fs.existsSync(d) ? where(d, repos)?.repo : null;
   if (!repo) return null;
-  const git = (at, ...a) => { const r = spawnSync('git', ['-C', at, ...a], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.error || r.status > 1 ? null : r.stdout.trim(); };
+  const git = (at, ...a) => { const r = spawnSync('git', ['-C', at, ...a], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0 || (r.status === 1 && a[0] === 'config') ? r.stdout.trim() : null; }; // (config ends 1 when nothing matches; one killed has no status and is no answer)
   const sends = git(repo, 'config', '--get-regexp', String.raw`^(push\.default|remote\..*\.(push|mirror))$`);
   if (sends === null || sends.split('\n').some((l) => l && !/^push\.default (simple|current|upstream)$/.test(l))) return null;
   const others = Object.entries(st.answers || {}).filter(([t]) => t !== repo);

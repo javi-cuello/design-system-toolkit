@@ -29,7 +29,7 @@ function aliasKey(file = aliasKeyFile()) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       // written whole beside it, then linked into place: a second maker finds a key or none, never an empty file
-      const made = `${file}.${process.pid}`;
+      const made = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`;
       try { fs.writeFileSync(made, randomBytes(32).toString('hex') + '\n', { mode: 0o600, flag: 'wx' }); fs.linkSync(made, file); } finally { fs.rmSync(made, { force: true }); }
     } catch (e) { if (e.code !== 'EEXIST') throw new Error(`no alias key at ${file}, and none could be made there (${e.code}): a library's alias needs it, and is never a plain hash`); }
     key = fs.readFileSync(file, 'utf8').trim();

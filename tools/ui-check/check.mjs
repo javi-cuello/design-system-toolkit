@@ -228,7 +228,7 @@ export async function checkPages(urls, { project, width, shots, allow } = {}) {
     try {
       tab = await attach(await newPage(browser.endpoint, { alone: true }));
       await viewport(tab, width || L.viewportWidth, L.viewportHeight);
-    } catch (e) { unopened = String(e.message || e).split('\n')[0]; return; }
+    } catch (e) { unopened = String(e.message || e).split('\n')[0]; console.error(`a window did not open, its pages are left to the others: ${unopened}`); return; }
     for (let next; (next = left.shift());) {
       const [at, url] = next;
       try {
