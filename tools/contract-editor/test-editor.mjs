@@ -1591,7 +1591,7 @@ try {
   // the Variants grid crosses the on/off properties too when asked, and a cell with one off says the parts it hides
   {
     await navigate(tab, url);
-    await waitFor(tab, `!!document.querySelector('[data-json]')`);
+    await waitFor(tab, `document.querySelectorAll('[data-block]').length > 0`); // (drawn once the editor has started: the JSON box stands in the bare page, and a click before the start is lost)
     await js(`document.querySelector('[data-new]').click()`);
     await dropDraft();
     const pill = { component: 'Pill', props: { feedback: { type: 'enum', values: ['warning', 'info'], default: 'warning' }, showIcon: { type: 'boolean', default: true, shows: ['icon'] } },
@@ -1613,7 +1613,7 @@ try {
   // a part dragged on the stage moves there, a line saying where; Escape puts it back
   {
     await navigate(tab, url);
-    await waitFor(tab, `!!document.querySelector('[data-json]')`);
+    await waitFor(tab, `document.querySelectorAll('[data-block]').length > 0`);
     await js(`document.querySelector('[data-new]').click()`);
     await dropDraft();
     const pill = { component: 'Pill', props: {}, anatomy: { root: { kind: 'container', layout: { direction: 'row' } }, label: { kind: 'text', parent: 'root', order: 0, content: 'Label' },
