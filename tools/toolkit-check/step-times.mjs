@@ -135,7 +135,7 @@ const MOST = 5; // chosen (2026-12-24): more steps than this over their time at 
 const NEAR = 1.25; // chosen (2026-12-24): two runs of one step one after the other, the shorter of two on each side, differ by less than what the record allows between days
 const WHOLE = 600000; // chosen (2026-12-24): all of them together, a third of the 30 minutes the step this runs in may take (check-parallel.mjs)
 /* Of the steps `names` found over their time on the tree `here` and not on `there`, the one it came from: those that are
-   not `here`'s doing. Each is run now on both, one after the other, and let go within its time here, or over it there
+   not `here`'s doing. Each is run now here, and let go within its time; one over it is run on the base next, and let go where it is over it there
    too and here no more than NEAR times that. One that is neither is run on both once more, in the other order, and its
    shorter time on each side is read. One that reads a frozen copy no land named, fails or never ends on either side, or
    is not in the record stays as it was judged, and so does each one the time for all of them, WHOLE, leaves none for. The lock's shares are not asked: it runs one step at a time.
@@ -157,7 +157,10 @@ export function notSlower(names, { here, there, list, record, isNew = null, run 
       tell(a === null ? `${name}: new here, and did not finish green when run again, or not in the time these runs have, so judged by its kept time` : `${name}: new here, over its kept time, and when run again ${a <= within ? 'within it' : 'over it still'} (${s(a)})`);
       continue;
     }
-    let a = time(here), b = a === null ? null : time(there);
+    let a = time(here);
+    // (within its time here it is let go whatever the base takes: a suite that shed its cases is held to its new, shorter time, and its old whole run past the base's `most` said nothing of it: report 23a91ead)
+    if (a !== null && a <= within) { out.push(name); tell(`${name}: over its kept time, and when run again within it (${s(a)}): not this change's doing`); continue; }
+    let b = a === null ? null : time(there);
     if (a !== null && b !== null && !fine(a, b)) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
     if (a === null || b === null) { tell(`${name}: did not finish green when run again on both trees, or not in the time these runs have, so judged by its kept time`); continue; }
     if (!fine(a, b)) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
