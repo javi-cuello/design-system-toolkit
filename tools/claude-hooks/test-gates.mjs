@@ -1804,6 +1804,79 @@ test('push gate: a toolkit review is handed the numbers and the two set question
   c.clean();
 });
 
+test('push gate: a tree owes the set questions for its own batch alone, and its push settles no other tree\'s', (t) => {
+  const W = path.join(TOOLKIT, '.claude/worktrees', `test-gates-${process.pid}-owes`);
+  const git = (args, o = {}) => { const r = spawnSync('git', ['-C', TOOLKIT, ...args], { encoding: 'utf8', ...o }); assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+  const tree = (dir, head) => { git(['worktree', 'add', '-q', '--no-checkout', '--detach', dir, head]); git(['-C', dir, 'read-tree', 'HEAD']); git(['-C', dir, 'update-index', '--skip-worktree', '-z', '--stdin'], { input: git(['-C', dir, 'ls-files', '-z']) }); /* its files are left out on purpose, not deleted */ t.after(() => spawnSync('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', dir])); };
+  // a commit that adds one file, made in an index of its own
+  const commit = (parent, name) => {
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(os.tmpdir(), `test-gates-${process.pid}.index`), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+    git(['read-tree', parent], { env }); git(['update-index', '--add', '--cacheinfo', `100644,${git(['hash-object', '-w', '--stdin'], { input: name })},${name}`], { env });
+    const c = git(['commit-tree', git(['write-tree'], { env }), '-p', parent, '-m', name], { env }); fs.rmSync(env.GIT_INDEX_FILE, { force: true }); return c;
+  };
+  const own = commit('origin/main', 'a.mjs'); tree(W, own);
+  const at = (s, id, dir) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: dir === TOOLKIT ? 'git push' : `cd ${dir} && bin/land` } }, TOOLKIT));
+  const s = session([user('build it'), edit(path.relative(TOOLKIT, path.join(W, 'a.mjs')), 200), withId(review(), 'v1'), checkResult('v1', 'No High.'), edit('a.mjs', 5)]);
+  const more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  fs.writeFileSync(planPath(s.id), PLAN_TEXT);
+  assert.equal(at(s, 't1', TOOLKIT), 'null', 'the small batch is held by nothing the other tree owes (report 000577d5)');
+  // a command that may ship the other tree waits for it (the review of 872fd75c9 got each of these past the first form)
+  const send = (id, command) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command } }, TOOLKIT));
+  for (const [k, c] of [`bin/train ready worktree-w`, `bin/land --after worktree-x worktree-w`, 'git push origin worktree-w:main', 'git push --all', 'git push origin HEAD:main --all', `git push; cd ${W} && bin/land`, `cd ${TOOLKIT} && bin/land; cd ${W} && bin/land`, 'cd "$T" && bin/land', 'bin/land worktree-gone', 'git push origin main other', `cd ${path.dirname(W)}/"${path.basename(W)}" && bin/land`, 'cd - && git push', `cd ${TOOLKIT}/../${path.basename(TOOLKIT)} && git push`, 'cd sub && git push'].entries())
+    assert.match(send(`u${k}`, c), /^Not pushed: [^]*Class: [^]*Replaced: /, c);
+  for (const [k, c] of ['git push -q', 'git push origin HEAD:main 2>&1 | tail -3', `cd ${TOOLKIT} && git push`, `git -C ${TOOLKIT} push`].entries()) assert.equal(send(`v${k}`, c), 'null', c);
+  // what git says: a tree that changes a file the other's review answers for, merged, picked, squashed or copied, ships its debt; a config may send more than one branch
+  const [merged, picked, apart] = ['merged', 'picked', 'apart'].map((k) => `${W}-${k}`);
+  tree(merged, commit(own, 'more.txt')); tree(picked, commit(commit('origin/main', 'other.txt'), 'a.mjs')); tree(apart, commit('origin/main', 'other.txt'));
+  for (const [k, d] of [merged, picked].entries()) assert.match(send(`x${k}`, `cd ${d} && bin/land`), /^Not pushed: [^]*Class: /, d);
+  assert.equal(send('x2', `cd ${apart} && bin/land`), 'null', 'one that holds none of it goes');
+  process.env.GIT_CONFIG_COUNT = '1'; process.env.GIT_CONFIG_KEY_0 = 'push.default'; process.env.GIT_CONFIG_VALUE_0 = 'matching';
+  try { assert.match(send('x3', 'git push'), /^Not pushed: [^]*Class: /, 'push.default matching'); } finally { for (const k of ['COUNT', 'KEY_0', 'VALUE_0']) delete process.env[`GIT_CONFIG_${k}`]; }
+  more(withId(call('Bash', { command: 'git push' }), 't2'), result('t2', false));
+  assert.match(at(s, 't3', W), /Class: [^]*Replaced: /, 'and its push leaves the other tree its questions');
+  // a state kept in the older shape, one list for all trees, still owes them
+  const f = statePath(s.id), st = JSON.parse(fs.readFileSync(f, 'utf8')); st.answers = { by: ['v1'], got: [], trees: [W] }; fs.writeFileSync(f, JSON.stringify(st));
+  assert.match(at(s, 't4', W), /Class: [^]*Replaced: /); assert.match(at(s, 't5', TOOLKIT), /Class: /, 'its files unknown, every push waits');
+  st.answers = { by: ['v1'], got: [] }; st.since = { files: {}, wide: [] }; fs.writeFileSync(f, JSON.stringify(st));
+  assert.match(send('t7', 'git push; true'), /^Not pushed: [^]*Class: /, 'one with no tree named is still owed');
+  st.answers = { [W]: { by: ['v1'], got: [] } }; fs.writeFileSync(f, JSON.stringify(st));
+  assert.match(send('t8', `cd ${W} && bin/land 2>&1`), /^Not pushed: [^]*Class: /, 'a redirect is no tree');
+  // a tree whose folder is gone holds only what changes its files; one answered and carried along is settled by that push
+  const kept = (got) => { const x = JSON.parse(fs.readFileSync(f, 'utf8')); x.answers = { [`${W}-gone`]: { by: ['v1'], got, files: ['a.mjs'] } }; fs.writeFileSync(f, JSON.stringify(x)); };
+  kept([]); assert.equal(send('g1', `cd ${apart} && bin/land`), 'null'); assert.match(send('g2', `cd ${merged} && bin/land`), /^Not pushed: [^]*Class: /);
+  kept(['Class', 'Replaced']); assert.equal(send('g3', `cd ${merged} && bin/land`), 'null');
+  more(withId(call('Bash', { command: `cd ${merged} && bin/land` }), 'g3'), result('g3', false)); send('g4', 'git status');
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).answers, undefined, 'its next batch answers for itself');
+  st.answers = { [W]: { by: ['v1'], got: [], files: ['a.mjs'] } }; fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: st.answers }));
+  // another tree's push closes what is answered in full, so this tree's next batch answers for itself; what the review saw only in git is its too
+  const set = (answers) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers }));
+  set({ [W]: { by: [], got: ['Class', 'Replaced'], files: ['a.mjs'] } });
+  assert.equal(send('g7', `cd ${apart} && bin/land`), 'null'); more(withId(call('Bash', { command: `cd ${apart} && bin/land` }), 'g7'), result('g7', false));
+  fs.writeFileSync(path.join(W, 'only-git.txt'), 'x\n');
+  more(edit(path.relative(TOOLKIT, path.join(W, 'c.mjs')), 200), withId(review(), 'v3'), checkResult('v3', 'No High.')); send('g5', 'git status');
+  const now = JSON.parse(fs.readFileSync(f, 'utf8')).answers[W];
+  assert.deepEqual([now.got, ['a.mjs', 'c.mjs', 'only-git.txt'].filter((x) => !now.files.includes(x))], [[], []]);
+  // git that cannot read the tree at the review leaves its files unknown, never "none"
+  const index = path.join(fs.readFileSync(path.join(W, '.git'), 'utf8').slice('gitdir: '.length).trim(), 'index'), held = fs.readFileSync(index); fs.writeFileSync(index, 'broken');
+  more(edit(path.relative(TOOLKIT, path.join(W, 'e.mjs')), 5), withId(review({ prompt: `Review ${W}\nRoot cause: the files were a stand-in; git now names them.\nClass: a stand-in; readers a.mjs:3 (fixed), b.mjs:9 (reads git's list)` }), 'v5'), checkResult('v5', 'No High.')); send('g8', 'git status');
+  fs.writeFileSync(index, held);
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).answers[W].files, undefined);
+  // a debt whose files no one kept stays unknown through the next review
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: { [W]: { by: [], got: [] } } }));
+  more(edit(path.relative(TOOLKIT, path.join(W, 'd.mjs')), 5), withId(review({ prompt: `Review ${W}\nRoot cause: the files were a stand-in; git now names them.\nClass: a stand-in; readers a.mjs:3 (fixed), b.mjs:9 (reads git's list)` }), 'v4'), checkResult('v4', 'No High.'));
+  assert.match(send('g6', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /);
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: st.answers }));
+  // answered, then shipped by a command that may have shipped several: nothing answered is left over for the next batch
+  more(harness(`<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>${ANSWERS}</result>\n</task-notification>`));
+  assert.match(at(s, 't6', W), /^Not pushed/, 'a line of another tree answers nothing for this one');
+  for (const f of ['bin/check', 'tools/claude-hooks/gates.mjs', 'tools/claude-hooks/moves.mjs']) { fs.mkdirSync(path.dirname(path.join(W, f)), { recursive: true }); fs.writeFileSync(path.join(W, f), 'x\n'); }
+  more(harness(`<task-notification>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n<result>${ANSWERS}</result>\n</task-notification>`));
+  assert.equal(send('w1', `cd ${W} && bin/land; git status`), 'null', 'answered: any command ships it');
+  more(withId(call('Bash', { command: `cd ${W} && bin/land; git status` }), 'w2'), result('w2', false), edit(path.relative(TOOLKIT, path.join(W, 'b.mjs')), 200), withId(review(), 'v2'), checkResult('v2', 'No High.'));
+  assert.match(at(s, 'w3', W), /Class: [^]*Replaced: /);
+  s.clean();
+});
+
 test('push gate: the review that lets work through answers every principle, each at a place that exists, or not met with its owner', () => {
   const push = (s, id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT));
   const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');

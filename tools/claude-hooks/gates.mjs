@@ -129,7 +129,7 @@ const load = (session) => {
   try {
     const st = JSON.parse(fs.readFileSync(statePath(session), 'utf8'));
     // 3 kept one check for the session, 4 one per repo; a round of an older shape is dropped
-    if (CARRIES.includes(st.version)) return { ...fresh(), ...st, ...(st.version < 4 && { checks: {}, checkedAt: {}, firstEdit: {} }), rounds: Object.fromEntries(Object.entries(st.rounds || {}).filter(([, r]) => isRound(r))), version: VERSION };
+    if (CARRIES.includes(st.version)) return { ...fresh(), ...st, ...(st.version < 4 && { checks: {}, checkedAt: {}, firstEdit: {} }), ...(st.answers && { answers: perTree(st.answers, Object.keys(st.since?.files || {})) }), rounds: Object.fromEntries(Object.entries(st.rounds || {}).filter(([, r]) => isRound(r))), version: VERSION };
   } catch { /* none yet */ }
   const at = closedBefore(session);
   return { ...fresh(), closedAt: at ? new Date(at).toISOString() : '' };
@@ -595,7 +595,7 @@ function writesIn(bare, base, held, word) {
 // git (by any path), its own options (-C dir, -c k=v, --git-dir x, --no-pager, -p), then push; a dry run sends nothing
 const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|]*)/;
 // bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
-const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+([^\s;&|()-][^\s;&|()]*))?/;
+const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+(?!\d*[<>])([^\s;&|()<>-][^\s;&|()<>]*))?/; // (a redirect is no branch: `bin/land 2>&1` was read as the tree "2>")
 // bin/train ready marks a front for the train, and bin/train run lands the batch (tools/shared/train.mjs): the same review holds both
 const TRAIN = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/train[ \t]+(?:ready|run)(?![\w.-])/;
 /* A bin/land in one command segment that sends: not one that only withdraws (`--withdraw` anywhere) or lists the
@@ -634,6 +634,37 @@ const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRA
     let at = null; for (const x of (wl.status === 0 ? wl.stdout : '').split('\n')) { if (x.startsWith('worktree ')) at = x.slice(9); else if (x === `branch refs/heads/${l[1]}`) return at; }
     const home = repos.filter((r) => d === r || d.startsWith(r + path.sep)).sort((a, b) => b.length - a.length)[0] || d.replace(/\/\.claude\/worktrees\/.*$/, '');
     return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = bare.match(PUSH); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
+
+/* The one tree a command ships, or null where it may ship another's work: a closed form, one bare bin/land or one git
+   push of the tree's own branch, from the folder it runs in or a plain absolute path; no config that sends more than
+   that branch; and none of the files it changes since origin/main among those another tree's review answers for (kept
+   with the answers: a commit can be amended, squashed, picked or copied, a folder can go; the file it changed stays).
+   Answered or not, a tree whose files go along is settled by that push. What is not known is null. */
+const PLACE = String.raw`(?:\/(?!\.\.)[\w.-]+)+\/?`;
+const ALONE = new RegExp(String.raw`^\s*(?:cd[ \t]+${PLACE}[ \t]*&&[ \t]*)?(?:bin\/land|git(?:[ \t]+-C[ \t]+${PLACE})?[ \t]+push(?:[ \t]+-q)?(?:[ \t]+origin(?:[ \t]+HEAD(?::main)?)?)?)[ \t]*(?:2>&1[ \t]*)?(?:\|[ \t]*tail[ \t]+-(?:n[ \t]*)?\d+)?\s*$`);
+// what a tree holds beyond origin/main: committed, changed and new files; null when git cannot say, and its debt's files stay unknown
+const holds = (tree) => {
+  const all = [];
+  for (const a of [['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], ['diff', '--name-only', '--no-renames', 'HEAD'], ['ls-files', '--others', '--exclude-standard']]) {
+    const r = fs.existsSync(path.join(tree, '.git')) && spawnSync('git', ['-C', tree, '--no-optional-locks', '-c', 'core.quotePath=off', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (!r || r.status !== 0) return null;
+    all.push(...r.stdout.split('\n').filter(Boolean));
+  }
+  return all;
+};
+const shipsAlone = (cmd, cwd, repos, st) => {
+  if (!ALONE.test(cmd)) return null;
+  const d = pushDir(cmd, cwd, repos), repo = fs.existsSync(d) ? where(d, repos)?.repo : null;
+  if (!repo) return null;
+  const git = (at, ...a) => { const r = spawnSync('git', ['-C', at, ...a], { encoding: 'utf8', maxBuffer: 1 << 26 }); return r.error || r.status > 1 ? null : r.stdout.trim(); };
+  const sends = git(repo, 'config', '--get-regexp', String.raw`^(push\.default|remote\..*\.(push|mirror))$`);
+  if (sends === null || sends.split('\n').some((l) => l && !/^push\.default (simple|current|upstream)$/.test(l))) return null;
+  const others = Object.entries(st.answers || {}).filter(([t]) => t !== repo);
+  if (!others.length) return repo;
+  const ships = git(repo, '-c', 'core.quotePath=off', 'diff', '--name-only', '--no-renames', 'origin/main...HEAD');
+  if (ships === null || others.some(([, a]) => !a.files?.length || ships.split('\n').some((f) => a.files.includes(f)))) return null;
+  return repo;
+};
 
 /* The uncommitted files among these: { file: true }. A repo git cannot read
    holds nothing uncommitted. */
@@ -912,8 +943,15 @@ function personSpoke(rec) {
   return !!text && !SYSTEM.test(text);
 }
 
-// a reviewer's words (its result, its notification, its answer when asked again): the set questions they answer
-const heard = (st, text) => { st.answers.got = [...new Set([...st.answers.got, ...answered(text, st.answers.trees)])]; };
+/* A reviewer's words (its result, its notification, its answer when asked again): the set questions they answer, per
+   toolkit tree reviewed: { <tree>: { by: <the reviews' calls and agents>, got: <the questions answered> } }. A push that
+   plainly ships one tree (shipsAlone) waits for that tree's answers and settles those; any other waits for every tree's. */
+function heard(st, by, text) { for (const [tree, a] of Object.entries(st.answers || {})) if (a.by.some(by)) a.got = [...new Set([...a.got, ...answered(text, [fs.existsSync(tree) ? tree : HOME])])]; } // (a tree that is gone: its lines are read where its work went)
+// (a state kept before the answers had a tree: each tree its files stand in owes what all did, and the main checkout where none is known)
+const HOME = HERE.replace(/\/\.claude\/worktrees\/.*$/, '');
+const treeOf = (f) => { for (let d = path.dirname(f); d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, '.git'))) return d; return f.match(/^(.*\/\.claude\/worktrees\/[^/]+)\//)?.[1] || null; };
+const perTree = (a, files) => { if (!Array.isArray(a.by)) return a; const trees = a.trees || files.map(treeOf).filter(isToolkit); return Object.fromEntries((trees.length ? trees : [HOME]).map((t) => [t, { by: [...a.by], got: [...(a.got || [])] }])); };
+const owing = (st, alone) => unanswered(st, alone ? [alone] : Object.keys(st.answers || {}));
 /* …and each principle they answer, per repo reviewed: { <repo>: { by: <the reviews' calls and agents>, got: { <letter>:
    true, or the answers that do not stand }, hunt: the shortcuts they found (moves.mjs hearHunt) } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
    again at the push, where the plan's stages are known. */
@@ -937,7 +975,7 @@ function record(st, line, repos, sub) {
   // arrives mid-turn is a queued attachment (or queue record), not a user message
   const note = rec.type === 'user' ? (typeof content === 'string' ? content : Array.isArray(content) ? content.map((x) => (typeof x.text === 'string' ? x.text : '')).join('\n') : '')
     : rec.type === 'attachment' ? String(rec.attachment?.prompt || '') : rec.type === 'queue-operation' ? String(rec.content || '') : '';
-  if (note && st.answers?.by.some((id) => note.includes(id))) heard(st, note);
+  if (note) heard(st, (id) => note.includes(id), note);
   if (note) heardPrinciples(st, (id) => note.includes(id), note);
   if (note.includes('<task-notification>')) {
     const text = note;
@@ -966,13 +1004,14 @@ function record(st, line, repos, sub) {
       if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
       if (sh) { delete st.shell[r.tool_use_id]; delete st.pre[r.tool_use_id]; }
       // a push or land that went through shipped its repo's committed work: it leaves the review window (a failed one shipped nothing)
-      const pushed = st.pushes?.[r.tool_use_id];
-      if (pushed !== undefined) {
+      const sent = st.pushes?.[r.tool_use_id], { repo: pushed, alone } = typeof sent === 'string' ? { repo: sent } : sent || {}; // (a string: a state of before)
+      if (sent !== undefined) {
         delete st.pushes[r.tool_use_id];
         if (!r.is_error && pushed) {
           const open = dirty(Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed));
           const gone = Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed && !open[f]);
-          if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
+          // (alone, the trees still owing keep their debt; one answered in full is done, and its next batch opens its own)
+          if (alone && st.answers) { for (const t of Object.keys(st.answers)) if (t === pushed || !unanswered(st, [t]).length) delete st.answers[t]; } else if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
           if (st.principles) delete st.principles[pushed];
           for (const f of gone) delete st.since.files[f];
           st.since.wide = st.since.wide.filter((f) => !gone.includes(f));
@@ -984,8 +1023,8 @@ function record(st, line, repos, sub) {
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
       const agent = backgroundId('Agent', out), self = agent || out.match(/^agentId: ([\w-]+)/m)?.[1]; // (a foreground one is named at its report's end, and asked again by that name)
-      for (const o of [st.answers, ...Object.values(st.principles || {})]) if (self && o?.by.includes(r.tool_use_id)) o.by.push(self);
-      if (st.answers?.by.includes(r.tool_use_id) && !agent) heard(st, out);
+      for (const o of [...Object.values(st.answers || {}), ...Object.values(st.principles || {})]) if (self && o.by.includes(r.tool_use_id)) o.by.push(self);
+      if (!agent) heard(st, (id) => id === r.tool_use_id, out);
       if (!agent) heardPrinciples(st, (id) => id === r.tool_use_id || id === self, out);
       if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
       else if (agent) for (const x of st.reviewing) if (x.id === r.tool_use_id) x.agent = agent;
@@ -1004,20 +1043,25 @@ function record(st, line, repos, sub) {
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
-      if (size(sessionsOwn(st, st.since, repos)).full) {
-        st.owed = true;
-        const tools = Object.keys(st.since.files).map((f) => where(f, repos)?.repo).filter(isToolkit);
-        if (tools.length) { st.answers ||= { by: [], got: [], trees: [] }; st.answers.trees = [...new Set([...st.answers.trees, ...tools])]; }
-      }
-      if (st.answers && c.id) st.answers.by.push(c.id);
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
+      if (size(sessionsOwn(st, st.since, repos)).full) {
+        st.owed = true;
+        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
+      }
+      if (c.id) for (const a of Object.values(st.answers || {})) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
       const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
         if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
+        if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: c.id ? [c.id] : [], got: [], files: [] }; // (an agent's full-size tree too)
+      }
+      // the files each review answers for: those counted, and what git says the tree holds (a debt kept before they were has none, and stays unknown)
+      for (const [t, a] of Object.entries(st.answers || {})) {
+        const mine = seen.filter((f) => f.startsWith(t + path.sep)).map((f) => path.relative(t, f)), more = trees.includes(t) || mine.length ? holds(t) : [];
+        if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
       if (c.id) for (const p of Object.values(st.principles || {})) p.by.push(c.id);
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
@@ -1032,7 +1076,7 @@ function record(st, line, repos, sub) {
     // a subagent's run counts as the session's (a background agent that spans turns ran it), except in its own
     // worktree, whose tree is not the repo's
     if (c.name === 'Bash' && c.id && CHECK_RUN.test(bareShell(c.input?.command))) { const d = checkDir(bareShell(c.input?.command), rec.cwd || process.cwd()); const w = d && where(d, repos); if (!(sub && subagentTree(w))) st.checks[c.id] = w?.repo || ''; }
-    if (c.name === 'Bash' && c.id && isPush(c.input?.command)) (st.pushes ||= {})[c.id] = where(pushDir(c.input.command, rec.cwd || process.cwd(), repos), repos)?.repo || '';
+    if (c.name === 'Bash' && c.id && isPush(c.input?.command)) { const at = rec.cwd || process.cwd(), repo = where(pushDir(c.input.command, at, repos), repos)?.repo || ''; (st.pushes ||= {})[c.id] ||= { repo, alone: !!repo && shipsAlone(c.input.command, at, repos, st) === repo }; }
     // (a call that only reads, while none of this session's background shell jobs runs: one polling a background build
     // still credits what the build writes, as before)
     if (c.name === 'Bash' && c.id) st.shell[c.id] = { start: Date.parse(rec.timestamp) || Date.now(), dir: shellDir(bareShell(c.input?.command), rec.cwd || process.cwd()), sub, ...(!st.bg?.length && readOnlyShell(c.input?.command) && { ro: true }) };
@@ -1436,7 +1480,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo, said = st.principles?.[repo], list = principleList();
     const gaps = said ? principleGaps(said.got, { trees: [repo], stages: openStages(planText, plan) }, list) : [], hunt = said?.hunt ? huntOwed(said.hunt, repo) : '';
     if (said && (gaps.length || !list.length || hunt)) {
-      const two = isToolkit(repo) ? unanswered(st) : [];
+      const two = isToolkit(repo) ? owing(st, shipsAlone(call.input.command, cwd, repos, st)) : [];
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
       if (list.length && !gaps.length) return `Not pushed: ${hunt}`;
@@ -1452,7 +1496,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       save(session, st);
       return `Not pushed: the plan at ${plan} owes ${owed.join('; ')} (toolkit-standard §D 13).`;
     }
-    const left = unanswered(st);
+    const alone = shipsAlone(call.input.command, cwd, repos, st), left = owing(st, alone);
+    if (call.id && !left.length) (st.pushes ||= {})[call.id] = { repo: where(pushDir(call.input.command, cwd, repos), repos).repo, alone: !!alone }; // as judged before it ran: after it, the tree may be gone
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);

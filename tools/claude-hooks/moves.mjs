@@ -21,7 +21,9 @@ import { PROJECTS } from './owners.mjs';
 import { plansDir } from './state-dir.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const main = (dir) => { try { return fs.realpathSync(dir).replace(/(\/\.claude\/worktrees\/[^/]+)+$/, ''); } catch { return ''; } };
+const TREES = /(\/\.claude\/worktrees\/[^/]+)+$/;
+// (a worktree's folder may be gone while its branch is still there to land)
+const main = (dir) => { for (const d of [dir, dir.replace(TREES, '')]) try { return fs.realpathSync(d).replace(TREES, ''); } catch { /* the next */ } return ''; };
 export const isToolkit = (repo) => !!repo && main(repo) === main(HERE);
 
 const COUNT_MS = 8000; // under the edit hook's 15 s: a hook killed at its timeout lets the call through
@@ -177,7 +179,7 @@ const says = (k, line, cited) => { const t = line.slice(line.indexOf(':') + 1); 
 // (a line that opens a set answer, or the answer on shortcuts (HUNT): either ends the answer before it)
 const OPENS = `(?:\\W*(?:${SET.map(([k]) => k).join('|')})\\W*:|\\W*Shortcuts\\b)`;
 export const answered = (text, trees, read = {}) => SET.map(([k]) => k).filter((k) => [...shownLines(text).map((l) => l.text).join('\n').replace(/<\/?[\w-]+>/g, '\n').matchAll(new RegExp(`^\\W*${k}\\W*:[\\s\\S]*?(?=\\n\\s*\\n|\\n${OPENS}|(?![\\s\\S]))`, 'gim'))].some((m) => says(k, m[0], (refs) => refs.some((ref) => cites(ref, trees, read)))));
-export const unanswered = (st) => (st.answers ? SET.map(([k]) => k).filter((k) => !st.answers.got.includes(k)) : []);
+export const unanswered = (st, trees) => SET.map(([k]) => k).filter((k) => trees.some((t) => st.answers?.[t] && !st.answers[t].got.includes(k)));
 const asks = (questions) => {
   const md = fs.readFileSync(path.join(HERE, 'standards/toolkit-standard.md'), 'utf8'), q = md.slice(md.indexOf('### 0 · '), md.indexOf('### 1 · ')).replace(/\s+/g, ' ');
   return questions.map(([k, re]) => `  ${k}: ${(q.match(re) || [`(toolkit-standard §D 0 no longer asks it)`])[0]}`).join('\n');
