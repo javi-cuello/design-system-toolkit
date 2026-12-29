@@ -1,6 +1,6 @@
 /* The round trip's one comparison (README.md, Milestone 1): every answer of expected.json held exactly against one
-   reading, and each tie against its variable or custom property (rule 17). m1-button.mjs and test-judge.mjs both use it.
-   Written by the test's hand; the builder meets it and never edits it (masterplan rule 10).
+   reading, and each tie against its variable or custom property (the round trip's plan: values are compared, not pictures). m1-button.mjs and test-judge.mjs both use it.
+   Written by the test's hand; the builder meets it and never edits it (the round trip's plan: whoever builds does not judge).
      reading: { "<case name>": { "<mode>": { "<key>": { value, tie?, unread? } } } }
        tie: the variable or custom property the field was seen to follow; unread: why it could not be read (not checked).
      ties: { "<token path>": "<variable or custom property>" }  (made.json's `tokens`, or Figma's variable names)
@@ -24,7 +24,7 @@ export const ALIGN = {
   figma: { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' },
   column: { css: ['column', 'column-reverse'], figma: ['VERTICAL'] },
 };
-export function alignOf(side, main, cross, vertical) {
+function alignOf(side, main, cross, vertical) {
   const m = ALIGN[side][main] ?? `unmapped ${main}`, c = ALIGN[side][cross] ?? `unmapped ${cross}`;
   return vertical ? `${c}, ${m}` : `${m}, ${c}`;
 }
@@ -33,7 +33,7 @@ const word = (s) => String(s).trim().toLowerCase();
 /* Exactly: numbers as numbers, words without case or outer space; a hugging box by its px where the answer gives one.
    A placed icon (name, key, import) holds when the reading gives a key or an import and every field it gives is the
    answer's: Figma reads the key, code the resolved import; a name alone links nothing. */
-export function same(want, got) {
+function same(want, got) {
   if (want.value && typeof want.value === 'object') {
     if (!got || typeof got !== 'object' || !(got.key || got.import)) return false;
     return Object.entries(got).every(([k, v]) => word(want.value[k]) === word(v));
@@ -67,7 +67,7 @@ export function judge(expected, reading, ties = {}, { leg = 'leg', skip = () => 
   return { faults, unchecked };
 }
 
-/* A leg's one line: holds, fails: <why> or not checked: <why>. Anything not checked keeps it from holding (rule 4). */
+/* A leg's one line: holds, fails: <why> or not checked: <why>. Anything not checked keeps it from holding (the round trip's plan: what is not compared is never right). */
 export function verdict(name, { faults = [], unchecked = [] }) {
   if (faults.length) return { holds: false, line: `${name}: fails: ${faults[0]}${faults.length > 1 ? ` (and ${faults.length - 1} more)` : ''}`, detail: faults };
   if (unchecked.length) return { holds: false, line: `${name}: not checked: ${unchecked[0]}${unchecked.length > 1 ? ` (and ${unchecked.length - 1} more)` : ''}`, detail: unchecked };

@@ -2,7 +2,7 @@
 /* Milestone 2 on the button (README.md, The marks of milestone 2): marks 2a to 2f on cases/go-button, through the verbs of
    the tool's interface (REFERENCE.md) and nothing else of it. First line: how many marks hold; then one line per mark,
    "holds", "fails: <why>" or "not checked: <why>". Exit 0 only when all six hold, 1 when any does not, 2 when the test
-   itself could not run. Written by the test's hand; the builder never edits it (masterplan rule 10). */
+   itself could not run. Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
 import path from 'node:path';
 import { readings, judged } from './m1-button.mjs';

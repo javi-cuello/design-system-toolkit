@@ -2,7 +2,7 @@
 /* The round trip's stage 0 exit (tests/README.md). `exit.mjs <n> [button|alert]` runs tests/m<n>-<kind>.mjs and passes on
    its exit code and output: 0 holds, 1 does not, 2 could not run. With no argument it is the stage exit: 0 only when
    milestones 1 to 8 hold for the button and the alert. A milestone with no written test does not hold, and says so.
-   Written by the test's hand; the builder never edits it (masterplan rule 10). */
+   Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -13,8 +13,24 @@ const ROOT = path.resolve(HERE, '..', '..');
 const KINDS = ['button', 'alert'];
 const MILESTONES = [1, 2, 3, 4, 5, 6, 7, 8];
 
-/* One milestone's test, run once: { code, out, first }. A missing test does not hold (code 1). */
+/* What a milestone's test rests on was looked at first (the round trip's plan, rule 12): tests/looked/m<n>-<kind>.md holds
+   the three lists, each with at least one entry ("nothing found" counts). Returns what is missing, or null. */
+const LISTS = ['Old code', 'Trials', 'Drafts and outside'];
+function notLooked(n, kind) {
+  const f = path.join(HERE, 'tests', 'looked', `m${n}-${kind}.md`);
+  if (!fs.existsSync(f)) return `no ${path.relative(ROOT, f)}`;
+  const text = fs.readFileSync(f, 'utf8');
+  const sections = new Map(text.split(/^## /m).slice(1).map((s) => { const [head, ...body] = s.split('\n'); return [head.trim(), body.join('\n')]; }));
+  const missing = LISTS.filter((h) => !sections.has(h)).map((h) => `no list "${h}"`);
+  const empty = LISTS.filter((h) => sections.has(h) && !/^\s*[-*] \S/m.test(sections.get(h))).map((h) => `list "${h}" is empty`);
+  const why = [...missing, ...empty];
+  return why.length ? why.join('; ') : null;
+}
+
+/* One milestone's test, run once: { code, out, first }. A missing test, or one whose sources were not looked at, does not hold (code 1). */
 function run(n, kind) {
+  const unlooked = notLooked(n, kind);
+  if (unlooked) { const first = `m${n} ${kind}: not looked: ${unlooked}`; return { code: 1, out: first, first }; }
   const test = path.join(HERE, 'tests', `m${n}-${kind}.mjs`);
   if (!fs.existsSync(test)) {
     const first = `m${n} ${kind}: no test written yet`;

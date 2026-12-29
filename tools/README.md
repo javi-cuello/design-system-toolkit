@@ -8,6 +8,7 @@ The code every project shares, one copy each. Some are services that take a Figm
 |---|---|---|
 | [snapshot](snapshot/README.md) | Receives a snapshot from the Figma plugin and stores it in the project it belongs to. Every tool finds a project and its files through `projects.cjs`. | a local service (launchd), port 9317 |
 | [component-contract](component-contract/README.md) | Derives what each component means (its props, parts and states) from the stored drawing. | a library the snapshot and parity call |
+| [round-trip](round-trip/README.md) | Carries a component between Figma, React, a web component and its contract, and back unchanged. Stage 0: its tests only, so far. | `node tools/round-trip/exit.mjs` |
 | [contract-editor](contract-editor/README.md) | A page for writing a component's contract before it is drawn or built, prop by prop, with what it will cost. | a local page, `serve.mjs`, port 9250 |
 | [tokens](tokens/README.md) | Turns the snapshot's tokens into DTCG files, then CSS and Sass, and checks a project's are current. | a CLI each project's `bin/tokens` calls |
 | [docs-site](docs-site/README.md) | Builds a project's documentation site from its snapshot (Astro). | built by the figma-audit service; `bin/deploy` publishes it |

@@ -1,5 +1,5 @@
 {
- "about": "The author's own answers for the Go button, case by case and mode by mode: what its page shows (rule 4, the original is the judge). Renamed from the trials' known button; A is the root box, B the label, C the placed caret. from: a token's path, or plain (a value with no token), hug (no number: it hugs), or the prop it follows.",
+ "about": "The author's own answers for the Go button, case by case and mode by mode: what its page shows (the round trip's plan: the original is the judge). Renamed from the trials' known button; A is the root box, B the label, C the placed caret. from: a token's path, or plain (a value with no token), hug (no number: it hugs), or the prop it follows.",
  "component": "c_go_button",
  "kind": "button",
  "type": "submit",

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Milestone 1 (README.md): the tool makes React and a web component of cases/go-button/start and draws it into the
    project's scratch file; every answer of expected.json is then held exactly against three readings: the Figma layer's
-   field, React's computed value and the web component's, each tie against its variable or custom property (rule 17).
+   field, React's computed value and the web component's, each tie against its variable or custom property (the round trip's plan: values are compared, not pictures).
    First line "m1 button: N of 3 legs hold"; exit 0 all hold, 1 not, 2 could not run. Written by the test's hand.
    `readings` is exported: m2-button.mjs's mark 2b judges the same readings, so the two never read differently.
    How each field is read is README.md's (The facts, How a fact is read). */

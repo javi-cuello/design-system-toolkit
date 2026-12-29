@@ -1,17 +1,17 @@
 /* The round trip's tests (README.md here): where the case, the tool and the hidden plants are, and the few edits a plant
-   makes to a JSON file. Written by the test's hand; the builder meets it and never edits it (masterplan rule 10). */
+   makes to a JSON file. Written by the test's hand; the builder meets it and never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
-export const CASE = path.join(HERE, 'cases', 'go-button');
+const CASE = path.join(HERE, 'cases', 'go-button');
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
-export const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(os.homedir(), 'Projects', 'temp', 'round-trip-new', 's34-hidden');
+const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(os.homedir(), 'Projects', 'temp', 'round-trip-new', 's34-hidden');
 export const TOOL = process.env.ROUND_TRIP_TOOL || path.join(ROUND_TRIP, 'round-trip.mjs');
 
 export const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -29,8 +29,10 @@ export function hidden(dir = HIDDEN) {
   return guesses && rows ? { guesses, rows } : null;
 }
 
-/* A fresh folder for one run's files, under the system's temp folder. */
-export const scratch = (what) => fs.mkdtempSync(path.join(os.tmpdir(), `round-trip-test-${what}-`));
+/* A fresh folder for one run's files, inside the run's own temp folder, which is removed when the process ends. */
+const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-test-'));
+process.on('exit', () => fs.rmSync(RUN, { recursive: true, force: true }));
+export const scratch = (what) => fs.mkdtempSync(path.join(RUN, `${what}-`));
 export const copyDir = (from, to) => fs.cpSync(from, to, { recursive: true });
 
 /* One edit of a plant on parsed JSON: set, remove (a key, or an array's item) or rename (a key, keeping its place). */
