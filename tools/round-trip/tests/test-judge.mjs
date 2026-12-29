@@ -3,7 +3,7 @@
    computed values pass in silence; a wrong value, a dropped tie, a stray tie and a missing fact are each named. Exit 0
    when every fake is judged as it should be. Written by the test's hand. */
 import { loadCase } from './case.mjs';
-import { judge, tokenOf } from './judge.mjs';
+import { judge, tokenOf, ALIGN, cssAlign } from './judge.mjs';
 
 const { expected } = loadCase();
 const ties = {};
@@ -32,5 +32,15 @@ for (const p of plants) {
   if (hit.length === 1 && faults.length === 1) console.log(`${p.name}: named: ${hit[0]}`);
   else { bad++; console.log(`${p.name}: NOT named alone (${faults.length} fault(s)${faults[0] ? `, first: ${faults[0]}` : ''})`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named`);
+/* The parts' alignment (translate-not-measure.md §3), each on a hand-made row of two parts read by the test's own map. */
+const rows = [
+  { name: 'margin: auto between two parts', row: { flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', parts: [{ marginStart: '0px', marginEnd: '0px', grow: '0' }, { marginStart: 'auto', marginEnd: '0px', grow: '0' }] }, is: 'space-between, center' },
+  { name: 'space-between with a growing part', row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', parts: [{ marginStart: '0px', marginEnd: '0px', grow: '1' }, { marginStart: '0px', marginEnd: '0px', grow: '0' }] }, is: 'start, center' },
+];
+for (const r of rows) {
+  const got = cssAlign(ALIGN, r.row);
+  if (got === r.is) console.log(`${r.name}: read as ${got}`);
+  else { bad++; console.log(`${r.name}: read as ${got}, not ${r.is}`); }
+}
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read`);
 process.exitCode = bad ? 1 : 0;

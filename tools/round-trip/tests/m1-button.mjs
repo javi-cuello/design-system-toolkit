@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadCase, tool, toolThere, scratch, firstLine, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
-import { judge, verdict, ALIGN } from './judge.mjs';
+import { judge, verdict, ALIGN, cssAlign } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
 
@@ -20,7 +20,7 @@ const unchecked = (name, why) => ({ name, unchecked: why });
 
 /* The web component's parts as a person finds them (REFERENCE.md, The parts in the browser), read into the answers' keys.
    A tie is seen by moving its custom property: the field that follows it moves too. Runs in the page. */
-function readParts(wording, keys, ties, icon, ALIGN, points) {
+function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
   const deep = (root, test) => { for (const el of root.querySelectorAll('*')) { if (test(el)) return el; if (el.shadowRoot) { const f = deep(el.shadowRoot, test); if (f) return f; } } return null; };
   const A = deep(document, (e) => e.localName === 'button');
   if (!A) return { unread: 'no button on the page' };
@@ -32,8 +32,11 @@ function readParts(wording, keys, ties, icon, ALIGN, points) {
      parts' places are the second witness: the label's and caret's joint box sits where each word says, or it is named */
   const alignOf = (a) => {
     const vertical = ALIGN.column.css.includes(a.flexDirection);
-    const m = ALIGN.css[a.justifyContent] ?? `unmapped ${a.justifyContent}`, c = ALIGN.css[a.alignItems] ?? `unmapped ${a.alignItems}`;
-    const [h, v] = vertical ? [c, m] : [m, c];
+    /* Each part's main-axis margins as computed values (Typed OM keeps 'auto'; getComputedStyle gives px), and its grow. */
+    const [ms, me] = vertical ? ['margin-top', 'margin-bottom'] : ['margin-left', 'margin-right'];
+    const said = (el, p) => { const v = el.computedStyleMap ? el.computedStyleMap().get(p) : null; return v ? String(v) : getComputedStyle(el).getPropertyValue(p); };
+    const parts = [...A.children].filter((k) => getComputedStyle(k).display !== 'none').map((k) => ({ marginStart: said(k, ms), marginEnd: said(k, me), grow: getComputedStyle(k).flexGrow }));
+    const [h, v] = new Function(`return (${cssAlignSource})`)()(ALIGN, { flexDirection: a.flexDirection, justifyContent: a.justifyContent, alignItems: a.alignItems, parts }).split(', ');
     const r = A.getBoundingClientRect(), n = (p) => parseFloat(a[p]) || 0;
     const box = { left: r.left + n('borderLeftWidth') + n('paddingLeft'), right: r.right - n('borderRightWidth') - n('paddingRight'), top: r.top + n('borderTopWidth') + n('paddingTop'), bottom: r.bottom - n('borderBottomWidth') - n('paddingBottom') };
     const kids = [B, C].filter((k) => k && k !== A && k.getBoundingClientRect().width > 0).map((k) => k.getBoundingClientRect());
@@ -139,7 +142,7 @@ async function readPages(kase, page, ties, icon) {
           await media(tab, { 'prefers-color-scheme': system });
           await call(tab, (n, f) => { const form = document.querySelector('form') || document.body; for (const [el, v] of [[form, n], [document.documentElement, f]]) if (v) el.setAttribute('data-mode', v); else el.removeAttribute('data-mode'); }, near, far);
           if (pseudo) await forceState(tab, [{ selector: p.selector, pseudo }]); else await releaseStates(tab);
-          const r = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points);
+          const r = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points, cssAlign.toString());
           const run = `system ${system}${near ? `, data-mode="${near}" on the form` : ''}${far ? ` inside data-mode="${far}"` : ''}`;
           if (!reading[c.name][mode]) { reading[c.name][mode] = r; continue; }
           for (const [k, v] of Object.entries(r)) { const was = reading[c.name][mode][k]; if (was && 'value' in was && JSON.stringify(v.value) !== JSON.stringify(was.value)) was.value = `${JSON.stringify(was.value)}, but ${JSON.stringify(v.value)} under ${run}`; }

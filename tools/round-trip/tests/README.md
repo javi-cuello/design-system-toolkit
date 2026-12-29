@@ -33,7 +33,7 @@ The 102 facts, how each is read in both places, and the interface the builder mu
 - **2c a planted wrong row of the table is caught**: the tool refuses each planted row and names it.
 - **2d no word belongs to one side alone**: no key, word or value of the contract is a CSS or Figma name only.
 - **2e a person writes and edits a contract with the tool and is told what is wrong**: a scripted session.
-- **2f a fact without its source stops the tool, and guesses the hand hides, on no list, are stopped too**.
+- **2f a fact without its source stops the tool, and guesses the hand hides, on no list, are stopped too**: the whole start stops, not the one field (the plan's no-guess rule; the field-alone refusal of draft-7 §2.2 is refused here).
 
 ## Milestone 1
 
@@ -52,6 +52,7 @@ The tool takes `start/`, draws it into the scratch file, and makes React and a w
 - Colour and type the root passes to the label may come back from Figma on either.
 - The React leg of the tests' own cases (`test-judge.mjs`): React is not installed in the toolkit yet.
 - Reading the real Figma file: written, never yet run on a drawing.
+- A picture of each mode, the plan's second witness for a second mode: milestone 3's comparer owns it; these tests compare values only.
 
 ## Hidden material
 
