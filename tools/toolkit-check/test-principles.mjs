@@ -146,6 +146,8 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   red('a counter taken off the list is red', /A1: origin\/main counts it and this list does not/);
   back();
   // a counter changed with the tree: main's own reads this tree too, and what only the new one lets go is said and needs its reason
+  // (its commits all at the last one's time: past midnight a later base is a day newer than the reason, which is then rightly refused; seen 2026-12-30)
+  process.env.GIT_AUTHOR_DATE = process.env.GIT_COMMITTER_DATE = git('log', '-1', '--format=%aI');
   const LOOSE = COUNT.replace("split('MARK').length - 1", "split('MARK').length > 2 ? 1 : 0"), DAY = git('log', '-1', '--format=%as');
   put('tools/count.mjs', LOOSE);
   ok('the worse lines stand under a heading of their own, apart from those only told', /^— worse or wrong \(\d+\):$[^]*^A1: counted by a changed counter/m.test(run('--check').out), () => run('--check').out);
