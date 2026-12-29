@@ -1,0 +1,7 @@
+{
+ "report": "000577d5",
+ "at": 1798515491,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "push gate: a tree owes the set questions for its own batch alone, and its push settles no other tree's",
+ "red": "2026-12-29"
+}
