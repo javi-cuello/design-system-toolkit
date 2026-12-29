@@ -5,6 +5,7 @@
    itself could not run. Written by the test's hand; the builder never edits it (masterplan rule 10). */
 import fs from 'node:fs';
 import path from 'node:path';
+import { readings, judged } from './m1-button.mjs';
 import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, copyDir, readJson, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files } from './case.mjs';
 
 const MARKS = [
@@ -81,7 +82,7 @@ function factsOf(dir, table) {
 const names = (out, file, pointer) => out.split('\n').some((l) => l.includes(file) && l.includes(pointer));
 const said = (out, any) => any.some((n) => out.includes(n));
 
-function main() {
+async function main() {
   const c = loadCase();
   if (!toolThere()) {
     const why = `no tool at ${path.relative(ROOT, TOOL)}`;
@@ -93,7 +94,7 @@ function main() {
   const take = tool(['take', c.start, '--out', out]);
   const took = take.code === 0 ? null : `take of start/ exited ${take.code}: ${firstLine(take.out)}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table), mark2b(out, mine, took), mark2c(c, table, hide), mark2d(out, table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(out, table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table) {
@@ -107,7 +108,9 @@ function mark2a(c, mine, table) {
   return why.length ? fails(why.join('; ')) : holds();
 }
 
-function mark2b(out, mine, took) {
+/* Both parts must hold: the read-back, and the values of expected.json judged on m1-button.mjs's own readings of the
+   taken contract (judge.mjs), so 2b and milestone 1 never read differently. */
+async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
   const why = [];
@@ -125,8 +128,11 @@ function mark2b(out, mine, took) {
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
   }
+  const legs = (await readings(c, out, scratch('values'))).map((l) => judged(c, l));
+  const bad = legs.filter((l) => !l.holds && l.line.includes(': fails: ')), open = legs.filter((l) => !l.holds && !bad.includes(l));
+  if (bad.length) why.push(`the values: ${bad.map((l) => l.line).join('; ')}`);
   if (why.length) return fails(why.join('; '));
-  return notChecked('both sides read back the same; the 32 answers of expected.json against figma.json, the browser and Figma are milestone 1\'s comparison, not run by this test');
+  return open.length ? notChecked(`both sides read back the same; the values: ${open.map((l) => l.line).join('; ')}`) : holds();
 }
 
 /* A plant of the open or the hidden list, put in a copy of the table: the word the tool must name, or { why }. */
@@ -275,7 +281,7 @@ function mark2f(c, out, took, table, hide) {
 }
 
 let results;
-try { results = main(); } catch (e) {
+try { results = await main(); } catch (e) {
   console.log(`m2 button: the test could not run: ${e.message}`);
   process.exit(2);
 }

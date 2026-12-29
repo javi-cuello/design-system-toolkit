@@ -44,10 +44,17 @@ The first line says what holds; one line follows per mark or place. Exit 0 means
 
 A look written with a token is tied to it: a bound variable in Figma, a `var()` in CSS. A plain look is tied to nothing, and a tie where none belongs is as wrong as one dropped. The caret's stroke follows the words' colour and its token. Towards its page, the root is a submit button whose spoken name is the wording, and the caret is hidden from assistive technology.
 
+How a fact is read, in both places:
+
+- **A tie in a browser**: the custom property is moved on the document's root, one at a time, and the computed field that moves with it follows it; Figma's tie is the field's bound variable.
+- **`A.align`**: in CSS, the root's computed `justify-content` and `align-items`, joined by a comma; in Figma, the root's `primaryAxisAlignItems` and `counterAxisAlignItems`.
+- **The icon, `C.icon`**: in Figma, the placed instance's main component key, named by the component whose key it is; in the web component, the tag of the custom element holding the caret's `svg`; in React, the one component the `.tsx` imports from a module beside it. `expected.json` gives a name (`CaretIcon`), so a tag is read in PascalCase (`caret-icon` is `CaretIcon`) and a Figma name without its spaces.
+- **Dark mode**: in the browser, `prefers-color-scheme: dark` emulated (light: `light` emulated), as `facts.json`'s modes fact says; in Figma, the variable mode whose name holds `dark`, set on the drawn set.
+
 ## The marks of milestone 2
 
 - **2a every fact has a home**: each fact of `facts.json` is in the tool's contract, as its `facts` verb lists it.
-- **2b written to Figma's words and to CSS and read back the same, and the values hold in a browser and in Figma**: both sides read back the facts they hold; every answer holds in Figma's words and in both codes.
+- **2b written to Figma's words and to CSS and read back the same, and the values hold in a browser and in Figma**: both sides read back the facts they hold, and every answer of `expected.json` holds on the readings milestone 1 takes of the taken contract (`m1-button.mjs`'s `readings`, judged by `judge.mjs`). It holds only when both parts hold.
 - **2c a planted wrong row of the table is caught**: the tool refuses each planted row and names it.
 - **2d no word belongs to one side alone**: no key, word or value of the contract is a CSS or Figma name only.
 - **2e a person writes and edits a contract with the tool and is told what is wrong**: a scripted session.
@@ -55,7 +62,7 @@ A look written with a token is tied to it: a bound variable in Figma, a `var()` 
 
 ## Milestone 1
 
-The tool takes `start/`, draws it into the scratch file and makes React and a web component. Every answer is held exactly against the Figma layer's field and the browser's computed value, each tie against its variable or custom property (rule 17). What is not compared says "not checked", never right, and keeps the milestone from holding (rule 4). Figma is reached by the route `tools/shared/figma-route.mjs` chooses, into the scratch file the project names.
+The tool takes `start/`, draws it into the scratch file and makes React and a web component. Every answer is held exactly against the Figma layer's field and the browser's computed value, each tie against its variable or custom property (rule 17). What is not compared says "not checked", never right, and keeps the milestone from holding (rule 4). The React leg compiles the made `.tsx` with TypeScript, renders it with `react-dom/server` into a page and reads that page as the web component's is read; where React or TypeScript do not resolve from `tools/round-trip/`, it says "not checked: React not installed". Figma is reached by the route `tools/shared/figma-route.mjs` chooses, into the scratch file the project names.
 
 ## What the tests leave out
 
@@ -65,7 +72,7 @@ The tool takes `start/`, draws it into the scratch file and makes React and a we
 - The values of a hidden caret, and the ring layer's corners.
 - In Figma: font fallbacks, the style and colour of a line 0 wide, a part's shrink and basis.
 - Colour and type the root passes to the label may come back from Figma on either.
-- The React leg of the tests' own cases: React is not installed in the toolkit yet.
+- The React leg of the tests' own cases (`test-judge.mjs`): React is not installed in the toolkit yet.
 - Reading the real Figma file: written, never yet run on a drawing.
 
 ## The interface the builder must meet
