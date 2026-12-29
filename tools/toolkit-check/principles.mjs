@@ -239,7 +239,7 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
 }
 
 const TIMED = 'H3'; // its items are times kept of runs before this one: read again now where they are this tree's alone
-/* Each step over its time here and not in the tree this came from is run now on both, and let go where it is no slower here. */
+/* Each step over its time here and not in the tree this came from is run again now, here first, then on the other where still over, and let go where it is no slower here (notSlower). */
 function settle(root, dir, before, after, tell) {
   const items = after[TIMED]?.items, then = before[TIMED]?.items;
   if (!items || !then) return;

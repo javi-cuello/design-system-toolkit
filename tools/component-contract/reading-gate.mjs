@@ -685,6 +685,8 @@ async function judgeProject({ root, label, name, acc, excused, browserMoved, hel
   async function judgeCopied() {
     // (the browser leg reads through Chrome: without one it cannot be judged, and what is not judged is a skip, never a pass)
     if (acc.legs.includes('browser') && !installedChrome()) return { lines: [`skip: ${name}: its accepted browser readings cannot be judged, no Chrome here gave its version (none installed, or none answered in time; CHROME names one)`], skipped: true, browserSkip: true };
+    // (nor is it copied and read where nothing of the step is left: each start then runs into the minute kept to clean up)
+    if (until <= Date.now()) return { lines: [`skip: ${name}: not read: none of the step's time is left`], skipped: true, slow: true, browserSkip: acc.legs.includes('browser') };
     const no = copyInto(headRoot);
     if (no) return { lines: [`skip: ${name}: ${no.error}`], slow: unfinished(no), browserSkip: acc.legs.includes('browser') };
     // (the inputs, which key the base's counts, are the project as stored, taken before the re-derive below)
@@ -945,6 +947,13 @@ export function causeExcuses(repo, base) {
    (shapeExcuses, the library by its label: it is public); a held-out one is never named, so it is said as a count and
    excused only by `Reading-held-out: <library>: <n>: <why>` whose n is the count that fell. */
 export const OUTSIDE_LEG = 'self';
+/* Their reading is paused (the person, 2026-12-29: the old round trip is paused while the new one is built, and 5 of 12
+   red lands in four days were red on this step alone): no land and no --warm reads them, each run says so once, and what
+   a land before owed them stays owed. null turns it on again: each is then held to its ledger's last line, so what
+   fell in the pause shows. */
+export const OUTSIDE_PAUSED = '2026-12-29';
+/* The outside libraries' names: the homes of every public registered root. */
+const outsideNames = () => new Set(registeredRoots().filter((r) => fs.existsSync(r) && publicRoot(r)).flatMap((r) => { try { return underRoot(r, () => req('../snapshot/projects.cjs').homes()).map((h) => h.name); } catch { return []; } }));
 /* One outside library's whole budget, the copy's re-derive and both its eval runs: TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S,
    and never past what is left of the step's own ceiling (stepLeftMs): the deadline judgeOutside sets. */
 export const OUTSIDE_TIMEOUT = () => Number(process.env.TOOLKIT_READING_GATE_OUTSIDE_TIMEOUT_S) || 1800;
@@ -1263,7 +1272,8 @@ export function unkeyed(opened, code) {
   if (!opened || !opened.includes('started')) return null;
   return opened.filter((o) => o !== 'started' && !/^\.git(?:$|\/)/.test(o) && !(o in code) && o !== `${PAGES}/` && !(path.posix.dirname(o) === PAGES && o.endsWith('.md'))).sort();
 }
-export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true, older = null } = {}) {
+export async function judgeOutside({ repo = TOOLKIT, base, work, excusedOf = () => new Map(), heldExcused = new Map(), baseTools = null, takes = () => true, older = null, paused = OUTSIDE_PAUSED } = {}) {
+  if (paused) return { lines: older ? [] : [`outside: the public libraries are not read since ${paused}: paused (OUTSIDE_PAUSED in reading-gate.mjs turns it on again)`], failed: false, skipped: 0, judged: 0, words: [] };
   const { head: headCode, base: baseCode } = sideCodes(repo, base);
   const headStill = () => sameKey(sideCodes(repo, base).head, headCode);
   const projects = req('../snapshot/projects.cjs');
@@ -1432,13 +1442,14 @@ export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READI
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
   const base = baseOf(repo, mains);
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
+  const outside = OUTSIDE_PAUSED ? outsideNames() : null;
   const codes = await judgeOwed(repo, READING, base, async (from, takes, older) => {
     const heard = new Set(), word = (library, slow) => { heard.add(library); noteOwed(READING, library, from, slow); };
     const code = await judgeFrom(from, { repo, say, takes, older, word });
     // (each owed library this pass had no word on, its accepted readings gone or not parsed, say: it stays owed, and is named)
     for (const o of owedOf(repo)) if (o.check === READING && o.base === from && takes(o.library) && !heard.has(o.library)) say(`owed: ${o.library}: not judged from ${from.slice(0, 9)}: still owed`);
     return code;
-  }, { say });
+  }, { say, ours: OUTSIDE_PAUSED ? (n) => !outside.has(n) : null });
   return codes.includes(1) ? 1 : codes.includes(77) ? 77 : 0;
 }
 /* The gate from one base over the libraries it `takes`, by the name each is said by; its exit code. `older`: set where
@@ -1559,7 +1570,7 @@ async function judgeFrom(base, { repo, say, takes, word, older = null }) {
     }
     const o = await outside;
     for (const w of o.words) word(w.library, w.slow);
-    if (o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
+    if (OUTSIDE_PAUSED || o.lines.length > 1 || o.skipped) for (const l of o.lines) say(l);
     if (o.failed) failed = true;
     if (o.skipped) skippedAny = true;
     outsideJudged = o.judged; outsideSkipped = o.skipped;

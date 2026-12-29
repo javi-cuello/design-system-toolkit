@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { keyOf, RECENT } from './check-parallel.mjs';
 import { lockDir } from '../shared/lock.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
+import { stepLeftMs } from './ceiling.mjs';
 
 const OWN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const RECORD = 'tools/toolkit-check/step-times.json';
@@ -135,37 +136,34 @@ const MOST = 5; // chosen (2026-12-24): more steps than this over their time at 
 const NEAR = 1.25; // chosen (2026-12-24): two runs of one step one after the other, the shorter of two on each side, differ by less than what the record allows between days
 const WHOLE = 600000; // chosen (2026-12-24): all of them together, a third of the 30 minutes the step this runs in may take (check-parallel.mjs)
 /* Of the steps `names` found over their time on the tree `here` and not on `there`, the one it came from: those that are
-   not `here`'s doing. Each is run now here, and let go within its time; one over it is run on the base next, and let go where it is over it there
-   too and here no more than NEAR times that. One that is neither is run on both once more, in the other order, and its
-   shorter time on each side is read. One that reads a frozen copy no land named, fails or never ends on either side, or
-   is not in the record stays as it was judged, and so does each one the time for all of them, WHOLE, leaves none for. The lock's shares are not asked: it runs one step at a time.
+   not `here`'s doing. Each is run now here, twice where the first is over its time, and let go where its shorter run is
+   within it; one over it still is run on the base, twice where the first would let it go and time is left, and let go
+   where its shorter run there is over it too and here no more than NEAR times that. One that reads a frozen copy no land named, fails or
+   never ends on a side it is run on, or is not in the record stays as it was judged, and so does each one left without
+   time: all share WHOLE, and no more than the step they run in has left (ceiling.mjs). A base whose second run has no answer is read by its first, held to the
+   first here. The lock's shares are not asked: it runs one step at a time.
    `list`: bin/check --list. `isNew`: a step `there` does not have. */
 export function notSlower(names, { here, there, list, record, isNew = null, run = runStep, tell = () => {}, clock = Date.now }) {
-  const until = clock() + WHOLE, frozen = process.env.TOOLKIT_JUDGED_ROOT, out = [], s = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  const until = clock() + Math.min(WHOLE, stepLeftMs()), frozen = process.env.TOOLKIT_JUDGED_ROOT, out = [], s = (ms) => `${(ms / 1000).toFixed(1)} s`;
   if (names.length > MOST) { tell(`${names.length} steps over their time at once: none run again, each judged by its kept time`); return out; }
   const lines = list.split('\n').map((l) => l.split('\t').slice(1).map((f) => (f === '<frozen at run>' && frozen ? frozen : f)));
   for (const name of names) {
     const known = record.steps?.[name], mine = lines.filter((f) => isStep(f[0] || '') && nameOf(f) === name);
     if (!known || !mine.length || name === 's_principles' || mine.some((f) => f.some((x) => x.startsWith('<')))) continue; // (the step this runs in is not run inside itself)
     const within = allowed(record, name), most = Math.max(60000, within * 3);
-    const fine = (x, y) => x <= within || (y > within && x <= y * NEAR);
     const time = (dir) => { let max = 0; for (const f of mine) { const left = until - clock(), ms = left > 0 ? run(dir, f, Math.min(most, left)) : null; if (ms === null) return null; max = Math.max(max, ms); } return max; };
+    // (both runs here come first: a suite that shed its cases is held to its new, shorter time, and its old whole run on the base, which may take all the time these runs share, says nothing of it: report 23a91ead)
+    const first = time(here); let a = first; if (a !== null && a > within) { const again = time(here); a = again === null ? null : Math.min(a, again); }
+    if (a === null) { tell(`${name}: did not finish green when run again here, or not in the time these runs have, so judged by its kept time`); continue; }
+    if (a <= within) { out.push(name); tell(`${name}: over its kept time, and when run again within it (${s(a)})${isNew?.(name) ? '' : ': not this change\'s doing'}`); continue; }
     // (a step the base's own check does not list has no time there: its shorter run here alone is held to its record)
-    if (isNew?.(name)) {
-      let a = time(here); if (a !== null && a > within) { const again = time(here); a = again === null ? null : Math.min(a, again); }
-      if (a !== null && a <= within) out.push(name);
-      tell(a === null ? `${name}: new here, and did not finish green when run again, or not in the time these runs have, so judged by its kept time` : `${name}: new here, over its kept time, and when run again ${a <= within ? 'within it' : 'over it still'} (${s(a)})`);
-      continue;
-    }
-    let a = time(here);
-    // (within its time here it is let go whatever the base takes: a suite that shed its cases is held to its new, shorter time, and its old whole run past the base's `most` said nothing of it: report 23a91ead)
-    if (a !== null && a <= within) { out.push(name); tell(`${name}: over its kept time, and when run again within it (${s(a)}): not this change's doing`); continue; }
-    let b = a === null ? null : time(there);
-    if (a !== null && b !== null && !fine(a, b)) { const b2 = time(there), a2 = time(here); if (a2 === null || b2 === null) a = null; else { a = Math.min(a, a2); b = Math.min(b, b2); } }
-    if (a === null || b === null) { tell(`${name}: did not finish green when run again on both trees, or not in the time these runs have, so judged by its kept time`); continue; }
-    if (!fine(a, b)) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
+    if (isNew?.(name)) { tell(`${name}: new here, over its kept time, and when run again over it still (${s(a)})`); continue; }
+    let b = time(there); const near = () => b > within && a <= b * NEAR;
+    if (b !== null && near()) { const again = time(there); if (again !== null) b = Math.min(b, again); else if (first > b * NEAR) b = null; }
+    if (b === null) { tell(`${name}: over its time when run again here (${s(a)}), and did not finish green before this change, or not in the time these runs have, so judged by its kept time`); continue; }
+    if (!near()) { tell(`${name}: run again on both trees: ${s(a)} here, ${s(b)} before this change`); continue; }
     out.push(name);
-    tell(`${name}: over its kept time, and when run again within it, or over it before this change too (${s(a)} here, ${s(b)} there): not this change's doing${b > within ? `. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow` : ''}`);
+    tell(`${name}: over its time when run again, and before this change too (${s(a)} here, ${s(b)} there): not this change's doing. Slow on both, against ${s(known)} recorded: bin/report open --where "bin/check ${name.split(' ')[0]}" --impact slow`);
   }
   return out;
 }

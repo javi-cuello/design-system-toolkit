@@ -45,8 +45,8 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
     const let_go = notSlower(names, { here: 'h', there: 'b', list, record, clock, isNew, tell: (l) => { said += `${l}\n`; }, run: (dir, fields) => { ran.push(dir + ':' + fields.join(' ')); return left[dir].shift(); } });
     return { let_go: let_go.join(), said, ran: ran.join() }; };
   const slowed = again({ h: [500, 480], b: [100, 110] });
-  ok('one slowed here is run on each side twice, in turn, and stays bad', slowed.let_go === '' && slowed.ran === 'h:s_a,b:s_a,b:s_a,h:s_a' && /0\.5 s here, 0\.1 s before/.test(slowed.said), JSON.stringify(slowed));
-  const both = again({ h: [500], b: [450] });
+  ok('one slowed here is run twice here and once before the change, and stays bad', slowed.let_go === '' && slowed.ran === 'h:s_a,h:s_a,b:s_a' && /0\.5 s here, 0\.1 s before/.test(slowed.said), JSON.stringify(slowed));
+  const both = again({ h: [500, 500], b: [450, 450] });
   ok('one slow on both is let go, and the report to file is said', both.let_go === 's_a' && /Slow on both.*bin\/report open/.test(both.said), JSON.stringify(both));
   const mended = again({ h: [90], b: [95] });
   ok('one within its time on both is let go with nothing to file', mended.let_go === 's_a' && !/bin\/report/.test(mended.said), JSON.stringify(mended));
@@ -54,10 +54,16 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
   ok('one slow on both, and slower still here, stays bad', again({ h: [390, 390], b: [210, 210] }).let_go === '');
   ok('one slow turn of the machine is not this change', again({ h: [500, 100], b: [100, 100] }).let_go === 's_a');
   const isNew = (name) => name === 's_a', fresh = again({ h: [500, 100], b: [] }, { isNew }), slow = again({ h: [500, 400], b: [] }, { isNew });
-  ok('one this change adds is run again here alone, twice at most, and let go within its record (report a538cde1)', fresh.let_go === 's_a' && fresh.ran === 'h:s_a,h:s_a', JSON.stringify(fresh));
+  ok('one this change adds is run again here alone, twice at most, and let go within its record (report a538cde1)', fresh.let_go === 's_a' && fresh.ran === 'h:s_a,h:s_a' && !/this change/.test(fresh.said), JSON.stringify(fresh));
   ok('…and stays bad where it is over it both times, or does not finish', slow.let_go === '' && again({ h: [null], b: [] }, { isNew }).let_go === '', JSON.stringify(slow));
-  ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [201], b: [null] }).let_go === '');
+  ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [201, 201], b: [null] }).let_go === '');
+  { const once = again({ h: [201, 150], b: [null] }), twice = again({ h: [201, 201], b: [null] }); ok('…and where the base gives no answer, one slow run here is run once more, let go within its time and bad over it', once.let_go === 's_a' && once.ran === 'h:s_a,h:s_a' && twice.let_go === '' && /over its time when run again here \(0\.2 s\), and did not finish green before/.test(twice.said), JSON.stringify([once, twice])); }
+  { const r = again({ h: [390, 390], b: [350, null] }); const far = again({ h: [500, 390], b: [350, null] }); ok('…and where the second there has no answer, its first is held to the first here', r.let_go === 's_a' && far.let_go === '', JSON.stringify([r, far])); }
+  { const r = again({ h: [390, 390], b: [350, 100] }); ok('…and one slow run on the base lets nothing go: its shorter of two is read', r.let_go === '' && r.ran === 'h:s_a,h:s_a,b:s_a,b:s_a', JSON.stringify(r)); }
   { const r = again({ h: [100], b: [null] }); ok('a suite within its new, shorter time here is let go, though its old whole run does not finish on the base (report 23a91ead)', r.let_go === 's_a' && r.ran === 'h:s_a', JSON.stringify(r)); }
+  { const had = [process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS]; process.env.TOOLKIT_STEP_STARTED = String(Date.now() / 1000 - 1000); process.env.TOOLKIT_CHECK_STEP_CEILING_MS = '900000';
+    const r = again({ h: [500], b: [450] }); ['TOOLKIT_STEP_STARTED', 'TOOLKIT_CHECK_STEP_CEILING_MS'].forEach((k, i) => { if (had[i] === undefined) delete process.env[k]; else process.env[k] = had[i]; });
+    ok('…and never past what the step it runs in has left', r.let_go === '' && r.ran === '', JSON.stringify(r)); }
   ok('the runs share one time: past it none is started, and each stays as it was judged', ((r) => r.let_go === '' && r.ran === 'h:s_a')(again({ h: [500], b: [450] }, { clock: ((t) => () => (t += 350000))(0) })));
   { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rerun-')), had = {}, names = ['TOOLKIT_REPORTS_FILE', 'TOOLKIT_PLANS_DIR'];
     fs.mkdirSync(path.join(dir, 'bin')); fs.writeFileSync(path.join(dir, 'bin/check'), 'env > "$(dirname "$0")/env"\n');

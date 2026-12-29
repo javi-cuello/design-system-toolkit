@@ -85,6 +85,13 @@ const { aliasOf, maskHeld } = (await import('node:module')).createRequire(import
   const n = notReadIn(`a: not read — Error: ${CHROME_FAULTS.gone}: the browser closed the DevTools connection mid-run\nb: not read — it threw`);
   ok('notReadIn: a component whose browser went away is lost by the machine, one that threw broke by itself', Object.keys(n.lost).join() === 'a' && n.broke.join() === 'b', JSON.stringify(n));
 }
+{ // the outside libraries' reading paused (the person, 2026-12-29)
+  const { judgeOutside, warmOutside, OUTSIDE_PAUSED } = await import('./reading-gate.mjs');
+  const told = await judgeOutside({ base: 'none', work: '/nowhere', paused: '2026-12-29' }), owed = await judgeOutside({ base: 'none', work: '/nowhere', paused: '2026-12-29', older: 'x' });
+  ok('outside paused: nothing is read, failed or skipped, no library has a word, and it is said', !told.failed && !told.skipped && !told.judged && !told.words.length && told.lines.length === 1 && /not read since 2026-12-29: paused/.test(told.lines[0]), told);
+  ok('outside paused: a pass from an older base says it no second time', owed.lines.length === 0, owed);
+  if (OUTSIDE_PAUSED) { const t = Date.now(), w = await warmOutside(); ok('outside paused: --warm reads nothing', w.lines.length === 1 && /paused/.test(w.lines[0]) && Date.now() - t < 5000, w); }
+}
 { // an outside library's reading kept by every input (report 48ec009a)
   const was = process.env.TOOLKIT_READING_GATE_CACHE;
   process.env.TOOLKIT_READING_GATE_CACHE = path.join(R, 'outside-cache');
@@ -308,6 +315,13 @@ export const counts = () => ({});
 {
   const repo = path.join(R, 'tk');
   for (const d of ['tools', 'standards']) fs.cpSync(path.join(HERE, '..', '..', d), path.join(repo, d), { recursive: true, filter: notBuilt });
+  // (the copy reads its public libraries, paused or not in this tree: the pause has its own case below)
+  const gateCopy = path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), pausedAs = (to) => {
+    const was = fs.readFileSync(gateCopy, 'utf8'), LINE = /^export const OUTSIDE_PAUSED = .*$/m;
+    if (!LINE.test(was)) throw new Error('reading-gate.mjs has no OUTSIDE_PAUSED line to set');
+    fs.writeFileSync(gateCopy, was.replace(LINE, `export const OUTSIDE_PAUSED = ${to};`));
+  };
+  pausedAs('null');
   // (the plugin's code.js, which eval.mjs reads by path: in the gate's code (GATE), so the outside readings are kept by it)
   fs.mkdirSync(path.join(repo, 'plugins', 'design-system-snapshot'), { recursive: true }); fs.copyFileSync(path.join(HERE, '..', '..', 'plugins', 'design-system-snapshot', 'code.js'), path.join(repo, 'plugins', 'design-system-snapshot', 'code.js'));
   // (a component page of the knowledge base, which the accessibility leg reads by path)
@@ -474,7 +488,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const unrelated = gate();
   ok('an unrelated land: the self legs\' code is its base\'s, so nothing is read and it passes', unrelated.status === 0 && /the self legs' code is its base's/.test(unrelated.stdout) && !fs.existsSync(cache), said(unrelated));
   { // (report 851858ef: a reading stopped under load refused a land after 29 min, no code at fault)
-    const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), startsNoRoom = path.join(R, 'starts-no-room'), keptStarts = path.join(R, 'starts-kept'), sidesRead = (f = startsAt) => fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => path.basename(l)).join(' ');
+    const at = git('rev-parse', 'HEAD').stdout.trim(), startsAt = path.join(R, 'starts-again'), startsNoRoom = path.join(R, 'starts-no-room'), startsOver = path.join(R, 'starts-over'), keptStarts = path.join(R, 'starts-kept'), sidesRead = (f = startsAt) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '').trim().split('\n').map((l) => path.basename(l)).join(' ');
     fs.appendFileSync(evalFile, '\n// read again\n'); git('commit', '-qam', 'the reader touched');
     const quickly = (name, more) => ({ TOOLKIT_READING_GATE_CACHE: path.join(R, `cache-${name}`), TOOLKIT_READING_GATE_GRACE_MS: '300', ...more }), quick = (name, more) => later(quickly(name, more)), alone = (name, more) => gate(quickly(name, more));
     const runs = {
@@ -491,7 +505,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const { shot, refused, refusedOnce, refusedBoth, gone, goneOnce, goneBoth, late, kept, keptBoth } = await allOf(runs);
     const again = alone('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12' }), hung = alone('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
     const reads = alone('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' }), own = alone('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
-    const noRoom = alone('no-room', { STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '40', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '12000' }); // (room for one reading to start, and none for a second)
+    const noRoom = alone('no-room', { STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room'), TOOLKIT_READING_GATE_TIMEOUT_S: '40', TOOLKIT_STEP_STARTED: String(Date.now() / 1000), TOOLKIT_CHECK_STEP_CEILING_MS: '20000' }); // (room for one reading to start, and none for a second)
+    const over = alone('step-over', { STARTS: startsOver, TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 27.1 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: String(27.1 * 60 * 1000), ...wordsTo('step-over') });
     const spent = alone('step-spent', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '40', TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 26 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: String(27.1 * 60 * 1000), ...wordsTo('step-spent') });
     ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
     ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
@@ -510,6 +525,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     ok('a side never read on the first try, its base refused, has its own second try before it is judged', late.status === 1 && (late.stdout.match(/: read again, once, /g) || []).length === 2 && /lost in both this change's readings and not in the base's, so this change's: second box, self box/.test(late.stdout), said(late));
     ok('…and judged where the second reading keeps its browser', goneOnce.status === 0 && !/^skip: /m.test(goneOnce.stdout), said(goneOnce));
     ok('a first reading keeps to what its step has left, stopped there as a skip and owed, never the step killed', spent.status === 77 && /^skip: .*took over (?:\d|1[0-2]) s and was stopped.*; not read again: none of the step.s time is left$/m.test(spent.stdout) && owedIn('step-spent') === 'true', said(spent));
+    ok('a project whose turn comes with none of the step left is not copied or read, a skip and owed', over.status === 77 && /^skip: .*: not read: none of the step.s time is left$/m.test(over.stdout) && !fs.existsSync(startsOver) && owedIn('step-over') === 'true', said(over));
     ok('a reading stopped with none of its step left is not started again, said', noRoom.status === 77 && /^skip: .*was stopped; not read again: none of the step.s time is left$/m.test(noRoom.stdout) && sidesRead(startsNoRoom) === 'base', `${sidesRead(startsNoRoom)}\n${said(noRoom)}`);
     git('reset', '-q', '--hard', at);
   }
@@ -669,6 +685,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('only the private roots\' projects are judged: a public root\'s library is not read', /for 1 of 1 project\(s\)/.test(same.stdout) && !same.stdout.includes(aliasOf('q')) && !/^q:/m.test(same.stdout), said(same));
   ok('…nor an archived project\'s, said by its alias', new RegExp(`^archived: ${aliasOf('w')}: its accepted readings are not judged$`, 'm').test(same.stdout) && !/^w:/m.test(same.stdout), said(same));
   ok('an outside library is held to its ledger\'s self line on the base, read on a copy, its live ledger untouched; a line no base commit wrote is not its base', /^outside: the self leg alone \(second leg not read at land\), every library at once$/m.test(same.stdout) && /^outside: q: panel: 2 the same, as at the ledger's last self line on the base/m.test(same.stdout) && fs.readFileSync(path.join(pub, 'q', 'figma-design-system', 'round-trip', 'rounds.jsonl'), 'utf8').trim().split('\n').length === 2, said(same));
+  { // (paused: the project is judged, the library neither read nor its debt from an older base touched)
+    const owed = path.join(repo, '.git', 'land-queue', '.owed.json'), debt = JSON.stringify([{ check: 'the reading gate', library: 'q', base: git('rev-parse', 'main~1').stdout.trim(), lands: 1 }]);
+    fs.mkdirSync(path.dirname(owed), { recursive: true }); fs.writeFileSync(owed, debt); pausedAs("'2026-12-29'");
+    const p = og(); pausedAs('null');
+    ok('outside paused: a land judges its projects, reads no public library, says it once and leaves what is owed', p.status === 0 && /for 1 of 1 project/.test(p.stdout) && (p.stdout.match(/^outside: /gm) || []).length === 1 && !/\bq: /.test(p.stdout) && fs.readFileSync(owed, 'utf8') === debt, said(p));
+    fs.rmSync(owed);
+  }
   const startsFile = path.join(R, 'outside-starts'), greenStarts = path.join(R, 'outside-starts-green');
   const { outFall, outLost, outBoth, outOther, outDied, notShared, greenRun } = await allOf({
     outFall: ogLater({ OUTSIDE_FALL: 'rule' }), outLost: ogLater({ OUTSIDE_LOST: 'box' }), outBoth: ogLater({ OUTSIDE_LOST: 'box', BOTH: '1', ...wordsTo('out-both') }),

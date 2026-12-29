@@ -518,7 +518,7 @@ test('stage size: a stage past its Size in days takes no new full-size piece unt
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
   const TABLE = '| Stage | Goal | Measure | Exit | Needs | Unblocks | Impact | Size |\n|---|---|---|---|---|---|---|---|\n| S0 base | a | m | `true` | – | – | aim | 1 |\n';
   const REV = (d) => `Revalidated (${d}): aim: serves success; needs: none; exit: \`true\` ran, before: 1; size: 1 → 3; moved: nothing; adjusted: Size 3\n`;
-  const PLAN = (lines = '') => PLAN_TEXT.replace('# Plan', '# Size plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n${TABLE}## Current stage: S0\n${lines}`;
+  const PLAN = (lines = '') => PLAN_TEXT.replace('# Plan', '# Size plan').replace('## Aim\nwhat the person asked', '## Aim\nwhat the person asked\nsuccess: eval shows 9 of 9 the same, `node eval.mjs`').replace('## Goal\nx', '## Goal\nx\nStage: S0') + `## Stages\n${TABLE}## Current stage: S0\nReports of S0 (closed ${day(0)}): none\n${lines}`; // (its list, owed by a stage begun since 2026-12-25)
   const rec = { stage: 'S0', since: day(-5), first: true };
   assert.deepEqual(sizeGaps(PLAN(), { ...rec, since: day(-1) }), [], 'within its Size: nothing owed');
   assert.match(sizeGaps(PLAN(), rec)[0], /S0 is past its Size of 1 day/, 'past its Size: a replan owed');
