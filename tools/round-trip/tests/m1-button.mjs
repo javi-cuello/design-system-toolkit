@@ -262,7 +262,9 @@ async function main() {
   const held = legs.filter((l) => l.holds).length;
   console.log(`m1 button: ${held} of ${legs.length} legs hold`);
   for (const l of legs) { console.log(`  ${l.line}`); for (const d of l.detail.slice(0, 20)) console.log(`    ${d}`); }
-  process.exitCode = held === legs.length && legs.length === 3 ? 0 : 1;
+  /* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
+  console.log('  pictures: not checked: milestone 3\'s comparer does not exist yet');
+  process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

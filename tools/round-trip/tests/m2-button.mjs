@@ -259,6 +259,30 @@ function mark2f(c, out, took, table, hide) {
       else if (!names(r.out, fact.file, fact.pointer)) why.push(`${verb[0]} refused without naming ${fact.file}: ${fact.pointer}`);
     }
   }
+  /* Two plants in a hand-written start (rules 2 and 9). An unknown word is refused by its place and named, its words
+     kept in the contract, and the rest goes round. A fact with no source stops the whole start: no contract. */
+  const handFact = aSourcedFact(c.start);
+  if (!handFact) why.push('the start holds no fact with a value and a source to plant in');
+  else {
+    const odd = path.join(scratch('unknown-word'), 'hand'), oddOut = path.join(scratch('unknown-word-out'), 'contract');
+    copyDir(c.start, odd);
+    const doc = readJson(path.join(odd, handFact.file));
+    handFact.at.reduce((o, k) => o[k], doc).glimmerless = 'plantedword';
+    writeJson(path.join(odd, handFact.file), doc);
+    const r = tool(['take', odd, '--out', oddOut]);
+    const pointer = `${handFact.pointer}/glimmerless`;
+    if (r.code !== 0 && r.code !== 1) why.push(`an unknown word: take exited ${r.code}: ${firstLine(r.out)}`);
+    else if (!names(r.out, handFact.file, pointer)) why.push(`an unknown word: not named as ${handFact.file}: ${pointer}`);
+    else if (!fs.existsSync(oddOut) || !files(oddOut).some((f) => fs.readFileSync(path.join(oddOut, f), 'utf8').includes('plantedword'))) why.push('an unknown word: its words are not kept in the contract');
+    else { const m = tool(['make', oddOut, '--out', scratch('unknown-word-make')]); if (m.code !== 0) why.push(`an unknown word: the rest does not go round, make exited ${m.code}: ${firstLine(m.out)}`); }
+    const none = path.join(scratch('no-source'), 'hand'), noneOut = path.join(scratch('no-source-out'), 'contract');
+    copyDir(c.start, none);
+    editFile(path.join(none, handFact.file), { op: 'remove', path: [...handFact.at, 'source'] });
+    const s = tool(['take', none, '--out', noneOut]);
+    if (s.code !== 1) why.push(`a fact with no source in the start: take exited ${s.code}, not a stop`);
+    else if (!names(s.out, handFact.file, handFact.pointer)) why.push(`a fact with no source in the start: stopped without naming ${handFact.file}: ${handFact.pointer}`);
+    else if (fs.existsSync(noneOut) && files(noneOut).some((f) => f.endsWith('.json'))) why.push('a fact with no source in the start: a contract was written all the same');
+  }
   /* Each guess is refused or asked, naming its place, and its facts hold nothing the guess would have filled. */
   const guesses = [...c.plants.guesses, ...(hide ? hide.guesses : [])];
   for (const g of guesses) {
@@ -288,4 +312,6 @@ try { results = await main(); } catch (e) {
 const held = results.filter((r) => r.say === 'holds').length;
 console.log(`m2 button: ${held} of ${MARKS.length} marks hold`);
 MARKS.forEach(([id, words], i) => console.log(`${id} ${words}: ${results[i].say}`));
-process.exit(held === MARKS.length ? 0 : 1);
+/* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
+console.log('pictures: not checked: milestone 3\'s comparer does not exist yet');
+process.exit(1);

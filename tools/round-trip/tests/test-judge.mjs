@@ -3,7 +3,7 @@
    computed values pass in silence; a wrong value, a dropped tie, a stray tie and a missing fact are each named. Exit 0
    when every fake is judged as it should be. Written by the test's hand. */
 import { loadCase } from './case.mjs';
-import { judge, tokenOf, ALIGN, cssAlign } from './judge.mjs';
+import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
 const { expected } = loadCase();
 const ties = {};
@@ -35,6 +35,7 @@ for (const p of plants) {
 /* The parts' alignment (translate-not-measure.md §3), each on a hand-made row of two parts read by the test's own map. */
 const rows = [
   { name: 'margin: auto between two parts', row: { flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', parts: [{ marginStart: '0px', marginEnd: '0px', grow: '0' }, { marginStart: 'auto', marginEnd: '0px', grow: '0' }] }, is: 'space-between, center' },
+  { name: 'margin: auto among three parts', row: { flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'center', parts: [{ marginStart: '0px', marginEnd: '0px', grow: '0' }, { marginStart: 'auto', marginEnd: '0px', grow: '0' }, { marginStart: '0px', marginEnd: '0px', grow: '0' }] }, is: 'unmapped margin: auto among 3 parts, center' },
   { name: 'space-between with a growing part', row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', parts: [{ marginStart: '0px', marginEnd: '0px', grow: '1' }, { marginStart: '0px', marginEnd: '0px', grow: '0' }] }, is: 'start, center' },
 ];
 for (const r of rows) {
@@ -42,5 +43,25 @@ for (const r of rows) {
   if (got === r.is) console.log(`${r.name}: read as ${got}`);
   else { bad++; console.log(`${r.name}: read as ${got}, not ${r.is}`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read`);
+/* Figma's mode, on hand-made layers: set, not set (judged as what Figma resolves to), and not read. A dark run that
+   forgot to set dark is read as light, and a dark answer judged on it is wrong. */
+const names = { 'm:1': 'light', 'm:2': 'dark' };
+const layers = [
+  { name: 'dark set on the layer', layer: { resolvedVariableModes: { c: 'm:2' }, explicitVariableModes: { c: 'm:2' } }, is: { mode: 'dark', said: 'set to dark' } },
+  { name: 'dark forgotten', layer: { resolvedVariableModes: { c: 'm:1' }, explicitVariableModes: {} }, is: { mode: 'light', said: 'not set, Figma resolves to light' } },
+  { name: 'mode not read', layer: { explicitVariableModes: {} }, is: { unread: 'not read: resolvedVariableModes holds no mode for c' } },
+];
+for (const l of layers) {
+  const got = figmaMode(l.layer, 'c', names);
+  if (JSON.stringify(got) === JSON.stringify(l.is)) console.log(`${l.name}: ${got.said || got.unread}`);
+  else { bad++; console.log(`${l.name}: read as ${JSON.stringify(got)}, not ${JSON.stringify(l.is)}`); }
+}
+{ /* the forgotten dark run's reading lands under light, so the dark answer finds no reading and the light one a wrong value */
+  const r = sound(), dark = figmaMode(layers[1].layer, 'c', names).mode;
+  const asRead = { ...r, [first.name]: { [dark]: r[first.name].dark } };
+  const { faults } = judge(expected, asRead, ties, { leg: 'figma' });
+  if (faults.some((f) => f.includes(' · dark · ') && /missing/.test(f))) console.log(`dark forgotten: red, ${faults.length} fault(s)`);
+  else { bad++; console.log('dark forgotten: NOT red'); }
+}
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read`);
 process.exitCode = bad ? 1 : 0;

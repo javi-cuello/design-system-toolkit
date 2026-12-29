@@ -13,71 +13,65 @@ const ROOT = path.resolve(HERE, '..', '..');
 const KINDS = ['button', 'alert'];
 const MILESTONES = [1, 2, 3, 4, 5, 6, 7, 8];
 
-/* What a milestone's test rests on was looked at first (the round trip's plan, rule 12): tests/looked/m<n>-<kind>.md holds
-   the three lists, each with at least one entry. Every place a line names must stand: a path in backticks starting with
-   `/`, `~/`, `tools/`, `standards/`, `knowledge/` or a short name the file's opening defines (`CC/` is `/…/`), with an
-   optional `:line`, `:a-b` or `:a,b`, each line within the file. A "nothing found" line names where it looked.
-   Returns what is missing, or null. */
-const LISTS = ['Old code', 'Trials', 'Drafts and outside'];
-const PLACE = /`((?:[A-Z]+\/|\/|~\/|tools\/|standards\/|knowledge\/)[^`\s]*?)(?::([\d,-]+))?`/g;
-function lookedFile(n, kind) { return path.join(HERE, 'tests', 'looked', `m${n}-${kind}.md`); }
-/* Each place a looked file names: { line, at, file, lines: [numbers] }, its short names resolved. */
+/* The plan's own check runs before each milestone's test (the round trip's plan, rule 12 and the rest it holds):
+   check-rules.py in the plan folder, ROUND_TRIP_PLAN or the default below. It is not in the toolkit, which is public,
+   because what it reads names the trials. */
+const PLAN = process.env.ROUND_TRIP_PLAN || '/Users/javier/Projects/toolkit-state/plans/round-trip-new';
+const RULES = path.join(PLAN, 'check-rules.py');
+function lookedFile(n, kind) { return path.join(PLAN, 'looked', `S0-M${n}-${kind}.md`); }
+
+/* What check-rules.py does not check, kept here: a looked line's `:line` lies within its file (check-rules reads only that
+   the file exists). Each source a line opens with: { line, file, lines }. */
 function places(text) {
-  const alias = {};
-  for (const m of text.matchAll(/`([A-Z]+\/)` (?:is |the [^`]*?)`((?:\/|~\/)[^`]+)`/g)) alias[m[1]] = m[2].endsWith('/') ? m[2] : `${m[2]}/`;
   const out = [];
-  for (const line of text.split('\n').filter((l) => /^\s*[-*] \S/.test(l))) {
-    for (const m of line.matchAll(PLACE)) {
-      let p = m[1];
-      const short = /^[A-Z]+\//.exec(p);
-      if (short) { if (!alias[short[0]]) continue; p = alias[short[0]] + p.slice(short[0].length); }
-      if (p.startsWith('~/')) p = path.join(process.env.HOME || '', p.slice(2));
-      else if (!p.startsWith('/')) p = path.join(ROOT, p);
-      const lines = (m[2] || '').split(/[,-]/).filter(Boolean).map(Number);
-      out.push({ line: line.trim(), at: m[0].slice(1, -1), file: p, lines });
-    }
+  for (const line of text.split('\n')) {
+    const m = /^- (?:old code|trials|outside|read by lot): (\/\S+?)(?::([\d,-]+))?(?: — |$)/.exec(line);
+    if (m) out.push({ line: line.trim(), file: m[1], lines: (m[2] || '').split(/[,-]/).filter(Boolean).map(Number) });
   }
   return out;
 }
-function notLooked(n, kind) {
+function pastEnd(n, kind) {
   const f = lookedFile(n, kind);
-  if (!fs.existsSync(f)) return `no ${path.relative(ROOT, f)}`;
-  const text = fs.readFileSync(f, 'utf8');
-  const sections = new Map(text.split(/^## /m).slice(1).map((s) => { const [head, ...body] = s.split('\n'); return [head.trim(), body.join('\n')]; }));
-  const missing = LISTS.filter((h) => !sections.has(h)).map((h) => `no list "${h}"`);
-  const empty = LISTS.filter((h) => sections.has(h) && !/^\s*[-*] \S/m.test(sections.get(h))).map((h) => `list "${h}" is empty`);
+  if (!fs.existsSync(f)) return [];
   const gone = [];
-  for (const p of places(text)) {
-    if (!fs.existsSync(p.file)) { gone.push(`${p.at} does not exist`); continue; }
-    if (!p.lines.length) continue;
-    if (fs.statSync(p.file).isDirectory()) { gone.push(`${p.at} names lines of a folder`); continue; }
+  for (const p of places(fs.readFileSync(f, 'utf8'))) {
+    if (!p.lines.length || !fs.existsSync(p.file) || fs.statSync(p.file).isDirectory()) continue;
     const count = fs.readFileSync(p.file, 'utf8').split('\n').length;
     const past = p.lines.filter((l) => l < 1 || l > count);
-    if (past.length) gone.push(`${p.at}: line ${past[0]} is beyond its ${count} lines`);
+    if (past.length) gone.push(`${path.basename(f)}: ${p.file}: line ${past[0]} is beyond its ${count} lines`);
   }
-  const bare = text.split('\n').filter((l) => /^\s*[-*] \S/.test(l) && /nothing found/i.test(l) && ![...l.matchAll(PLACE)].length)
-    .map((l) => `"nothing found" names no place: ${l.trim().slice(0, 60)}`);
-  const why = [...missing, ...empty, ...gone, ...bare];
-  return why.length ? why.join('; ') : null;
+  return gone;
+}
+/* check-rules.py, then the lines it leaves unchecked: null when both hold, else { code, out }. */
+function rulesRed(n, kind) {
+  if (!fs.existsSync(RULES)) return { code: 2, out: `m${n} ${kind}: could not run: the plan is not on this machine (${RULES})` };
+  const r = spawnSync('python3', [RULES, '--tree', ROOT, String(n), kind], { encoding: 'utf8' });
+  const said = `${r.stdout || ''}${r.stderr || ''}`.trim();
+  if (r.error || r.status === 2) return { code: 2, out: `m${n} ${kind}: could not run check-rules.py: ${r.error ? r.error.message : said}` };
+  const gone = pastEnd(n, kind);
+  if (r.status === 0 && !gone.length) return null;
+  const lines = [r.status === 0 ? '' : said, ...gone.map((g) => `  ${g}`)].filter(Boolean).join('\n');
+  return { code: 1, out: `m${n} ${kind}: the plan's rules are not kept\n${lines}` };
 }
 
-/* One source by lot, for the test's hand to open and confirm (rule 12): seeded by today's date, the milestone and kind. */
+/* One source by lot, for the test's hand to open and confirm (rule 12; check-rules.py asks for the verdict line, not
+   which source): seeded by today's date, the milestone and kind. */
 function lot(n, kind) {
   const f = lookedFile(n, kind);
-  if (!fs.existsSync(f)) return { code: 1, out: `m${n} ${kind}: no ${path.relative(ROOT, f)}` };
-  const all = places(fs.readFileSync(f, 'utf8'));
-  if (!all.length) return { code: 1, out: `m${n} ${kind}: the looked file names no place` };
+  if (!fs.existsSync(f)) return { code: 1, out: `m${n} ${kind}: no ${f}` };
+  const all = places(fs.readFileSync(f, 'utf8')).filter((p) => !p.line.startsWith('- read by lot'));
+  if (!all.length) return { code: 1, out: `m${n} ${kind}: the looked file names no source` };
   const date = new Date().toISOString().slice(0, 10);
   let h = 2166136261;
   for (const ch of `${date} m${n} ${kind}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   const p = all[h % all.length];
-  return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.at}\n  file: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
+  return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
 }
 
-/* One milestone's test, run once: { code, out, first }. A missing test, or one whose sources were not looked at, does not hold (code 1). */
+/* One milestone's test, run once: { code, out, first }. A missing test, or one whose plan rules are red, does not hold (code 1). */
 function run(n, kind) {
-  const unlooked = notLooked(n, kind);
-  if (unlooked) { const first = `m${n} ${kind}: not looked: ${unlooked}`; return { code: 1, out: first, first }; }
+  const red = rulesRed(n, kind);
+  if (red) return { ...red, first: red.out.split('\n')[0] };
   const test = path.join(HERE, 'tests', `m${n}-${kind}.mjs`);
   if (!fs.existsSync(test)) {
     const first = `m${n} ${kind}: no test written yet`;

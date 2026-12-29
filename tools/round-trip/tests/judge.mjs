@@ -23,8 +23,9 @@ export const ALIGN = {
   css: { 'flex-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', end: 'end', 'space-between': 'space-between', baseline: 'baseline', stretch: 'stretch' },
   figma: { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' },
   column: { css: ['column', 'column-reverse'], figma: ['VERTICAL'] },
-  /* What the parts change on the main axis (translate-not-measure.md §3): `margin: auto` between two parts is space
-     between, the word remembered in the contract; space between with a growing part is start. */
+  /* What the parts change on the main axis (translate-not-measure.md §3): `margin: auto` between exactly two parts is
+     space between, the word remembered in the contract; among three or more it is named, not mapped; space between
+     with a growing part is start. */
   parts: { 'margin: auto between two parts': 'space-between', 'space-between with a growing part': 'start' },
 };
 /* A row or column's "<horizontal>, <vertical>" from its CSS by ALIGN alone, self-contained so a page can run it from its
@@ -35,9 +36,22 @@ export function cssAlign(ALIGN, s) {
   const parts = s.parts || [];
   let main = ALIGN.css[s.justifyContent] ?? `unmapped ${s.justifyContent}`;
   const cross = ALIGN.css[s.alignItems] ?? `unmapped ${s.alignItems}`;
-  if (parts.some((p, i) => (i > 0 && p.marginStart === 'auto') || (i < parts.length - 1 && p.marginEnd === 'auto'))) main = ALIGN.parts['margin: auto between two parts'];
+  if (parts.some((p, i) => (i > 0 && p.marginStart === 'auto') || (i < parts.length - 1 && p.marginEnd === 'auto'))) {
+    main = parts.length === 2 ? ALIGN.parts['margin: auto between two parts'] : `unmapped margin: auto among ${parts.length} parts`;
+  }
   else if (main === 'space-between' && parts.some((p) => Number(p.grow) > 0)) main = ALIGN.parts['space-between with a growing part'];
   return vertical ? `${cross}, ${main}` : `${main}, ${cross}`;
+}
+/* A Figma layer's mode for one collection (REFERENCE.md, Dark mode): read from the layer's own resolvedVariableModes,
+   never by climbing to the layers above by hand; its explicitVariableModes says whether the layer itself set it.
+   layer: { resolvedVariableModes, explicitVariableModes }; names: { <mode id>: <mode name> }.
+   → { mode, said } judged as `mode`, or { unread } when no mode could be read. A mode nobody set is judged as the
+   one Figma resolves to, so a dark run that forgot to set dark is read, and judged, as light. */
+export function figmaMode(layer, collection, names) {
+  const id = layer?.resolvedVariableModes?.[collection];
+  if (!id) return { unread: `not read: resolvedVariableModes holds no mode for ${collection}` };
+  const mode = names[id] ?? id;
+  return { mode, said: collection in (layer.explicitVariableModes || {}) ? `set to ${mode}` : `not set, Figma resolves to ${mode}` };
 }
 function alignOf(side, main, cross, vertical) {
   const m = ALIGN[side][main] ?? `unmapped ${main}`, c = ALIGN[side][cross] ?? `unmapped ${cross}`;
