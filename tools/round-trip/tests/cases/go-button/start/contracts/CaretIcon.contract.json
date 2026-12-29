@@ -1,0 +1,50 @@
+{
+ "form": 1,
+ "id": "c_caret_icon",
+ "name": "Caret icon",
+ "folder": "icons",
+ "modes": [
+  "theme"
+ ],
+ "kind": {
+  "is": "none",
+  "confirmed": "2026-12-29",
+  "parts": {}
+ },
+ "props": {},
+ "parts": [
+  {
+   "id": "root",
+   "element": "svg",
+   "attrs": {
+    "viewBox": "0 0 20 20",
+    "fill": "none",
+    "aria-hidden": "true"
+   }
+  },
+  {
+   "id": "line",
+   "parent": "root",
+   "order": 0,
+   "element": "path",
+   "attrs": {
+    "d": "M8 5l5 5-5 5",
+    "stroke": "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "part": "root",
+   "untokened": "the icon's own grid",
+   "set": {
+    "display": "block",
+    "inline-size": "20px",
+    "block-size": "20px"
+   }
+  }
+ ]
+}

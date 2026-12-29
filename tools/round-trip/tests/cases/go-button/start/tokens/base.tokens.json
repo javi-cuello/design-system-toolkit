@@ -1,0 +1,128 @@
+{
+  "step": {
+    "tiny": {
+      "$type": "dimension",
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "tb10bb79f"
+        }
+      }
+    },
+    "small": {
+      "$type": "dimension",
+      "$value": {
+        "value": 6,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t30366164"
+        }
+      }
+    },
+    "mid": {
+      "$type": "dimension",
+      "$value": {
+        "value": 10,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t0161b98a"
+        }
+      }
+    },
+    "wide": {
+      "$type": "dimension",
+      "$value": {
+        "value": 22,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t95c3ae19"
+        }
+      }
+    },
+    "wider": {
+      "$type": "dimension",
+      "$value": {
+        "value": 28,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t9ce690e4"
+        }
+      }
+    }
+  },
+  "arc": {
+    "full": {
+      "$type": "dimension",
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t7524de66"
+        }
+      }
+    },
+    "some": {
+      "$type": "dimension",
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t934dc2fe"
+        }
+      }
+    }
+  },
+  "text": {
+    "small": {
+      "$type": "dimension",
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "tf9f80d33"
+        }
+      }
+    },
+    "mid": {
+      "$type": "dimension",
+      "$value": {
+        "value": 15,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t3691a863"
+        }
+      }
+    },
+    "big": {
+      "$type": "dimension",
+      "$value": {
+        "value": 18,
+        "unit": "px"
+      },
+      "$extensions": {
+        "dev.roundtrip": {
+          "id": "t35118f47"
+        }
+      }
+    }
+  }
+}

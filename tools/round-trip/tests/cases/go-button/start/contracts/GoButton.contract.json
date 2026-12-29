@@ -1,0 +1,267 @@
+{
+ "form": 1,
+ "id": "c_go_button",
+ "name": "Go button",
+ "folder": "actions",
+ "description": "Sends the form and moves on to the step that comes after.",
+ "modes": [
+  "theme"
+ ],
+ "kind": {
+  "is": "button",
+  "confirmed": "2026-12-29",
+  "settings": {
+   "type": "submit"
+  },
+  "parts": {
+   "button": "root"
+  }
+ },
+ "props": {
+  "wording": {
+   "type": "string",
+   "required": true,
+   "sample": "Next step"
+  },
+  "weight": {
+   "type": "enum",
+   "values": [
+    "strong",
+    "calm"
+   ],
+   "default": "strong"
+  },
+  "scale": {
+   "type": "enum",
+   "values": [
+    "s",
+    "m",
+    "l"
+   ],
+   "default": "m"
+  },
+  "caret": {
+   "type": "boolean",
+   "default": true
+  },
+  "disabled": {
+   "type": "boolean",
+   "default": false
+  }
+ },
+ "parts": [
+  {
+   "id": "root"
+  },
+  {
+   "id": "label",
+   "parent": "root",
+   "order": 0,
+   "text": "wording",
+   "element": "span"
+  },
+  {
+   "id": "icon",
+   "parent": "root",
+   "order": 1,
+   "placed": {
+    "component": "c_caret_icon"
+   }
+  }
+ ],
+ "looks": [
+  {
+   "part": "root",
+   "untokened": "no token for it in this house",
+   "set": {
+    "display": "inline-flex",
+    "align-items": "center",
+    "justify-content": "center",
+    "gap": "{step.small}",
+    "padding-block": "{step.mid}",
+    "padding-inline-start": "{step.wide}",
+    "padding-inline-end": "16px",
+    "border": "0 solid transparent",
+    "border-radius": "{arc.full}",
+    "background-color": "{plate.dark}",
+    "box-shadow": "rgba(28, 25, 23, 0.2) 0px 2px 5px 0px",
+    "color": "{words.on-dark}",
+    "font-family": "Inter, sans-serif",
+    "font-size": "{text.mid}",
+    "font-weight": "500",
+    "line-height": "22px",
+    "letter-spacing": "-0.1px"
+   }
+  },
+  {
+   "part": "icon",
+   "set": {
+    "flex": "none"
+   }
+  },
+  {
+   "part": "icon",
+   "when": {
+    "prop": {
+     "caret": false
+    }
+   },
+   "set": {
+    "display": "none"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "prop": {
+     "scale": "s"
+    }
+   },
+   "untokened": "no token for it in this house",
+   "set": {
+    "gap": "{step.tiny}",
+    "padding-block": "4px",
+    "padding-inline-start": "14px",
+    "padding-inline-end": "9px",
+    "font-size": "{text.small}",
+    "line-height": "16px"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "prop": {
+     "scale": "l"
+    }
+   },
+   "untokened": "no token for it in this house",
+   "set": {
+    "gap": "{step.mid}",
+    "padding-block": "15px",
+    "padding-inline-start": "{step.wider}",
+    "padding-inline-end": "{step.wide}",
+    "border-radius": "{arc.some}",
+    "font-size": "{text.big}",
+    "line-height": "26px"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "prop": {
+     "weight": "calm"
+    }
+   },
+   "set": {
+    "background-color": "{plate.pale}",
+    "border-color": "transparent",
+    "color": "{words.on-pale}"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "hover"
+   },
+   "set": {
+    "background-color": "{plate.dark-over}"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "hover",
+    "prop": {
+     "weight": "calm"
+    }
+   },
+   "set": {
+    "background-color": "{plate.pale-over}"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "press"
+   },
+   "set": {
+    "background-color": "{plate.dark-down}",
+    "box-shadow": "none"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "press",
+    "prop": {
+     "weight": "calm"
+    }
+   },
+   "set": {
+    "background-color": "{plate.pale-down}",
+    "box-shadow": "none"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "focus"
+   },
+   "untokened": "no token for it in this house",
+   "set": {
+    "outline": "2px solid {ring.main}",
+    "outline-offset": "3px"
+   }
+  },
+  {
+   "part": "root",
+   "when": {
+    "state": "disabled"
+   },
+   "set": {
+    "background-color": "{plate.off}",
+    "color": "{words.off}",
+    "box-shadow": "none"
+   }
+  }
+ ],
+ "states": {
+  "rest": {
+   "figma": "State=Rest"
+  },
+  "hover": {
+   "is": ":hover",
+   "figma": "State=Hover",
+   "by": "person"
+  },
+  "press": {
+   "is": ":active",
+   "figma": "State=Pressed",
+   "by": "person"
+  },
+  "focus": {
+   "is": ":focus-visible",
+   "figma": "State=Focus",
+   "by": "person"
+  },
+  "disabled": {
+   "is": ":disabled",
+   "from": "disabled",
+   "figma": "State=Disabled",
+   "by": "caller"
+  }
+ },
+ "events": {
+  "advance": {
+   "from": "root.press"
+  }
+ },
+ "unstated": [
+  {
+   "at": "props.wording.default",
+   "kind": "default",
+   "why": "none recorded",
+   "settles": "a person"
+  }
+ ]
+}
