@@ -107,4 +107,13 @@ try {
   }
   ok(files.length > 100 && hits.length === 0, `no toolkit path pushes a wip branch or advises one: ${hits.join(', ')}`);
 }
+{
+  // the alias key made by two at once: the first is stopped between making its file and writing it, and the second asks then
+  const key = path.join(top, 'at-once', 'alias-key'), says = `console.log(require(${JSON.stringify(path.join(HERE, 'privacy.cjs'))}).aliasOf('p'))`, e = { ...process.env, TOOLKIT_ALIAS_KEY_FILE: key };
+  const first = spawnSync('node', ['-e', `const fs = require('fs'), write = fs.writeFileSync, { spawnSync } = require('child_process');
+    fs.writeFileSync = (f, text, o) => { fs.closeSync(fs.openSync(f, o.flag, o.mode)); const r = spawnSync('node', ['-e', ${JSON.stringify(says)}], { encoding: 'utf8' }); console.log((r.stdout || r.stderr).trim()); write(f, text); };
+    ${says}`], { encoding: 'utf8', env: e });
+  const said = first.stdout.trim().split('\n');
+  ok(first.status === 0 && said.length === 2 && /^p-[0-9a-f]{8}$/.test(said[0]) && said[0] === said[1] && fs.readdirSync(path.dirname(key)).length === 1, 'two that make the alias key at once use one key, and neither reads it half made', first);
+}
 console.log(`test-machines: ${n}/${n} passed`);

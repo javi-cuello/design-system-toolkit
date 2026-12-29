@@ -219,8 +219,8 @@ export async function newPage(cdp, { timeout = 90_000, alone = false } = {}) {
     ws.send(JSON.stringify({ id, method, params }));
     return orClosed(ws, reply, 'opened a window', timeout, end);
   };
-  const { browserContextId } = alone ? await asked(1, 'Target.createBrowserContext', {}) : {};
-  const { targetId } = await asked(2, 'Target.createTarget', { url: 'about:blank', newWindow: true, browserContextId });
+  const { browserContextId } = alone ? await asked(2, 'Target.createBrowserContext', {}) : {};
+  const { targetId } = await asked(1, 'Target.createTarget', { url: 'about:blank', newWindow: true, browserContextId });
   ws.close();
   for (let i = 0; i < 50 && Date.now() < end; i++) {
     const list = await ask(`${cdp}/json/list`, Math.max(1, end - Date.now())).then((r) => r.json()).catch(() => []);
