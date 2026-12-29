@@ -11,7 +11,7 @@
     }
   },
   "modifiers": {
-    "theme": {
+    "mode": {
       "contexts": {
         "light": [
           {
@@ -27,6 +27,7 @@
       "default": "light",
       "$extensions": {
         "dev.roundtrip": {
+          "attribute": "data-mode",
           "media": {
             "dark": "(prefers-color-scheme: dark)"
           },
@@ -42,7 +43,7 @@
       "$ref": "#/sets/base"
     },
     {
-      "$ref": "#/modifiers/theme"
+      "$ref": "#/modifiers/mode"
     }
   ]
 }

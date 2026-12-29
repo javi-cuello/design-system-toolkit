@@ -1,7 +1,7 @@
 {
  "about": "Every fact of the Go button and its placed Caret icon, as the test's hand lists them from the hand-written contracts and tokens (tests/README.md, The facts). A look is written in the author's own words, its shorthand included; the test splits it into longhands before it compares.",
  "facts": [
-  {"id":"F001","kind":"modes","value":{"name":"theme","modes":["light","dark"],"default":"light","dark":"(prefers-color-scheme: dark)"}},
+  {"id":"F001","kind":"modes","value":{"name":"mode","modes":["light","dark"],"default":"light","attribute":"data-mode","dark":"(prefers-color-scheme: dark)"}},
   {"id":"F002","kind":"token","token":"step.tiny","value":{"type":"dimension","any":"2px"}},
   {"id":"F003","kind":"token","token":"step.small","value":{"type":"dimension","any":"6px"}},
   {"id":"F004","kind":"token","token":"step.mid","value":{"type":"dimension","any":"10px"}},

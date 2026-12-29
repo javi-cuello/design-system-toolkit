@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { loadCase, tool, toolThere, scratch, firstLine, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
-import { judge, verdict } from './judge.mjs';
+import { judge, verdict, ALIGN } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
 
@@ -20,7 +20,7 @@ const unchecked = (name, why) => ({ name, unchecked: why });
 
 /* The web component's parts as a person finds them (REFERENCE.md, The parts in the browser), read into the answers' keys.
    A tie is seen by moving its custom property: the field that follows it moves too. Runs in the page. */
-function readParts(wording, keys, ties, icon) {
+function readParts(wording, keys, ties, icon, ALIGN, points) {
   const deep = (root, test) => { for (const el of root.querySelectorAll('*')) { if (test(el)) return el; if (el.shadowRoot) { const f = deep(el.shadowRoot, test); if (f) return f; } } return null; };
   const A = deep(document, (e) => e.localName === 'button');
   if (!A) return { unread: 'no button on the page' };
@@ -28,6 +28,21 @@ function readParts(wording, keys, ties, icon) {
   const C = deep(A, (e) => e.localName === 'svg') || (A.shadowRoot && deep(A.shadowRoot, (e) => e.localName === 'svg'));
   const hex = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return c; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); if (a === 0) return 'none'; return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}${a < 1 ? Math.round(a * 255).toString(16).padStart(2, '0') : ''}`; };
   const px = (s) => (s === 'normal' ? s : parseFloat(s));
+  /* A.align by the test's own mapping (judge.mjs ALIGN), "<horizontal>, <vertical>", a column's places swapped; the
+     parts' places are the second witness: the label's and caret's joint box sits where each word says, or it is named */
+  const alignOf = (a) => {
+    const vertical = ALIGN.column.css.includes(a.flexDirection);
+    const m = ALIGN.css[a.justifyContent] ?? `unmapped ${a.justifyContent}`, c = ALIGN.css[a.alignItems] ?? `unmapped ${a.alignItems}`;
+    const [h, v] = vertical ? [c, m] : [m, c];
+    const r = A.getBoundingClientRect(), n = (p) => parseFloat(a[p]) || 0;
+    const box = { left: r.left + n('borderLeftWidth') + n('paddingLeft'), right: r.right - n('borderRightWidth') - n('paddingRight'), top: r.top + n('borderTopWidth') + n('paddingTop'), bottom: r.bottom - n('borderBottomWidth') - n('paddingBottom') };
+    const kids = [B, C].filter((k) => k && k !== A && k.getBoundingClientRect().width > 0).map((k) => k.getBoundingClientRect());
+    if (!kids.length) return `${h}, ${v}`;
+    const u = { left: Math.min(...kids.map((k) => k.left)), right: Math.max(...kids.map((k) => k.right)), top: Math.min(...kids.map((k) => k.top)), bottom: Math.max(...kids.map((k) => k.bottom)) };
+    const at = (word, lo, hi, ulo, uhi, each) => word === 'start' ? Math.abs(ulo - lo) <= 0.5 : word === 'end' ? Math.abs(uhi - hi) <= 0.5 : word === 'center' ? Math.abs((ulo + uhi) / 2 - (lo + hi) / 2) <= 0.5 : word === 'stretch' ? each.every((k) => Math.abs(k - (hi - lo)) <= 0.5) : true;
+    const wrong = [!at(h, box.left, box.right, u.left, u.right, kids.map((k) => k.width)) && `not ${h} across`, !at(v, box.top, box.bottom, u.top, u.bottom, kids.map((k) => k.height)) && `not ${v} down`].filter(Boolean);
+    return wrong.length ? `${h}, ${v} (the parts' places say ${wrong.join(' and ')})` : `${h}, ${v}`;
+  };
   const read = () => {
     const a = A && getComputedStyle(A), b = B && getComputedStyle(B), c = C && getComputedStyle(C), p = C && C.querySelector('path');
     const v = {};
@@ -38,32 +53,75 @@ function readParts(wording, keys, ties, icon) {
     Object.assign(v, {
       'A.ground': hex(a.backgroundColor), 'A.corner.tl': px(a.borderTopLeftRadius), 'A.corner.tr': px(a.borderTopRightRadius), 'A.corner.br': px(a.borderBottomRightRadius), 'A.corner.bl': px(a.borderBottomLeftRadius),
       'A.pad.top': px(a.paddingTop), 'A.pad.bottom': px(a.paddingBottom), 'A.pad.left': px(a.paddingLeft), 'A.pad.right': px(a.paddingRight), 'A.gap': px(a.columnGap),
-      'A.height': A.getBoundingClientRect().height, 'A.align': `${a.justifyContent}, ${a.alignItems}`, 'A.opacity': +a.opacity, 'A.shadow': a.boxShadow,
+      'A.height': A.getBoundingClientRect().height, 'A.align': alignOf(a), 'A.opacity': +a.opacity, 'A.shadow': a.boxShadow,
       'A.ring.width': a.outlineStyle === 'none' ? 0 : px(a.outlineWidth), 'A.ring.offset': px(a.outlineOffset), 'A.ring.colour': hex(a.outlineColor),
     });
     if (b) Object.assign(v, { 'B.words': B.textContent.trim(), 'B.face': b.fontFamily.split(',')[0].replace(/["']/g, '').trim(), 'B.weight': +b.fontWeight, 'B.size': px(b.fontSize), 'B.lineHeight': px(b.lineHeight), 'B.letterSpacing': px(b.letterSpacing), 'B.colour': hex(b.color), 'B.case': b.textTransform, 'B.underline': b.textDecorationLine });
     v['C.placed'] = !!C; v['C.shown'] = !!C && c.display !== 'none' && c.visibility !== 'hidden';
-    /* the icon's component: the custom element the svg sits in, inside the root, by its tag; the React leg passes its import */
-    if (C) { let h = C; while (h && h !== A) { if (h.localName && h.localName.includes('-') && h !== C) break; h = h.parentNode || h.host; } if (h && h !== A) v['C.icon'] = h.localName.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(''); }
     if (C) Object.assign(v, { 'C.shape': p && p.getAttribute('d'), 'C.size': C.getBoundingClientRect().width, 'C.fill': hex(getComputedStyle(p || C).fill), 'C.stroke': hex(getComputedStyle(p || C).stroke), 'C.strokeWidth': px(getComputedStyle(p || C).strokeWidth), 'C.side': B && (B.compareDocumentPosition(C) & Node.DOCUMENT_POSITION_FOLLOWING || C.getBoundingClientRect().left >= B.getBoundingClientRect().right) ? 'after' : 'before' });
     return v;
   };
   const base = read(), res = {};
   if (icon && base['C.placed']) base['C.icon'] = icon;
-  for (const k of keys) res[k] = k in base ? { value: base[k] } : { unread: k === 'C.icon' ? 'no custom element holds the caret, and no import names it' : `no ${k[0] === 'B' ? 'label' : k[0] === 'C' ? 'caret' : 'root'} element to read` };
-  /* each made custom property moved on the document's root, one at a time: a field that moves follows it */
-  for (const prop of new Set(Object.values(ties))) {
-    const was = document.documentElement.style.getPropertyValue(prop);
-    document.documentElement.style.setProperty(prop, prop.includes('colour') || prop.includes('color') || prop.includes('plate') || prop.includes('words') ? '#123456' : '7.5px');
+  for (const k of keys) res[k] = k in base ? { value: base[k] } : { unread: k === 'C.icon' ? 'the made code imports no one module for the caret, so no resolved import links it' : `no ${k[0] === 'B' ? 'label' : k[0] === 'C' ? 'caret' : 'root'} element to read` };
+  /* Each made custom property moved alone to a value no token has, where it is declared for each part (the nearest
+     scope: the part or its nearest ancestor, across shadow roots, whose inline style or a rule matching it declares it;
+     else the document's root). A field follows it only when it becomes exactly that value; a token that points at
+     another has both moved, one after the other (points). The declarations are read only to say why a red is red. */
+  const rules = [];
+  const sheetsOf = (root) => [...(root.styleSheets || []), ...(root.adoptedStyleSheets || [])];
+  const walk = (list, root) => { for (const r of list) { if (r.selectorText !== undefined) rules.push({ r, root }); if (r.cssRules) walk(r.cssRules, root); } };
+  const roots = new Set([document]);
+  for (const p of [A, B, C]) for (let n = p; n; n = n.parentNode || n.host) if (n.nodeType === 11) roots.add(n);
+  for (const root of roots) for (const sh of sheetsOf(root)) { try { walk(sh.cssRules, root); } catch { /* a sheet from another origin cannot be read */ } }
+  const declares = (n, prop) => (n.style && n.style.getPropertyValue(prop)) || rules.some(({ r, root }) => r.style.getPropertyValue(prop) && ((root === n.getRootNode() && (() => { try { return n.matches(r.selectorText); } catch { return false; } })()) || (root === n.shadowRoot && r.selectorText.includes(':host'))));
+  const scope = (part, prop) => { for (let n = part; n; n = n.parentNode || n.host) if (n.nodeType === 1 && declares(n, prop)) return n; return document.documentElement; };
+  const declared = (part) => rules.filter(({ r, root }) => root === part.getRootNode() && (() => { try { return part.matches(r.selectorText); } catch { return false; } })()).map(({ r }) => r.cssText).join(' ').slice(0, 200);
+  const partOf = { A, B, C };
+  const props = [...new Set(Object.values(ties))];
+  const follows = {};
+  props.forEach((prop, i) => {
+    const colour = /^(#|rgb|hsl|oklch|lab|color\()/.test(getComputedStyle(A).getPropertyValue(prop).trim());
+    const unique = colour ? `#${(0x0a1b2c + i * 0x010203).toString(16).padStart(6, '0')}` : `${31.25 + i}px`;
+    const want = colour ? unique : 31.25 + i;
+    const at = new Set([A, B, C].filter(Boolean).map((p) => scope(p, prop)));
+    const was = [...at].map((n) => [n, n.style.getPropertyValue(prop)]);
+    for (const n of at) n.style.setProperty(prop, unique);
     const moved = read();
-    for (const k of keys) if (res[k] && 'value' in res[k] && JSON.stringify(moved[k]) !== JSON.stringify(base[k])) res[k].tie = prop;
-    document.documentElement.style.setProperty(prop, was);
+    for (const k of keys) if (res[k] && 'value' in res[k] && JSON.stringify(moved[k]) !== JSON.stringify(base[k])) {
+      if (moved[k] === want) (follows[k] ||= []).push(prop);
+      else res[k].declared = `moves with ${prop} but to ${JSON.stringify(moved[k])}, not ${unique}; ${declared(partOf[k[0]] || A)}`;
+    }
+    for (const [n, v] of was) if (v) n.style.setProperty(prop, v); else n.style.removeProperty(prop);
+  });
+  for (const [k, list] of Object.entries(follows)) {
+    const own = list.find((p) => !list.includes(points[p]) || points[p] === undefined) ?? list[0];
+    res[k].tie = own;
+    const also = list.filter((p) => p !== own && points[own] !== p && points[p] !== own);
+    if (also.length) res[k].also = also;
+    delete res[k].declared;
   }
+  for (const k of keys) if (res[k] && 'value' in res[k] && !res[k].tie && !res[k].declared && partOf[k[0]]) res[k].declared = declared(partOf[k[0]]) || 'no rule matches the part';
   return res;
 }
 
-/* Each case's page loaded and read in each mode: dark is `prefers-color-scheme: dark` emulated, light is `light`. `page(c)` gives { html, selector, after(tab) }; the states are forced on `selector`. */
+/* The token file switches dark (README.md, How a fact is read): `data-mode` on any element, the nearest counting, and
+   the system setting only when the page chose nothing. Each mode is read in more than one run, and every run must agree:
+   [system, data-mode on the form, data-mode on the document's root]. */
+const RUNS = {
+  light: [['light', null, null], ['dark', 'light', 'dark']],
+  dark: [['dark', null, null], ['light', 'dark', null]],
+};
+/* Token paths that point at another token, as custom properties: { prop: the pointed prop } (start/tokens). */
+function pointsOf(kase, ties) {
+  const points = {}, dir = path.join(kase.start, 'tokens');
+  const walk = (o, at) => { for (const [k, v] of Object.entries(o)) { if (k.startsWith('$')) continue; const p = at ? `${at}.${k}` : k; if (v && typeof v === 'object' && '$value' in v) { const m = /^\{(.+)\}$/.exec(String(v.$value)); if (m && ties[p] && ties[m[1]]) points[ties[p]] = ties[m[1]]; } else if (v && typeof v === 'object') walk(v, p); } };
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.tokens.json'))) walk(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), '');
+  return points;
+}
+/* Each case's page loaded and read in each mode, in each of that mode's runs. `page(c)` gives { html, selector, after(tab) }; the states are forced on `selector`. */
 async function readPages(kase, page, ties, icon) {
+  const points = pointsOf(kase, ties);
   const browser = await launch().catch((e) => e);
   if (browser instanceof Error) return { why: `the browser did not start: ${browser.message}`, unchecked: true };
   const reading = {};
@@ -76,10 +134,16 @@ async function readPages(kase, page, ties, icon) {
       await navigate(tab, 'http://round-trip.test/m1.html', { html: p.html });
       if (p.after) await p.after(tab);
       for (const mode of Object.keys(c.values)) {
-        await media(tab, { 'prefers-color-scheme': mode });
         const pseudo = { hover: 'hover', press: 'active', focus: 'focus-visible' }[c.state];
-        if (pseudo) await forceState(tab, [{ selector: p.selector, pseudo }]); else await releaseStates(tab);
-        reading[c.name][mode] = await call(tab, readParts, c.props.wording, keys, ties, icon);
+        for (const [system, near, far] of RUNS[mode]) {
+          await media(tab, { 'prefers-color-scheme': system });
+          await call(tab, (n, f) => { const form = document.querySelector('form') || document.body; for (const [el, v] of [[form, n], [document.documentElement, f]]) if (v) el.setAttribute('data-mode', v); else el.removeAttribute('data-mode'); }, near, far);
+          if (pseudo) await forceState(tab, [{ selector: p.selector, pseudo }]); else await releaseStates(tab);
+          const r = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points);
+          const run = `system ${system}${near ? `, data-mode="${near}" on the form` : ''}${far ? ` inside data-mode="${far}"` : ''}`;
+          if (!reading[c.name][mode]) { reading[c.name][mode] = r; continue; }
+          for (const [k, v] of Object.entries(r)) { const was = reading[c.name][mode][k]; if (was && 'value' in was && JSON.stringify(v.value) !== JSON.stringify(was.value)) was.value = `${JSON.stringify(was.value)}, but ${JSON.stringify(v.value)} under ${run}`; }
+        }
       }
     }
   } catch (e) { await browser.close(); return { why: `the browser run broke: ${e.message}` }; }
@@ -102,7 +166,7 @@ async function webComponentLeg(kase, made, dir) {
       after: async (tab) => { for (const [k, v] of Object.entries(c.props)) if (wc.props?.[k]?.property) await call(tab, (tag, p, val) => { document.querySelector(tag)[p] = val; }, wc.tag, wc.props[k].property, v); },
     };
   };
-  return leg('web component', await readPages(kase, page, made.tokens || {}), made.tokens || {});
+  return leg('web component', await readPages(kase, page, made.tokens || {}, iconImport(path.join(dir, wc.file), dir)), made.tokens || {});
 }
 
 /* The .tsx compiled with TypeScript to CommonJS and run with a require that resolves from tools/round-trip/; a relative
@@ -125,11 +189,15 @@ function loadTsx(file, need, ts, css, seen = new Map()) {
   return module.exports;
 }
 
-/* The placed icon's import in the .tsx: the one name bound from a relative module that is not a stylesheet. */
-function iconImport(file) {
-  const names = [...fs.readFileSync(file, 'utf8').matchAll(/import\s+(?:(\w+)|\{([^}]*)\})\s+from\s+['"](\.[^'"]+)['"]/g)]
-    .filter((m) => !m[3].endsWith('.css')).flatMap((m) => (m[1] ? [m[1]] : m[2].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean)));
-  return names.length === 1 ? names[0] : undefined;
+/* The placed icon as code links it: the one relative module the made file imports that is not a stylesheet, resolved
+   from the made file to a file, and given as its path from the made folder without its extension (icons.json's import).
+   A tag or a name that looks alike links nothing. */
+function iconImport(file, out) {
+  const specs = [...fs.readFileSync(file, 'utf8').matchAll(/import\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g)].map((m) => m[1]).filter((x) => !x.endsWith('.css'));
+  if (specs.length !== 1) return undefined;
+  const at = path.resolve(path.dirname(file), specs[0]), ext = ['.tsx', '.ts', '.js', '.mjs'];
+  const found = [at, ...ext.map((e) => at + e), ...ext.map((e) => path.join(at, 'index' + e))].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+  return found ? { import: path.relative(out, found).replace(/(\/index)?\.(tsx|ts|js|mjs)$/, '') } : undefined;
 }
 
 async function reactLeg(kase, made, dir) {
@@ -148,7 +216,7 @@ async function reactLeg(kase, made, dir) {
     const markup = server.renderToString(React.createElement(Comp, props, children));
     return { html: `<!DOCTYPE html><html><head>${sheets(made, dir)}${css.map((x) => `<style>${x}</style>`).join('')}</head><body><form>${markup}</form></body></html>`, selector: 'button' };
   };
-  return leg('react', await readPages(kase, page, made.tokens || {}, iconImport(file)), made.tokens || {});
+  return leg('react', await readPages(kase, page, made.tokens || {}, iconImport(file, dir)), made.tokens || {});
 }
 
 function figmaLeg(kase, dir, out) {

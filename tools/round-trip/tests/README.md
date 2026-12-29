@@ -17,7 +17,7 @@ The first line says what holds; one line follows per mark or place. Exit 0 means
 
 | File | What it holds |
 |---|---|
-| `start/` | the start: two contracts written by hand, and the tokens with their resolver |
+| `start/` | the start: two contracts written by hand, the tokens with their resolver, and the icon map `icons.json` |
 | `facts.json` | every fact of the two components, listed by the test's hand |
 | `expected.json` | the author's answers from the author's page: 32 cases, light and dark, every look and its source |
 | `plants.json` | the plants in the open: wrong rows, the scripted session, two guesses |
@@ -28,7 +28,7 @@ The first line says what holds; one line follows per mark or place. Exit 0 means
 
 | Kind | Count | The facts |
 |---|---|---|
-| modes | 1 | theme: light by default, dark under `prefers-color-scheme: dark` |
+| modes | 1 | mode: light by default, dark by `data-mode`, else `prefers-color-scheme: dark` |
 | token | 21 | 10 sizes (step, arc, text) and 11 colours with a light and a dark value (plate, words, ring) |
 | component | 2 | the Go button, with its folder and description; the Caret icon |
 | role | 2 | the button is a button of type submit; the caret has no role |
@@ -46,10 +46,10 @@ A look written with a token is tied to it: a bound variable in Figma, a `var()` 
 
 How a fact is read, in both places:
 
-- **A tie in a browser**: the custom property is moved on the document's root, one at a time, and the computed field that moves with it follows it; Figma's tie is the field's bound variable.
-- **`A.align`**: in CSS, the root's computed `justify-content` and `align-items`, joined by a comma; in Figma, the root's `primaryAxisAlignItems` and `counterAxisAlignItems`.
-- **The icon, `C.icon`**: in Figma, the placed instance's main component key, named by the component whose key it is; in the web component, the tag of the custom element holding the caret's `svg`; in React, the one component the `.tsx` imports from a module beside it. `expected.json` gives a name (`CaretIcon`), so a tag is read in PascalCase (`caret-icon` is `CaretIcon`) and a Figma name without its spaces.
-- **Dark mode**: in the browser, `prefers-color-scheme: dark` emulated (light: `light` emulated), as `facts.json`'s modes fact says; in Figma, the variable mode whose name holds `dark`, set on the drawn set.
+- **A tie in a browser**: the custom property is moved, one token at a time, to a value no other token has, set where it is declared for that part (the nearest scope); the field ties to it only when it becomes exactly that value. Every field the case ties to the token follows, and no other field does. A token that points at another has both moved, one after the other. The declaration is read only to say why a red is red. In Figma, the tie is the id of the field's bound variable.
+- **`A.align`**: the test's own mapping (`judge.mjs`'s `ALIGN`, from the CSS and Figma documents; nothing of the tool's table), written `<horizontal>, <vertical>`. In CSS, the root's `justify-content` and `align-items`; in Figma, `primaryAxisAlignItems` and `counterAxisAlignItems`. A column swaps the axes, so its two places are swapped back. "stretch" is Figma start plus FILL on each part that has no size of its own. The parts' places are a second witness.
+- **The icon, `C.icon`**: linked by key, never by name. `start/icons.json` maps each neutral name to its Figma component key and import path, and `expected.json` gives all three. In Figma, the key of the instance's main component; in code, the made file's one relative import, resolved to a file.
+- **Dark mode**: switched by the token file's `mode` axis: `data-mode` on any element (the nearest counts), and the system setting only when the page chose nothing. Each browser leg reads system dark with no attribute, `data-mode="dark"` on a light system, and `data-mode="light"` on a dark system, and every run of a mode must agree. In Figma, the mode set on the frame that holds the instance, by collection and mode id.
 
 ## The marks of milestone 2
 
@@ -98,4 +98,4 @@ Guesses and wrong rows on no list stay out of the repository, with the test's ha
 
 ## Testing the tests
 
-`test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a wrong row and a missing fact are each named.
+`test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a same-named icon with another key and a missing fact are each named.

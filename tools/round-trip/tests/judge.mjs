@@ -13,9 +13,31 @@ export function tokenOf(answer) {
   return /^[a-z][\w-]*(\.[\w-]+)+$/i.test(f) ? f : null;
 }
 
+/* Alignment, named by the test from the CSS and Figma documents, never taken from the tool's table (README.md).
+   CSS (Flexbox 1, Box Alignment 3): justify-content on the main axis, align-items on the cross axis.
+   Figma (Plugin API): primaryAxisAlignItems on the main axis, counterAxisAlignItems on the counter axis; "stretch" is
+   counter MIN with every part that has no size of its own set to FILL on the counter axis.
+   A.align is "<horizontal>, <vertical>": a column's main axis is vertical, so its two places swap before they are
+   written (the guard against a column that swaps the axes). */
+export const ALIGN = {
+  css: { 'flex-start': 'start', start: 'start', normal: 'start', center: 'center', 'flex-end': 'end', end: 'end', 'space-between': 'space-between', baseline: 'baseline', stretch: 'stretch' },
+  figma: { MIN: 'start', CENTER: 'center', MAX: 'end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' },
+  column: { css: ['column', 'column-reverse'], figma: ['VERTICAL'] },
+};
+export function alignOf(side, main, cross, vertical) {
+  const m = ALIGN[side][main] ?? `unmapped ${main}`, c = ALIGN[side][cross] ?? `unmapped ${cross}`;
+  return vertical ? `${c}, ${m}` : `${m}, ${c}`;
+}
+
 const word = (s) => String(s).trim().toLowerCase();
-/* Exactly: numbers as numbers, words without case or outer space; a hugging box by its px where the answer gives one. */
+/* Exactly: numbers as numbers, words without case or outer space; a hugging box by its px where the answer gives one.
+   A placed icon (name, key, import) holds when the reading gives a key or an import and every field it gives is the
+   answer's: Figma reads the key, code the resolved import; a name alone links nothing. */
 export function same(want, got) {
+  if (want.value && typeof want.value === 'object') {
+    if (!got || typeof got !== 'object' || !(got.key || got.import)) return false;
+    return Object.entries(got).every(([k, v]) => word(want.value[k]) === word(v));
+  }
   if (want.value === 'hug' && want.px !== undefined) return Number(got) === want.px;
   if (typeof want.value === 'number') return got !== '' && got !== null && Number(got) === want.value;
   if (typeof want.value === 'boolean') return got === want.value;
@@ -36,9 +58,11 @@ export function judge(expected, reading, ties = {}, { leg = 'leg', skip = () => 
     if (token) {
       const tie = ties[token];
       if (!tie) faults.push(`${at}: no tie for ${token}, the made tokens name none`);
-      else if (!got.tie) faults.push(`${at}: dropped tie, the field follows no ${tie} (${token})`);
+      else if (!got.tie) faults.push(`${at}: dropped tie, the field follows no ${tie} (${token})${got.declared ? `; declared: ${got.declared}` : ''}`);
       else if (got.tie !== tie) faults.push(`${at}: wrong tie, ${got.tie} where ${tie} (${token})`);
     } else if (got.tie) faults.push(`${at}: stray tie, ${got.tie} on a value the answer gives plain`);
+    /* moved one at a time, a field follows its own token (and the one it points at) and no other */
+    if (got.also?.length) faults.push(`${at}: follows another token too, ${got.also.join(', ')}`);
   }
   return { faults, unchecked };
 }
