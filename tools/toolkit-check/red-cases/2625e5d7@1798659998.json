@@ -1,0 +1,10 @@
+{
+ "report": "2625e5d7",
+ "at": 1798659998,
+ "test": "tools/round-trip/tests/test-sound.mjs",
+ "case": "m2, run where Figma's Variable gains a unit field",
+ "red": "2026-12-30",
+ "from": {
+  "at": 1798662582
+ }
+}
