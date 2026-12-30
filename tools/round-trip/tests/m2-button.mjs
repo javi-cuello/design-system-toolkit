@@ -256,7 +256,7 @@ const without = (o, at) => {
 };
 /* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
    side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name. */
-export function heldBy(side, f, ctx) {
+function heldBy(side, f, ctx) {
   const lack = LACKS[side];
   if (lack.whole.includes(f.kind)) return { fact: null, lost: f.kind };
   let g = asListed(f, null), lost = null;
