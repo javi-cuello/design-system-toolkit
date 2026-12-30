@@ -1,0 +1,210 @@
+/* The React and web component writers (stage-0-m2-button.md step 6): each component of the contract as a .tsx and a
+   custom element's module, beside the stylesheet css.mjs writes, and made.json naming them (the tests' REFERENCE.md,
+   make). They read the contract and the table alone; nothing is copied from a stored component, and a field the
+   contract leaves silent is refused by its place, never filled (toolkit-standard §D 15). The same contract gives the
+   same bytes. Options are the root's data attributes, read by the stylesheet; an option a table row names under `html`
+   is that HTML attribute on the root instead. */
+import { FILE } from '../contract.mjs';
+import { at, faultList, grouped, partClass, rootsOf, writeCss } from './css.mjs';
+
+/* An attribute name: one or more characters other than controls, space, `"`, `'`, `>`, `/`, `=` and noncharacters
+   (https://html.spec.whatwg.org/multipage/syntax.html#attributes-2). */
+const ATTRIBUTE_NAME = /^[^\u0000-\u0020\u007F-\u009F"'>/=\uFDD0-\uFDEF\uFFFE\uFFFF]+$/u;
+
+/* An element's tag name: ASCII alphanumerics, a letter first (HTML standard, syntax: start tags), or a valid custom
+   element name. */
+const ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9]*$/;
+/* A valid custom element name, held to its ASCII subset: a lowercase letter, then lowercase letters, digits, `-`, `.`
+   and `_`, with a hyphen (HTML standard, valid custom element name). The eight names it reserves are refused by
+   customElements.define itself, not listed here. */
+const CUSTOM_ELEMENT = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+const validTag = (t) => CUSTOM_ELEMENT.test(t);
+/* A JavaScript binding name, reserved words refused: asked of the language itself, which owns the grammar. */
+const bindable = (name) => { try { new Function(`let ${name};`); return /^[A-Za-z_$][\w$]*$/.test(name); } catch { return false; } };
+
+const words = (name) => String(name).split(/\s+/).filter(Boolean);
+
+/* One component's shape, read from its facts: → { id, name, exportName, tag, root, parts, options, ... } or faults. */
+function shapeOf(id, c, icons, rows, say) {
+  const comp = (c.component || [])[0];
+  if (!comp) { say(`${FILE}: /facts`, `${id} has facts and no component fact naming it`); return null; }
+  const w = words(comp.value.name);
+  /* A custom element's name holds a hyphen (HTML standard, valid custom element name): a one-word name gives none. */
+  if (w.length < 2) say(at(comp.i, 'value', 'name'), `the name ${JSON.stringify(comp.value.name)} gives no custom element name, which needs two words`);
+  const exportName = w.map((x) => x[0].toUpperCase() + x.slice(1)).join('');
+  const tag = w.map((x) => x.toLowerCase()).join('-');
+  if (!bindable(exportName)) say(at(comp.i, 'value', 'name'), `the name ${JSON.stringify(comp.value.name)} gives ${JSON.stringify(exportName)}, not a JavaScript name to export`);
+  if (w.length >= 2 && !validTag(tag)) say(at(comp.i, 'value', 'name'), `the name ${JSON.stringify(comp.value.name)} gives ${JSON.stringify(tag)}, not a valid custom element name`);
+  const parts = new Map((c.part || []).map((p) => [p.part, p]));
+  const roots = rootsOf(c);
+  if (roots.length !== 1) { say(`${FILE}: /facts`, `${id} has ${roots.length} root parts, not one`); return null; }
+  const placed = new Map((c.placed || []).map((p) => [p.part, p]));
+  for (const p of parts.values()) if (!p.value.element && !placed.has(p.part)) say(at(p.i, 'value', 'element'), `the part ${p.part} of ${id} names no element and places nothing`);
+  for (const p of parts.values()) if (p.value.element && !(ELEMENT_NAME.test(p.value.element) || validTag(p.value.element))) say(at(p.i, 'value', 'element'), `the element ${JSON.stringify(p.value.element)} of ${p.part} is not an element name`);
+  const htmlRow = new Set(rows.flatMap((r) => [].concat(r.html || [])));
+  const options = (c.option || []).map((o) => ({ ...o, html: htmlRow.has(o.name) }));
+  for (const a of c.attribute || []) if (!ATTRIBUTE_NAME.test(a.name)) say(at(a.i, 'name'), `the attribute name ${JSON.stringify(a.name)} of ${a.part} is not a valid HTML attribute name`);
+  for (const o of options) if (!['string', 'enum', 'boolean'].includes(o.value.type)) say(at(o.i, 'value', 'type'), `the option type ${JSON.stringify(o.value.type)} of ${o.name} is not one make writes`);
+  /* An option is a React prop and a custom element's attribute or property: a JavaScript name, never className, the
+     React root's own. An event's handler, on<Name>, is one too. */
+  for (const o of options) if (!bindable(o.name) || o.name === 'className') say(at(o.i, 'name'), `the option ${JSON.stringify(o.name)} of ${id} is not a JavaScript name make can bind`);
+  for (const e of c.event || []) if (!bindable(e.name) || !bindable(onName(e.name))) say(at(e.i, 'name'), `the event ${JSON.stringify(e.name)} of ${id} gives no JavaScript handler name`);
+  /* The role sits on the part its fact names; its settings are that part's HTML attributes, each one a table row
+     carries under html, or refused by its place. */
+  const roleFacts = c.role || [];
+  if (roleFacts.length !== 1) say(`${FILE}: /facts`, `${id} has ${roleFacts.length} role facts, not one`);
+  const role = roleFacts[0];
+  const settings = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
+  for (const [k] of settings) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);
+  /* A placed component's file: the icon map's import for it, or refused; a component the map does not hold is
+     written under its export name. */
+  /* The icon map links a placed component by its name, written without spaces: the contract has no other link. */
+  const icon = icons.filter((x) => x.name === exportName);
+  if (icon.length > 1) say(at(icon[1].i), `two icons of the map are named ${exportName}`);
+  if (icon.length && (typeof icon[0].value.import !== 'string' || !icon[0].value.import)) say(at(icon[0].i, 'value', 'import'), `the icon ${exportName} names no file to import, and none is made up`);
+  return {
+    id, exportName, tag, file: icon.length ? icon[0].value.import : exportName, root: roots[0], parts, placed, options,
+    attrs: c.attribute || [], text: new Map((c.text || []).map((t) => [t.part, t])), role, rolePart: role?.part, settings,
+    events: c.event || [],
+  };
+}
+
+const kids = (s, part) => [...s.parts.values()].filter((p) => p.value.parent === part).sort((a, b) => a.value.order - b.value.order);
+const attrsOf = (s, part) => s.attrs.filter((a) => a.part === part).map((a) => [a.name, a.value]);
+
+/* An event the contract hands on when a part is pressed: the DOM's click, which a press of a button fires (HTML
+   standard, activation behaviour). → [{ name, part }] or faults. */
+function eventsOf(s, say) {
+  return s.events.flatMap((e) => {
+    const [part, act] = String(e.value.from).split('.');
+    if (act !== 'press' || !s.parts.has(part)) { say(at(e.i, 'value', 'from'), `the event ${e.name} comes from ${JSON.stringify(e.value.from)}, which make cannot hand on`); return []; }
+    return [{ name: e.name, part }];
+  });
+}
+const onName = (name) => `on${name[0].toUpperCase()}${name.slice(1)}`;
+
+/* ---- React ---- */
+
+function react(s, shapes, say) {
+  const events = eventsOf(s, say);
+  const imports = [];
+  const node = (p) => {
+    const own = JSON.stringify(partClass(s.id, p.part, s.root.part));
+    const cls = p === s.root ? `{[${own}, className].filter(Boolean).join(" ")}` : own;
+    if (s.placed.has(p.part)) {
+      const other = shapes.get(s.placed.get(p.part).value.component);
+      if (!other) { say(at(s.placed.get(p.part).i, 'value', 'component'), `the placed component ${s.placed.get(p.part).value.component} is not in the contract`); return ''; }
+      imports.push(`import { ${other.exportName} } from ${JSON.stringify(`./${other.file}`)};`);
+      return `<${other.exportName} className=${cls} />`;
+    }
+    const a = [`className=${cls}`];
+    if (p.part === s.rolePart) for (const [k, v] of s.settings) a.push(`${k}=${JSON.stringify(String(v))}`);
+    if (p === s.root) {
+      for (const o of s.options) {
+        if (o.value.type === 'string') continue;
+        a.push(o.html ? `${o.name}={${o.name}}` : `data-${o.name}={String(${o.name})}`);
+      }
+    }
+    for (const e of events) if (e.part === p.part) a.push(`onClick={${onName(e.name)}}`);
+    const lit = attrsOf(s, p.part);
+    if (lit.length) a.push(`{...${JSON.stringify(Object.fromEntries(lit))}}`);
+    const t = s.text.get(p.part);
+    const inner = t ? `{${t.value.prop}}` : kids(s, p.part).map(node).join('');
+    return `<${p.value.element} ${a.join(' ')}>${inner}</${p.value.element}>`;
+  };
+  const body = node(s.root);
+  const types = s.options.map((o) => {
+    const t = o.value.type === 'string' ? 'string' : o.value.type === 'boolean' ? 'boolean' : o.value.values.map((v) => JSON.stringify(v)).join(' | ');
+    return `${o.name}${o.value.required ? '' : '?'}: ${t}`;
+  });
+  types.push(...events.map((e) => `${onName(e.name)}?: (event: unknown) => void`), 'className?: string');
+  const names = s.options.map((o) => ('default' in o.value ? `${o.name} = ${JSON.stringify(o.value.default)}` : o.name));
+  names.push(...events.map((e) => onName(e.name)), 'className');
+  return `${imports.join('\n')}${imports.length ? '\n\n' : ''}export function ${s.exportName}({ ${names.join(', ')} }: { ${types.join('; ')} }) {\n  return ${body};\n}\n`;
+}
+
+/* ---- the web component ---- */
+
+const wcProp = (o) => (o.value.type === 'boolean' && o.value.default === true ? { property: o.name } : { attribute: o.name });
+
+function wc(s, shapes, say) {
+  const events = eventsOf(s, say);
+  const imports = [];
+  const attrs = s.options.filter((o) => wcProp(o).attribute);
+  const props = s.options.filter((o) => wcProp(o).property);
+  let needed = false;
+  /* An option's value in render(): an attribute's (a boolean by its presence), else its default; a property's. */
+  const val = (o) => {
+    if (wcProp(o).property) return `(this._${o.name} ?? ${JSON.stringify(o.value.default)})`;
+    if (o.value.type === 'boolean') return `this.hasAttribute(${JSON.stringify(o.name)})`;
+    if ('default' in o.value) return `(this.getAttribute(${JSON.stringify(o.name)}) ?? ${JSON.stringify(o.value.default)})`;
+    /* A required option no caller gave is refused where it is read, naming it, never rendered as an empty text. */
+    if (o.value.required === true) { needed = true; return `need(this, ${JSON.stringify(o.name)})`; }
+    say(at(o.i, 'value'), `the option ${o.name} states no default and is not required, so render() has no value for it`);
+    return '""';
+  };
+  /* A value the contract gives, escaped when render() runs as the page's own are, never written into the markup as it stands. */
+  const quoted = (v) => `esc(${JSON.stringify(String(v))})`;
+  const node = (p) => {
+    const cls = quoted(partClass(s.id, p.part, s.root.part));
+    if (s.placed.has(p.part)) {
+      const other = shapes.get(s.placed.get(p.part).value.component);
+      if (!other) return "''";
+      imports.push(`import ${JSON.stringify(`./${other.file}.js`)};`);
+      return `${JSON.stringify(`<${other.tag} class="`)} + ${cls} + ${JSON.stringify(`"></${other.tag}>`)}`;
+    }
+    /* The root carries the classes its host is given, as the React root takes className, so a placing component's
+       part class reaches the placed root itself. */
+    const a = [`' class="' + ${cls}${p === s.root ? ' + (this.hasAttribute("class") ? " " + esc(this.getAttribute("class")) : "")' : ''} + '"'`];
+    if (p.part === s.rolePart) for (const [k, v] of s.settings) a.push(`${JSON.stringify(` ${k}="`)} + ${quoted(v)} + '"'`);
+    if (p === s.root) {
+      for (const o of s.options) {
+        if (o.value.type === 'string') continue;
+        if (o.html) a.push(`(${val(o)} ? ${JSON.stringify(` ${o.name}`)} : "")`);
+        else a.push(`${JSON.stringify(` data-${o.name}="`)} + esc(String(${val(o)})) + '"'`);
+      }
+    }
+    for (const [k, v] of attrsOf(s, p.part)) a.push(`${JSON.stringify(` ${k}="`)} + ${quoted(v)} + '"'`);
+    const t = s.text.get(p.part);
+    const inner = t ? `esc(${val(s.options.find((o) => o.name === t.value.prop))})` : kids(s, p.part).map(node).join(' + ') || "''";
+    return `${JSON.stringify(`<${p.value.element}`)} + ${a.join(' + ')} + ">" + ${inner} + ${JSON.stringify(`</${p.value.element}>`)}`;
+  };
+  const html = node(s.root);
+  const listen = events.map((e) => `    this.querySelector(${JSON.stringify(`.${partClass(s.id, e.part, s.root.part)}`)}).addEventListener("click", () => this.dispatchEvent(new CustomEvent(${JSON.stringify(e.name)}, { bubbles: true })));`);
+  const accessors = props.map((o) => `  get ${o.name}() { return this._${o.name} ?? ${JSON.stringify(o.value.default)}; }\n  set ${o.name}(v) { this._${o.name} = v; if (this.isConnected) this.render(); }`);
+  return `${imports.join('\n')}${imports.length ? '\n\n' : ''}const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+${needed ? 'const need = (el, name) => { const v = el.getAttribute(name); if (v === null) throw new Error(`${el.localName}: the attribute ${name} is required`); return v; };\n' : ''}
+class ${s.exportName} extends HTMLElement {
+  static get observedAttributes() { return ${JSON.stringify(attrs.map((o) => o.name))}; }
+  connectedCallback() { this.render(); }
+  attributeChangedCallback() { if (this.isConnected) this.render(); }
+${accessors.join('\n')}${accessors.length ? '\n' : ''}  render() {
+    this.innerHTML = ${html};
+${listen.join('\n')}${listen.length ? '\n' : ''}  }
+}
+if (!customElements.get(${JSON.stringify(s.tag)})) customElements.define(${JSON.stringify(s.tag)}, ${s.exportName});
+`;
+}
+
+/* → { files: { name: text }, made } or { faults }. */
+export function make(doc, rows) {
+  const css = writeCss(doc, rows);
+  if (css.faults) return { faults: css.faults };
+  const { faults, say } = faultList();
+  const { icons, components } = grouped(doc);
+  const shapes = new Map();
+  for (const [id, c] of components) { const s = shapeOf(id, c, icons, rows, say); if (s) shapes.set(id, s); }
+  const files = { 'styles.css': css.css }, list = [];
+  for (const s of shapes.values()) {
+    files[`${s.file}.tsx`] = react(s, shapes, say);
+    files[`${s.file}.js`] = wc(s, shapes, say);
+    const text = (o) => o.value.type === 'string';
+    list.push({
+      contract: s.id,
+      react: { file: `${s.file}.tsx`, export: s.exportName, props: Object.fromEntries(s.options.map((o) => [o.name, o.name])) },
+      wc: { file: `${s.file}.js`, tag: s.tag, props: Object.fromEntries(s.options.map((o) => [o.name, text(o) ? { attribute: o.name } : wcProp(o)])) },
+    });
+  }
+  if (faults.length) return { faults };
+  return { files, made: { tokens: css.tokens, css: ['styles.css'], components: list } };
+}

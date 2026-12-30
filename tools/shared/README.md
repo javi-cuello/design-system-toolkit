@@ -60,6 +60,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `gaps.mjs` | what a source left unsaid |
 | `plan-gaps.mjs` | a plan's gaps |
 | `hash.mjs` | SHA-256 |
+| `json-pointer.mjs` | JSON pointer |
 | `scratch-repo.mjs` | a test's git repo |
 | `tally.mjs` | case counts |
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
@@ -100,7 +101,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `selectors.mjs` | selector specificity |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
-| `screens-walk.js` | a product file's screens as the screens audit and repair read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
+| `screens-walk.js` | a product file's screens as the screens skills read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
 | `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
 | `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each differing field; `--versions`, versions. |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |

@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /* The round trip's one entry (the interface the builder must meet, in the tests' REFERENCE.md). Exit 0 done, 1 refused, 2 broken.
    A refusal prints each fault on its own line: `<file>: <JSON pointer>: <why>`. Built so far: take, check, facts
-   (stage-0-m2-button.md step 3) and table (step 4); the other verbs check the contract, then say they are not built. */
+   (stage-0-m2-button.md step 3), table (step 4), write --to css and make (step 6a); the other verbs check the contract,
+   then say what is not built. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save } from './contract.mjs';
+import { FILE, load, save } from './contract.mjs';
 import { take } from './take.mjs';
 import { tableFaults } from './table.mjs';
+import { writeCss } from './write/css.mjs';
+import { make } from './write/make.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERBS = ['take', 'check', 'facts', 'write', 'read', 'make', 'draw', 'table'];
@@ -20,6 +23,10 @@ function args(argv) {
   }
   return out;
 }
+const writeFiles = (dir, files) => {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+};
 const refuse = (lines) => { console.log(lines.join('\n')); return 1; };
 const broken = (why) => { console.log(`round-trip: ${why}`); return 2; };
 
@@ -52,10 +59,43 @@ function main(argv) {
     return bad.length ? refuse(bad) : 0;
   }
   if (!pos[0]) return broken(`${verb} <dir>`);
-  const c = load(path.resolve(pos[0]));
+  /* make takes a hand-written start too (the tests' m1-button.mjs makes one): taken first, as take would, refused the
+     same way, and its unknown and told lines said as take says them. */
+  let c, taken = null;
+  if (verb === 'make' && !fs.existsSync(path.join(path.resolve(pos[0]), FILE)) && fs.existsSync(path.join(path.resolve(pos[0]), 'contracts'))) {
+    const rows = tableRows(opt);
+    const r = take(path.resolve(pos[0]), rows);
+    if (r.faults.length || r.asked.length) return refuse([...r.faults, ...r.asked, ...r.unknown, ...r.told]);
+    c = { doc: { facts: r.facts } };
+    taken = r;
+  } else c = load(path.resolve(pos[0]));
   if (c.faults) return refuse(c.faults);
   if (verb === 'check') return 0;
   if (verb === 'facts') { console.log(JSON.stringify({ facts: c.doc.facts.filter((f) => f.kind !== 'unknown' && f.kind !== 'icon') })); return 0; }
+  if (verb === 'write') {
+    if (!opt.out || !['figma', 'css'].includes(opt.to)) return broken('write <dir> --to figma or css --out <o>');
+    if (opt.to === 'figma') return refuse([`${FILE}: /: the Figma writer is not built`]);
+    const rows = tableRows(opt);
+    const wrong = tableFaults(rows);
+    if (wrong.length) return refuse(wrong);
+    const w = writeCss(c.doc, rows);
+    if (w.faults) return refuse(w.faults);
+    writeFiles(path.resolve(opt.out), { 'styles.css': w.css });
+    return 0;
+  }
+  if (verb === 'make') {
+    if (!opt.out) return broken('make <dir> --out <o>');
+    const rows = tableRows(opt);
+    const wrong = tableFaults(rows);
+    if (wrong.length) return refuse(wrong);
+    const m = make(c.doc, rows);
+    if (m.faults) return refuse(m.faults);
+    writeFiles(path.resolve(opt.out), { ...m.files, 'made.json': `${JSON.stringify(m.made, null, 1)}\n` });
+    if (taken?.unknown.length) return refuse([...taken.unknown, ...taken.told]);
+    if (taken?.told.length) console.log(taken.told.join('\n'));
+    return 0;
+  }
+  if (verb === 'draw') return refuse([`${FILE}: /: the drawer is not built`]);
   return broken(`${verb} is not built yet`);
 }
 

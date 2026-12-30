@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { clashOf, clashSaid } from '../shared/web-names.mjs';
-import { fact, pointer, readJson } from './contract.mjs';
+import { fact, pointer, readJson, TOKEN_REF } from './contract.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -22,7 +22,6 @@ const KNOWN = {
   event: ['from'],
   unstated: ['at', 'kind', 'why', 'settles'],
 };
-const TOKEN_REF = /\{([^{}]+)\}/g;
 /* A part a caller fills, drawn in Figma as a frame (the plan's reading, row 31). */
 const SLOT = 'slot';
 
@@ -60,7 +59,8 @@ function takeTokens(start) {
   const modes = [];
   for (const [name, mod] of Object.entries(res.modifiers || {})) {
     const at = ['modifiers', name];
-    const names = Object.keys(mod.contexts || {});
+    if (!mod.contexts || typeof mod.contexts !== 'object' || !Object.keys(mod.contexts).length) { faults.push(`${file}: ${pointer([...at, 'contexts'])}: the modifier names no contexts, and no mode is taken`); continue; }
+    const names = Object.keys(mod.contexts);
     if (!Object.hasOwn(mod, 'default')) faults.push(`${file}: ${pointer([...at, 'default'])}: the modifier states no default mode, and none is taken`);
     const ext = mod.$extensions?.['dev.roundtrip'] || {};
     modes.push({ value: { name, modes: names, default: mod.default, attribute: ext.attribute, ...(ext.media || {}) }, source: `${file}#${pointer(at)}` });
@@ -88,9 +88,10 @@ function takeTokens(start) {
 
 /* The places of a hand-written contract that hold a fact, each `{ "value": …, "source": "…" }` (the tests' REFERENCE.md,
    The tool's contract folder). Every other key only addresses or annotates a fact and stays bare: form, id, a part's id,
-   a look's part, when and untokened, kind.confirmed, kind.parts and unstated. A key path, `*` for any key or index. */
+   a look's part, when and untokened, kind.confirmed and unstated. Each entry of kind.parts names the kind's element, a
+   relation, so it is a fact. A key path, `*` for any key or index. */
 const FACT_AT = [
-  ['name'], ['folder'], ['description'], ['kind', 'is'], ['kind', 'settings', '*'],
+  ['name'], ['folder'], ['description'], ['kind', 'is'], ['kind', 'settings', '*'], ['kind', 'parts', '*'],
   ['props', '*', '*'],
   ['parts', '*', 'parent'], ['parts', '*', 'order'], ['parts', '*', 'element'], ['parts', '*', 'text'],
   ['parts', '*', 'placed', 'component'], ['parts', '*', 'attrs', '*'],
@@ -122,7 +123,7 @@ function unwrap(rel, doc) {
 }
 
 /* The facts of one hand-written contract file, and its faults. `table` maps a CSS name to its word. */
-function takeContract(rel, hand, { tokens, table, ids, icons }) {
+function takeContract(rel, hand, { tokens, table, ids }) {
   const facts = [], unknown = [], told = [], asked = [];
   const u = unwrap(rel, hand);
   const doc = u.doc, faults = [...u.faults];
@@ -163,7 +164,10 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
   for (const k of ['name', 'folder']) if (typeof doc[k] !== 'string') bad([k], `the contract states no ${k}, and none is made up`);
   put([], { kind: 'component', component: id }, comp, src(['name'], ['folder'], ['description']));
 
-  const props = doc.props || {};
+  /* props, parts and looks are stated by every contract, empty where it has none; states, events and unstated are
+     written only where there are some (the start's caret states none of them), so their absence is none. */
+  for (const k of ['props', 'parts', 'looks']) if (!Object.hasOwn(doc, k)) bad([k], `the contract states no ${k}, not even an empty list, and none is taken`);
+  const props = doc.props ?? {};
   const declared = new Set((doc.unstated || []).map((u) => u.at));
   (doc.unstated || []).forEach((g, i) => {
     strange(g, KNOWN.unstated, ['unstated', i]);
@@ -185,7 +189,7 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
     put(at, { kind: 'option', component: id, name }, value, src(at));
   }
 
-  const parts = doc.parts || [];
+  const parts = doc.parts ?? [];
   const partIds = new Set(parts.map((p) => p.id));
   const roots = parts.filter((p) => !Object.hasOwn(p, 'parent'));
   if (roots.length !== 1) bad(['parts'], `a component has one root part, a part with no parent; this one has ${roots.length}`);
@@ -199,8 +203,13 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
   /* The element a role stands for: aria-query's element entry for it that needs no attribute (a plain tag). */
   const roleElement = role ? roles.elements.filter(([e, r]) => r.includes(kind.is) && !e.attributes.length).map(([e]) => e.name) : [];
   for (const [rolePart, partId] of Object.entries(kind.parts || {})) if (!partIds.has(partId)) bad(['kind', 'parts', rolePart], `${partId} is not a part`);
-  const rolePartId = kind.parts?.[kind.is] ?? root;
-  if (root) put(['kind'], { kind: 'role', component: id, part: rolePartId }, { is: kind.is, ...(kind.settings || {}) }, src(['kind']));
+  /* The role's part is the one kind.parts names for it. A component whose kind is none has no role on any part: its
+     fact is the component's own, said at its root, the part with no parent. A role kind.parts does not place is refused. */
+  let rolePartId = null;
+  if (kind.is === 'none') rolePartId = root;
+  else if (typeof kind.is === 'string' && Object.hasOwn(kind.parts || {}, kind.is)) rolePartId = kind.parts[kind.is];
+  else if (typeof kind.is === 'string') bad(['kind', 'parts'], `kind.parts names no part for the role ${kind.is}, and none is taken`);
+  if (rolePartId) put(['kind'], { kind: 'role', component: id, part: rolePartId }, { is: kind.is, ...(kind.settings || {}) }, src(['kind']));
 
   parts.forEach((p, i) => {
     const at = ['parts', i];
@@ -246,7 +255,7 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
      reading, row 31; X71): refused. The variant properties are the enum and boolean options and the states' property. */
   const variantNames = new Set([
     ...Object.entries(props).filter(([, p]) => p.type === 'enum' || p.type === 'boolean').map(([n]) => n.toLowerCase()),
-    ...Object.values(states).map((s) => String(s.figma ?? '').split('=')[0].trim().toLowerCase()).filter(Boolean),
+    ...Object.values(states).filter((s) => typeof s.figma === 'string').map((s) => s.figma.split('=')[0].trim().toLowerCase()).filter(Boolean),
   ]);
   for (const [name, p] of Object.entries(props)) if (p.type === SLOT && variantNames.has(name.toLowerCase())) bad(['props', name], `the slot ${name} is named like a variant property, so Figma would draw it as a plain box; name the slot for what it holds`);
   /* A prop that shares its name with the platform's own on the root element is told (the plan's reading, row 29: clashOf). */
@@ -260,13 +269,13 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
   }
   for (const [name, e] of Object.entries(doc.events || {})) {
     strange(e, KNOWN.event, ['events', name]);
-    const [part] = String(e.from || '').split('.');
+    const [part] = typeof e.from === 'string' ? e.from.split('.') : [];
     if (!partIds.has(part)) bad(['events', name, 'from'], `${JSON.stringify(e.from)} names no part`);
     put(['events', name], { kind: 'event', component: id, name }, { from: e.from }, src(['events', name]));
   }
 
-  const looks = doc.looks || [];
-  const refused = cannot(looks, parts, root, tokens), queried = questions(looks, root, tokens);
+  const looks = doc.looks ?? [];
+  const refused = cannot(looks, parts, tokens), queried = questions(looks, root, tokens);
   for (const r of refused) bad(r.at, r.why);
   for (const q of queried) ask(q.at, q.why);
   const skip = new Set([...refused, ...queried].map((r) => pointer(r.at)));
@@ -274,6 +283,7 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
     const at = ['looks', i];
     strange(l, KNOWN.look, at);
     if (!partIds.has(l.part)) bad([...at, 'part'], `${JSON.stringify(l.part)} is not a part`);
+    if (!l.set || typeof l.set !== 'object' || !Object.keys(l.set).length) bad([...at, 'set'], 'the look sets nothing');
     const when = l.when ?? null;
     for (const [opt, v] of Object.entries(when?.prop || {})) {
       const p = props[opt];
@@ -327,7 +337,7 @@ function stated(looks, part, names, when) {
 const SIZE = { inline: ['width', 'inline-size'], block: ['height', 'block-size'] };
 
 /* Rows of "Cannot, said so": each refused by name, never written. */
-function cannot(looks, parts, root, tokens) {
+function cannot(looks, parts, tokens) {
   const out = [];
   const kids = (id) => parts.filter((p) => p.parent === id);
   looks.forEach((l, i) => {
@@ -347,6 +357,7 @@ function cannot(looks, parts, root, tokens) {
       }
       if (css === 'border-color' && new Set(words(v)).size > 1) out.push({ at, why: `cannot be translated: lines of ${new Set(words(v)).size} colours; Figma paints a node's lines in one` });
       if (css === 'row-gap' || css === 'column-gap' || css === 'gap') {
+        // flex-direction unstated is row, CSS's own initial value (css-flexbox-1 §5.1), not a value made up
         const dir = String(stated(looks, l.part, ['flex-direction'], l.when) ?? 'row');
         const column = dir.startsWith('column');
         const across = css === 'gap' ? words(v).length > 1 && words(v)[0] !== words(v)[1] : (css === 'row-gap') !== column;
@@ -397,10 +408,16 @@ export function take(start, tableRows) {
   }
   const ids = new Set(docs.map(([, d]) => d.id));
   const iconsFile = path.join(start, 'icons.json');
-  const icons = fs.existsSync(iconsFile) ? readJson(iconsFile).icons || {} : {};
+  /* The icon map is the start's only where it places an icon; a map without its icons list is refused by its place. */
+  let icons = {};
+  if (fs.existsSync(iconsFile)) {
+    const map = readJson(iconsFile);
+    if (!map.icons || typeof map.icons !== 'object' || Array.isArray(map.icons)) faults.push('icons.json: /icons: the icon map holds no icons, and none is taken');
+    else icons = map.icons;
+  }
   for (const [name, icon] of Object.entries(icons)) facts.push(fact({ kind: 'icon', name }, icon, `icons.json#${pointer(['icons', name])}`));
   for (const [rel, doc] of docs) {
-    const r = takeContract(rel, doc, { tokens: t.tokens, table, ids, icons });
+    const r = takeContract(rel, doc, { tokens: t.tokens, table, ids });
     facts.push(...r.facts); faults.push(...r.faults); unknown.push(...r.unknown); told.push(...r.told); asked.push(...r.asked);
   }
   return { facts, faults, unknown, told, asked };

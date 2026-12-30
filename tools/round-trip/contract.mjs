@@ -4,6 +4,7 @@
    behind it: no default, no first match (the masterplan's no-guess rule, toolkit-standard §D 15). */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pointer } from '../shared/json-pointer.mjs';
 
 export const FILE = 'contract.json';
 /* The contract form's version, chosen 2026-12-30: 1 is stage 0's first form. */
@@ -15,10 +16,11 @@ export function fact(fields, value, source) {
   return { ...fields, value, source };
 }
 
-/* A JSON pointer from a list of keys (RFC 6901). */
 /* A JSON file read whole, its path given in steps. */
 export const readJson = (...steps) => JSON.parse(fs.readFileSync(path.join(...steps), 'utf8'));
-export const pointer = (keys) => `/${keys.map((k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
+export { pointer };
+/* A token named in a value: `{a.b}`, the DTCG alias syntax; one regex, read by take and by the CSS writer. */
+export const TOKEN_REF = /\{([^{}]+)\}/g;
 
 /* Every fault of a parsed contract: ["contract.json: <pointer>: <why>"]. */
 function faults(doc) {
