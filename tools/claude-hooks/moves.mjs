@@ -254,6 +254,14 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   if (whole) for (const o of hunt.odd) o.done ||= !by.some((id) => o.others.includes(id)) && !odd.some((a) => a.text === o.text);
   for (const a of odd) if (!hunt.odd.some((o) => o.text === a.text && o.by.some((id) => by.includes(id)))) hunt.odd.push({ text: a.text, why: a.why, by, others: all.filter((id) => !by.includes(id)), done: false });
 }
+/* A shortcut the reviewer of another tree found at a whole path in this one: this tree's to close too. */
+export function strayRows(hunt, text, repo) {
+  const { rows } = huntOf(hunt);
+  for (const { json, why } of huntAnswers(String(text || ''))) for (const f of (!why && Array.isArray(json.found) && json.found) || []) {
+    const at = path.isAbsolute(String(f?.at)) ? path.relative(repo, f.at) : '..';
+    if (!at.startsWith('..') && !rows.some((r) => r.at === at && r.what === f.what)) rows.push({ ...f, at, was: touched.now(repo) });
+  }
+}
 /* What the hunt still owes the push, '' for nothing: every changed code file as it is now must have been read. */
 export function huntOwed(hunt, repo) {
   const { said, read, rows, odd } = huntOf(hunt), open = rows.filter((r) => !r.closed), back = odd.filter((o) => !o.done), list = (all) => all.map((l) => `\n  - ${l}`).join('');

@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section, shown as shownText } from './stages.mjs';
-import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
+import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, strayRows, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -974,13 +974,15 @@ const HOME = HERE.replace(/\/\.claude\/worktrees\/.*$/, '');
 const treeOf = (f) => { for (let d = path.dirname(f); d !== path.dirname(d); d = path.dirname(d)) if (fs.existsSync(path.join(d, '.git'))) return d; return f.match(/^(.*\/\.claude\/worktrees\/[^/]+)\//)?.[1] || null; };
 const perTree = (a, files) => { if (!Array.isArray(a.by)) return a; const trees = a.trees || files.map(treeOf).filter(isToolkit); return Object.fromEntries((trees.length ? trees : [HOME]).map((t) => [t, { by: [...a.by], got: [...(a.got || [])] }])); };
 const owing = (st, alone) => unanswered(st, alone ? [alone] : Object.keys(st.answers || {}));
+const owers = (st, alone) => (alone ? [alone] : Object.keys(st.answers || {})).filter((t) => unanswered(st, [t]).length).join(', ');
 /* …and each principle they answer, per repo reviewed: { <repo>: { by: <the reviews' calls and agents>, got: { <letter>:
    true, or the answers that do not stand }, hunt: the shortcuts they found (moves.mjs hearHunt) } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
    again at the push, where the plan's stages are known. */
 function heardPrinciples(st, by, text) {
-  for (const [repo, p] of Object.entries(st.principles || {})) {
+  const all = Object.entries(st.principles || {}), ours = all.some(([, p]) => p.by.some(by));
+  for (const [repo, p] of all) {
     const who = p.by.filter(by);
-    if (!who.length) continue;
+    if (!who.length) { if (ours && p.hunt) strayRows(p.hunt, text, repo); continue; }
     if (p.hunt) hearHunt(p.hunt, text, repo, who, p.by); // (none on a review launched before the hunt was asked)
     for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
   }
@@ -1068,8 +1070,8 @@ function record(st, line, repos, sub) {
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
-      // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree hears every review
-      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !where(t, repos)?.worktree);
+      // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, hears every review
+      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !where(t, repos)?.worktree || !fs.existsSync(t));
       if (size(sessionsOwn(st, st.since, repos)).full) {
         st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
@@ -1509,7 +1511,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
       if (list.length && !gaps.length) return `Not pushed: ${hunt}`;
-      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
+      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, of the reviewer of ${owers(st, shipsAlone(call.input.command, cwd, repos, st))}, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
     }
   }
   if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
@@ -1526,7 +1528,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask the reviewer of ${(alone ? [alone] : Object.keys(st.answers)).filter((t) => unanswered(st, [t]).length).join(', ')} again (SendMessage), or a fresh one whose prompt names it, then push:\n${setQuestions(left)}`;
+      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask the reviewer of ${owers(st, alone)} again (SendMessage), or a fresh one whose prompt names it, then push:\n${setQuestions(left)}`;
     }
   }
   if (planned) {

@@ -1829,6 +1829,21 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
+  // what B's reviewer finds at a whole path in A holds A too, and a place of B's own holds B alone
+  const f = session([user('build it'), work(A, 'a.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${A}` }), 'va'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', hunted([], [{ at: `${A}/bin/check:3`, what: 'a limit raised', fix: 'its cause' }, { at: 'bin/check:4', what: 'a sleep over a race', fix: 'wait for it' }]))]);
+  fs.writeFileSync(planPath(f.id), PLAN_TEXT);
+  planGate(f.id, f.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT);
+  assert.deepEqual(JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).principles[A].hunt.rows?.map((r) => [r.at, r.what]), [['bin/check:3', 'a limit raised']]);
+  f.clean();
+  // a tree since removed, named beside a live one, hears that review
+  const gone = path.join(TOOLKIT, '.claude/worktrees', `test-gates-${process.pid}-two-gone`);
+  const g = session([user('build it'), work(gone, 'g.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${gone} and ${B}` }), 'vg')]);
+  fs.writeFileSync(planPath(g.id), PLAN_TEXT);
+  planGate(g.id, g.file, REPOS, { id: 'l8', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT);
+  const kept = JSON.parse(fs.readFileSync(statePath(g.id), 'utf8')).answers;
+  assert.deepEqual([gone, B].map((d) => kept[d]?.by), [['vg'], ['vg']]);
+  g.clean();
+  for (const f of ['bin/check', 'tools/claude-hooks/gates.mjs', 'tools/claude-hooks/moves.mjs']) { fs.mkdirSync(path.dirname(path.join(A, f)), { recursive: true }); fs.copyFileSync(path.join(TOOLKIT, f), path.join(A, f)); } // the places ANSWERS cites
   // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
   const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
   for (const slices of [[200], [90, 90]]) {
@@ -1840,6 +1855,8 @@ test('push gate: a review that names a worktree answers for that tree alone, one
     const said = send('l5');
     assert.match(said, /^Not pushed: /, `${why}, after a Stop`);
     assert.ok(said.includes(A) && !said.includes(`reviewer of ${B}`), said);
+    fs.appendFileSync(o.file, [withId(review({ prompt: `Review ${A}` }), 'va'), checkResult('va', ANSWERS)].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    assert.doesNotMatch(send('l6'), /^Not pushed: the review/, `${why}, once its own reviewer answered`);
     o.clean();
   }
 });
