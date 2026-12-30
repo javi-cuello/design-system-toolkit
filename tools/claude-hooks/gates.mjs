@@ -673,6 +673,13 @@ const shipsAlone = (cmd, cwd, repos, st) => {
   return repo;
 };
 
+/* A removed worktree whose branch (bin/worktree's name for it) holds nothing origin/main lacks: its work landed, and no
+   answer about it can be given any more, so its review's questions are let go. A branch that is gone proves nothing. */
+const landedAway = (tree) => {
+  const [, main, name] = tree.match(/^(.*)\/\.claude\/worktrees\/([^/]+)$/) || [];
+  return !!main && !fs.existsSync(tree) && spawnSync('git', ['-C', main, 'rev-list', '--count', `origin/main..refs/heads/worktree-${name}`], { encoding: 'utf8' }).stdout?.trim() === '0';
+};
+
 /* The uncommitted files among these: { file: true }. A repo git cannot read
    holds nothing uncommitted. */
 function dirty(files) {
@@ -1424,6 +1431,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
+  for (const t of Object.keys(st.answers || {})) if (landedAway(t)) delete st.answers[t];
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   const planText = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;

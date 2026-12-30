@@ -1856,6 +1856,13 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   kept(['Class', 'Replaced']); assert.equal(send('g3', `cd ${merged} && bin/land`), 'null');
   more(withId(call('Bash', { command: `cd ${merged} && bin/land` }), 'g3'), result('g3', false)); send('g4', 'git status');
   assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).answers, undefined, 'its next batch answers for itself');
+  // a tree that landed and was removed owes nothing, its files known or not; one still there, or gone with a commit main lacks, does (report 059df1bf)
+  const left = `${W}-left`, branch = `worktree-${path.basename(left)}`; t.after(() => spawnSync('git', ['-C', TOOLKIT, 'branch', '-D', branch]));
+  const owes = (dir) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: { [dir]: { by: ['v1'], got: [] } } }));
+  git(['branch', branch, own]); owes(left); assert.match(send('l1', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'gone, not landed');
+  git(['branch', '-f', branch, 'origin/main']); fs.mkdirSync(left); assert.match(send('l2', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'landed, still there');
+  fs.rmdirSync(left); assert.equal(send('l3', 'git status'), 'null'); git(['branch', '-D', branch]);
+  assert.equal(send('l4', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
   st.answers = { [W]: { by: ['v1'], got: [], files: ['a.mjs'] } }; fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: st.answers }));
   // another tree's push closes what is answered in full, so this tree's next batch answers for itself; what the review saw only in git is its too
   const set = (answers) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers }));
