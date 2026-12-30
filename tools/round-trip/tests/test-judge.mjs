@@ -12,7 +12,7 @@ import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers } from '../exit.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
-const { expected } = loadCase();
+const { expected, facts, start } = loadCase();
 const ties = {};
 for (const c of expected.cases) for (const m of Object.values(c.values)) for (const a of Object.values(m)) { const t = tokenOf(a); if (t) ties[t] = `--${t.replace(/\./g, '-')}`; }
 
@@ -38,6 +38,47 @@ for (const p of plants) {
   const hit = faults.filter((f) => p.said.test(f));
   if (hit.length === 1 && faults.length === 1) console.log(`${p.name}: named: ${hit[0]}`);
   else { bad++; console.log(`${p.name}: NOT named alone (${faults.length} fault(s)${faults[0] ? `, first: ${faults[0]}` : ''})`); }
+}
+/* expected.json's answers are written by hand, and the sound fake above is built from them, so nothing else holds them to the
+   start: each answer tied to a token must be that token's value in the start's token files, for its mode, read through
+   tokens.resolver.json (the base sets, then the mode's context), and so must each token fact of facts.json. A colour is
+   its hex, a dimension its px; a token missing or of another type is named. A wrong answer planted in a copy is named alone. */
+const tokenFiles = path.join(start, 'tokens');
+const readTokens = (f) => JSON.parse(fs.readFileSync(path.join(tokenFiles, f), 'utf8'));
+const resolver = readTokens('tokens.resolver.json');
+const filesOf = (mode) => [...Object.values(resolver.sets).flatMap((set) => set.sources.map((r) => r.$ref)), ...(resolver.modifiers.mode.contexts[mode] || []).map((r) => r.$ref)];
+const tokenValue = (mode, token) => {
+  let node;
+  for (const f of filesOf(mode)) { let n = readTokens(f); for (const k of token.split('.')) n = n?.[k]; if (n?.$value !== undefined) node = n; }
+  if (!node) return { why: `no token ${token} in ${mode}'s files` };
+  if (node.$type === 'color' && node.$value?.hex) return { value: node.$value.hex };
+  if (node.$type === 'dimension' && node.$value?.unit === 'px') return { value: node.$value.value };
+  return { why: `token ${token} is ${node.$type}, read neither as a colour's hex nor a px` };
+};
+const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const offTokens = (exp) => {
+  const off = []; let n = 0;
+  for (const c of exp.cases) for (const [mode, answers] of Object.entries(c.values)) for (const [k, a] of Object.entries(answers)) {
+    const t = tokenOf(a); if (!t) continue; n++;
+    const v = tokenValue(mode, t);
+    if (v.why) off.push(`${c.name} · ${mode} · ${k}: ${v.why}`);
+    else if (!same(v.value, a.value)) off.push(`${c.name} · ${mode} · ${k}: expected.json says ${JSON.stringify(a.value)}, ${t} is ${JSON.stringify(v.value)}`);
+  }
+  for (const f of facts.filter((x) => x.kind === 'token')) for (const mode of Object.keys(resolver.modifiers.mode.contexts)) {
+    n++; const v = tokenValue(mode, f.token), said = f.value.any ?? f.value[mode];
+    const want = f.value.type === 'dimension' ? parseFloat(said) : said;
+    if (v.why) off.push(`facts.json ${f.id} · ${mode}: ${v.why}`);
+    else if (!same(v.value, want)) off.push(`facts.json ${f.id} · ${mode}: says ${JSON.stringify(said)}, ${f.token} is ${JSON.stringify(v.value)}`);
+  }
+  return { n, off };
+};
+{
+  const whole = offTokens(expected);
+  const copy = structuredClone(expected);
+  copy.cases[0].values.light['A.ground'].value = '#1c1918';
+  const planted = offTokens(copy);
+  if (!whole.off.length && planted.off.length === 1 && /A\.ground: expected\.json says "#1c1918"/.test(planted.off[0])) console.log(`token answers: all ${whole.n} match the start's token files; a planted wrong answer named: ${planted.off[0]}`);
+  else { bad++; console.log(`token answers: ${whole.off.length} of ${whole.n} off (first: ${whole.off[0] || 'none'}); the plant gave ${JSON.stringify(planted.off.slice(0, 2))}`); }
 }
 /* The parts' alignment (translate-not-measure.md §3), each on a hand-made row of two parts read by the test's own map. */
 const rows = [
@@ -143,5 +184,5 @@ for (const l of layers) {
   if (hid.length >= 8 && !leaks.length && named && openFull) console.log(`ok: hidden plants named by id alone: ${hid.length} lines, none holds a why, word, place or path; open plants named in full`);
   else { bad++; console.log(`hidden plants named by id alone: NOT held (${hid.length} lines; leaking: ${JSON.stringify(leaks.slice(0, 2))}; all by id: ${named}; open in full: ${openFull})`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;
