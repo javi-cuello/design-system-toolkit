@@ -1,0 +1,7 @@
+{
+ "report": "606cd58d",
+ "at": 1798597551,
+ "test": "tools/shared/test-import-closure.mjs",
+ "case": "a module named only in a comment is not followed",
+ "red": "2026-12-30"
+}
