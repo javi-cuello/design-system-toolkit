@@ -16,6 +16,7 @@
   "figma-typings": "@figma/plugin-typings 1.142.0, plugin-api.d.ts: each field's own doc comment",
   "html-button": "https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element",
   "wai-aria": "https://www.w3.org/TR/wai-aria-1.2/#button",
+  "wai-aria-none": "https://www.w3.org/TR/wai-aria-1.2/#none",
   "contract-form": "take.mjs: the places of a hand-written contract (KNOWN and FACT_AT)"
  },
  "css": {
@@ -97,6 +98,7 @@
  },
  "html": {
   "button": { "means": ["role.button"], "source": "wai-aria" },
+  "none": { "means": ["role.none"], "source": "wai-aria-none" },
   "type": { "means": ["press.does"], "source": "html-button" },
   "disabled": { "means": ["state.disabled"], "source": "html-button" }
  }

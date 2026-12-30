@@ -151,7 +151,15 @@
   },
   {
    "word": "role",
-   "html": "button"
+   "html": [
+    "button",
+    "none"
+   ],
+   "implicit": {
+    "button": "button",
+    "svg": "graphics-document"
+   },
+   "implicitSource": "https://www.w3.org/TR/html-aria/#docconformance"
   },
   {
    "word": "press-does",

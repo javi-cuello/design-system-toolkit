@@ -23,6 +23,9 @@ const validTag = (t) => CUSTOM_ELEMENT.test(t);
 /* A JavaScript binding name, reserved words refused: asked of the language itself, which owns the grammar. */
 const bindable = (name) => { try { new Function(`let ${name};`); return /^[A-Za-z_$][\w$]*$/.test(name); } catch { return false; } };
 
+/* The table's word for the role row. */
+const ROLE_WORD = 'role';
+
 const words = (name) => String(name).split(/\s+/).filter(Boolean);
 /* One file name in the made folder: a non-empty string with no path separator, neither `.` nor `..`. */
 const oneName = (f) => typeof f === 'string' && f !== '' && f !== '.' && f !== '..' && !/[/\\\0]/.test(f);
@@ -66,8 +69,19 @@ function shapeOf(id, c, icons, rows, say) {
   const roleFacts = c.role || [];
   if (roleFacts.length !== 1) say(`${FILE}: /facts`, `${id} has ${roleFacts.length} role facts, not one`);
   const role = roleFacts[0];
-  const settings = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
-  for (const [k] of settings) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);
+  /* The role's value is one the table's role row (the row whose word is role, as a look names its row by its word)
+     holds under html, or refused by its place. It is written as the part's role attribute unless the role row's
+     implicit map gives the part's element that role already: ARIA in HTML's document conformance says not to set an
+     element's implicit role (the row's implicitSource). An element the map does not hold has its role written. */
+  const roleRow = rows.find((r) => r.word === ROLE_WORD);
+  const roles = new Set([].concat(roleRow?.html || []));
+  if (role && !roleRow) say(at(role.i, 'value', 'is'), `the table has no ${ROLE_WORD} row, so the role is not written`);
+  else if (role && !(typeof role.value.is === 'string' && roles.has(role.value.is))) say(at(role.i, 'value', 'is'), `the role ${JSON.stringify(role.value.is)} is not in the table's ${ROLE_WORD} row, and none is made up`);
+  const element = role ? parts.get(role.part)?.value.element : undefined;
+  const implicit = roleRow?.implicit && Object.hasOwn(roleRow.implicit, element) ? roleRow.implicit[element] : undefined;
+  const own = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
+  const settings = role ? [...(implicit === role.value.is ? [] : [['role', role.value.is]]), ...own] : [];
+  for (const [k] of own) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);
   /* The component's file: its file fact, the contract's own name for it, or refused by its place; never its export
      name. Every file make writes sits beside the others in the made folder, so a file name is one name there. */
   const fileFacts = c.file || [];
