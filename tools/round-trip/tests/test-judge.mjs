@@ -55,7 +55,8 @@ const tokenValue = (mode, token) => {
   if (node.$type === 'dimension' && node.$value?.unit === 'px') return { value: node.$value.value };
   return { why: `token ${token} is ${node.$type}, read neither as a colour's hex nor a px` };
 };
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+/* A colour's hex is the same in either case (CSS Color 4 §5.2, https://www.w3.org/TR/css-color-4/#hex-notation); any other value is compared as it is. */
+const same = (a, b) => (/^#[0-9a-f]+$/i.test(String(a)) ? String(a).toLowerCase() === String(b).toLowerCase() : String(a) === String(b));
 const offTokens = (exp) => {
   const off = []; let n = 0;
   for (const c of exp.cases) for (const [mode, answers] of Object.entries(c.values)) for (const [k, a] of Object.entries(answers)) {
