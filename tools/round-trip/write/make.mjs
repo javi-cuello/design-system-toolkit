@@ -4,6 +4,7 @@
    contract leaves silent is refused by its place, never filled (toolkit-standard §D 15). The same contract gives the
    same bytes. Options are the root's data attributes, read by the stylesheet; an option a table row names under `html`
    is that HTML attribute on the root instead. */
+import path from 'node:path';
 import { FILE } from '../contract.mjs';
 import { at, faultList, grouped, partClass, rootsOf, writeCss } from './css.mjs';
 
@@ -68,8 +69,15 @@ function shapeOf(id, c, icons, rows, say) {
   const icon = icons.filter((x) => x.component === id);
   if (icon.length > 1) say(at(icon[1].i, 'component'), `two icons are tied to ${id}`);
   if (icon.length && (typeof icon[0].value.import !== 'string' || !icon[0].value.import)) say(at(icon[0].i, 'value', 'import'), `the icon ${icon[0].name} names no file to import, and none is made up`);
+  /* The import is a path from the made folder (icons.json's about): one that leaves it is refused, and one that stays
+     must name the file make writes for the component, or the made code imports a file nobody wrote. */
+  else if (icon.length) {
+    const imp = icon[0].value.import, norm = path.posix.normalize(imp);
+    if (path.posix.isAbsolute(imp) || norm === '..' || norm.startsWith('../')) say(at(icon[0].i, 'value', 'import'), `the icon ${icon[0].name}'s import ${JSON.stringify(imp)} resolves outside the made folder`);
+    else if (file !== null && norm !== file) say(at(icon[0].i, 'value', 'import'), `the icon ${icon[0].name}'s import ${JSON.stringify(imp)} names no file make writes: ${id}'s file is ${JSON.stringify(file)}`);
+  }
   return {
-    id, exportName, tag, file, importAs: icon.length ? icon[0].value.import : file, root: roots[0], parts, placed, options,
+    id, exportName, tag, file, root: roots[0], parts, placed, options,
     attrs: c.attribute || [], text: new Map((c.text || []).map((t) => [t.part, t])), role, rolePart: role?.part, settings,
     events: c.event || [],
   };
@@ -100,7 +108,7 @@ function react(s, shapes, say) {
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
       if (!other) { say(at(s.placed.get(p.part).i, 'value', 'component'), `the placed component ${s.placed.get(p.part).value.component} is not in the contract`); return ''; }
-      imports.push(`import { ${other.exportName} } from ${JSON.stringify(`./${other.importAs}`)};`);
+      imports.push(`import { ${other.exportName} } from ${JSON.stringify(`./${other.file}`)};`);
       return `<${other.exportName} className=${cls} />`;
     }
     const a = [`className=${cls}`];
@@ -156,7 +164,7 @@ function wc(s, shapes, say) {
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
       if (!other) return "''";
-      imports.push(`import ${JSON.stringify(`./${other.importAs}.js`)};`);
+      imports.push(`import ${JSON.stringify(`./${other.file}.js`)};`);
       return `${JSON.stringify(`<${other.tag} class="`)} + ${cls} + ${JSON.stringify(`"></${other.tag}>`)}`;
     }
     /* The root carries the classes its host is given, as the React root takes className, so a placing component's
