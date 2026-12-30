@@ -58,7 +58,7 @@ The tool draws the start into the scratch file and makes React and a web compone
 
 ## What the tests leave out
 
-The whole list, with who owns each, is in [REFERENCE.md](REFERENCE.md#what-the-tests-leave-out).
+The list, and any owner the plan states, is in [REFERENCE.md](REFERENCE.md#what-the-tests-leave-out).
 
 ## Hidden material
 
