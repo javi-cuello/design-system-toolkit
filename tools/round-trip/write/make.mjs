@@ -59,7 +59,9 @@ function shapeOf(id, c, icons, rows, say) {
   const placed = new Map((c.placed || []).map((p) => [p.part, p]));
   for (const p of parts.values()) if (!p.value.element && !placed.has(p.part)) say(at(p.i, 'value', 'element'), `the part ${p.part} of ${id} names no element and places nothing`);
   for (const p of parts.values()) if (p.value.element && !(ELEMENT_NAME.test(p.value.element) || validTag(p.value.element))) say(at(p.i, 'value', 'element'), `the element ${JSON.stringify(p.value.element)} of ${p.part} is not an element name with a lower-case first letter`);
-  const htmlRow = new Set(rows.flatMap((r) => [].concat(r.html || [])));
+  /* The HTML attribute names the table carries: every row's html but the role row's, whose html are role values, a
+     set of their own (a setting named button or none is no attribute). */
+  const htmlRow = new Set(rows.filter((r) => r.word !== ROLE_WORD).flatMap((r) => [].concat(r.html || [])));
   const options = (c.option || []).map((o) => ({ ...o, html: htmlRow.has(o.name) }));
   for (const a of c.attribute || []) if (!ATTRIBUTE_NAME.test(a.name)) say(at(a.i, 'name'), `the attribute name ${JSON.stringify(a.name)} of ${a.part} is not a valid HTML attribute name`);
   for (const o of options) if (!['string', 'enum', 'boolean'].includes(o.value.type)) say(at(o.i, 'value', 'type'), `the option type ${JSON.stringify(o.value.type)} of ${o.name} is not one make writes`);
