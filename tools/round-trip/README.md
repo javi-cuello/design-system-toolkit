@@ -24,6 +24,7 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `draw/plugin.mjs` | the drawer: `figma.json` as plugin code making the page, the variables and each set. It reads no node it did not make. An unsettled icon key (report 029cc500) and the read-only text weight are named losses |
 | `read/figma.mjs`, `read/css.mjs` | the readers: `figma.json` or the stylesheet back into facts. Each kind of fact a side has no field for is a loss |
 | `write/make.mjs` | the React and web component writers: each component as a `.tsx` and a custom element's module, beside the stylesheet, and `made.json`. A field the contract leaves silent is refused by its place |
+| `test-make.mjs` | the React writer's attribute names, as react-dom's possibleStandardNames spells them, held to the installed react-dom. A one-word HTML name it does not hold is refused |
 | `table.json` | the one table: each neutral word with its CSS and its Figma field |
 | `table.mjs` | the table's check: each row's two sides held to `meanings.json`, and the rows held together; `table` names each wrong row |
 | `meanings.json` | what each CSS name and Figma field means, from its own side's source, never from the table |

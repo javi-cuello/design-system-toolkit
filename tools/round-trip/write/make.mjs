@@ -7,6 +7,7 @@
 import path from 'node:path';
 import { FILE } from '../contract.mjs';
 import { implicitRole } from '../../shared/kb-facts.mjs';
+import { htmlNames } from '../../shared/web-names.mjs';
 import { at, faultList, grouped, partClass, rootsOf, writeCss } from './css.mjs';
 
 /* An attribute name: one or more characters other than controls, space, `"`, `'`, `>`, `/`, `=` and noncharacters
@@ -65,6 +66,7 @@ function shapeOf(id, c, icons, rows, say) {
   const htmlRow = new Set(rows.filter((r) => r.word !== ROLE_WORD).flatMap((r) => [].concat(r.html || [])));
   const options = (c.option || []).map((o) => ({ ...o, html: htmlRow.has(o.name) }));
   for (const a of c.attribute || []) if (!ATTRIBUTE_NAME.test(a.name)) say(at(a.i, 'name'), `the attribute name ${JSON.stringify(a.name)} of ${a.part} is not a valid HTML attribute name`);
+    else if (parts.get(a.part)?.value.element && jsxName(a.name, parts.get(a.part).value.element) === null) say(at(a.i, 'name'), `the attribute ${JSON.stringify(a.name)} of ${a.part} has no JSX name react-dom's possibleStandardNames settles`);
   for (const o of options) if (!['string', 'enum', 'boolean'].includes(o.value.type)) say(at(o.i, 'value', 'type'), `the option type ${JSON.stringify(o.value.type)} of ${o.name} is not one make writes`);
   for (const o of options) if (o.value.type === 'enum' && (!Array.isArray(o.value.values) || !o.value.values.length)) say(at(o.i, 'value', 'values'), `the enum ${o.name} states no values, and none are made up`);
   for (const t of c.text || []) if (!options.some((o) => o.name === t.value.prop)) say(at(t.i, 'value', 'prop'), `the part ${t.part} shows ${JSON.stringify(t.value.prop)}, which is no option of ${id}`);
@@ -90,6 +92,7 @@ function shapeOf(id, c, icons, rows, say) {
   const own = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
   const settings = role ? [...(implicit === role.value.is ? [] : [['role', role.value.is]]), ...own] : [];
   for (const [k] of own) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);
+    else if (element && jsxName(k, element) === null) say(at(role.i, 'value', k), `the role's setting ${k} has no JSX name react-dom's possibleStandardNames settles`);
   /* The component's file: its file fact, the contract's own name for it, or refused by its place; never its export
      name. Every file make writes sits beside the others in the made folder, so a file name is one name there. */
   const fileFacts = c.file || [];
@@ -128,6 +131,84 @@ function eventsOf(s, say) {
 }
 const onName = (name) => `on${name[0].toUpperCase()}${name.slice(1)}`;
 
+/* An attribute's name as a JSX prop, or null where React does not settle it (refused by its place, never passed
+   through). The owner of the spelling is react-dom itself: its development build warns on any prop whose lower case is a
+   key of its possibleStandardNames table and which is not spelled as that key's value ("Invalid DOM property"),
+   react-dom@19.3.1, cjs/react-dom-client.development.js:3166 (the check) and :27207-27702 (the table, HTML and SVG
+   alike). aria-* and data-* keep their hyphens, and a custom element takes its attributes as written
+   (https://react.dev/reference/react-dom/components/common, the props list). A name the table holds is its spelling
+   there; one it does not hold, with a hyphen or a colon, is camelCased (React writes DOM props camelCase,
+   https://react.dev/reference/react-dom/components): stroke-width is strokeWidth. A one-word name the table does not
+   hold is SVG's own spelling on an SVG element (one HTML's element names, web-names.mjs, do not hold), and refused on
+   an HTML element. */
+/* The table's distinct values, in its order, from react-dom@19.3.1, cjs/react-dom-client.development.js:27207-27702.
+   Each value's lower case is a key of the table naming it; test-make.mjs fails if the installed react-dom differs. */
+export const REACT_STANDARD_NAMES = [
+  'accept', 'acceptCharset', 'accessKey', 'action', 'allowFullScreen', 'alt', 'as', 'async', 'autoCapitalize',
+  'autoComplete', 'autoCorrect', 'autoFocus', 'autoPlay', 'autoSave', 'capture', 'cellPadding', 'cellSpacing',
+  'challenge', 'charSet', 'checked', 'children', 'cite', 'className', 'classID', 'cols', 'colSpan', 'content',
+  'contentEditable', 'contextMenu', 'controls', 'controlsList', 'coords', 'credentialless', 'crossOrigin',
+  'dangerouslySetInnerHTML', 'data', 'dateTime', 'default', 'defaultChecked', 'defaultValue', 'defer', 'dir',
+  'disabled', 'disablePictureInPicture', 'disableRemotePlayback', 'download', 'draggable', 'encType', 'enterKeyHint',
+  'fetchPriority', 'htmlFor', 'form', 'formMethod', 'formAction', 'formEncType', 'formNoValidate', 'formTarget',
+  'frameBorder', 'headers', 'height', 'hidden', 'high', 'href', 'hrefLang', 'httpEquiv', 'icon', 'id', 'imageSizes',
+  'imageSrcSet', 'inert', 'innerHTML', 'inputMode', 'integrity', 'is', 'itemID', 'itemProp', 'itemRef', 'itemScope',
+  'itemType', 'keyParams', 'keyType', 'kind', 'label', 'lang', 'list', 'loop', 'low', 'manifest', 'marginWidth',
+  'marginHeight', 'max', 'maxLength', 'media', 'mediaGroup', 'method', 'min', 'minLength', 'multiple', 'muted',
+  'name', 'noModule', 'nonce', 'noValidate', 'open', 'optimum', 'pattern', 'placeholder', 'playsInline', 'poster',
+  'preload', 'profile', 'radioGroup', 'readOnly', 'referrerPolicy', 'rel', 'required', 'reversed', 'role', 'rows',
+  'rowSpan', 'sandbox', 'scope', 'scoped', 'scrolling', 'seamless', 'selected', 'shape', 'size', 'sizes', 'span',
+  'spellCheck', 'src', 'srcDoc', 'srcLang', 'srcSet', 'start', 'step', 'style', 'summary', 'tabIndex', 'target',
+  'title', 'type', 'useMap', 'value', 'width', 'wmode', 'wrap', 'about', 'accentHeight', 'accumulate', 'additive',
+  'alignmentBaseline', 'allowReorder', 'alphabetic', 'amplitude', 'arabicForm', 'ascent', 'attributeName',
+  'attributeType', 'autoReverse', 'azimuth', 'baseFrequency', 'baselineShift', 'baseProfile', 'bbox', 'begin', 'bias',
+  'by', 'calcMode', 'capHeight', 'clip', 'clipPath', 'clipPathUnits', 'clipRule', 'color', 'colorInterpolation',
+  'colorInterpolationFilters', 'colorProfile', 'colorRendering', 'contentScriptType', 'contentStyleType', 'cursor',
+  'cx', 'cy', 'd', 'datatype', 'decelerate', 'descent', 'diffuseConstant', 'direction', 'display', 'divisor',
+  'dominantBaseline', 'dur', 'dx', 'dy', 'edgeMode', 'elevation', 'enableBackground', 'end', 'exponent',
+  'externalResourcesRequired', 'fill', 'fillOpacity', 'fillRule', 'filter', 'filterRes', 'filterUnits',
+  'floodOpacity', 'floodColor', 'focusable', 'fontFamily', 'fontSize', 'fontSizeAdjust', 'fontStretch', 'fontStyle',
+  'fontVariant', 'fontWeight', 'format', 'from', 'fx', 'fy', 'g1', 'g2', 'glyphName', 'glyphOrientationHorizontal',
+  'glyphOrientationVertical', 'glyphRef', 'gradientTransform', 'gradientUnits', 'hanging', 'horizAdvX',
+  'horizOriginX', 'ideographic', 'imageRendering', 'in2', 'in', 'inlist', 'intercept', 'k1', 'k2', 'k3', 'k4', 'k',
+  'kernelMatrix', 'kernelUnitLength', 'kerning', 'keyPoints', 'keySplines', 'keyTimes', 'lengthAdjust',
+  'letterSpacing', 'lightingColor', 'limitingConeAngle', 'local', 'markerEnd', 'markerHeight', 'markerMid',
+  'markerStart', 'markerUnits', 'markerWidth', 'mask', 'maskContentUnits', 'maskType', 'maskUnits', 'mathematical',
+  'mode', 'numOctaves', 'offset', 'opacity', 'operator', 'order', 'orient', 'orientation', 'origin', 'overflow',
+  'overlinePosition', 'overlineThickness', 'paintOrder', 'panose1', 'pathLength', 'patternContentUnits',
+  'patternTransform', 'patternUnits', 'pointerEvents', 'points', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'popover',
+  'popoverTarget', 'popoverTargetAction', 'prefix', 'preserveAlpha', 'preserveAspectRatio', 'primitiveUnits',
+  'property', 'r', 'radius', 'refX', 'refY', 'renderingIntent', 'repeatCount', 'repeatDur', 'requiredExtensions',
+  'requiredFeatures', 'resource', 'restart', 'result', 'results', 'rotate', 'rx', 'ry', 'scale', 'security', 'seed',
+  'shapeRendering', 'slope', 'spacing', 'specularConstant', 'specularExponent', 'speed', 'spreadMethod',
+  'startOffset', 'stdDeviation', 'stemh', 'stemv', 'stitchTiles', 'stopColor', 'stopOpacity', 'strikethroughPosition',
+  'strikethroughThickness', 'string', 'stroke', 'strokeDasharray', 'strokeDashoffset', 'strokeLinecap',
+  'strokeLinejoin', 'strokeMiterlimit', 'strokeWidth', 'strokeOpacity', 'suppressContentEditableWarning',
+  'suppressHydrationWarning', 'surfaceScale', 'systemLanguage', 'tableValues', 'targetX', 'targetY', 'textAnchor',
+  'textDecoration', 'textLength', 'textRendering', 'to', 'transform', 'transformOrigin', 'typeof', 'u1', 'u2',
+  'underlinePosition', 'underlineThickness', 'unicode', 'unicodeBidi', 'unicodeRange', 'unitsPerEm', 'unselectable',
+  'vAlphabetic', 'values', 'vectorEffect', 'version', 'vertAdvY', 'vertOriginX', 'vertOriginY', 'vHanging',
+  'vIdeographic', 'viewBox', 'viewTarget', 'visibility', 'vMathematical', 'vocab', 'widths', 'wordSpacing',
+  'writingMode', 'x1', 'x2', 'x', 'xChannelSelector', 'xHeight', 'xlinkActuate', 'xlinkArcrole', 'xlinkHref',
+  'xlinkRole', 'xlinkShow', 'xlinkTitle', 'xlinkType', 'xmlBase', 'xmlLang', 'xmlns', 'xmlSpace', 'xmlnsXlink', 'y1',
+  'y2', 'y', 'yChannelSelector', 'z', 'zoomAndPan',
+];
+/* The table's keys that are not a value's lower case, nor camelCase to it (same file and lines). */
+const REACT_OTHER_KEYS = { class: 'className', for: 'htmlFor', 'panose-1': 'panose1' };
+const REACT_NAMES = new Map([
+  ...REACT_STANDARD_NAMES.map((n) => [n.toLowerCase(), n]), ...Object.entries(REACT_OTHER_KEYS),
+]);
+/* svg and math are in HTML's element list but are foreign elements, SVG's and MathML's
+   (https://html.spec.whatwg.org/multipage/syntax.html#elements-2), so their names are not HTML's. */
+const HTML_ELEMENTS = new Set(htmlNames().names.filter((e) => e !== 'svg' && e !== 'math'));
+export const jsxName = (name, element) => {
+  if (CUSTOM_ELEMENT.test(element) || /^(aria|data)-/.test(name)) return name;
+  const known = REACT_NAMES.get(name.toLowerCase());
+  if (known) return known;
+  if (/[-:]/.test(name)) return name.replace(/[-:]([a-z])/g, (_, c) => c.toUpperCase());
+  return HTML_ELEMENTS.has(element) ? null : name;
+};
+
 /* ---- React ---- */
 
 function react(s, shapes, say) {
@@ -143,7 +224,7 @@ function react(s, shapes, say) {
       return `<${other.exportName} className=${cls} />`;
     }
     const a = [`className=${cls}`];
-    if (p.part === s.rolePart) for (const [k, v] of s.settings) a.push(`${k}=${JSON.stringify(String(v))}`);
+    if (p.part === s.rolePart) for (const [k, v] of s.settings) a.push(`${jsxName(k, p.value.element)}=${JSON.stringify(String(v))}`);
     if (p === s.root) {
       for (const o of s.options) {
         if (o.value.type === 'string') continue;
@@ -152,7 +233,7 @@ function react(s, shapes, say) {
     }
     for (const e of events) if (e.part === p.part) a.push(`onClick={${onName(e.name)}}`);
     const lit = attrsOf(s, p.part);
-    if (lit.length) a.push(`{...${JSON.stringify(Object.fromEntries(lit))}}`);
+    if (lit.length) a.push(`{...${JSON.stringify(Object.fromEntries(lit.map(([k, v]) => [jsxName(k, p.value.element), v])))}}`);
     const t = s.text.get(p.part);
     const inner = t ? `{${t.value.prop}}` : kids(s, p.part).map(node).join('');
     return `<${p.value.element} ${a.join(' ')}>${inner}</${p.value.element}>`;
