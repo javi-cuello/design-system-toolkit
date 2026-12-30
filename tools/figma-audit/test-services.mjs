@@ -24,7 +24,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // a fake service: answers /checkout as this checkout's, and /exec after `delay` ms, counting the calls in flight
 function fake({ delay = 600 } = {}) {
-  const s = { now: 0, most: 0, execs: [], requests: [] };
+  const s = { now: 0, most: 0, execs: [], requests: [], delay };
   s.server = http.createServer((req, res) => {
     let body = ''; req.on('data', (c) => { body += c; });
     req.on('end', async () => {
@@ -33,7 +33,7 @@ function fake({ delay = 600 } = {}) {
       if (req.url !== '/exec') { res.statusCode = 404; return res.end('{}'); }
       const j = JSON.parse(body);
       s.now++; s.most = Math.max(s.most, s.now); s.execs.push({ code: j.code, at: Date.now(), does: j.does, asked: j.asked, leaves: j.leaves });
-      await wait(j.timeout <= 10000 ? 50 : delay);
+      await wait(j.timeout <= 10000 ? 50 : s.delay);
       s.now--;
       res.end(JSON.stringify({ ok: true, result: { success: true, result: j.code } }));
     });
@@ -56,12 +56,16 @@ try {
     ok('calls to two files run side by side', f.most === 2, `most in flight ${f.most}`);
     f.most = 0;
     // a ping (PING_MS or less) is never held up behind the call it keeps alive (to-figma drawRun's HEARD)
+    f.delay = 5000; // (held long enough that a slow machine's ping still answers inside it)
     const held = figmaExec(svc, 'FILE-A', 'held', 20000, { lockDir, say: () => {} });
-    await wait(150);
-    const t = Date.now(); await figmaExec(svc, 'FILE-A', 'ping', 5000, { lockDir, say: () => {} });
-    const took = Date.now() - t;
-    await held;
-    ok('a ping runs beside a held call to the same file', took < 400 && f.most === 2, `ping took ${took} ms, most ${f.most}`);
+    // (the ping is sent once the held call is in flight, not after a guessed wait: 150 ms was too short on a slow runner)
+    for (const end = Date.now() + 10000; f.now < 1 && Date.now() < end;) await wait(10);
+    ok('…the held call is in flight before the ping is sent', f.now === 1, `in flight ${f.now}`);
+    // (it answered while the held call was still in flight: ended before it, by order rather than by a clock)
+    await figmaExec(svc, 'FILE-A', 'ping', 5000, { lockDir, say: () => {} });
+    const beside = f.now === 1;
+    await held; f.delay = 600;
+    ok('a ping runs beside a held call to the same file', beside && f.most === 2, `held still in flight at the ping's answer: ${beside}, most ${f.most}`);
     f.server.close();
   }
 
