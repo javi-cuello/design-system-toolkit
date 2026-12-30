@@ -1,0 +1,28 @@
+{
+ "about": "The one table (stage-0-m2-button.md step 4): each neutral word with its CSS and its Figma field. Step 3 holds only the button's words, so take can read a hand-written look; step 4 checks each row against the platforms' lists and the probed facts.",
+ "rows": [
+  { "word": "show", "css": "display", "figma": ["layoutMode", "visible"] },
+  { "word": "cross-place", "css": "align-items", "figma": "counterAxisAlignItems" },
+  { "word": "main-place", "css": "justify-content", "figma": "primaryAxisAlignItems" },
+  { "word": "between", "css": ["gap", "column-gap"], "figma": "itemSpacing" },
+  { "word": "pad-block", "css": "padding-block", "figma": ["paddingTop", "paddingBottom"] },
+  { "word": "pad-start", "css": ["padding-inline-start", "padding-left"], "figma": "paddingLeft" },
+  { "word": "pad-end", "css": ["padding-inline-end", "padding-right"], "figma": "paddingRight" },
+  { "word": "edge", "css": "border", "figma": ["strokes", "strokeWeight", "strokeAlign"] },
+  { "word": "edge-tint", "css": "border-color", "figma": "strokes" },
+  { "word": "corner", "css": "border-radius", "figma": "cornerRadius" },
+  { "word": "plate", "css": "background-color", "figma": "fills" },
+  { "word": "shade", "css": "box-shadow", "figma": "effects" },
+  { "word": "ink", "css": "color", "figma": "fills" },
+  { "word": "type-family", "css": "font-family", "figma": "fontName" },
+  { "word": "type-size", "css": "font-size", "figma": "fontSize" },
+  { "word": "type-weight", "css": "font-weight", "figma": "fontWeight" },
+  { "word": "type-leading", "css": "line-height", "figma": "lineHeight" },
+  { "word": "type-tracking", "css": "letter-spacing", "figma": "letterSpacing" },
+  { "word": "grows", "css": "flex", "figma": ["layoutGrow", "layoutSizingHorizontal"] },
+  { "word": "ring", "css": "outline", "figma": "strokes" },
+  { "word": "ring-offset", "css": "outline-offset", "figma": "strokes" },
+  { "word": "across", "css": ["inline-size", "width"], "figma": "width" },
+  { "word": "down", "css": ["block-size", "height"], "figma": "height" }
+ ]
+}

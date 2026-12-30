@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+/* The round trip's one entry (tests/REFERENCE.md, The interface the builder must meet). Exit 0 done, 1 refused, 2 broken.
+   A refusal prints each fault on its own line: `<file>: <JSON pointer>: <why>`. Built so far: take, check, facts
+   (stage-0-m2-button.md step 3); the other verbs check the contract, then say they are not built. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { load, save } from './contract.mjs';
+import { take } from './take.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const VERBS = ['take', 'check', 'facts', 'write', 'read', 'make', 'draw', 'table'];
+
+function args(argv) {
+  const out = { pos: [], opt: {} };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) out.opt[argv[i].slice(2)] = argv[++i];
+    else out.pos.push(argv[i]);
+  }
+  return out;
+}
+const refuse = (lines) => { console.log(lines.join('\n')); return 1; };
+const broken = (why) => { console.log(`round-trip: ${why}`); return 2; };
+
+function tableRows(opt) {
+  const f = opt.table ? path.resolve(opt.table) : path.join(HERE, 'table.json');
+  return JSON.parse(fs.readFileSync(f, 'utf8')).rows;
+}
+
+function main(argv) {
+  const [verb, ...rest] = argv;
+  const { pos, opt } = args(rest);
+  if (!VERBS.includes(verb)) return broken(`the verb is one of ${VERBS.join(', ')}, not ${JSON.stringify(verb)}`);
+  if (verb === 'take') {
+    if (!pos[0] || !opt.out) return broken('take <start> --out <dir>');
+    const r = take(path.resolve(pos[0]), tableRows(opt));
+    if (r.faults.length) return refuse([...r.faults, ...r.unknown]);
+    save(path.resolve(opt.out), r.facts);
+    if (r.unknown.length) return refuse(r.unknown);
+    return 0;
+  }
+  if (verb === 'table') return broken('table is not built yet (step 4)');
+  if (!pos[0]) return broken(`${verb} <dir>`);
+  const c = load(path.resolve(pos[0]));
+  if (c.faults) return refuse(c.faults);
+  if (verb === 'check') return 0;
+  if (verb === 'facts') { console.log(JSON.stringify({ facts: c.doc.facts.filter((f) => f.kind !== 'unknown' && f.kind !== 'icon') })); return 0; }
+  return broken(`${verb} is not built yet`);
+}
+
+process.exitCode = main(process.argv.slice(2));
