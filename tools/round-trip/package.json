@@ -1,0 +1,10 @@
+{
+  "name": "toolkit-round-trip",
+  "private": true,
+  "description": "React, react-dom and TypeScript, which the round trip's tests load from this folder to compile each made .tsx and render it on the server (the tests' REFERENCE.md, under make). TypeScript stays at 6: its 7 exports no transpileModule from its main module. Test-only: the tool imports none of them.",
+  "devDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  }
+}
