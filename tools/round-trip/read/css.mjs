@@ -28,13 +28,14 @@ const KIND_LOSSES = [
   ['look', 'a look under a yes-or-no option: data-<option>="false" is the word false, or the boolean'],
 ];
 
-/* The rules of a stylesheet: [{ selector, decls: [[property, value]] }], comments dropped, @media blocks opened. */
+/* The rules of a stylesheet: [{ selector, decls: [[property, value]] }], comments dropped. A rule holds no brace, so an
+   @media block's own head never matches and the rules inside it are read as any other. */
 function rulesOf(text) {
   const t = text.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
   const re = /([^{}]+)\{([^{}]*)\}/g;
   for (let m; (m = re.exec(t));) {
-    const selector = m[1].replace(/^[\s\S]*@media[^{]*\{/, '').trim();
+    const selector = m[1].trim();
     const decls = m[2].split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).trim()]; });
     out.push({ selector, decls });
   }
