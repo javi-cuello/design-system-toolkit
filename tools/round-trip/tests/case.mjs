@@ -12,7 +12,10 @@ export { PLAN } from './plan-folder.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
-const CASE = path.join(HERE, 'cases', 'go-button');
+/* The case a test runs on: go-button, or the known case exit.mjs names in ROUND_TRIP_CASE (exit.mjs alone sets it, and
+   refuses a caller's). */
+export const CASE_NAME = process.env.ROUND_TRIP_CASE || 'go-button';
+const CASE = path.join(HERE, 'cases', CASE_NAME);
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
 const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(HOME, 'Projects', 'temp', 'round-trip-new', 's34-hidden');
 /* ROUND_TRIP_TOOL runs a stand-in in place of the tool, for the tests' own cases (test-sound.mjs): its table.json and
@@ -47,7 +50,7 @@ export function hidden(dir = HIDDEN, known = loadCase().plants.hidden) {
   const one = (f) => (fs.existsSync(path.join(dir, f)) ? readJson(path.join(dir, f)) : null);
   const guesses = one('guesses.json'), rows = one('rows.json');
   if (!guesses || !rows) return null;
-  if (!known) return { why: 'plants.json names no hidden plants' };
+  if (!known) return CASE_NAME === 'go-button' ? { why: 'plants.json names no hidden plants' } : null;
   for (const [what, list] of [['rows', rows], ['guesses', guesses]]) {
     const want = known[what] || [];
     if (!Array.isArray(list) || list.length !== want.length) return { why: `the hidden ${what} are ${Array.isArray(list) ? list.length : 'not a list'}, plants.json names ${want.length}` };
@@ -72,7 +75,7 @@ export const scratch = (what) => fs.mkdtempSync(path.join(RUN, `${what}-`));
 export const copyDir = (from, to) => fs.cpSync(from, to, { recursive: true });
 /* A copy of a case's start/ in the run's temp folder, with nothing beside it, so a tool given it cannot read the case's
    answers (facts.json, expected.json) next door. */
-export function scratchStart(caseName = 'go-button') {
+export function scratchStart(caseName = CASE_NAME) {
   const to = path.join(scratch('start'), 'start');
   copyDir(path.join(HERE, 'cases', caseName, 'start'), to);
   return to;

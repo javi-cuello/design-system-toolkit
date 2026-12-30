@@ -1,5 +1,6 @@
 {
  "about": "What the tests of milestone 2 plant in the open. rows: wrong rows put in a copy of the tool's table for 2c, each found by its css (any of the list) and changed in its figma; the tool must refuse the copy and name the row's word. session: the person's scripted session for 2e. guesses: starts with a hole for 2f; the tool must refuse or ask, naming one of `names`, and its facts must not hold what `never` says. More of each, on no list, are kept out of the repository (tests/README.md, Hidden material).",
+ "follow": {"file": "tokens/base.tokens.json", "edit": {"op": "set", "path": ["step", "small", "$value", "value"], "value": 7}, "fact": "F003", "value": {"any": "7px"}},
  "rows": [
   {"id": "R1", "why": "the start and end paddings change places", "swap": {"a": ["padding-inline-start", "padding-left"], "b": ["padding-inline-end", "padding-right"]}},
   {"id": "R2", "why": "the gap is written to the top padding", "set": {"row": ["gap", "column-gap"], "figma": "paddingTop"}}

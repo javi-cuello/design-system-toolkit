@@ -22,6 +22,9 @@ const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } cat
 const write = (f, v) => { if (!fs.existsSync(path.dirname(f))) fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 2)}\n`); };
 const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const PLANT = process.env.ROUND_TRIP_PLANT || '';
+/* Every plant this stand-in knows; any other name is an error, so a case never goes red for a plant that planted nothing. */
+const PLANTS = ["box", "fact", "held", "home", "noat", "one", "padding", "role", "trigger", "unnamed", "warn"];
+if (PLANT && !PLANTS.includes(PLANT)) { console.error(`the stand-in knows no plant "${PLANT}": ${PLANTS.join(', ')}`); process.exit(2); }
 
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };

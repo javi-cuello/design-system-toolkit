@@ -163,12 +163,12 @@ async function main() {
   const hide = hidden();
   if (hide?.why) return MARKS.map(([id]) => (id === '2c' || id === '2f' ? fails(hide.why) : notChecked('the hidden plants are not the ones plants.json names')));
   const out = path.join(scratch('take'), 'contract');
-  const take = tool(['take', scratchStart('go-button'), '--out', out]);
+  const take = tool(['take', scratchStart(), '--out', out]);
   const took = take.code === 0 ? null : `take of start/ exited ${take.code}: ${firstLine(take.out)}`;
   /* By the plan's rule of the same bytes and the budgets: the same start taken twice gives the same bytes. */
   if (!took) {
     const again = path.join(scratch('take-again'), 'contract');
-    const t2 = tool(['take', scratchStart('go-button'), '--out', again]);
+    const t2 = tool(['take', scratchStart(), '--out', again]);
     const d = t2.code === 0 ? differ(out, again) : [`the second take exited ${t2.code}: ${firstLine(t2.out)}`];
     beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
   } else beside.repeat = `fails: ${took}`;
@@ -186,20 +186,21 @@ function mark2a(c, mine, table, out) {
   if (homeless.length) why.push(`${homeless.length} of ${c.facts.length} facts have no home: ${few(homeless)}`);
   if (unsourced) why.push(`${unsourced} facts listed with no source`);
   if (unplaced.length) why.push(`${unplaced.length} facts listed with a home that is no fact in the contract: ${few(unplaced)}`);
-  /* A second contract, so a tool that prints facts.json back is caught: step.small edited from 6px to 7px by the test,
-     and F003 must follow the edit. */
-  const edited = scratchStart('go-button');
-  editFile(path.join(edited, 'tokens', 'base.tokens.json'), { op: 'set', path: ['step', 'small', '$value', 'value'], value: 7 });
+  /* A second contract, so a tool that prints facts.json back is caught: the case's plants.json "follow" edits one value
+     (go-button: step.small from 6px to 7px), and its fact must follow the edit. */
+  const { file: ff, edit: fe, fact: fid, value: fv } = c.plants.follow;
+  const edited = scratchStart();
+  editFile(path.join(edited, ff), fe);
   const eout = path.join(scratch('take-edited'), 'contract');
   const t = tool(['take', edited, '--out', eout]);
   if (t.code !== 0) why.push(`take of the edited start exited ${t.code}: ${firstLine(t.out)}`);
   else {
     const got = factsOf(eout, table);
-    const want = c.facts.map((f) => (f.id === 'F003' ? { ...f, value: { ...f.value, any: '7px' } } : f));
+    const want = c.facts.map((f) => (f.id === fid ? { ...f, value: { ...f.value, ...fv } } : f));
     if (got.why) why.push(`the edited start: ${got.why}`);
     else {
       const lost = want.filter((f) => !got.facts.some((g) => stands(f, g))).map((f) => f.id);
-      if (lost.length) why.push(`the edited start (step.small 7px): ${lost.length} facts do not follow: ${few(lost)}`);
+      if (lost.length) why.push(`the edited start (${fid} as ${JSON.stringify(fv)}): ${lost.length} facts do not follow: ${few(lost)}`);
     }
   }
   return why.length ? fails(why.join('; ')) : holds();
@@ -509,19 +510,19 @@ function mark2e(c, table) {
   for (const m of write.mistakes) editFile(file, m.mend);
   const mended = tool(['take', hand, '--out', path.join(scratch('session-out'), 'contract')]);
   if (mended.code !== 0) why.push(`the mended contract: take exited ${mended.code}: ${firstLine(mended.out)}`);
-  /* The person edits the Go button, and the facts move as the edits say. */
+  /* The person edits the case's component, and the facts move as the edits say. */
   const hand2 = path.join(scratch('session-edit'), 'hand');
   copyDir(c.start, hand2);
   for (const e of change.edits) editFile(path.join(hand2, change.file), e);
   const out2 = path.join(scratch('session-edit-out'), 'contract');
   const took = tool(['take', hand2, '--out', out2]);
-  if (took.code !== 0) why.push(`the edited Go button: take exited ${took.code}: ${firstLine(took.out)}`);
+  if (took.code !== 0) why.push(`the edited component: take exited ${took.code}: ${firstLine(took.out)}`);
   else {
     const got = factsOf(out2, table);
-    if (got.why) why.push(`the edited Go button: ${got.why}`);
+    if (got.why) why.push(`the edited component: ${got.why}`);
     else {
       /* A gone pattern's `when` is met by any fact under it; a changed one's must be the fact's own. */
-      const match = (p, exact) => got.facts.filter((f) => f.component === 'c_go_button' && Object.entries(p).every(([k, v]) => {
+      const match = (p, exact) => got.facts.filter((f) => f.component === c.expected.component && Object.entries(p).every(([k, v]) => {
         if (k === 'css') return (Array.isArray(f.css) ? f.css : [f.css]).includes(v);
         if (k === 'when') return exact ? same(emptyWhen(v), emptyWhen(f.when)) : within(v, f.when || {});
         return within(v, f[k]);
