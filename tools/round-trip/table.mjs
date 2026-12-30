@@ -1,0 +1,55 @@
+/* The table's check (stage-0-m2-button.md step 4): every row holds its CSS and its Figma side to meanings.json, which
+   says from each side's own source what a name means. A row is wrong when a Figma field means what none of its CSS
+   names means, or a CSS name shares no meaning with its Figma fields; rows are also held together: one CSS name in two
+   rows, or one word twice, is wrong. A declared exception of translate-not-measure.md §3 names its number and why, and
+   its sides are not matched by meaning (the closed list says why they cannot be). */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const MEANINGS = path.join(HERE, 'meanings.json');
+/* translate-not-measure.md §3 numbers its exceptions 1 to 3; no other is declared. */
+const EXCEPTIONS = new Set([1, 2, 3]);
+const FRAME = 'FRAME';
+
+const many = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+
+/* Each fault of a table: ["<word>: <why>"]. */
+export function tableFaults(rows) {
+  const meanings = JSON.parse(fs.readFileSync(MEANINGS, 'utf8'));
+  const out = [];
+  if (!Array.isArray(rows)) return ['table: it holds no list of rows'];
+  const words = new Map(), cssAt = new Map();
+  rows.forEach((r, i) => {
+    const word = typeof r?.word === 'string' && r.word ? r.word : `row ${i}`;
+    const bad = (why) => out.push(`${word}: ${why}`);
+    if (word === `row ${i}`) return bad('a row names its word');
+    if (words.has(word)) bad(`the word is also row ${words.get(word)}'s`);
+    words.set(word, i);
+    const css = many(r.css), figma = many(r.figma), node = r.node ?? FRAME;
+    if (!css.length || !figma.length) return bad('a row holds a CSS name and a Figma field');
+    for (const c of css) {
+      if (cssAt.has(c)) bad(`${c} is also in the row ${cssAt.get(c)}`);
+      else cssAt.set(c, word);
+    }
+    const cssMeans = new Map(css.map((c) => [c, meanings.css[c]?.means]));
+    const figMeans = new Map(figma.map((f) => [f, meanings.figma[f] ? (meanings.figma[f].means[node] ?? meanings.figma[f].means['*']) : undefined]));
+    for (const [c, m] of cssMeans) if (!m) bad(`meanings.json says nothing of the CSS name ${c}, so the row cannot be held`);
+    for (const [f, m] of figMeans) if (!m) bad(`meanings.json says nothing of the Figma field ${f} on a ${node}, so the row cannot be held`);
+    if ('exception' in r) {
+      if (!EXCEPTIONS.has(r.exception)) bad(`exception ${JSON.stringify(r.exception)} is not one of translate-not-measure.md §3's`);
+      if (typeof r.why !== 'string' || !r.why.trim()) bad('a declared exception says why');
+      return;
+    }
+    if ([...cssMeans.values(), ...figMeans.values()].some((m) => !m)) return;
+    const allCss = new Set([...cssMeans.values()].flat());
+    const allFig = new Set([...figMeans.values()].flat());
+    for (const [f, m] of figMeans) {
+      const off = m.filter((x) => !allCss.has(x));
+      if (off.length) bad(`the Figma field ${f} means ${off.join(', ')}, which ${css.join(' or ')} does not`);
+    }
+    for (const [c, m] of cssMeans) if (!m.some((x) => allFig.has(x))) bad(`the CSS name ${c} means ${m.join(', ')}, which none of ${figma.join(', ')} does`);
+  });
+  return out;
+}

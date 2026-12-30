@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /* The round trip's one entry (tests/REFERENCE.md, The interface the builder must meet). Exit 0 done, 1 refused, 2 broken.
    A refusal prints each fault on its own line: `<file>: <JSON pointer>: <why>`. Built so far: take, check, facts
-   (stage-0-m2-button.md step 3); the other verbs check the contract, then say they are not built. */
+   (stage-0-m2-button.md step 3) and table (step 4); the other verbs check the contract, then say they are not built. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save } from './contract.mjs';
 import { take } from './take.mjs';
+import { tableFaults } from './table.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERBS = ['take', 'check', 'facts', 'write', 'read', 'make', 'draw', 'table'];
@@ -33,13 +34,19 @@ function main(argv) {
   if (!VERBS.includes(verb)) return broken(`the verb is one of ${VERBS.join(', ')}, not ${JSON.stringify(verb)}`);
   if (verb === 'take') {
     if (!pos[0] || !opt.out) return broken('take <start> --out <dir>');
-    const r = take(path.resolve(pos[0]), tableRows(opt));
+    const rows = tableRows(opt);
+    const wrong = tableFaults(rows);
+    if (wrong.length) return refuse(wrong);
+    const r = take(path.resolve(pos[0]), rows);
     if (r.faults.length) return refuse([...r.faults, ...r.unknown]);
     save(path.resolve(opt.out), r.facts);
     if (r.unknown.length) return refuse(r.unknown);
     return 0;
   }
-  if (verb === 'table') return broken('table is not built yet (step 4)');
+  if (verb === 'table') {
+    const bad = tableFaults(tableRows(opt));
+    return bad.length ? refuse(bad) : 0;
+  }
   if (!pos[0]) return broken(`${verb} <dir>`);
   const c = load(path.resolve(pos[0]));
   if (c.faults) return refuse(c.faults);
