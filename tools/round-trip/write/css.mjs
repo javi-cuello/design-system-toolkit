@@ -58,6 +58,9 @@ export function grouped(doc) {
 /* A state's selector: one pseudo-class without arguments (selectors-4 §3.6). */
 const PSEUDO = /^:[a-z][a-z-]*$/;
 
+/* A caller's state the person's states are held apart from: one with a selector of one pseudo-class. */
+const heldApart = (s) => typeof s.is === 'string' && PSEUDO.test(s.is);
+
 /* The selector of a look's condition on a component: options as the root's data attributes, a state by its own `is`;
    the contract's states are one Figma property, one at a time, so a person's state never holds over a caller's (one
    with a `from`). */
@@ -74,7 +77,7 @@ function selectorOf(c, id, root, look, say) {
     else if (!PSEUDO.test(st.is)) say(at(st.i, 'is'), `the state ${st.name}'s selector ${JSON.stringify(st.is)} is not one pseudo-class, :name, the one shape the writer writes`);
     else {
       sel += st.is;
-      if (st.value.by === 'person') for (const s of c.state) if (s.value.from && s.is) sel += `:not(${s.is})`;
+      if (st.value.by === 'person') for (const s of c.state) if (s.value.from && heldApart(s)) sel += `:not(${s.is})`;
     }
   }
   return look.part === root ? sel : `${sel} .${partClass(id, look.part, root)}`;
@@ -140,6 +143,8 @@ export function writeCss(doc, rows) {
     /* An option is the root's data attribute, data-<name>: a name with no ASCII capital (HTML, custom data attributes)
        that is a CSS identifier, or refused by its place. */
     for (const o of c.option || []) if (!CSS_IDENT.test(o.name) || /[A-Z]/.test(o.name)) say(at(o.i, 'name'), `the option ${JSON.stringify(o.name)} of ${id} is no data attribute name: a CSS identifier without capitals`);
+    /* A caller's state with no selector cannot be held apart from a person's: refused by its place, never dropped. */
+    if ((c.state || []).some((s) => s.value.by === 'person')) for (const s of c.state) if (s.value.from && !heldApart(s)) say(at(s.i, 'is'), `the state ${s.name} follows ${s.value.from} and names no selector of one pseudo-class, so the person's states cannot be held apart from it`);
     const states = (c.state || []).map((s) => s.name);
     const rank = (l) => [l.when?.state ? 1 + states.indexOf(l.when.state) : 0, Object.keys(l.when?.prop || {}).length];
     const looks = [...(c.look || [])].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || a.i - b.i; });
