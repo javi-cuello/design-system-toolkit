@@ -133,7 +133,17 @@ export const toolThere = () => fs.existsSync(TOOL);
 export function listFacts(dir, extra = []) {
   const r = tool(['facts', dir, ...extra]);
   if (r.code !== 0) return { why: `facts exited ${r.code}: ${firstLine(r.out)}` };
-  try { const j = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); return Array.isArray(j.facts) ? { facts: j.facts } : { why: 'facts printed no "facts" list' }; } catch (e) { return { why: `facts printed no JSON: ${e.message}` }; }
+  return factsOf(r.stdout);
+}
+/* facts' stdout, read whole (REFERENCE.md, The interface the builder must meet: JSON is read from stdout alone): { facts } or
+   { why }. Text before or after the JSON is refused by name, never skipped. */
+export function factsOf(stdout) {
+  let j;
+  try { j = JSON.parse(stdout); } catch (e) {
+    const at = stdout.indexOf('{');
+    return { why: at > 0 && stdout.slice(0, at).trim() ? `facts printed text before its JSON: ${firstLine(stdout)}` : `facts printed no JSON alone on stdout: ${e.message}` };
+  }
+  return j && Array.isArray(j.facts) ? { facts: j.facts } : { why: 'facts printed no "facts" list' };
 }
 export const firstLine = (s) => String(s).trim().split('\n')[0].slice(0, 300);
 

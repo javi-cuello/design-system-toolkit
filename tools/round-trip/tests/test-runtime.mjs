@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadCase, differ, overBudget } from './case.mjs';
+import { loadCase, differ, overBudget, factsOf } from './case.mjs';
 import { judged } from './m1-button.mjs';
 import { towardsPageMissing, limitsRed, questionsLine, exitOf, keepsQuestions } from './runtime.mjs';
 
@@ -15,6 +15,15 @@ const check = (name, ok, said) => { if (ok) console.log(`${name}: ${said}`); els
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-runtime-'));
 
 try {
+/* facts' stdout is read whole (REFERENCE.md, The interface the builder must meet): JSON alone passes; text before or after it is named. */
+{
+  const sound = factsOf('{"facts": []}\n');
+  check('facts: JSON alone', Array.isArray(sound.facts), sound.why || 'read');
+  const before = factsOf('taking the start\n{"facts": []}\n');
+  check('facts: text before its JSON', /text before its JSON/.test(before.why || ''), before.why || 'accepted');
+  const after = factsOf('{"facts": []}\ndone\n');
+  check('facts: text after its JSON', /no JSON alone/.test(after.why || ''), after.why || 'accepted');
+}
 /* By the plan's rule that the original is the judge: Figma shut, the figma leg is not checked and the milestone cannot be ready. */
 {
   const shut = judged(c, { name: 'figma', unchecked: 'Figma is shut: no scratch file was reached' });
