@@ -33,6 +33,10 @@ function run(plant, o = {}) {
     if (o.labels !== 'gone') fs.mkdirSync(labels);
     if (!o.labels) { const h = path.join(labels, 'zebrafish', 'figma-design-system'); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), '# fake\n'); }
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: labels };
+    /* the stores of facts the table cites, outside the tool as in the toolkit; o.noStore leaves the browser's out */
+    const store = path.join(root, 'tools', 'component-contract'); fs.mkdirSync(store, { recursive: true });
+    fs.writeFileSync(path.join(store, 'figma-facts.json'), JSON.stringify({ facts: [{ id: 'sound-ring', fact: 'a fake fact' }] }));
+    if (!o.noStore) fs.writeFileSync(path.join(store, 'browser-facts.json'), JSON.stringify({ facts: [] }));
     /* a tool file that cannot be read (a link to nothing) makes rules.mjs crash */
     if (o.broken) fs.symlinkSync(path.join(root, 'nowhere.mjs'), path.join(tool, 'write', 'broken.mjs'));
     /* o.pnpm: React installed by pnpm at the tool's root, node_modules/react a link into node_modules/.pnpm; o.hide: lodash
@@ -46,12 +50,12 @@ function run(plant, o = {}) {
     /* o.noNames: rules.mjs copied beside no names.json, so its read of the case names fails */
     let rules = RULES;
     if (o.noNames) { const t = path.join(root, 'copy', 'tests'); fs.mkdirSync(t, { recursive: true }); for (const f of ['rules.mjs', 'outside.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(t, f)); rules = path.join(t, 'rules.mjs'); const s = path.join(root, 'shared'); fs.mkdirSync(s); for (const f of ['module-names.mjs', 'strip.mjs']) fs.copyFileSync(path.join(HERE, '..', '..', 'shared', f), path.join(s, f)); }
-    const r = spawnSync(process.execPath, [rules, '--root', root], { encoding: 'utf8', env });
+    const r = spawnSync(process.execPath, [rules, '--root', root, ...(o.milestone ? ['--milestone', o.milestone] : [])], { encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 21: 'node and tools only (21)' };
+const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', '3f': 'facts cited (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 17: 'values decide (17)', 21: 'node and tools only (21)' };
 const plants = [
   { plant: 'rule-1', rule: 1, said: /the writer write\/css\.mjs imports the reader read\/css\.mjs/ },
   { plant: 'rule-3-browser', rule: 3, said: /the drawer draw\/figma\.mjs asks a browser: \.\.\/\.\.\/shared\/cdp\.mjs/ },
@@ -69,6 +73,10 @@ const plants = [
   { plant: 'rule-3-string', rule: 3, said: /write\/css\.mjs:1: a contract value worked with a number, under no exception/ },
   { plant: 'rule-21-dynamic', rule: 21, said: /shared\/words\.mjs imports a module named at run time: import\(name\)/ },
   { plant: 'rule-21-package', rule: 21, said: /package\.json depends on lodash/ },
+  { plant: 'rule-3-uncited', rule: '3f', said: /table\.json: the row ring declares exception 3, so rests on what Figma or the browser does, and cites no fact/ },
+  { plant: 'rule-3-gone', rule: '3f', said: /table\.json: the row ring cites figma-fact:no-such-fact, which tools\/component-contract\/figma-facts\.json does not hold/ },
+  { plant: 'rule-17', rule: 17, said: /compare\.mjs:2: takes or compares a picture \(screenshot\)/ },
+  { plant: 'rule-17-judge', rule: 17, said: /tests\/judge\.mjs:2: takes or compares a picture \(captureScreenshot\)/ },
 ];
 
 let bad = 0;
@@ -77,7 +85,7 @@ if (sound.code === 0 && !/no tool files yet/.test(sound.out)) console.log('sound
 else { bad++; console.log(`sound tool: exit ${sound.code}\n${sound.out}`); }
 for (const p of plants) {
   const r = run(p.cases === null ? null : p.plant, p.o);
-  const faults = r.out.split('\n').map((l) => l.trim()).filter((l) => /^(no reader reached|no browser asked|no name in the tool|tests first|node and tools only) \(\d+\):/.test(l) && !/: holds/.test(l));
+  const faults = r.out.split('\n').map((l) => l.trim()).filter((l) => /^(no reader reached|no browser asked|facts cited|no name in the tool|tests first|values decide|node and tools only) \(\d+\):/.test(l) && !/: holds/.test(l));
   const only = faults.length > 0 && faults.every((l) => l.startsWith(`${WORD[p.rule]}:`));
   if (r.code === 1 && only && faults.some((l) => p.said.test(l))) console.log(`${p.plant}: refused: ${faults[0]}`);
   else { bad++; console.log(`${p.plant}: NOT refused alone (exit ${r.code})\n${r.out}`); }
@@ -87,6 +95,19 @@ for (const [how, said] of [['empty', /no name in the tool \(9\): not checked: th
   const r = run(null, { labels: how });
   if (r.code === 2 && said.test(r.out) && !/zebrafish/.test(r.out)) console.log(`project list ${how}: not checked, exit 2`);
   else { bad++; console.log(`project list ${how}: exit ${r.code}\n${r.out}`); }
+}
+/* A store of facts that cannot be read is "could not run", exit 2, never a pass. */
+{
+  const r = run(null, { noStore: true });
+  if (r.code === 2 && /facts cited \(3\): not checked: tools\/component-contract\/browser-facts\.json could not be read/.test(r.out)) console.log('a store of facts unread: could not run, exit 2');
+  else { bad++; console.log(`a store of facts unread: exit ${r.code}\n${r.out}`); }
+}
+/* A check not yet due at the milestone asked is left out by name (enforced.md's From): at milestone 2, a planted breach of
+   rule 17, due from 1, passes and says so; at milestone 1 it is refused. */
+{
+  const at2 = run('rule-17', { milestone: '2' }), at1 = run('rule-17', { milestone: '1' });
+  if (at2.code === 0 && /values decide \(17\): not due before milestone 1/.test(at2.out) && at1.code === 1 && /values decide \(17\): compare\.mjs:2/.test(at1.out)) console.log('a check not yet due: left out at milestone 2, refused at 1');
+  else { bad++; console.log(`a check not yet due: exit ${at2.code} at 2, ${at1.code} at 1\n${at2.out}\n${at1.out}`); }
 }
 /* A crash is "could not run", exit 2, never read as a breach. */
 {
@@ -116,7 +137,7 @@ for (const [hide, said] of [['node_modules', /write\/node_modules: a node_module
 const today = spawnSync(process.execPath, [RULES], { encoding: 'utf8' });
 const tool = fs.readdirSync(path.dirname(HERE)).some((f) => !['tests', 'exit.mjs'].includes(f) && !f.endsWith('.md'));
 if (tool) console.log('today: the tool has files; "no tool files yet" not checked');
-else if (today.status === 0 && (today.stdout.match(/^ +.+ \(\d+\): not checked: no tool files yet$/gm) || []).length === 5 && /^rules: not checked: no tool files yet$/m.test(today.stdout)) console.log('today: no tool files yet, for each of the five rules');
+else if (today.status === 0 && (today.stdout.match(/^ +.+ \(\d+\): not checked: no tool files yet$/gm) || []).length === 7 && /^rules: not checked: no tool files yet$/m.test(today.stdout)) console.log('today: no tool files yet, for each of the seven checks');
 else { bad++; console.log(`today: exit ${today.status}\n${today.stdout}`); }
 console.log(bad ? `test-rules: ${bad} fake(s) misjudged` : `test-rules: the sound tool holds; ${plants.length} plants each refused, naming their rule`);
 process.exitCode = bad ? 1 : 0;

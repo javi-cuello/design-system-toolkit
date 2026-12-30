@@ -17,6 +17,11 @@ export const read = (f) => fs.readFileSync(f, 'utf8');
   'shared/words.mjs': `// a fake shared module: the words both sides share
 export const words = { gap: 'gap' };
 `,
+  'table.json': `{ "rows": [
+  { "word": "between", "css": "gap", "figma": "itemSpacing" },
+  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "a ring is a layer of its own", "fact": "figma-fact:sound-ring" }
+] }
+`,
   'write/css.mjs': `// a fake writer: takes the contract alone
 import { words } from '../shared/words.mjs';
 // exception 1, arithmetic: the gap is worked out here
@@ -83,6 +88,21 @@ export const words = load(req);
   'rule-21-dynamic': { 'shared/words.mjs': `// planted: a library named at run time
 const name = 'lod' + 'ash';
 export const words = await import(name);
+` },
+  'rule-3-uncited': { 'table.json': `{ "rows": [
+  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "planted: a ring sized from what Figma does, citing nothing" }
+] }
+` },
+  'rule-3-gone': { 'table.json': `{ "rows": [
+  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "planted: a fact the store never held", "fact": "figma-fact:no-such-fact" }
+] }
+` },
+  'rule-17': { 'compare.mjs': `// planted: the tool's comparer lets a picture decide
+import { screenshot } from '../shared/cdp.mjs';
+export const same = async (tab) => (await screenshot(tab)).length > 0;
+` },
+  'rule-17-judge': { 'tests/judge.mjs': `// planted: a judging test that reads a picture
+export const judge = async (tab) => tab.send('Page.captureScreenshot');
 ` },
   'rule-9': { 'write/css.mjs': `// planted: a mend for one case
 export const write = (contract) => (contract.id === 'GoButton' ? 'gap: 9px' : \`gap: \${contract.gap}px\`);

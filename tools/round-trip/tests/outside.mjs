@@ -1,6 +1,6 @@
 /* The toolkit's files the tests read by path, outside their import graph, each named once here: capabilities.mjs reads
    Figma's node types, the button's ARIA role (aria-roles.json, through kb-facts.mjs) and aria-query's version (the vendor's
-   package.json), rules.mjs the project list's reader, m2-button.mjs CSS's properties. exit.mjs hashes each into tests.sha,
+   package.json), rules.mjs the project list's reader and the stores of Figma's and the browser's facts, m2-button.mjs CSS's properties. exit.mjs hashes each into tests.sha,
    so a change to one turns every milestone red as a change to a test does. No side effects, so exit.mjs may import it.
    Written by the test's hand; the builder never edits it. */
 import fs from 'node:fs';
@@ -16,7 +16,10 @@ export const VENDOR_PACKAGE = path.join(TOOLS, 'ui-check', 'vendor', 'package.js
 /* CSS's properties, from mdn-data (its `source` field): m2-button.mjs's 2b asks of it which of an svg's attributes a
    stylesheet or Figma can hold, as a presentation attribute is a property (SVG 2, styling.html#PresentationAttributes). */
 export const CSS_PROPERTIES = path.join(TOOLS, 'component-contract', 'css-properties.json');
-export const OUTSIDE = [FIGMA_NODES, PROJECTS, ARIA_ROLES, VENDOR_PACKAGE, CSS_PROPERTIES];
+/* The stores of what Figma and the browser do: rules.mjs holds each fact a row of the tool's table cites to one. */
+export const FIGMA_FACTS = path.join(TOOLS, 'component-contract', 'figma-facts.json');
+export const BROWSER_FACTS = path.join(TOOLS, 'component-contract', 'browser-facts.json');
+export const OUTSIDE = [FIGMA_NODES, PROJECTS, ARIA_ROLES, VENDOR_PACKAGE, CSS_PROPERTIES, FIGMA_FACTS, BROWSER_FACTS];
 
 /* The packages the tests load, resolved from tools/round-trip/ (m1-button.mjs's React leg): each package's name, with the
    module the tests load from it. exit.mjs hashes each one's package.json into tests.sha, or "<name>: absent" when it is not

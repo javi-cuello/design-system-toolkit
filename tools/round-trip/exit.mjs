@@ -137,8 +137,8 @@ const CEILING = 10 * 60 * 1000;
 function test(n, kind) {
   const reach = reachesAnswers();
   if (reach.length) return { code: 1, out: reach.join('\n'), first: reach[0] };
-  /* tests/rules.mjs: the rules read from the tool's files and history, due from milestone 2, the first of stage 0's order. */
-  const ruled = spawnSync(process.execPath, [path.join(HERE, 'tests', 'rules.mjs')], { cwd: ROOT, env: CLEAN, encoding: 'utf8' });
+  /* tests/rules.mjs: the rules read from the tool's files and history, each as far as it is due at this milestone. */
+  const ruled = spawnSync(process.execPath, [path.join(HERE, 'tests', 'rules.mjs'), '--milestone', String(n)], { cwd: ROOT, env: CLEAN, encoding: 'utf8' });
   if (ruled.status !== 0) { const out = `m${n} ${kind}: ${`${ruled.stdout || ''}${ruled.stderr || ''}`.trim()}`; return { code: ruled.status === 1 ? 1 : 2, out, first: out.split('\n')[0] }; }
   for (const k of kind === 'joint' ? KINDS : [kind]) {
     const red = rulesRed(n, k);

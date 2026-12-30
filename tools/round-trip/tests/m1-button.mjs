@@ -3,7 +3,8 @@
    project's scratch file; every answer of expected.json is then held exactly against three readings: the Figma layer's
    field, React's computed value and the web component's, each tie against its variable or custom property (the round trip's plan: values are compared, not pictures).
    First line "m1 button: N of 3 legs hold"; exit 0 all hold, 1 not, 2 could not run. Written by the test's hand.
-   `readings` is exported: m2-button.mjs's mark 2b judges the same readings, so the two never read differently.
+   `readings` is exported: m2-button.mjs's mark 2b judges the same readings, so the two never read differently; `accessFaults`
+   is exported for test-judge.mjs's plants of a button coded as a plain box (the plan's rule 16).
    How each field is read is README.md's (The facts, How a fact is read). */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -151,7 +152,7 @@ async function readAccess(tab) {
 /* Each case's access reading held against the facts and the case: the root's element (its part fact), the type
    (expected.json's type), one button whose spoken name is the wording, disabled as the case says in both readings,
    and a placed caret hidden from assistive tech when the caret's root carries aria-hidden="true" in the facts. */
-function accessFaults(kase, access, leg) {
+export function accessFaults(kase, access, leg) {
   const comp = kase.expected.component;
   const element = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'root')?.value?.element;
   const icon = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'icon') && kase.facts.find((f) => f.kind === 'attribute' && f.part === 'root' && f.name === 'aria-hidden' && f.value === 'true' && f.component !== comp);

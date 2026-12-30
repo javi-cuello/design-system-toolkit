@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 /* rules.mjs: what can be read of the round trip's plan rules from the tool's own files and its history, in a few seconds
-   (the plan's attached/enforced.md, rows 1, 3, 9, 10 and 21 of the plan's list). The tool, its writers, drawers and readers are
+   (the plan's attached/enforced.md, its lines for rules 1, 3, 9, 10, 17 and 21 of the plan's list). The tool, its writers, drawers and readers are
    defined once, in REFERENCE.md (The tool's files, for rules.mjs). Exit 0 when every rule holds, or there is nothing yet
    to read (each rule then says "not checked: no tool files yet"); 1 when one is broken, each fault on a line naming its rule;
    2 when it could not run or could not read what a rule needs (the project list), or crashed.
-   `rules.mjs [--root <repo>]`: another repository's tools/round-trip, for its own planted cases (test-rules.mjs).
+   `rules.mjs [--root <repo>] [--milestone <n>]`: another repository's tools/round-trip, for its own planted cases (test-rules.mjs);
+   a milestone leaves out the checks not yet due at it, by enforced.md's From (DUE), as exit.mjs asks; with none, every check runs.
    Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
 import path from 'node:path';
 import { builtinModules, createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PROJECTS, tree } from './outside.mjs';
+import { PROJECTS, FIGMA_FACTS, BROWSER_FACTS, tree } from './outside.mjs';
 import { moduleNames } from '../../shared/module-names.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -31,7 +32,19 @@ function toolFiles(dir) {
 }
 
 /* Each rule of the plan's list, named by what it asks; its row number follows in the output line. */
-const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 21: 'node and tools only (21)' };
+const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', '3f': 'facts cited (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 17: 'values decide (17)', 21: 'node and tools only (21)' };
+/* The milestone from which each check is due (enforced.md's From), in stage 0's order; a check not named is due from 2, the first. */
+const ORDER = ['2', '1', '3', '4', '5', '6', '7', '8'];
+const DUE = { '3f': '1', 17: '1' };
+const due = (rule, n) => n === undefined || ORDER.indexOf(DUE[rule] ?? '2') <= ORDER.indexOf(n);
+/* The fact stores, where they stand in the toolkit (outside.mjs), found under the repository rules.mjs reads. */
+const TOOLKIT = path.resolve(HERE, '..', '..', '..');
+const STORES = { figma: path.relative(TOOLKIT, FIGMA_FACTS), browser: path.relative(TOOLKIT, BROWSER_FACTS) };
+/* A citation of a fact, as the stores' own "about" asks code to write it: figma-fact:<id> or browser-fact:<id>. */
+const CITE = /\b(figma|browser)-fact:([A-Za-z0-9][\w.-]*)/g;
+/* A picture taken, read or compared: Chrome's screenshot (CDP Page.captureScreenshot, cdp.mjs's screenshot), Figma's
+   exportAsync, a PNG, or an image-diff library by its name. */
+const PICTURE = /captureScreenshot|\bscreenshot\b|\bexportAsync\b|image\/png|pixelmatch|looks-same|resemblejs|toMatchImageSnapshot|jest-image-snapshot/i;
 const BUILTIN = new Set(builtinModules);
 const builtin = (s) => s.startsWith('node:') || BUILTIN.has(s.split('/')[0]);
 /* The toolkit's folders the tool may import from: its own and the shared modules; the paused old tool and the rest are outside. */
@@ -47,7 +60,7 @@ const EXCEPTIONS = [1, 2, 3];
 const CORRECTION = /\bcontract(?:\.\w+|\[[^\]]+\])+\s*[-+*/]\s*\d|\d\s*[-+*/]\s*contract\b/;
 const NAMED = /\bexception\s+([123])\b/i;
 
-function check(root) {
+function check(root, n) {
   const dir = path.join(root, 'tools', 'round-trip');
   const { files, hidden } = toolFiles(dir);
   const text = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
@@ -120,6 +133,53 @@ function check(root) {
     say(9, faults, `holds: no case or project named (${labels.length} project label(s) read)`);
   }
 
+  /* Facts cited: a row of the table that rests on what Figma or the browser does names the fact it rests on, and every fact a
+     row names stands in its store (the plan's rule 3: "each row of the table that rests on one cites it"). A row rests on a
+     side's behaviour when it declares an exception of translate-not-measure.md §3: its sides are not matched by meaning, so
+     what joins them is what Figma or the browser does. A row that rests on one and says nothing of it is not seen
+     (REFERENCE.md, What the tests leave out). */
+  if (!due('3f', n)) say('3f', [], `not due before milestone ${DUE['3f']}`);
+  else if (!files.length) say('3f', [], none);
+  else if (text['table.json'] === undefined) say('3f', [], 'not checked: the tool has no table.json');
+  else {
+    let rows, faults = [];
+    try { rows = JSON.parse(text['table.json']).rows; } catch (e) { faults.push(`table.json is not JSON: ${e.message}`); }
+    const held = {};
+    for (const [side, rel] of Object.entries(STORES)) {
+      try { held[side] = new Set(JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8')).facts.map((f) => f.id)); }
+      catch (e) { return { code: 2, lines: [...lines, { bad: true, line: `${WORD['3f']}: not checked: ${rel} could not be read (${e.code || e.name})` }] }; }
+    }
+    if (rows !== undefined && !Array.isArray(rows)) faults.push('table.json holds no list of rows');
+    let resting = 0;
+    for (const [i, r] of (Array.isArray(rows) ? rows : []).entries()) {
+      const word = typeof r?.word === 'string' ? r.word : `row ${i}`;
+      const cites = [...JSON.stringify(r ?? null).matchAll(CITE)].map((m) => ({ side: m[1], id: m[2] }));
+      for (const c of cites) if (!held[c.side].has(c.id)) faults.push(`table.json: the row ${word} cites ${c.side}-fact:${c.id}, which ${STORES[c.side]} does not hold`);
+      if (r && typeof r === 'object' && 'exception' in r) {
+        resting++;
+        if (!cites.length) faults.push(`table.json: the row ${word} declares exception ${JSON.stringify(r.exception)}, so rests on what Figma or the browser does, and cites no fact (figma-fact:<id> or browser-fact:<id>)`);
+      }
+    }
+    say('3f', faults, `holds: ${resting} row(s) resting on what a side does each cite a fact that stands in its store`);
+  }
+
+  /* Values decide: no picture's result can turn a red green, since nothing that decides a verdict takes, reads or compares a
+     picture: no file of the tool, nor exit.mjs nor a test that judges (tests/*.mjs save the tests of the tests, their
+     fixtures and this file). Its limit: when milestone 3's comparer takes its pictures as a second witness, this check is
+     the test's hand's to remake, so a picture may add a red and never take one away (REFERENCE.md, What the tests leave out). */
+  {
+    const testsDir = path.join(dir, 'tests');
+    const judges = fs.existsSync(testsDir) ? fs.readdirSync(testsDir).filter((f) => /\.mjs$/.test(f) && !/^(test-|fixtures)/.test(f) && f !== 'rules.mjs').map((f) => `tests/${f}`) : [];
+    const deciders = [...code.map((f) => [f, text[f]]), ...['exit.mjs', ...judges].filter((f) => fs.existsSync(path.join(dir, f))).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')])];
+    if (!due(17, n)) say(17, [], `not due before milestone ${DUE[17]}`);
+    else if (!files.length) say(17, [], none);
+    else {
+      const faults = [];
+      for (const [f, t] of deciders) moduleNames(t).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${f}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
+      say(17, faults, `holds: none of ${deciders.length} file(s) that decide takes or compares a picture`);
+    }
+  }
+
   /* Tests first: no commit touches both the tool and tests/ or exit.mjs, and each tool file's first commit comes after the
      first commit of tests/m2-button.mjs (the tests first), judged by ancestry so two commits in one second still have an order.
      Its limit: m2-button.mjs alone, the first test of stage 0's order, never the test of the milestone a tool file serves, which
@@ -166,12 +226,14 @@ function check(root) {
 }
 
 if (process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url) {
-  const at = process.argv.indexOf('--root');
+  const at = process.argv.indexOf('--root'), mi = process.argv.indexOf('--milestone');
   const root = at > 0 ? path.resolve(process.argv[at + 1]) : path.resolve(HERE, '..', '..', '..');
+  const n = mi > 0 ? process.argv[mi + 1] : undefined;
+  if (n !== undefined && !ORDER.includes(n)) { console.log(`rules: could not run: no milestone ${n}`); process.exit(2); }
   let r;
-  try { r = check(root); } catch (e) { r = { code: 2, lines: [{ bad: true, line: `crashed: ${e.stack || e}` }] }; }
+  try { r = check(root, n); } catch (e) { r = { code: 2, lines: [{ bad: true, line: `crashed: ${e.stack || e}` }] }; }
   const unread = r.code === 0 && r.lines.length && r.lines.every((l) => /: not checked: no tool files yet$/.test(l.line));
-  console.log(unread ? 'rules: not checked: no tool files yet' : r.code === 0 ? 'rules: the tool keeps its five rules' : r.code === 1 ? 'rules: the tool breaks a rule' : 'rules: could not run');
+  console.log(unread ? 'rules: not checked: no tool files yet' : r.code === 0 ? 'rules: the tool keeps its six rules' : r.code === 1 ? 'rules: the tool breaks a rule' : 'rules: could not run');
   for (const l of r.lines) console.log(`  ${l.line}`);
   process.exit(r.code);
 }

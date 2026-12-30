@@ -6,10 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { oneSideWords, checkGuess, checkRow } from './m2-button.mjs';
+import { oneSideWords, checkGuess, checkRow, staleRulings } from './m2-button.mjs';
+import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers, testsHidden } from '../exit.mjs';
+import { accessFaults } from './m1-button.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
 const { expected, facts, start } = loadCase();
@@ -187,6 +189,43 @@ for (const l of layers) {
     const one = (l, w) => l.length === 1 && l[0].includes(w);
     if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && missedButton.length === 1 && missedButton[0] === `button: ${lost}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}, ${missedButton[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
     else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}, ${JSON.stringify(missedButton.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
+  }
+}
+/* m2-button.mjs's rulings that a side has no field are each probed on their owner (report 2625e5d7): figma-nodes.json as it
+   stands bears every ruling out, and an owner that gains the field turns the ruling stale, named. */
+{
+  const nodes = () => JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')), props = new Set(JSON.parse(fs.readFileSync(CSS_PROPERTIES, 'utf8')).properties);
+  const gained = [
+    ['a FLOAT with a unit', (n) => { n.objects.Variable.props.push('unit'); }, /no field for a token in a unit other than px is stale: its source now has unit$/],
+    ['an inline auto layout', (n) => { n.values.FRAME.layoutMode.push('INLINE_HORIZONTAL'); }, /no field for a box's inline display is stale: its source now has INLINE_HORIZONTAL$/],
+    ['a node type that is an element', (n) => { n.types.BUTTON = { props: [], methods: [], readonly: [] }; }, /no field for part is stale: its source now has BUTTON$/],
+  ];
+  const now = staleRulings(nodes(), props);
+  if (now.length) { bad++; console.log(`stale rulings: the owner as it stands already makes ${now.length} stale: ${now[0]}`); }
+  for (const [name, gain, said] of gained) {
+    const n = nodes(); gain(n);
+    const lines = staleRulings(n, props);
+    if (lines.length === 1 && said.test(lines[0])) console.log(`ok: stale ruling, ${name}: ${lines[0]}`);
+    else { bad++; console.log(`stale ruling, ${name}: NOT named alone (${lines.length} line(s)${lines[0] ? `, first: ${lines[0]}` : ''})`); }
+  }
+}
+/* The plan's rule 16, a box that looks right: m1-button.mjs reads the root's element and its state, so a button coded as a plain
+   box goes red. A sound reading of each case passes in silence; a root that is a div with a button's role, a page with no
+   button, and a disabled state the root does not carry are each named, in every case they touch and nothing else. */
+{
+  const c = loadCase();
+  const read = (k, over = {}) => ({ element: 'button', type: c.expected.type, disabled: !!k.props.disabled, axDisabled: !!k.props.disabled, buttons: 1, name: k.props.wording, caret: !!k.props.caret, caretHidden: k.props.caret ? true : null, graphics: 0, ...over });
+  const access = (over) => Object.fromEntries(c.expected.cases.map((k) => [k.name, over(k)]));
+  const cases = [
+    ['sound root', access((k) => read(k)), null, 0],
+    ['coded as a plain box', access((k) => read(k, { element: 'div' })), /access: element div where the facts say button$/, c.expected.cases.length],
+    ['no button on the page', access(() => ({ unread: 'no button on the page' })), /access: no button on the page$/, c.expected.cases.length],
+    ['a state the root does not carry', access((k) => read(k, { disabled: false, axDisabled: false })), /access: disabled false in the DOM and false in the accessibility tree where the case says true$/, c.expected.cases.filter((k) => k.props.disabled).length],
+  ];
+  for (const [name, a, said, count] of cases) {
+    const f = accessFaults(c, a, 'web component');
+    if (f.length === count && f.every((l) => said.test(l))) console.log(`ok: rule 16, ${name}: ${count ? `named in ${count} case(s): ${f[0]}` : 'passes in silence'}`);
+    else { bad++; console.log(`rule 16, ${name}: NOT judged (${f.length} fault(s), ${count} wanted${f[0] ? `, first: ${f[0]}` : ''})`); }
   }
 }
 /* A plant from the hidden list is named by its id alone: its why, word, place and path never reach the builder, while an open plant is named in full. */

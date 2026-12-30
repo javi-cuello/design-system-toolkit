@@ -217,7 +217,6 @@ function mark2a(c, mine, table) {
    css-properties-values-api-1 §3), a look on the root part (a class carries its id). The field-by-field rulings in
    heldBy (a string option, a token's unit, an svg's attribute, a look's value) cite theirs there. */
 const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
-const NODE_PROPS = [...Object.values(NODES.types), ...Object.values(NODES.objects)].flatMap((t) => t.props);
 const matching = (list, re) => list.filter((x) => re.test(x));
 const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
 /* Who enters a state is held in Figma where a Reaction's trigger expresses it (Trigger, plugin-api.d.ts:5833,
@@ -227,27 +226,40 @@ const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
 const TRIGGERS = { ':hover': 'ON_HOVER', ':active': 'ON_PRESS' };
 const LACKS = {
   figma: [
-    { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
-    { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
-    { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5756) move a prototype, play media or set a variable; none calls the code", stale: () => matching(NODES.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
-    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12522, figma-nodes.json types), never an HTML element" },
-    { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11162, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: () => [...matching(NODES.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !NODES.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
-    { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:11983, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: () => matching(NODES.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
+    { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: (s) => matching(s.nodeProps, A11Y) },
+    { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: (s) => matching(s.nodeProps, A11Y) },
+    { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5756) move a prototype, play media or set a variable; none calls the code", stale: (s) => matching(s.nodes.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
+    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12522, figma-nodes.json types), never an HTML element", stale: (s) => [...matching(Object.keys(s.nodes.types), /^(BUTTON|DIV|SPAN|SVG|ANCHOR|INPUT|HTML\w*|ELEMENT)$/), ...matching(s.nodeProps, /^(element|tag|tagName|htmlTag|htmlElement)$/i)] },
+    { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11162, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: (s) => [...matching(s.nodes.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !s.nodes.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
+    { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:11983, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: (s) => matching(s.nodes.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
   ],
   css: [
     ...['component', 'option', 'part', 'text', 'placed'].map((kind) => ({ kind, why: "a rule is a selector and a declaration block (CSS 2.1 §4.1.7): it holds a component's class and the values it selects; the markup or the code holds the rest" })),
-    ...['role', 'spoken', 'event'].map((kind) => ({ kind, why: 'no CSS property is a role, an accessible name or a handler (css-properties.json)', stale: () => matching([...PROPERTIES], /^(role|aria-|on[a-z])/) })),
+    ...['role', 'spoken', 'event'].map((kind) => ({ kind, why: 'no CSS property is a role, an accessible name or a handler (css-properties.json)', stale: (s) => matching([...s.properties], /^(role|aria-|on[a-z])/) })),
     ...['unstated', 'file'].map((kind) => ({ kind, why: "a comment is consumed and kept by no rule (css-syntax-3 §4.3.2), so no field holds a note or a file's name" })),
     { kind: 'state', at: ['name', 'value.figma', 'value.by', 'value.from'], why: "a rule holds its selector (`is`, Selectors 4); the state's own name, its Figma name, who enters it and the option it follows have no field; a look under a state is compared by its selector" },
     { kind: 'modes', at: ['value.name'], why: "the attribute, the modes and the media query are held by the rules; the axis's own name is not" },
     { kind: 'token', at: ['collection'], why: 'a custom property has a name and a value (css-variables-1 §2), no collection' },
   ],
 };
-/* The rulings their owners no longer bear out, as lines for 2b to fail on. */
-const STALE = Object.entries(LACKS).flatMap(([side, list]) => list.filter((l) => l.stale).flatMap((l) => {
-  const now = l.stale();
-  return now.length ? [`the test's ruling that ${side} has no field for ${l.kind} is stale: its source now has ${[...new Set(now)].join(', ')}`] : [];
-}));
+/* The field-by-field rulings in heldBy whose owner is figma-nodes.json, each with its probe as LACKS's (report 2625e5d7): a
+   FLOAT variable is a number, read as pixels, so a dimension in another unit has no field (Variable, its props and resolvedType);
+   layoutMode never says whether a box is inline (values.FRAME.layoutMode, FRAME's props). */
+const RULED = [
+  { side: 'figma', ruling: 'a token in a unit other than px', stale: (s) => [...matching(s.nodes.objects.Variable.props, /unit/i), ...matching(s.nodes.objects.Variable.values.resolvedType, /DIMENSION|LENGTH|UNIT|PERCENT/)] },
+  { side: 'figma', ruling: "a box's inline display", stale: (s) => [...matching(s.nodes.values.FRAME.layoutMode, /INLINE/), ...matching(s.nodes.types.FRAME.props, /inline/i)] },
+];
+/* The rulings their owners no longer bear out, as lines for 2b to fail on: of figma-nodes.json `nodes` and CSS's `properties`
+   (exported for test-judge.mjs's plants of an owner that gained a field). */
+export function staleRulings(nodes, properties) {
+  const s = { nodes, properties, nodeProps: [...Object.values(nodes.types), ...Object.values(nodes.objects)].flatMap((t) => t.props) };
+  const line = (side, what, now) => (now.length ? [`the test's ruling that ${side} has no field for ${what} is stale: its source now has ${[...new Set(now)].join(', ')}`] : []);
+  return [
+    ...Object.entries(LACKS).flatMap(([side, list]) => list.filter((l) => l.stale).flatMap((l) => line(side, l.kind, l.stale(s)))),
+    ...RULED.flatMap((r) => line(r.side, r.ruling, r.stale(s))),
+  ];
+}
+const STALE = staleRulings(NODES, PROPERTIES);
 const without = (o, at) => {
   const [head, ...rest] = at.split('.');
   if (!o || typeof o !== 'object' || !(head in o)) return o;
@@ -273,7 +285,7 @@ function heldBy(side, f, ctx) {
     g = { ...g, value: one === undefined ? v : { ...v, defaultValue: one } };
   }
   /* A FLOAT variable is a number, read as pixels where its scopes say a length (Variable.scopes: WIDTH_HEIGHT, GAP,
-     CORNER_RADIUS, STROKE_FLOAT, FONT_SIZE …, figma-nodes.json objects.Variable): a dimension in another unit has no field. */
+     CORNER_RADIUS, STROKE_FLOAT, FONT_SIZE …, figma-nodes.json objects.Variable): a dimension in another unit has no field (RULED probes it). */
   if (f.kind === 'token' && side === 'figma' && g.value?.type === 'dimension' && Object.entries(g.value).some(([k, v]) => k !== 'type' && !/px$/.test(String(v)))) { g = without(g, 'value'); lost = 'token'; }
   /* An svg's presentation attribute is a property (SVG 2, styling.html#PresentationAttributes; css-properties.json),
      held by both sides, and viewBox by Figma as the frame's size; any other (aria-hidden) by neither. */
@@ -285,7 +297,7 @@ function heldBy(side, f, ctx) {
     const st = g.when?.state, by = side === 'figma' ? ctx.states[st]?.figma : ctx.states[st]?.is;
     if (st && by !== undefined) { g = { ...g, when: { ...g.when, state: by } }; lost = 'look'; }
     /* Auto layout's layoutMode (figma-nodes.json values.FRAME.layoutMode) never says whether a box is inline, so
-       display's inline- is compared without it; a length is a number in pixels, so 0 comes back 0px. */
+       display's inline- is compared without it (RULED probes it); a length is a number in pixels, so 0 comes back 0px. */
     if (side === 'figma') {
       const v = String(g.value), w = v.replace(/^inline-(flex|grid|block)$/, '$1').replace(/(^|[\s(,])0(?=$|[\s),])/g, (_, b) => `${b}0px`);
       if (w !== v) { g = { ...g, value: w }; lost = 'look'; }
