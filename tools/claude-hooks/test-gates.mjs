@@ -1829,11 +1829,14 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
-  // a tree it does not name keeps its lines: a full batch still waits for its own review, a small one owes nothing
-  for (const [n, want] of [[200, /^Not pushed: [^]*reviewed once per batch/], [5, /^null$/]]) {
-    const o = session([user('build it'), edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', 'No High.')]);
+  // a tree the review does not name: full-size, it owes its own review's answers, before a Stop and after; small, it owes nothing
+  for (const [n, want] of [[200, /^Not pushed: the review of [^]* answered 0 of the /], [5, /^null$/]]) {
+    const o = session([user('build it'), edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', ANSWERS)]);
     fs.writeFileSync(planPath(o.id), PLAN_TEXT);
-    assert.match(String(planGate(o.id, o.file, REPOS, { id: 'l4', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), want, `${n} lines`);
+    const send = (id) => String(planGate(o.id, o.file, REPOS, { id, name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT));
+    assert.match(send('l4'), want, `${n} lines`);
+    stopGate(o.id, o.file, REPOS, DONE);
+    assert.match(send('l5'), want, `${n} lines, after a Stop`);
     o.clean();
   }
 });
