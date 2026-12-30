@@ -21,6 +21,9 @@ export const readJson = (...steps) => JSON.parse(fs.readFileSync(path.join(...st
 export { pointer };
 /* A token named in a value: `{a.b}`, the DTCG alias syntax; one regex, read by take and by the CSS writer. */
 export const TOKEN_REF = /\{([^{}]+)\}/g;
+/* The keys no mode may be named: a token's value holds its type and any beside its values by mode, and the modes fact
+   its name, modes, default and attribute beside its media queries by mode. One list, read by take and the CSS writer. */
+export const MODE_TAKEN = ['type', 'any', 'name', 'modes', 'default', 'attribute'];
 
 /* Every fault of a parsed contract: ["contract.json: <pointer>: <why>"]. */
 function faults(doc) {

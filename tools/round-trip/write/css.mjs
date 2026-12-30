@@ -2,7 +2,7 @@
    It reads the contract and the table, nothing else: a word the table has no CSS side for, a token no fact names, or a
    condition no option or state of the contract states, is refused by its place, never filled (toolkit-standard §D 15).
    The same contract gives the same bytes. A row naming several CSS names is written by its first, the table's own order. */
-import { FILE, pointer, TOKEN_REF } from '../contract.mjs';
+import { FILE, MODE_TAKEN, pointer, TOKEN_REF } from '../contract.mjs';
 
 /* A fact's place, for a refusal. */
 export const at = (i, ...k) => `${FILE}: ${pointer(['facts', i, ...k])}`;
@@ -95,6 +95,9 @@ export function writeCss(doc, rows) {
   /* A mode's values sit under the modes fact's attribute; a modes fact naming none is refused by its place. */
   if (modes && (typeof modes.value.attribute !== 'string' || !modes.value.attribute)) say(at(modes.i, 'value', 'attribute'), 'the modes fact names no attribute to set a mode by, and none is taken');
   else if (modes && !CSS_IDENT.test(modes.value.attribute)) say(at(modes.i, 'value', 'attribute'), `the attribute ${JSON.stringify(modes.value.attribute)} is not a CSS identifier`);
+  /* A mode's values and media query sit under the mode's name, beside a token's and the modes fact's own keys: a mode
+     named as one of them is refused. */
+  if (modes && Array.isArray(modes.value.modes)) for (const m of modes.value.modes) if (MODE_TAKEN.includes(m)) say(at(modes.i, 'value', 'modes'), `the mode ${m} is named as a token's or the modes fact's own key`);
   /* Two token paths that give one custom property would write one over the other: refused. */
   const byProperty = new Map();
   for (const [t, f] of tokens) {

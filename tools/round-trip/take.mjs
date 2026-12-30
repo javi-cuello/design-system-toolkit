@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { clashOf, clashSaid } from '../shared/web-names.mjs';
-import { fact, pointer, readJson, TOKEN_REF } from './contract.mjs';
+import { fact, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -70,9 +70,23 @@ function takeTokens(start) {
     const at = ['modifiers', name];
     if (!mod.contexts || typeof mod.contexts !== 'object' || !Object.keys(mod.contexts).length) { faults.push(`${file}: ${pointer([...at, 'contexts'])}: the modifier names no contexts, and no mode is taken`); continue; }
     const names = Object.keys(mod.contexts);
+    /* A mode's name is a key of each token's value, beside its type and its any, and of the modes fact, beside its own
+       keys: a context named as one of those is refused, never written over it. */
+    for (const n of names) if (MODE_TAKEN.includes(n)) faults.push(`${file}: ${pointer([...at, 'contexts', n])}: a mode named ${n} would stand where a token's or the modes fact's own ${n} is`);
     if (!Object.hasOwn(mod, 'default')) faults.push(`${file}: ${pointer([...at, 'default'])}: the modifier states no default mode, and none is taken`);
     const ext = mod.$extensions?.['dev.roundtrip'] || {};
-    modes.push({ value: { name, modes: names, default: mod.default, attribute: ext.attribute, ...(ext.media || {}) }, source: `${file}#${pointer(at)}` });
+    /* A mode's media query sits in the modes fact under the mode's own name, beside the fact's own keys: a media key
+       that names no mode of the modifier, or one of those keys, is refused, never written over them. */
+    const own = { name, modes: names, default: mod.default, attribute: ext.attribute };
+    const mat = [...at, '$extensions', 'dev.roundtrip', 'media'];
+    const media = {};
+    if (Object.hasOwn(ext, 'media') && (!ext.media || typeof ext.media !== 'object' || Array.isArray(ext.media))) faults.push(`${file}: ${pointer(mat)}: the media holds no queries by mode`);
+    else for (const [k, q] of Object.entries(ext.media || {})) {
+      if (Object.hasOwn(own, k)) faults.push(`${file}: ${pointer([...mat, k])}: ${k} is the modes fact's own key, not a mode, and neither is written over the other`);
+      else if (!names.includes(k)) faults.push(`${file}: ${pointer([...mat, k])}: ${k} is no context of the modifier ${name}`);
+      else media[k] = q;
+    }
+    modes.push({ value: { ...own, ...media }, source: `${file}#${pointer(at)}` });
     const per = new Map();
     for (const mode of names) {
       for (const [i, src] of mod.contexts[mode].entries()) {
