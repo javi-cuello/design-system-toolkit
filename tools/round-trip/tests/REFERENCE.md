@@ -33,7 +33,7 @@ How a fact is read, in both places:
 
 ## The interface the builder must meet
 
-The tests run the tool's one entry, `round-trip.mjs` in `tools/round-trip/` (built by the builder, absent until then), with a verb, from the repository's root. Exit 0 means done, 1 a refusal, anything else a break. A refusal prints each fault on its own line: the file, the JSON pointer, why. Every verb takes `--table <file>` in place of `table.json`.
+The tests run the tool's one entry, `round-trip.mjs` in `tools/round-trip/` (built by the builder, absent until then; `ROUND_TRIP_TOOL` points the tests at another script, for their own cases), with a verb, from the repository's root. Exit 0 means done, 1 a refusal, anything else a break. A refusal names each fault on a line of its own, `<file, relative to the folder given>: <JSON pointer>: <why>`. A question the tool asks in place of a refusal names its place the same way, and the verb exits 0. Every verb takes `--table <file>`, used in place of `table.json` beside the tool (`tools/round-trip/table.json`; the tests read that default from the folder of the tool they run, `TOOL_DIR` in `case.mjs`). JSON the tool prints is read from its stdout alone; stderr is kept only to quote in a message.
 
 | Verb | What it does |
 |---|---|
@@ -48,13 +48,7 @@ The tests run the tool's one entry, `round-trip.mjs` in `tools/round-trip/` (bui
 
 The files each verb writes, and their shapes, are in this page. `ROUND_TRIP_PROJECT` names the project whose settings give the scratch file. React, `react-dom` and `typescript` resolve from `tools/round-trip/`.
 
-
-
 What the tests of [README.md](README.md) ask of the tool, file by file. The tests read nothing else of it.
-
-## Running the tool
-
-The tool's entry, `round-trip.mjs` in `tools/round-trip/` once built, with a verb, from the repository's root (`ROUND_TRIP_TOOL` points the tests at another script, for their own cases). Exit 0: done; 1: refused; anything else: broken. A refusal names each fault on a line of its own, `<file, relative to the folder given>: <JSON pointer>: <why>`. A question the tool asks in place of a refusal names its place the same way, and the verb exits 0. Every verb takes `--table <file>`, used in place of `tools/round-trip/table.json`.
 
 ## The tool's contract folder
 

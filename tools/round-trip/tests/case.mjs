@@ -1,11 +1,13 @@
 /* The round trip's tests (README.md here): where the case, the tool and the hidden plants are, and the few edits a plant
    makes to a JSON file. Written by the test's hand; the builder meets it and never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
-import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { sha256 } from '../../shared/hash.mjs';
+import { HOME } from './plan-folder.mjs';
+export { PLAN } from './plan-folder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUND_TRIP = path.dirname(HERE);
@@ -17,8 +19,6 @@ const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(HOME, 'Projects', 'tem
    losses.json are read beside it. Read here only; exit.mjs refuses a run with it set, so a stand-in's run never counts. */
 export const STANDIN = !!process.env.ROUND_TRIP_TOOL;
 export const TOOL = process.env.ROUND_TRIP_TOOL || path.join(ROUND_TRIP, 'round-trip.mjs');
-import { HOME } from './plan-folder.mjs';
-export { PLAN } from './plan-folder.mjs';
 /* The folder of the tool that runs, where its table.json and losses.json are. */
 export const TOOL_DIR = path.dirname(TOOL);
 
@@ -39,7 +39,7 @@ export function loadCase(dir = CASE) {
 }
 
 /* A JSON value's sha256, keys in any order. */
-const hashOf = (v) => crypto.createHash('sha256').update(canon(v)).digest('hex');
+const hashOf = (v) => sha256(canon(v));
 
 /* The plants on no list: { guesses, rows }; null where this machine does not hold them; { why } where they are not the
    plants plants.json names under "hidden" (each by its hash only), so two stray files never pass for them. */
@@ -94,7 +94,7 @@ export function edit(doc, { op, path: at, value, to }) {
 }
 export const editFile = (f, e) => writeJson(f, edit(readJson(f), e));
 
-/* The tool, run once: { code, out } with stdout and stderr together, so a fault line is found wherever it was said.
+/* The tool, run once: { code, out, stdout }: out is stdout and stderr together, so a fault line is found wherever it was said; stdout alone is for reading JSON.
    code null: the tool is not there. It runs in the run's temp folder, which holds scratchStart's copies: a path there is
    passed relative to it, and no argument or variable it is given names tests/ (README.md, Hidden material). */
 const ANSWERS = [HERE, HIDDEN];
@@ -109,12 +109,13 @@ export function tool(args, { timeout = 300_000 } = {}) {
   const r = spawnSync(process.execPath, [TOOL, ...given], { cwd: RUN, env, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
   const s = Number(process.hrtime.bigint() - t0) / 1e9;
   const out = r.error ? `the tool did not finish: ${r.error.message}` : `${r.stdout || ''}${r.stderr || ''}`;
+  const stdout = r.error ? '' : r.stdout || '';
   runs.push({ verb: args[0], s, code: r.error ? -1 : r.status, asked: r.status === 0 ? questions(out) : 0 });
-  return { code: r.error ? -1 : r.status, out };
+  return { code: r.error ? -1 : r.status, out, stdout };
 }
 /* Every run of the tool in this process, for the plan's rules of same bytes, budgets and questions: { verb, s, code, asked }. */
 export const runs = [];
-/* The questions in a done run's output: lines naming a place as a refusal does (REFERENCE.md, Running the tool). */
+/* The questions in a done run's output: lines naming a place as a refusal does (REFERENCE.md, The interface the builder must meet). */
 const questions = (out) => String(out).split('\n').filter((l) => /^\S[^:]*: \/[^:]*: \S/.test(l.trim())).length;
 /* By the plan's rule of the same bytes and the budgets, the budgets, in seconds: a trip through Figma 10, code to contract and back 1. */
 export const BUDGET = { draw: 10, other: 1 };
@@ -132,7 +133,7 @@ export const toolThere = () => fs.existsSync(TOOL);
 export function listFacts(dir, extra = []) {
   const r = tool(['facts', dir, ...extra]);
   if (r.code !== 0) return { why: `facts exited ${r.code}: ${firstLine(r.out)}` };
-  try { const j = JSON.parse(r.out.slice(r.out.indexOf('{'))); return Array.isArray(j.facts) ? { facts: j.facts } : { why: 'facts printed no "facts" list' }; } catch (e) { return { why: `facts printed no JSON: ${e.message}` }; }
+  try { const j = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); return Array.isArray(j.facts) ? { facts: j.facts } : { why: 'facts printed no "facts" list' }; } catch (e) { return { why: `facts printed no JSON: ${e.message}` }; }
 }
 export const firstLine = (s) => String(s).trim().split('\n')[0].slice(0, 300);
 
