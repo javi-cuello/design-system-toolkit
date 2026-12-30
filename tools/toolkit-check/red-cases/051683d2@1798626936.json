@@ -1,0 +1,7 @@
+{
+ "report": "051683d2",
+ "at": 1798626936,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "a background agent's work in a worktree it made itself",
+ "red": "2026-12-30"
+}
