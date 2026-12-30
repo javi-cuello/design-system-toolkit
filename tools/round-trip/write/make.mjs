@@ -105,7 +105,7 @@ function shapeOf(id, c, icons, rows, say) {
     else if (file !== null && norm !== file) say(at(icon[0].i, 'value', 'import'), `the icon ${icon[0].name}'s import ${JSON.stringify(imp)} names no file make writes: ${id}'s file is ${JSON.stringify(file)}`);
   }
   return {
-    id, exportName, tag, file, root: roots[0], parts, placed, options,
+    id, exportName, tag, file, fileAt: fileFacts.length === 1 ? at(fileFacts[0].i, 'value') : null, root: roots[0], parts, placed, options,
     attrs: c.attribute || [], text: new Map((c.text || []).map((t) => [t.part, t])), role, rolePart: role?.part, settings,
     events: c.event || [],
   };
@@ -238,6 +238,16 @@ export function make(doc, rows) {
   for (const x of icons) if (typeof x.component !== 'string' || !components.has(x.component)) say(at(x.i, 'component'), `the icon ${x.name} is tied to no component of the contract, and none is found by its name`);
   const shapes = new Map();
   for (const [id, c] of components) { const s = shapeOf(id, c, icons, rows, say); if (s) shapes.set(id, s); }
+  /* Every component's files sit in the one made folder, so a file name a second component states would write over the
+     first's: refused by its place. Case-folded, since a case-insensitive file system (macOS's default APFS, Windows'
+     NTFS) holds Button and button as one file. */
+  const fileOf = new Map();
+  for (const s of shapes.values()) {
+    if (s.file === null) continue;
+    const key = s.file.toLowerCase();
+    if (fileOf.has(key)) say(s.fileAt, `the file name ${JSON.stringify(s.file)} of ${s.id} is also ${fileOf.get(key)}'s, and one would write over the other`);
+    else fileOf.set(key, s.id);
+  }
   /* A shape refused is not written: its faults are said first, and nothing is rendered from it. */
   if (faults.length) return { faults };
   const files = { 'styles.css': css.css }, list = [];
