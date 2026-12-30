@@ -25,7 +25,7 @@ const plants = [
   { name: 'wrong value', key: 'A.pad.left', plant: (r) => { r[first.name].light['A.pad.left'].value = 15; }, said: /A\.pad\.left: wrong value/ },
   { name: 'dropped tie', key: 'A.ground', plant: (r) => { delete r[first.name].light['A.ground'].tie; }, said: /A\.ground: dropped tie/ },
   { name: 'stray tie', key: 'A.opacity', plant: (r) => { r[first.name].dark['A.opacity'].tie = '--plate-dark'; }, said: /A\.opacity: stray tie/ },
-  { name: 'same-named icon', key: 'C.icon', plant: (r) => { r[first.name].light['C.icon'].value = { name: 'CaretIcon', key: '0f9e8d7c6b5a49382716f5e4d3c2b1a098765432' }; }, said: /C\.icon: wrong value.*0f9e8d7c/ },
+  { name: 'same-named icon', key: 'C.icon', plant: (r) => { r[first.name].light['C.icon'].value = { name: 'CaretIcon', import: 'icons/CaretIcon' }; }, said: /C\.icon: wrong value.*icons\/CaretIcon/ },
   { name: 'icon of another contract', key: 'C.icon', plant: (r) => { r[first.name].light['C.icon'].value = { name: 'CaretIcon', contract: 'c_other_icon' }; }, said: /C\.icon: wrong value.*c_other_icon/ },
   { name: 'missing fact', key: 'B.size', plant: (r) => { delete r[first.name].dark['B.size']; }, said: /B\.size: missing/ },
 ];
