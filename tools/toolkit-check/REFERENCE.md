@@ -4,7 +4,7 @@ Detail moved from [README.md](README.md): what each file does, in full.
 
 ## `check-standards.mjs`
 
-Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). Reads rules through `rules.mjs` and code through `strip.mjs` (comments removed); `settings-allowlist.json` lists the few literals it must accept.
+Every rule names a check that exists, every citation resolves, every setting is registered ([toolkit-standard](../../standards/toolkit-standard.md) §C). Reads rules through `rules.mjs` and code through `tools/shared/strip.mjs` (comments removed); `settings-allowlist.json` lists the few literals it must accept.
 
 ## `check-parallel.mjs`
 

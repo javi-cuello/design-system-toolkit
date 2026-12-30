@@ -18,7 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { spaces as blank } from '../toolkit-check/strip.mjs';
+import { spaces as blank } from '../shared/strip.mjs';
 
 /*
  * Why an excuse must name its reason. Free text let three keys say "not yet

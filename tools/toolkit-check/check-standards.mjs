@@ -57,7 +57,7 @@ const TOP = new Set(readdirSync(ROOT));
 // the edit hook and the closing pass. A standard with no entry is refused, never skipped.
 import { STANDARDS, rulesOf, unfence, names, numeric, parted, titled, CITE_NUM, CITE_PART, partOwner, canon } from "./rules.mjs";
 import { principles } from "./principles.mjs";
-import { code, stripComments, regexes as regexesOf } from "./strip.mjs";
+import { code, stripComments, regexes as regexesOf } from "../shared/strip.mjs";
 import { GENERATED } from "../../skills/figma-plugin-creator/scripts/conformance.mjs";
 const MARKER = /\*Checked:\*|\*Reviewed:\*/;
 const standards = readdirSync(join(ROOT, "standards")).filter((f) => /-standard\.md$/.test(f)); // a standard is <name>-standard.md; the README is the folder's guide
@@ -543,7 +543,7 @@ for (const [rel, entries] of Object.entries(allow)) {
   for (const a of entries) if (!read(rel).includes(a.literal)) problems.push(`settings-allowlist: ${rel} no longer contains ${JSON.stringify(a.literal)}; remove the entry`);
 }
 // What a *Checked:* string must be found in: the file with its comments removed, so a
-// check deleted with only its comment left behind no longer counts (tools/toolkit-check/strip.mjs).
+// check deleted with only its comment left behind no longer counts (tools/shared/strip.mjs).
 function executable(rel) { return stripComments(rel, read(rel)); }
 // A skill's script runs on its own when its header's `@runs:` names a file in this repo whose
 // code loads it: the runner exists and says the script's name. "@runs: a session" names nothing.

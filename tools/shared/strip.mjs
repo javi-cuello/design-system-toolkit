@@ -1,6 +1,6 @@
 // A file's code without its comments: what a check's string must be found in, so a
 // check deleted with only its comment left behind no longer counts. One stripper,
-// shared by tools/toolkit-check/check-standards.mjs and tools/toolkit-check/check-runs.mjs.
+// for every tool that reads code apart from its comments (toolkit-check's checks, the hooks, module-names.mjs).
 import { basename } from "node:path";
 
 // Where a value may begin, so a `/` there opens a regex and not a division: what precedes it (the last 40 characters
@@ -17,10 +17,12 @@ export const spaces = (s) => s.replace(/[^\n]/g, ' ');
 // as a comment (to-code.mjs, 2026-11-24).
 const IN_QUOTE = /[^\\'"\n]+/y, IN_TEMPLATE = /[^\\`$]+/y, IN_CODE = /[^/`'"{}]+/y;
 // With `blank`, what a string, a template's text or a regex says is spaces, its marks and lines kept, so the two answers
-// line up character by character: a word found in the second is code, never quoted.
-export function code(src, { blank = false } = {}) {
+// line up character by character: a word found in the second is code, never quoted. With `keep`, a comment is spaces
+// rather than gone, so the code is the text's length and its comments are where it differs (module-names.mjs's note).
+export function code(src, { blank = false, keep = false } = {}) {
   let out = "", q = null;
   const stack = [], said = blank ? (x) => spaces(x || "") : (x) => x || "";
+  const gone = keep ? spaces : (x) => x.replace(/[^\n]/g, "");
   // a run of characters that mean nothing here is copied whole
   const run = (re, i, quoted) => { re.lastIndex = i; const m = re.exec(src); if (m) out += quoted ? said(m[0]) : m[0]; return m ? re.lastIndex : i; };
   for (let i = 0; i < src.length; i++) {
@@ -39,8 +41,8 @@ export function code(src, { blank = false } = {}) {
       if (ch === "{") stack[stack.length - 1]++;
       else if (ch === "}") { if (top === 0) { stack.pop(); out += ch; continue; } stack[stack.length - 1]--; }
     }
-    if (two === "/*") { const e = src.indexOf("*/", i + 2); const end = e < 0 ? src.length : e + 2; out += src.slice(i, end).replace(/[^\n]/g, ""); i = end - 1; continue; }
-    if (two === "//" && src[i - 1] !== ":") { const e = src.indexOf("\n", i); i = (e < 0 ? src.length : e) - 1; continue; }
+    if (two === "/*") { const e = src.indexOf("*/", i + 2); const end = e < 0 ? src.length : e + 2; out += gone(src.slice(i, end)); i = end - 1; continue; }
+    if (two === "//" && src[i - 1] !== ":") { const e = src.indexOf("\n", i); const end = e < 0 ? src.length : e; out += gone(src.slice(i, end)); i = end - 1; continue; }
     // A regex literal is code, copied whole: a quote inside one (/`([^`]+)`/) opened a string that swallowed
     // the comments after it. A `/` starts one where a value may begin, not after a value (a division).
     if (ch === "/" && valueMayBegin(out.slice(-40))) {

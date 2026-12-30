@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { code, spaces } from '../toolkit-check/strip.mjs';
+import { code, spaces } from '../shared/strip.mjs';
 
 const SHORT = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'loose-ends.json'), 'utf8')).shortcut;
 export const anySpace = (s) => s.replace(/ /g, '\\s+');

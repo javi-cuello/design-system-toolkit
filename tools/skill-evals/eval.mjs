@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { code } from '../toolkit-check/strip.mjs';
+import { code } from '../shared/strip.mjs';
 
 /* A task is a project fact, in `evals.tasks` of its snapshot.config.json. */
 /*

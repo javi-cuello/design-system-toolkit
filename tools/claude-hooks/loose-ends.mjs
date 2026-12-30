@@ -25,7 +25,7 @@ import { ruled, rulingLines } from './rulings.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { KINDS as STORES } from '../shared/facts.mjs';
-import { spaces } from '../toolkit-check/strip.mjs';
+import { spaces } from '../shared/strip.mjs';
 import { anySpace, plain, denied, commentsOf, COMMENTS, MARK, BREAK, JS_FAMILY } from './said-text.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

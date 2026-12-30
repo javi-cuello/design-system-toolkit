@@ -7,7 +7,7 @@
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripComments } from "./strip.mjs";
+import { stripComments } from "../shared/strip.mjs";
 
 // CHECK_RUNS_ROOT points the check at another tree, which is how its test runs it.
 const REPO = process.env.CHECK_RUNS_ROOT || join(dirname(fileURLToPath(import.meta.url)), "..", "..");

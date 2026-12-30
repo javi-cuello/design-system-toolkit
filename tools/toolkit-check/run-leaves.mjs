@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { needs } from './shares.mjs';
 import { scopesOf } from '../shared/scopes.mjs';
-import { stripComments } from './strip.mjs';
+import { stripComments } from '../shared/strip.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
 const SUITE = /(?:^|\/)test-[^/]*\.(?:mjs|cjs|js|py|sh)$/, SCRIPT = /\.(?:mjs|cjs|js)$/, SHELL = /\.sh$|^bin\/[^./]+$/;

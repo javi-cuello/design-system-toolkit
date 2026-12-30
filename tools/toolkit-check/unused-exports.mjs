@@ -28,7 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { vendored } from '../claude-hooks/loose-ends.mjs';
 import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';
-import { code } from './strip.mjs';
+import { code } from '../shared/strip.mjs';
 
 const MODULE = /\.(?:m?js|cjs|ts)$/, BINARY = /\.(?:json|png|jpe?g|gif|svg|woff2?|ico|pdf|zip)$/, W = '[\\w$]+';
 const ALL = Symbol('all');

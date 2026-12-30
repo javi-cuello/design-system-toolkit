@@ -45,9 +45,10 @@ const { sortedLists } = req('./derive.cjs');
    output is hashed instead). */
 // what decides whether a run may go ahead (the measuring lock, the write guard and the green tags it takes copies at, the
 // closure walk itself), never what a reading holds, so a change to one re-reads nothing; with them the modules from-code
-// reaches only through them (their quiet git, masking and pin helpers, and panel.mjs for the accepted readings' file name)
+// reaches only through them (their quiet git, masking and pin helpers, the walk's module scanner and its comment stripper,
+// and panel.mjs for the accepted readings' file name)
 export const NOT_READING = ['shared/lock.mjs', 'shared/trial.cjs', 'shared/green-tags.cjs', 'shared/import-closure.mjs',
-  'shared/quiet-git.cjs', 'shared/privacy.cjs', 'shared/toolkit-pin.cjs', 'component-contract/panel.mjs'];
+  'shared/module-names.mjs', 'shared/strip.mjs', 'shared/quiet-git.cjs', 'shared/privacy.cjs', 'shared/toolkit-pin.cjs', 'component-contract/panel.mjs'];
 export function readerCode(skip = []) {
   const here = path.dirname(fileURLToPath(import.meta.url)), tools = path.join(here, '..'), h = createHash('sha1');
   for (const f of importClosure([path.join(here, 'from-code.mjs')], new Set([...skip.map((x) => path.join(here, x)), ...NOT_READING.map((x) => path.join(tools, x))]))) h.update(path.relative(tools, f)).update('\0').update(fs.readFileSync(f)).update('\0');

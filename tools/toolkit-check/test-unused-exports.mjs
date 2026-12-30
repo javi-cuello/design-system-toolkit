@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { exportsOf, unused } from './unused-exports.mjs';
-import { code } from './strip.mjs';
+import { code } from '../shared/strip.mjs';
 import { ok, passed } from '../shared/fixtures/checks.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'unused-exports-'));

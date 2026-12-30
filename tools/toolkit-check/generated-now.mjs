@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { GENERATORS } from '../../skills/figma-plugin-creator/scripts/conformance.mjs';
 import { countRoot, counting, sayCount } from '../shared/count.mjs';
 import { inCall } from '../component-contract/coverage.mjs';
-import { code } from './strip.mjs';
+import { code } from '../shared/strip.mjs';
 
 const SCRIPT = String.raw`[\w./-]+\.(?:mjs|cjs|js|py|sh)\b`;
 const BANNER = new RegExp(String.raw`^\s*(?://|/\*|<!--|#)\s*(?:Auto-generated|Generated|Regenerated|Written|Made)\b[^\n]*?\bby (?:the toolkit's )?(${SCRIPT})`);

@@ -1,7 +1,7 @@
 /* What is covered is never told by one library (the round trip's plan): every entry of the lists of what Figma, the browser
    and the button can do is held by the tool's table, named in its list of losses, or left out by name with a reason. Figma's
    list is the toolkit's figma-nodes.json, the browser's is read from Chrome each run; the button's is read from aria-query's roles and
-   from Chrome's HTMLButtonElement. Written by the
+   from html-names.json's button. Written by the
    test's hand; the builder never edits it. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import { TOOL_DIR, ROOT, readJson, many, NAMES } from './case.mjs';
 import { FIGMA_NODES, VENDOR_PACKAGE } from './outside.mjs';
 import { launch, newPage, attach, navigate, call, chromeVersion } from '../../shared/cdp.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
+import { attributesOf, htmlNames } from '../../shared/web-names.mjs';
 
 /* Each list, and the field of a table row that holds its entries. */
 const LISTS = { figma: 'figma', css: 'css', button: 'html' };
@@ -20,7 +21,7 @@ const NODES = NAMES.figmaNodes.names;
 
 /* The button's role and its states and properties, required and supported, inherited ones included (aria-query flattens
    them into each role's), as the toolkit vendors them: tools/ui-check/vendor/aria-roles.json, read through kb-facts.mjs, with
-   aria-query's version in vendor/package.json. aria-query 5.3.2 gives the button no aria-errormessage or aria-invalid, which
+   aria-query's version in vendor/package.json. The vendored aria-query gives the button no aria-errormessage or aria-invalid, which
    WAI-ARIA 1.2 lists as global; the list follows the source. */
 function ariaList() {
   const role = ariaRoles().roles?.button;
@@ -29,32 +30,13 @@ function ariaList() {
   return { names: ['button', ...new Set([...(role.requiredProps || []), ...(role.props || [])])], version: `aria-query ${version || 'of unread version'}` };
 }
 
-/* The button element's own content attributes, the global ones left out: HTMLButtonElement.prototype's own accessors in the
-   page's browser, each named by lowercasing and stripping a trailing "element" (popoverTargetElement: popovertarget). An
-   accessor is kept only when setting that attribute on a button in the page moves it, so the ones with no content attribute
-   (willValidate, validity, validationMessage, labels) fall out by observation, never by a list kept here. Runs in the page. */
-function buttonAttributes() {
-  const shape = (v) => (v === null || v === undefined ? null : v instanceof Element ? `#${v.id}` : typeof v === 'object' ? 'object' : v);
-  const own = Object.entries(Object.getOwnPropertyDescriptors(HTMLButtonElement.prototype)).filter(([, d]) => d.get).map(([k]) => k);
-  const tries = ['x', 'reset', 'post', 'text/plain', 'hide', '--x'];
-  const out = [];
-  for (const prop of own) {
-    const attr = prop.toLowerCase().replace(/element$/, '');
-    const fresh = document.createElement('button');
-    document.body.append(fresh);
-    const before = shape(fresh[prop]);
-    fresh.remove();
-    const moves = tries.some((v) => {
-      const b = document.createElement('button');
-      document.body.append(b);
-      b.setAttribute(attr, v);
-      const after = shape(b[prop]);
-      b.remove();
-      return after !== before;
-    });
-    if (moves) out.push(attr);
-  }
-  return out;
+/* The button element's own content attributes, the global ones left out, as the toolkit vendors them:
+   tools/ui-check/vendor/html-names.json's elements.button (the WHATWG HTML standard's index through html-element-attributes),
+   read through web-names.mjs, with the table's date. */
+function htmlList() {
+  const names = attributesOf('button');
+  if (!names.length) return { why: 'html-names.json holds no attribute for the button' };
+  return { names, version: `html-names.json of ${htmlNames().date || 'unread date'}` };
 }
 
 /* Every property (methods aside) of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode, mixins included:
@@ -67,19 +49,16 @@ function figmaList(file = NODE_SETS) {
   return { names: [...new Set(NODES.flatMap((t) => sets.types[t].props))].sort(), version: sets.typings };
 }
 
-/* The property names Chrome computes on a blank page's root, and the button element's content attributes (buttonAttributes):
-   { names, button, version } or { why }. The page holds a form that is also a popover, id "x", for the attributes that name one. */
+/* The property names Chrome computes on a blank page's root: { names, version } or { why }. */
 async function browserLists() {
   const browser = await launch().catch((e) => e);
   if (browser instanceof Error) return { why: `Chrome did not start: ${browser.message}` };
   try {
     const tab = await attach(await newPage(browser.endpoint));
-    await navigate(tab, 'http://round-trip.test/blank.html', { html: '<!doctype html><html><body><form id="x" popover></form></body></html>' });
+    await navigate(tab, 'http://round-trip.test/blank.html', { html: '<!doctype html><html><body></body></html>' });
     const names = await call(tab, () => [...getComputedStyle(document.documentElement)]);
     if (!Array.isArray(names) || !names.length) return { why: 'Chrome computed no property on a blank page' };
-    const button = await call(tab, buttonAttributes);
-    if (!Array.isArray(button) || !button.length) return { why: 'Chrome gave the button element no content attribute' };
-    return { names: [...new Set(names)].sort(), button, version: chromeVersion().trim() || 'Chrome of unread version' };
+    return { names: [...new Set(names)].sort(), version: chromeVersion().trim() || 'Chrome of unread version' };
   } catch (e) { return { why: `Chrome could not be read: ${e.message}` }; } finally { await browser.close(); }
 }
 
@@ -89,9 +68,11 @@ export async function loadLists() {
   if (figma.why) return { why: figma.why };
   const aria = ariaList();
   if (aria.why) return { why: aria.why };
+  const html = htmlList();
+  if (html.why) return { why: html.why };
   const css = await browserLists();
   if (css.why) return { why: css.why };
-  return { figma: figma.names, css: css.names, button: [...aria.names, ...css.button], versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version, button: `${aria.version}, ${css.version}` } };
+  return { figma: figma.names, css: css.names, button: [...aria.names, ...html.names], versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version, button: `${aria.version}, ${html.version}` } };
 }
 
 /* A reason given for an entry: "<kind>: <words>" (REFERENCE.md, losses.json). An entry left out names one of these kinds; a

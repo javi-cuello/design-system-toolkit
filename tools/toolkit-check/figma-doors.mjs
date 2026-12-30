@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { code } from './strip.mjs';
+import { code } from '../shared/strip.mjs';
 import { exportsOf } from './unused-exports.mjs';
 import { api, unasked } from './figma-writes.mjs';
 import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';

@@ -93,7 +93,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
-| `import-closure.mjs`, `module-names.mjs` | the files a module runs through; the modules a file names |
+| `import-closure.mjs`, `module-names.mjs`, `strip.mjs` | the files a module runs through; the modules a file names; its code uncommented |
 | `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
