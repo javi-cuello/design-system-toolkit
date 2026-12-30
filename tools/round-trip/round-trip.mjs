@@ -10,6 +10,7 @@ import { FILE, load, save } from './contract.mjs';
 import { take } from './take.mjs';
 import { tableFaults } from './table.mjs';
 import { writeCss } from './write/css.mjs';
+import { writeFigma } from './write/figma.mjs';
 import { make } from './write/make.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,9 @@ const writeFiles = (dir, files) => {
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
 };
+/* What a writer or reader could not carry, in toolkit-standard §D 15's shape, beside what it wrote. */
+const LOSSES = 'losses.json';
+const json = (v) => `${JSON.stringify(v, null, 1)}\n`;
 const refuse = (lines) => { console.log(lines.join('\n')); return 1; };
 const broken = (why) => { console.log(`round-trip: ${why}`); return 2; };
 
@@ -74,10 +78,16 @@ function main(argv) {
   if (verb === 'facts') { console.log(JSON.stringify({ facts: c.doc.facts.filter((f) => f.kind !== 'unknown' && f.kind !== 'icon') })); return 0; }
   if (verb === 'write') {
     if (!opt.out || !['figma', 'css'].includes(opt.to)) return broken('write <dir> --to figma or css --out <o>');
-    if (opt.to === 'figma') return refuse([`${FILE}: /: the Figma writer is not built`]);
     const rows = tableRows(opt);
     const wrong = tableFaults(rows);
     if (wrong.length) return refuse(wrong);
+    /* Figma's words and what they could not carry, each in its file; nothing printed, so no loss reads as a question. */
+    if (opt.to === 'figma') {
+      const f = writeFigma(c.doc, rows);
+      if (f.faults) return refuse(f.faults);
+      writeFiles(path.resolve(opt.out), { 'figma.json': json(f.figma), [LOSSES]: json({ unstated: { gaps: f.losses, assisted: {} } }) });
+      return 0;
+    }
     const w = writeCss(c.doc, rows);
     if (w.faults) return refuse(w.faults);
     writeFiles(path.resolve(opt.out), { 'styles.css': w.css });

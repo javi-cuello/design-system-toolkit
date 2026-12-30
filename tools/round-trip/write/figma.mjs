@@ -1,0 +1,180 @@
+/* The Figma writer (stage-0-m2-button.md step 6): the contract as Figma's words, figma.json in the shape of the tests'
+   REFERENCE.md (Figma's words): its tokens as variables in collections, and each component as a set of variants, every
+   variant's layers with the Plugin API's own fields. It reads the contract and the table, and through figma-words.mjs
+   each word's Figma side; nothing else. A fact or a look with no Figma form is not written and is named in `losses`, in
+   toolkit-standard §D 15's shape ({ at, kind, why }); a contract the writer cannot place at all is refused by its place.
+   An icon the start maps to a Figma key (icons.json) is placed by that key and never drawn, so its contract is no set
+   here (the plan's Step 0, decided: the drawer imports only the components the contract names by key). The same contract
+   gives the same bytes. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FILE } from '../contract.mjs';
+import { at, faultList, grouped, rootsOf } from './css.mjs';
+import { WORDS, colourOf, lengthOf, variableOf } from '../figma-words.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+/* Which CSS properties a child takes from its parent where it states none: mdn-data's `inherited`, the published list
+   losses.mjs reads too. */
+const MDN = path.join(HERE, '..', '..', 'component-contract', 'vendor', 'mdn-data', 'css', 'properties.json');
+/* The one mode of a collection whose tokens hold a value for every mode: the contract's own key for that value. */
+export const ANY = 'any';
+
+/* A component's state property: { name, options: [Figma names], rest, byOption } from its states' `figma` (`<name>=<option>`),
+   or { why }. The rest state, the one nobody enters and no option follows, is the default. */
+function stateAxis(states) {
+  if (!states.length) return null;
+  const split = states.map((s) => String(s.value.figma).split('='));
+  if (split.some((x) => x.length !== 2 || !x[0].trim() || !x[1].trim())) return { why: 'a state\'s Figma name is not <property>=<option>' };
+  const names = new Set(split.map((x) => x[0].trim()));
+  if (names.size !== 1) return { why: `the states name ${names.size} Figma properties, not one` };
+  const rest = states.filter((s) => !s.value.by && !s.value.from);
+  if (rest.length !== 1) return { why: `${rest.length} states are entered by nobody, so the default state is not stated` };
+  const optionOf = new Map(states.map((s, i) => [s.name, split[i][1].trim()]));
+  return { name: [...names][0], options: states.map((s) => optionOf.get(s.name)), rest: optionOf.get(rest[0].name), optionOf };
+}
+
+/* A boolean option Figma holds as a BOOLEAN property: every look it conditions shows nothing of one part when it is
+   false, and nothing else (a property shows or hides a layer, ComponentPropertyType BOOLEAN). → the part, or null. */
+function visibilityPart(name, looks) {
+  const of = looks.filter((l) => Object.hasOwn(l.when?.prop || {}, name));
+  if (!of.length) return null;
+  const ok = of.every((l) => l.word === 'show' && l.value === 'none' && !l.when.state && Object.keys(l.when.prop).length === 1 && l.when.prop[name] === false);
+  const parts = new Set(of.map((l) => l.part));
+  return ok && parts.size === 1 ? [...parts][0] : null;
+}
+
+/* → { figma, losses } or { faults }. */
+export function writeFigma(doc, rows) {
+  const { faults, say } = faultList();
+  const losses = [];
+  const lose = (place, kind, why) => losses.push({ at: place, kind, why });
+  const { tokens, modes, icons, components, twice } = grouped(doc);
+  for (const [place, why] of twice) say(place, why);
+  const inherited = new Set(Object.entries(JSON.parse(fs.readFileSync(MDN, 'utf8'))).filter(([, p]) => p.inherited === true).map(([n]) => n));
+  const byWord = new Map(rows.map((r) => [r.word, r]));
+  const inherits = (word) => inherited.has([].concat(byWord.get(word)?.css ?? [])[0]);
+  const defaultMode = modes?.value.default;
+
+  /* The variables: each token in its collection, its value by mode; a collection's modes are the modes fact's where it
+     is the modes fact's, else the one `any`. */
+  const collections = {}, variables = {};
+  for (const [t, f] of [...tokens].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    if (typeof f.collection !== 'string' || !f.collection) { say(at(f.i), `the token ${t} names no collection; take the start again`); continue; }
+    if (t.split('.').some((s) => s.includes('/'))) { say(at(f.i, 'token'), `a step of ${t} holds /, Figma's group separator`); continue; }
+    const own = modes && f.collection === modes.value.name;
+    const keys = Object.keys(f.value).filter((k) => k !== 'type');
+    if (!own && !(keys.length === 1 && keys[0] === ANY)) { say(at(f.i, 'value'), `the token ${t} of ${f.collection} holds values by mode, and only the modes fact's collection has modes`); continue; }
+    if (own && keys.includes(ANY)) { say(at(f.i, 'value'), `the token ${t} of the modes fact's collection holds a value for any mode`); continue; }
+    collections[f.collection] = own ? { modes: modes.value.modes, default: modes.value.default } : { modes: [ANY], default: ANY };
+    const type = f.value.type === 'color' ? 'COLOR' : f.value.type === 'dimension' ? 'FLOAT' : null;
+    if (!type) { lose(at(f.i), 'token', `a token of type ${f.value.type} has no Figma variable type written yet`); continue; }
+    const values = {};
+    let bad = null;
+    for (const k of keys) {
+      const v = f.value[k];
+      if (type === 'COLOR') { const c = colourOf(v); if (c.why || c.opacity !== 1) bad = c.why || 'a colour token with an alpha is not written yet'; else values[k] = c.color; }
+      else { const n = lengthOf(v); if (n === null) bad = `${JSON.stringify(v)} is no length in px`; else values[k] = n; }
+    }
+    if (bad) { lose(at(f.i, 'value'), 'token', bad); continue; }
+    variables[variableOf(t)] = { collection: f.collection, type, modes: values };
+  }
+
+  const placedByKey = new Set(icons.map((i) => i.component));
+  const sets = [];
+  for (const [id, c] of components) {
+    if (placedByKey.has(id)) { lose(`${FILE}: /facts`, 'icon', `${id} is placed by its key in the icon map and never drawn, so its own facts are no set here`); continue; }
+    const comp = (c.component || [])[0];
+    if (!comp) { say(`${FILE}: /facts`, `${id} has no component fact`); continue; }
+    const roots = rootsOf(c);
+    if (roots.length !== 1) { say(`${FILE}: /facts`, `${id} has ${roots.length} root parts, not one`); continue; }
+    const looks = c.look || [], states = c.state || [], parts = c.part || [];
+    const axis = stateAxis(states);
+    if (axis?.why) { say(at(states[0].i), axis.why); continue; }
+    const followed = new Set(states.filter((s) => s.value.from).map((s) => s.value.from));
+    const properties = {}, axes = [], hides = new Map();
+    for (const o of c.option || []) {
+      const v = o.value;
+      if (followed.has(o.name)) continue;
+      if (v.type === 'enum') {
+        if (!Object.hasOwn(v, 'default')) { say(at(o.i, 'value'), `the option ${o.name} is a variant property and states no default`); continue; }
+        properties[o.name] = { type: 'VARIANT', default: v.default, options: v.values, contract: o.name };
+        axes.push([o.name, v.values]);
+      } else if (v.type === 'boolean') {
+        const part = visibilityPart(o.name, looks);
+        if (part) { properties[o.name] = { type: 'BOOLEAN', default: v.default, contract: o.name }; hides.set(o.name, part); }
+        else { properties[o.name] = { type: 'VARIANT', default: String(v.default), options: ['true', 'false'], contract: o.name }; axes.push([o.name, ['true', 'false']]); }
+      } else if (v.type === 'string') {
+        const shown = (c.text || []).find((t) => t.value.prop === o.name);
+        const dflt = Object.hasOwn(v, 'default') ? v.default : v.sample;
+        if (!shown) lose(at(o.i), 'option', `the string option ${o.name} is shown by no part, so no text property holds it`);
+        else if (typeof dflt !== 'string') say(at(o.i, 'value'), `the text property ${o.name} needs a default, and the option states neither a default nor a sample`);
+        else properties[o.name] = { type: 'TEXT', default: dflt, contract: o.name };
+      } else lose(at(o.i), 'option', `an option of type ${v.type} is not written yet`);
+    }
+    if (axis) { properties[axis.name] = { type: 'VARIANT', default: axis.rest, options: axis.options, contract: 'state' }; axes.push([axis.name, axis.options]); }
+
+    /* The variants: every combination of the variant properties, the default one first (it stands top left of the set,
+       ComponentSetNode.defaultVariant), the rest in the properties' order. */
+    let combos = [{}];
+    for (const [name, options] of axes) combos = combos.flatMap((cb) => options.map((o) => ({ ...cb, [name]: o })));
+    const dflt = Object.fromEntries(axes.map(([n]) => [n, properties[n].default]));
+    const isDefault = (cb) => axes.every(([n]) => cb[n] === dflt[n]);
+    combos = [...combos.filter(isDefault), ...combos.filter((cb) => !isDefault(cb))];
+
+    /* Does a look hold in a variant? Its options by their property, an option a state follows by that state, its state by
+       the state property. A look on a BOOLEAN property is that property's reference, not a value. */
+    const stateOf = new Map(states.map((s) => [s.name, s]));
+    const holds = (l, cb) => {
+      for (const [name, v] of Object.entries(l.when?.prop || {})) {
+        if (hides.has(name)) return false;
+        if (followed.has(name)) { const s = states.find((x) => x.value.from === name); if ((cb[axis.name] === axis.optionOf.get(s.name)) !== (v === true)) return false; continue; }
+        if (!properties[name] || properties[name].type !== 'VARIANT') return false;
+        if (cb[name] !== String(v)) return false;
+      }
+      if (l.when?.state && cb[axis?.name] !== axis?.optionOf.get(l.when.state)) return false;
+      return true;
+    };
+    for (const l of looks) for (const name of Object.keys(l.when?.prop || {})) if (properties[name]?.type === 'TEXT') lose(at(l.i, 'when'), 'look', `a look conditioned on the text option ${name}: Figma's variants do not hold it`);
+    const rank = (l) => [l.when?.state ? 1 + states.findIndex((s) => s.name === l.when.state) : 0, Object.keys(l.when?.prop || {}).length];
+    const ordered = [...looks].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || a.i - b.i; });
+    const kids = (pid) => parts.filter((p) => p.value.parent === pid).sort((a, b) => a.value.order - b.value.order);
+    const lostLook = new Set();
+    const loseLook = (l, why) => { if (!lostLook.has(l.i)) { lostLook.add(l.i); lose(at(l.i), 'look', `${l.word}: ${why}`); } };
+    const ctx = { tokens, defaultMode };
+
+    const nodeOf = (p, cb, passed) => {
+      const pid = p.part, isRoot = p.value.parent === null;
+      const text = (c.text || []).find((t) => t.part === pid), placed = (c.placed || []).find((t) => t.part === pid);
+      const type = isRoot ? 'COMPONENT' : text ? 'TEXT' : placed ? 'INSTANCE' : 'FRAME';
+      const node = { name: pid, type, part: pid, visible: true, fields: {}, bound: {}, references: {}, children: [] };
+      if (placed) node.main = placed.value.component;
+      if (text && properties[text.value.prop]?.type === 'TEXT') { node.fields.characters = properties[text.value.prop].default; node.references.characters = text.value.prop; }
+      for (const [name, part] of hides) if (part === pid) { node.references.visible = name; node.visible = properties[name].default === true; }
+      const own = ordered.filter((l) => l.part === pid && holds(l, cb));
+      const down = new Map(passed);
+      const apply = (l) => {
+        const w = WORDS[l.word];
+        if (!w) return loseLook(l, 'the word has no Figma side');
+        if (w.node === 'TEXT' && type !== 'TEXT') { if (!inherits(l.word)) loseLook(l, `it is a text's field, and ${pid} is no text`); return; }
+        const r = w.put(l.value, ctx);
+        if (r.why) return loseLook(l, r.why);
+        for (const [k, v] of Object.entries(r.fields)) { if (k === 'visible') node.visible = v; else node.fields[k] = v; }
+        Object.assign(node.bound, r.bound);
+      };
+      for (const l of own) { if (inherits(l.word) && type !== 'TEXT') down.set(l.word, l); apply(l); }
+      /* a text takes what its parents state of an inherited word and it does not (CSS's inheritance, mdn-data) */
+      if (type === 'TEXT') for (const [word, l] of passed) if (!own.some((x) => x.word === word)) apply(l);
+      for (const k of kids(pid)) node.children.push(nodeOf(k, cb, down));
+      return node;
+    };
+    const variants = combos.map((cb) => ({ variant: cb, node: nodeOf(roots[0], cb, new Map()) }));
+    /* an inherited word on a part with no text below it reaches no Figma field */
+    const texts = (pid) => kids(pid).some((k) => (c.text || []).some((t) => t.part === k.part) || texts(k.part));
+    for (const l of looks) if (inherits(l.word) && WORDS[l.word]?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
+    sets.push({ contract: id, name: comp.value.name, ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), properties, variants });
+  }
+  if (faults.length) return { faults };
+  losses.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  return { figma: { collections, variables, sets }, losses };
+}

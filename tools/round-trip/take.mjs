@@ -27,7 +27,7 @@ const KNOWN = {
 const SLOT = 'slot';
 
 
-/* The tokens of the start: { tokens: Map(path → { type, value, source }), modes: fact value and source, faults }. */
+/* The tokens of the start: { tokens: Map(path → { type, collection, value, source }), modes: fact value and source, faults }. */
 function takeTokens(start) {
   const faults = [];
   const dir = path.join(start, TOKENS);
@@ -61,7 +61,7 @@ function takeTokens(start) {
         const here = `the set ${setName} (${leaf.file})`;
         if (from.has(leaf.path)) { faults.push(`${file}: ${pointer(at)}: the token ${leaf.path} is defined in ${from.get(leaf.path)} and in ${here}, and neither is taken`); continue; }
         from.set(leaf.path, here);
-        tokens.set(leaf.path, { type: leaf.node.$type, value: { type: leaf.node.$type, any: valueOf(leaf) }, source: `${leaf.file}#${pointer(leaf.at)}` });
+        tokens.set(leaf.path, { type: leaf.node.$type, collection: setName, value: { type: leaf.node.$type, any: valueOf(leaf) }, source: `${leaf.file}#${pointer(leaf.at)}` });
       }
     }
   }
@@ -110,7 +110,7 @@ function takeTokens(start) {
       if (from.has(tp)) { faults.push(`${file}: ${pointer(at)}: the token ${tp} is defined in ${from.get(tp)} and in ${here}, and neither is taken`); continue; }
       if (gone.length) { faults.push(`${file}: ${pointer(at)}: ${tp} has no value in ${gone.join(', ')}, and none is filled`); continue; }
       from.set(tp, here);
-      tokens.set(tp, { type: p.type, value: { type: p.type, ...p.by }, source: p.sources.join('; ') });
+      tokens.set(tp, { type: p.type, collection: name, value: { type: p.type, ...p.by }, source: p.sources.join('; ') });
     }
   }
   return { tokens, modes, faults };
@@ -432,7 +432,9 @@ export function take(start, tableRows) {
   const t = takeTokens(start);
   const facts = [], faults = [...t.faults], unknown = [], told = [], asked = [];
   for (const m of t.modes) facts.push(fact({ kind: 'modes' }, m.value, m.source));
-  for (const [tp, tok] of t.tokens) facts.push(fact({ kind: 'token', token: tp }, tok.value, tok.source));
+  /* A token names the resolver's set or modifier it was read from, its collection: Figma holds variables in collections,
+     and one of a set has a single mode, `any` (the contract's own key for a value in every mode). */
+  for (const [tp, tok] of t.tokens) facts.push(fact({ kind: 'token', token: tp, collection: tok.collection }, tok.value, tok.source));
   const dir = path.join(start, CONTRACTS);
   const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
   if (!names.length) faults.push(`${CONTRACTS}: /: the start holds no contract`);
