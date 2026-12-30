@@ -1,0 +1,10 @@
+{
+ "report": "096d4a1e",
+ "at": 1798660783,
+ "test": "tools/round-trip/tests/test-sound.mjs",
+ "case": "m2, a Figma read that drops two roles and names one loss",
+ "red": "2026-12-30",
+ "from": {
+  "at": 1798662358
+ }
+}
