@@ -28,7 +28,6 @@ const KIND_LOSSES = [
   ['icon', "an icon's import path: Figma holds a component's key, never the code's import; an icon placed by key is not drawn (report 029cc500)"],
   ['token', 'a dimension token: a FLOAT variable holds a number and no unit'],
   ['option', 'a text option: a TEXT property holds one default, and not whether it is required, a default or a sample'],
-  ['option', 'an option a state follows (disabled): the state property holds it, and no property of its own'],
   ['look', `show: inline-flex or flex: auto layout holds the row, never whether its box is inline; ${RULING}`],
   ['look', "a look a part passes down to its texts (colour, type): Figma holds it on each text, so it comes back at the highest part whose texts all hold it"],
   ['look', 'a look under a state: the state property holds its Figma name, not the name of the state the contract gives'],

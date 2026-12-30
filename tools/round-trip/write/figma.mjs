@@ -95,7 +95,13 @@ export function writeFigma(doc, rows) {
     const properties = {}, axes = [], hides = new Map();
     for (const o of c.option || []) {
       const v = o.value;
-      if (followed.has(o.name)) continue;
+      /* a boolean option a state follows is a BOOLEAN property of its own (ComponentPropertyType BOOLEAN); the state
+         property still holds the looks it brings, so the variants are not split by it */
+      if (followed.has(o.name)) {
+        if (v.type === 'boolean') properties[o.name] = { type: 'BOOLEAN', default: v.default, contract: o.name };
+        else lose(at(o.i), 'option', `an option of type ${v.type} that a state follows has no property of its own`);
+        continue;
+      }
       if (v.type === 'enum') {
         if (!Object.hasOwn(v, 'default')) { say(at(o.i, 'value'), `the option ${o.name} is a variant property and states no default`); continue; }
         properties[o.name] = { type: 'VARIANT', default: v.default, options: v.values, contract: o.name };
