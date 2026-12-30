@@ -11,6 +11,7 @@ import { readings, judged } from './m1-button.mjs';
 import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratchStart, copyDir, readJson, many, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES, runs, overBudget, differ, BUDGET } from './case.mjs';
 import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
 import { CSS_PROPERTIES, FIGMA_NODES } from './outside.mjs';
+import { htmlNames } from '../../shared/web-names.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -222,6 +223,10 @@ function mark2a(c, mine, table, out) {
 const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
 const matching = (list, re) => list.filter((x) => re.test(x));
 const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
+/* The NodeTypes whose name HTML also keeps as an element's (web-names.mjs's htmlNames, its sourced list), each read and
+   found a layer kind of Figma's own: FRAME and SLOT (figma-nodes.json types; not HTML's obsolete frame
+   nor its slot). Any other type that shares an element's name turns the part ruling stale until it is read. */
+const LAYER_KINDS = new Set(['FRAME', 'SLOT']);
 /* Who enters a state is held in Figma where a Reaction's trigger expresses it (Trigger, plugin-api.d.ts:5833,
    figma-nodes.json objects.Trigger): a person's pointer over the element (:hover, Selectors 4 §9.1) is ON_HOVER, its
    activation (:active, §9.2) ON_PRESS. No trigger is a focus (:focus-visible, §9.4) or the caller's choice, so their
@@ -232,7 +237,7 @@ const LACKS = {
     { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: (s) => matching(s.nodeProps, A11Y) },
     { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: (s) => matching(s.nodeProps, A11Y) },
     { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5756) move a prototype, play media or set a variable; none calls the code", stale: (s) => matching(s.nodes.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
-    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12522, figma-nodes.json types), never an HTML element", stale: (s) => [...matching(Object.keys(s.nodes.types), /^(BUTTON|DIV|SPAN|SVG|ANCHOR|INPUT|HTML\w*|ELEMENT)$/), ...matching(s.nodeProps, /^(element|tag|tagName|htmlTag|htmlElement)$/i)] },
+    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12522, figma-nodes.json types), never an HTML element", stale: (s) => [...Object.keys(s.nodes.types).filter((t) => htmlNames().names.includes(t.toLowerCase()) && !LAYER_KINDS.has(t)), ...matching(s.nodeProps, /^(element|tag|tagName|htmlTag|htmlElement)$/i)] },
     { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11162, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: (s) => [...matching(s.nodes.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !s.nodes.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
     { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:11983, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: (s) => matching(s.nodes.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
   ],
@@ -270,10 +275,49 @@ const without = (o, at) => {
   if (rest.length) c[head] = without(o[head], rest.join('.')); else delete c[head];
   return c;
 };
+/* An svg path's data as its shape: every command absolute and named once per segment, H and V as L, S as C and T as Q
+   with the reflected control point, numbers rounded to a thousandth (SVG 2, paths.html#PathData). null when it does
+   not parse, so a broken d is compared as written. */
+function pathShape(d) {
+  const tok = String(d).match(/[MmZzLlHhVvCcSsQqTtAa]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+  const arity = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
+  const n = (v) => String(Math.round(v * 1000) / 1000 + 0), out = [];
+  let i = 0, cmd = null, x = 0, y = 0, sx = 0, sy = 0, cx = null, cy = null, qx = null, qy = null;
+  while (i < tok.length) {
+    if (/[a-z]/i.test(tok[i])) cmd = tok[i++];
+    else if (!cmd) return null;
+    const up = cmd.toUpperCase(), rel = cmd !== up, k = arity[up];
+    if (up === 'Z') { out.push('Z'); x = sx; y = sy; cx = qx = null; cmd = null; continue; }
+    const a = tok.slice(i, i + k).map(Number);
+    if (a.length < k || a.some((v) => Number.isNaN(v))) return null;
+    i += k;
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+    let nc = null, nq = null;
+    if (up === 'M') { x = a[0] + ox; y = a[1] + oy; sx = x; sy = y; out.push(`M ${n(x)} ${n(y)}`); cmd = rel ? 'l' : 'L'; }
+    else if (up === 'L' || up === 'H' || up === 'V') {
+      x = up === 'V' ? x : a[0] + ox; y = up === 'H' ? y : a[up === 'V' ? 0 : 1] + oy;
+      out.push(`L ${n(x)} ${n(y)}`);
+    } else if (up === 'C' || up === 'S') {
+      const p = up === 'C' ? [a[0] + ox, a[1] + oy] : [cx === null ? x : 2 * x - cx, cy === null ? y : 2 * y - cy];
+      const q = up === 'C' ? [a[2] + ox, a[3] + oy, a[4] + ox, a[5] + oy] : [a[0] + ox, a[1] + oy, a[2] + ox, a[3] + oy];
+      out.push(`C ${[...p, ...q].map(n).join(' ')}`); nc = [q[0], q[1]]; x = q[2]; y = q[3];
+    } else if (up === 'Q' || up === 'T') {
+      const c = up === 'Q' ? [a[0] + ox, a[1] + oy] : [qx === null ? x : 2 * x - qx, qy === null ? y : 2 * y - qy];
+      const e = up === 'Q' ? [a[2] + ox, a[3] + oy] : [a[0] + ox, a[1] + oy];
+      out.push(`Q ${[...c, ...e].map(n).join(' ')}`); nq = c; x = e[0]; y = e[1];
+    } else {
+      x = a[5] + ox; y = a[6] + oy;
+      out.push(`A ${[a[0], a[1], a[2]].map(n).join(' ')} ${a[3] ? 1 : 0} ${a[4] ? 1 : 0} ${n(x)} ${n(y)}`);
+    }
+    [cx, cy] = nc ?? [null, null]; [qx, qy] = nq ?? [null, null];
+  }
+  return out.join(' ');
+}
+
 /* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
    side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name; `ctx.selectors`:
    each state's selector, from the case's start. */
-function heldBy(side, f, ctx) {
+export function heldBy(side, f, ctx) {
   const lack = LACKS[side].filter((l) => l.kind === f.kind);
   if (lack.some((l) => !l.at)) return { fact: null, lost: f.kind };
   let g = asListed(f, null), lost = null;
@@ -295,6 +339,9 @@ function heldBy(side, f, ctx) {
   if (f.kind === 'attribute') {
     const held = PROPERTIES.has(f.name) || (side === 'figma' && f.name === 'viewBox');
     if (!held) return { fact: null, lost: 'attribute' };
+    /* A path's d is compared by its shape, not its spelling (the lead's ruling): relative or absolute commands,
+       spacing and implicit repeats are one path (SVG 2, paths.html#PathData), so both sides compare its absolute form. */
+    if (f.name === 'd' && typeof g.value === 'string') { const d = pathShape(g.value); if (d !== null) g = { ...g, value: d }; }
   }
   if (f.kind === 'look') {
     const st = g.when?.state, by = side === 'figma' ? ctx.states[st]?.figma : ctx.states[st]?.is;
@@ -325,12 +372,13 @@ function selectorsOf(start) {
   return Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.contract.json')).flatMap((f) => Object.entries(readJson(path.join(dir, f)).states ?? {}).map(([name, st]) => [name, st.is?.value])));
 }
 /* The read's named losses, each a fact's home and its kind as `<home> <kind>`: `losses.json`'s gaps, beside the contract
-   read back (REFERENCE.md, read). A loss names its fact by its home, so one of a kind covers no other fact of it (report 096d4a1e). */
-const lossOf = (home, kind) => `${home} ${kind}`;
+   read back (REFERENCE.md, read). A loss names its fact by its home, so one of a kind covers no other fact of it (report 096d4a1e).
+   A home or an `at` that is not a string names no fact: it is no key, so a loss with no `at` never covers a fact with no home. */
+const lossOf = (home, kind) => (typeof home === 'string' && home ? `${home} ${kind}` : null);
 function lossesNamed(back) {
   const f = path.join(back, 'losses.json');
   if (!fs.existsSync(f)) return new Set();
-  try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => lossOf(g.at, g.kind))); } catch { return new Set(); }
+  try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => lossOf(g.at, g.kind)).filter(Boolean)); } catch { return new Set(); }
 }
 
 /* Both parts must hold: the read-back, and the values of expected.json judged on m1-button.mjs's own readings of the
@@ -372,7 +420,7 @@ async function mark2b(c, out, mine, took) {
     const a = new Set(mineHeld.filter((h) => h.fact).map(key)), b = new Set(gotHeld.filter((h) => h.fact).map(key));
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
-    const named = lossesNamed(back), unnamed = mine.raw.filter((f, i) => mineHeld[i].lost && !named.has(lossOf(f.home, mineHeld[i].lost))).map((f, i) => `${f.kind} ${f.home ?? '(no home)'}`);
+    const named = lossesNamed(back), unnamed = mine.raw.filter((f, i) => mineHeld[i].lost && !named.has(lossOf(f.home, mineHeld[i].lost))).map((f) => `${f.kind} ${f.home ?? '(no home)'}`);
     if (unnamed.length) why.push(`${side}'s read names no loss at the home of ${unnamed.length} facts it cannot hold: ${few(unnamed)}`);
   }
   const legs = (await readings(c, out, scratch('values'))).map((l) => judged(c, l));

@@ -104,6 +104,10 @@ export const same = async (tab) => (await screenshot(tab)).length > 0;
   'rule-17-judge': { 'tests/judge.mjs': `// planted: a judging test that reads a picture
 export const judge = async (tab) => tab.send('Page.captureScreenshot');
 ` },
+  'rule-17-library': { 'tests/judge.mjs': `// planted: a judging test that lets a picture library no list names decide
+import diff from 'odiff-bin';
+export const judge = (a, b) => diff(a, b);
+` },
   'rule-9': { 'write/css.mjs': `// planted: a mend for one case
 export const write = (contract) => (contract.id === 'GoButton' ? 'gap: 9px' : \`gap: \${contract.gap}px\`);
 ` },

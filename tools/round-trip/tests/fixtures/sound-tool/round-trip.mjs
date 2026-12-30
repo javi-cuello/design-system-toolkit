@@ -5,8 +5,10 @@
    counted: exit.mjs refuses a run with ROUND_TRIP_TOOL set. ROUND_TRIP_PLANT plants one fault in its output:
    `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists, `home`
    lists the event fact at a home past the contract's facts, `warn`
-   writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property;
-   `unnamed`, `held`, `role`, `trigger` and `one` move what `read` gives back (below).
+   writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property, `box`
+   makes the web component's root a div with a button's role;
+   `unnamed`, `held`, `role`, `trigger` and `one` move what `read` gives back (below); `noat` lists the role facts with
+   no home and names their losses with no `at`, so a loss matches no fact.
    Written by the test's hand. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,7 +125,7 @@ if (verb === 'take') {
 else if (verb === 'facts') {
   /* Each fact with its home, its place in the contract folder (REFERENCE.md, facts): one a read kept, else its index. */
   const dir = path.resolve(args[1]), facts = contract(dir).map((f, i) => (fs.existsSync(path.join(dir, 'contract.json')) ? { ...f, home: f.home ?? `contract.json#/facts/${i}` } : f));
-  console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : PLANT === 'home' ? facts.map((f) => (f.kind === 'event' ? { ...f, home: `contract.json#/facts/${facts.length}` } : f)) : facts }));
+  console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : PLANT === 'home' ? facts.map((f) => (f.kind === 'event' ? { ...f, home: `contract.json#/facts/${facts.length}` } : f)) : PLANT === 'noat' ? facts.map((f) => (f.kind === 'role' ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'home')) : f)) : facts }));
 } else if (verb === 'write') {
   const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out'));
   write(path.join(out, 'carried.json'), { facts: facts.map((f, i) => ({ ...f, home: `contract.json#/facts/${i}` })) });
@@ -149,6 +151,7 @@ else if (verb === 'facts') {
     css: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file', 'state', 'modes', 'token', 'attribute', 'look'],
   };
   let gaps = PLANT === 'unnamed' ? [] : carried.filter((f) => LOST[side].includes(f.kind)).map((f) => ({ at: f.home, kind: f.kind, why: `the stand-in's ${side} side holds no field for some of this ${f.kind} fact` }));
+  if (PLANT === 'noat') gaps = gaps.map((g) => (g.kind === 'role' ? { kind: g.kind, why: g.why } : g));
   if (PLANT === 'one' && side === 'figma') gaps = gaps.filter((g) => g.kind !== 'role' || g === gaps.find((x) => x.kind === 'role'));
   write(path.join(out, 'losses.json'), { unstated: { gaps, assisted: {} } });
 } else if (verb === 'make') {
@@ -157,6 +160,7 @@ else if (verb === 'facts') {
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(path.join(HERE, 'made'))) fs.copyFileSync(path.join(HERE, 'made', f), path.join(out, f));
   fs.writeFileSync(path.join(out, 'go-button.css'), css());
+  if (PLANT === 'box') { const f = path.join(out, 'go-button.js'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace("this.button = document.createElement('button');", "this.button = document.createElement('div'); this.button.setAttribute('role', 'button');")); }
   if (PLANT === 'warn') { const f = path.join(out, 'GoButton.tsx'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('className="go-button"', 'class="go-button"')); }
   write(path.join(out, 'made.json'), {
     tokens: TOKENS, css: ['go-button.css'],

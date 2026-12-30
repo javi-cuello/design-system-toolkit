@@ -32,7 +32,7 @@ function toolFiles(dir) {
 }
 
 /* Each rule of the plan's list, named by what it asks; its row number follows in the output line. */
-const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', '3f': 'facts cited (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 17: 'values decide (17)', 21: 'node and tools only (21)' };
+export const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', '3f': 'facts cited (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 17: 'values decide (17)', 21: 'node and tools only (21)' };
 /* The milestone from which each check is due (enforced.md's From), in stage 0's order; a check not named is due from 2, the first. */
 const ORDER = ['2', '1', '3', '4', '5', '6', '7', '8'];
 const DUE = { '3f': '1', 17: '1' };
@@ -42,15 +42,20 @@ const TOOLKIT = path.resolve(HERE, '..', '..', '..');
 const STORES = { figma: path.relative(TOOLKIT, FIGMA_FACTS), browser: path.relative(TOOLKIT, BROWSER_FACTS) };
 /* A citation of a fact, as the stores' own "about" asks code to write it: figma-fact:<id> or browser-fact:<id>. */
 const CITE = /\b(figma|browser)-fact:([A-Za-z0-9][\w.-]*)/g;
-/* A picture taken, read or compared: Chrome's screenshot (CDP Page.captureScreenshot, cdp.mjs's screenshot), Figma's
-   exportAsync, a PNG, or an image-diff library by its name. */
-const PICTURE = /captureScreenshot|\bscreenshot\b|\bexportAsync\b|image\/png|pixelmatch|looks-same|resemblejs|toMatchImageSnapshot|jest-image-snapshot/i;
+/* A picture taken or read through the platforms' own calls: Chrome's screenshot (CDP Page.captureScreenshot, cdp.mjs's
+   screenshot), Figma's exportAsync, a PNG. A library that compares pictures is caught by what a decider imports
+   (VALUE_MODULES), never by its name. */
+const PICTURE = /captureScreenshot|\bscreenshot\b|\bexportAsync\b|image\/png/i;
 const BUILTIN = new Set(builtinModules);
 const builtin = (s) => s.startsWith('node:') || BUILTIN.has(s.split('/')[0]);
 /* The toolkit's folders the tool may import from: its own and the shared modules; the paused old tool and the rest are outside. */
 const ALLOWED = ['shared', 'round-trip'];
 /* What the tests need resolved from tools/round-trip/ (REFERENCE.md, make), and nothing more, as a devDependency only. */
 const TEST_DEPS = ['react', 'react-dom', 'typescript'];
+/* The packages a file that decides may import: the tests' own devDependencies, which read values (React renders markup
+   to a string, TypeScript compiles); node's built-ins and the toolkit's tools/shared/ and tools/round-trip/ aside, any
+   other import, a picture library among them, is refused. */
+const VALUE_MODULES = TEST_DEPS;
 /* A browser asked: a module whose name says puppeteer, playwright, chrome or the DevTools protocol (the toolkit's cdp.mjs). */
 const BROWSER = /puppeteer|playwright|chrome|(^|[/-])cdp([./-]|$)|devtools-protocol|selenium|webdriver/i;
 /* The exceptions translate-not-measure.md §3 numbers: 1 arithmetic, 2 a mixed colour, 3 the ring layer and a slanted gradient. */
@@ -176,6 +181,13 @@ function check(root, n) {
     else {
       const faults = [];
       for (const [f, t] of deciders) moduleNames(t).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${f}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
+      const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
+      /* The tool's own files are held to these by node and tools only; the judging tests and exit.mjs here. */
+      for (const [f, t] of deciders.filter(([f]) => !text[f])) for (const { spec } of moduleNames(t).names) {
+        if (spec === null || builtin(spec)) continue;
+        const abs = spec.startsWith('.') || spec.startsWith('/') ? path.resolve(path.dirname(path.join(dir, f)), spec) : null;
+        if (abs ? !inside.some((d) => abs.startsWith(d)) : !VALUE_MODULES.includes(spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0])) faults.push(`${f} imports ${spec}, not a module that reads values (${VALUE_MODULES.join(', ')}, node's built-ins, tools/shared/ and tools/round-trip/)`);
+      }
       say(17, faults, `holds: none of ${deciders.length} file(s) that decide takes or compares a picture`);
     }
   }
@@ -233,7 +245,11 @@ if (process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href === 
   let r;
   try { r = check(root, n); } catch (e) { r = { code: 2, lines: [{ bad: true, line: `crashed: ${e.stack || e}` }] }; }
   const unread = r.code === 0 && r.lines.length && r.lines.every((l) => /: not checked: no tool files yet$/.test(l.line));
-  console.log(unread ? 'rules: not checked: no tool files yet' : r.code === 0 ? 'rules: the tool keeps its six rules' : r.code === 1 ? 'rules: the tool breaks a rule' : 'rules: could not run');
+  /* A rule with a line not checked is never counted as kept: the six are claimed whole only when each was checked. */
+  const words = [...new Set(r.lines.filter((l) => /: not checked\b/.test(l.line)).map((l) => Object.values(WORD).find((w) => l.line.startsWith(`${w}:`))).filter(Boolean))];
+  const unchecked = new Set(words.map((w) => /\((\d+)\)$/.exec(w)[1]));
+  const kept = unchecked.size ? `rules: the tool keeps ${6 - unchecked.size} of 6, ${unchecked.size} not checked: ${words.map((w) => w.replace(/ \(\d+\)$/, '')).join(', ')}` : 'rules: the tool keeps its six rules';
+  console.log(unread ? 'rules: not checked: no tool files yet' : r.code === 0 ? kept : r.code === 1 ? 'rules: the tool breaks a rule' : 'rules: could not run');
   for (const l of r.lines) console.log(`  ${l.line}`);
   process.exit(r.code);
 }

@@ -6,12 +6,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { oneSideWords, checkGuess, checkRow, staleRulings } from './m2-button.mjs';
+import { oneSideWords, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
+import { canon } from './case.mjs';
 import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers, testsHidden } from '../exit.mjs';
-import { accessFaults } from './m1-button.mjs';
+import { accessFaults, accessFacts } from './m1-button.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
 const { expected, facts, start } = loadCase();
@@ -41,6 +44,16 @@ for (const p of plants) {
   const hit = faults.filter((f) => p.said.test(f));
   if (hit.length === 1 && faults.length === 1) console.log(`${p.name}: named: ${hit[0]}`);
   else { bad++; console.log(`${p.name}: NOT named alone (${faults.length} fault(s)${faults[0] ? `, first: ${faults[0]}` : ''})`); }
+}
+/* An svg path's d is compared by its shape, not its spelling (the lead's ruling), on each side, through 2b's own heldBy:
+   a relative spelling with implicit repeats and an absolute one of the same square are held equal, and a path of another
+   shape is refused. */
+for (const side of ['figma', 'css']) {
+  const fact = (value) => canon(heldBy(side, { kind: 'attribute', component: 'c_plant', part: 'p_icon', name: 'd', value }, { states: {}, selectors: {} }).fact);
+  const abs = fact('M 4,4 H 12 V 12 L 4 12 Z'), rel = fact('m4 4 8 0 0 8-8 0z'), other = fact('m4 4 8 0 0 9-8 0z');
+  if (abs !== rel) { bad++; console.log(`d, ${side}: one square spelt relative and absolute NOT held equal: ${rel} vs ${abs}`); }
+  else if (abs === other) { bad++; console.log(`d, ${side}: a path of another shape NOT refused`); }
+  else console.log(`d, ${side}: one shape's two spellings held equal, another shape refused`);
 }
 /* expected.json's answers are written by hand, and the sound fake above is built from them, so nothing else holds them to the
    start: each answer tied to a token must be that token's value in the start's token files, for its mode, read through
@@ -199,6 +212,7 @@ for (const l of layers) {
     ['a FLOAT with a unit', (n) => { n.objects.Variable.props.push('unit'); }, /no field for a token in a unit other than px is stale: its source now has unit$/],
     ['an inline auto layout', (n) => { n.values.FRAME.layoutMode.push('INLINE_HORIZONTAL'); }, /no field for a box's inline display is stale: its source now has INLINE_HORIZONTAL$/],
     ['a node type that is an element', (n) => { n.types.BUTTON = { props: [], methods: [], readonly: [] }; }, /no field for part is stale: its source now has BUTTON$/],
+    ['a node type that is an element no list here names', (n) => { n.types.DETAILS = { props: [], methods: [], readonly: [] }; }, /no field for part is stale: its source now has DETAILS$/],
   ];
   const now = staleRulings(nodes(), props);
   if (now.length) { bad++; console.log(`stale rulings: the owner as it stands already makes ${now.length} stale: ${now[0]}`); }
@@ -209,24 +223,33 @@ for (const l of layers) {
     else { bad++; console.log(`stale ruling, ${name}: NOT named alone (${lines.length} line(s)${lines[0] ? `, first: ${lines[0]}` : ''})`); }
   }
 }
-/* The plan's rule 16, a box that looks right: m1-button.mjs reads the root's element and its state, so a button coded as a plain
-   box goes red. A sound reading of each case passes in silence; a root that is a div with a button's role, a page with no
-   button, and a disabled state the root does not carry are each named, in every case they touch and nothing else. */
+/* The plan's rule that a box which looks right is not enough: m1-button.mjs reads the root's element, its role and its
+   state, by what the facts say of any component (accessFacts), so a root coded as a plain box goes red. A sound reading
+   of each case passes in silence; a root of another element, a page with no root, and a disabled state the root does
+   not carry are each named, in every case they touch and nothing else. */
 {
-  const c = loadCase();
-  const read = (k, over = {}) => ({ element: 'button', type: c.expected.type, disabled: !!k.props.disabled, axDisabled: !!k.props.disabled, buttons: 1, name: k.props.wording, caret: !!k.props.caret, caretHidden: k.props.caret ? true : null, graphics: 0, ...over });
+  const c = loadCase(), want = accessFacts(c);
+  const read = (k, over = {}) => ({ element: want.element, type: c.expected.type ?? null, role: want.role, sameRole: 1, name: want.spoken ? k.props[want.spoken] : null, disabled: !!k.props[want.off], axDisabled: !!k.props[want.off], caret: !!want.placed, caretHidden: want.placed ? true : null, graphics: 0, ...over });
   const access = (over) => Object.fromEntries(c.expected.cases.map((k) => [k.name, over(k)]));
   const cases = [
     ['sound root', access((k) => read(k)), null, 0],
-    ['coded as a plain box', access((k) => read(k, { element: 'div' })), /access: element div where the facts say button$/, c.expected.cases.length],
-    ['no button on the page', access(() => ({ unread: 'no button on the page' })), /access: no button on the page$/, c.expected.cases.length],
-    ['a state the root does not carry', access((k) => read(k, { disabled: false, axDisabled: false })), /access: disabled false in the DOM and false in the accessibility tree where the case says true$/, c.expected.cases.filter((k) => k.props.disabled).length],
+    ['no root on the page', access(() => ({ unread: 'no root element on the page' })), /access: no root element on the page$/, c.expected.cases.length],
+    ['a state the root does not carry', access((k) => read(k, { disabled: false, axDisabled: false })), /access: disabled false in the DOM and false in the accessibility tree where the case says true$/, c.expected.cases.filter((k) => k.props[want.off]).length],
   ];
   for (const [name, a, said, count] of cases) {
     const f = accessFaults(c, a, 'web component');
-    if (f.length === count && f.every((l) => said.test(l))) console.log(`ok: rule 16, ${name}: ${count ? `named in ${count} case(s): ${f[0]}` : 'passes in silence'}`);
-    else { bad++; console.log(`rule 16, ${name}: NOT judged (${f.length} fault(s), ${count} wanted${f[0] ? `, first: ${f[0]}` : ''})`); }
+    if (f.length === count && f.every((l) => said.test(l))) console.log(`ok: a box that looks right, ${name}: ${count ? `named in ${count} case(s): ${f[0]}` : 'passes in silence'}`);
+    else { bad++; console.log(`a box that looks right, ${name}: NOT judged (${f.length} fault(s), ${count} wanted${f[0] ? `, first: ${f[0]}` : ''})`); }
   }
+  /* The plain box planted in the stand-in's made web component, a div with a button's role, read by m1-button.mjs's
+     own browser reading: the web component leg fails, naming the element. */
+  const STANDIN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sound-tool', 'round-trip.mjs');
+  const env = { ...process.env, ROUND_TRIP_TOOL: STANDIN, ROUND_TRIP_PLANT: 'box', ROUND_TRIP_HIDDEN: path.join(os.tmpdir(), 'round-trip-judge-no-hidden') };
+  delete env.ROUND_TRIP_PROJECT;
+  const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'm1-button.mjs')], { env, encoding: 'utf8', timeout: 300000 });
+  const out = `${r.stdout}${r.stderr}`, line = out.split('\n').find((l) => l.trim().startsWith('web component:'))?.trim() ?? '(no web component line)';
+  if (line.startsWith('web component: fails') && /access: element div where the facts say button/.test(out)) console.log(`ok: a box that looks right, a div with a button's role in the made web component: ${line.slice(0, 120)}`);
+  else { bad++; console.log(`a box that looks right, a div with a button's role in the made web component: NOT judged: ${line.slice(0, 200)}`); }
 }
 /* A plant from the hidden list is named by its id alone: its why, word, place and path never reach the builder, while an open plant is named in full. */
 {

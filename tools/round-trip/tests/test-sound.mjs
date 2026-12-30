@@ -81,25 +81,25 @@ const UNSOURCED = (() => {
    tests' own files are copied, as Node runs a linked file from where it lies; their cases, the fixtures and every other
    folder of tools/ are linked; outside.mjs finds figma-nodes.json two folders above the copy. */
 const UNIT = (() => {
-  const tools = path.resolve(HERE, '..', '..'), copy = path.join(TMP, 'unit', 'tools');
-  const lay = (from, to, own) => {
-    fs.mkdirSync(to, { recursive: true });
-    for (const e of fs.readdirSync(from)) if (!(e in own)) fs.symlinkSync(path.join(from, e), path.join(to, e));
-    for (const [e, put] of Object.entries(own)) put(path.join(from, e), path.join(to, e));
-  };
-  lay(tools, copy, {
-    'component-contract': (from, to) => lay(from, to, { 'figma-nodes.json': (f, t) => {
-      const nodes = JSON.parse(fs.readFileSync(f, 'utf8'));
-      nodes.objects.Variable.props.push('unit');
-      fs.writeFileSync(t, JSON.stringify(nodes));
-    } }),
-    'round-trip': (from, to) => lay(from, to, { tests: (f, t) => lay(f, t, Object.fromEntries(fs.readdirSync(f).filter((e) => /\.(mjs|json)$/.test(e)).map((e) => [e, (a, b) => fs.copyFileSync(a, b)]))) }),
-  });
-  return path.join(copy, 'round-trip', 'tests', 'm2-button.mjs');
+  const tools = path.resolve(HERE, '..', '..'), copy = path.join(TMP, 'unit', 'tools'), tests = path.join(copy, 'round-trip', 'tests'), contract = path.join(copy, 'component-contract');
+  const link = (dir, into, own) => { for (const e of fs.readdirSync(dir)) if (!own.includes(e)) fs.symlinkSync(path.join(dir, e), path.join(into, e)); };
+  fs.mkdirSync(tests, { recursive: true });
+  fs.mkdirSync(contract);
+  link(tools, copy, ['round-trip', 'component-contract']);
+  link(path.join(tools, 'round-trip'), path.join(copy, 'round-trip'), ['tests']);
+  link(path.join(tools, 'component-contract'), contract, ['figma-nodes.json']);
+  for (const e of fs.readdirSync(HERE)) {
+    if (/\.(mjs|json)$/.test(e)) fs.copyFileSync(path.join(HERE, e), path.join(tests, e));
+    else fs.symlinkSync(path.join(HERE, e), path.join(tests, e));
+  }
+  const nodes = JSON.parse(fs.readFileSync(path.join(tools, 'component-contract', 'figma-nodes.json'), 'utf8'));
+  nodes.objects.Variable.props.push('unit');
+  fs.writeFileSync(path.join(contract, 'figma-nodes.json'), JSON.stringify(nodes));
+  return path.join(tests, 'm2-button.mjs');
 })();
 const m2Unit = run(UNIT);
 
-const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger, m2One, m2Home] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger', 'one', 'home'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
+const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger, m2One, m2Home, m2NoAt] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger', 'one', 'home', 'noat'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
 
 /* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
 want(m1.code === 1 && /^m1 button: [12] of 3 legs hold$/.test(m1.line('m1 button:')), `m1 sound: ${m1.line('m1 button:')} (exit ${m1.code})`);
@@ -161,6 +161,8 @@ want(/^2b .*: fails: figma read back 1 facts lost and 1 not in the contract: \{[
    drops both roles and names the first alone fails on the second, and its css read, naming both, on nothing. */
 const one = m2One.line('2b ');
 want(/^2b .*: fails: figma's read names no loss at the home of 1 facts it cannot hold: role contract\.json#\/facts\/\d+(;|$)/.test(one) && !one.includes("css's read"), `m2, a Figma read that drops two roles and names one loss: ${one.slice(0, 200)}`);
+/* A loss with no `at` names no fact, so it never covers a fact listed with no home: 2b names the roles unnamed. */
+want(/^2b .*: fails: figma's read names no loss at the home of \d+ facts it cannot hold: role \(no home\)/.test(m2NoAt.line('2b ')), `m2, the roles listed with no home and their losses named with no at: ${m2NoAt.line('2b ').slice(0, 200)}`);
 const unit = (await m2Unit).line('2b ');
 want(/^2b .*: fails: .*the test's ruling that figma has no field for a token in a unit other than px is stale: its source now has unit(;|$)/.test(unit), `m2, run where Figma's Variable gains a unit field: 2b fails on the stale ruling: ${unit.slice(0, 200)}`);
 /* React's own warning during render fails the React leg, naming it; with React not installed the leg is not checked. */

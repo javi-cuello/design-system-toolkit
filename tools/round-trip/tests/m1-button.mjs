@@ -21,10 +21,10 @@ const unchecked = (name, why) => ({ name, unchecked: why });
 
 /* The web component's parts as a person finds them (REFERENCE.md, The parts in the browser), read into the answers' keys.
    A tie is seen by moving its custom property: the field that follows it moves too. Runs in the page. */
-function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
+function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource, rootSource) {
   const deep = (root, test) => { for (const el of root.querySelectorAll('*')) { if (test(el)) return el; if (el.shadowRoot) { const f = deep(el.shadowRoot, test); if (f) return f; } } return null; };
-  const A = deep(document, (e) => e.localName === 'button');
-  if (!A) return { unread: 'no button on the page' };
+  const A = new Function(`return (${rootSource})`)()();
+  if (!A) return { unread: 'no root element on the page' };
   const B = deep(A.getRootNode() === document ? A : A.getRootNode(), (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === wording));
   const C = deep(A, (e) => e.localName === 'svg') || (A.shadowRoot && deep(A.shadowRoot, (e) => e.localName === 'svg'));
   const hex = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return c; const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); if (a === 0) return 'none'; return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}${a < 1 ? Math.round(a * 255).toString(16).padStart(2, '0') : ''}`; };
@@ -122,40 +122,70 @@ function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
   return res;
 }
 
+/* The component's root part, whatever its element: the first element the component renders in the page's form, a
+   custom element's own root taken from its shadow root or its children (REFERENCE.md, The parts in the browser). No
+   element name is assumed, so a card, an input or a dialog is found as a button is. Runs in the page. */
+function rootOf() {
+  // an element that draws no box of its own (a style, a script, a slot) is passed over: asked of the page, not of a list
+  const skip = (e) => ['none', 'contents'].includes(getComputedStyle(e).display);
+  const first = (n) => [...n.children].find((e) => !skip(e));
+  let r = first(document.querySelector('form') || document.body);
+  while (r && r.localName.includes('-')) r = (r.shadowRoot && first(r.shadowRoot)) || first(r);
+  return r || null;
+}
+
 /* The root as assistive tech finds it, the test's own reading (README.md, Milestone 1): from the DOM, the root's
-   element, type and disabled state and whether an aria-hidden="true" on the caret or an ancestor inside the root hides
-   it; from Chrome's accessibility tree (CDP Accessibility.getFullAXTree), the button's spoken name and disabled state
-   and whether any image or graphic is exposed. Runs in the page, then in node. */
-function readAccessDom() {
+   element, type and disabled state and whether an aria-hidden="true" on the placed part (`placed`, its element by the
+   facts) or an ancestor inside the root hides it; from Chrome's accessibility tree, the root's own node (CDP
+   Accessibility.getPartialAXTree on the root), its role, spoken name and disabled state, how many shown nodes share its
+   role, and whether any image or graphic is exposed. Runs in the page, then in node. */
+function readAccessDom(rootSource, placed) {
   const deep = (root, test) => { for (const el of root.querySelectorAll('*')) { if (test(el)) return el; if (el.shadowRoot) { const f = deep(el.shadowRoot, test); if (f) return f; } } return null; };
-  const A = deep(document, (e) => e.localName === 'button');
-  if (!A) return { unread: 'no button on the page' };
-  const C = deep(A, (e) => e.localName === 'svg') || (A.shadowRoot && deep(A.shadowRoot, (e) => e.localName === 'svg'));
+  const A = new Function(`return (${rootSource})`)()();
+  if (!A) return { unread: 'no root element on the page' };
+  const C = placed ? deep(A, (e) => e.localName === placed) || (A.shadowRoot && deep(A.shadowRoot, (e) => e.localName === placed)) : null;
   let hidden = false;
   for (let n = C; n && n !== A; n = n.parentNode || n.host) if (n.nodeType === 1 && n.getAttribute('aria-hidden') === 'true') hidden = true;
-  return { element: A.localName, type: A.type, disabled: A.matches(':disabled'), caret: !!C, caretHidden: C ? hidden : null };
+  return { element: A.localName, type: A.type ?? null, disabled: A.matches(':disabled'), caret: !!C, caretHidden: C ? hidden : null };
 }
-async function readAccess(tab) {
-  const dom = await call(tab, readAccessDom);
+async function readAccess(tab, placed) {
+  const dom = await call(tab, readAccessDom, rootOf.toString(), placed);
   if (dom.unread) return dom;
   await tab.send('Accessibility.enable');
+  const { result } = await tab.send('Runtime.evaluate', { expression: `(${rootOf})()` });
+  const own = (await tab.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false })).nodes[0];
   const { nodes } = await tab.send('Accessibility.getFullAXTree');
   const shown = nodes.filter((n) => !n.ignored);
-  const buttons = shown.filter((n) => n.role?.value === 'button');
-  const b = buttons[0];
+  const role = own?.ignored ? 'none' : own?.role?.value ?? null;
   return {
-    ...dom, buttons: buttons.length, name: b?.name?.value ?? null,
-    axDisabled: !!b?.properties?.find((p) => p.name === 'disabled')?.value?.value,
+    ...dom, role, sameRole: shown.filter((n) => n.role?.value === role).length, name: own?.name?.value ?? null,
+    axDisabled: !!own?.properties?.find((p) => p.name === 'disabled')?.value?.value,
     graphics: shown.filter((n) => NAMES.imageRoles.names.includes(n.role?.value)).length,
   };
 }
-/* Each case's access reading held against the facts and the case: the root's element (its part fact), the type
-   (expected.json's type), one button whose spoken name is the wording, disabled as the case says in both readings,
-   and a placed caret hidden from assistive tech when the caret's root carries aria-hidden="true" in the facts. */
-export function accessFaults(kase, access, leg) {
+/* What the facts say the root is to assistive tech, for any component: its element (its part fact), its role (its role
+   fact), the option its spoken name comes from (its spoken fact), the option a disabled state comes from (the state
+   named disabled, its `from`), and each placed part whose placed component's root carries aria-hidden="true", with its
+   element and the option values that hide it (a look of display none on it). */
+export function accessFacts(kase) {
   const comp = kase.expected.component;
-  const element = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'root')?.value?.element;
-  const icon = kase.facts.find((f) => f.kind === 'part' && f.component === comp && f.part === 'icon') && kase.facts.find((f) => f.kind === 'attribute' && f.part === 'root' && f.name === 'aria-hidden' && f.value === 'true' && f.component !== comp);
+  const own = (kind, part) => kase.facts.find((f) => f.kind === kind && f.component === comp && (part === undefined || f.part === part));
+  const placedFact = kase.facts.find((f) => f.kind === 'placed' && f.component === comp);
+  const inner = placedFact?.value?.component;
+  const hides = inner && kase.facts.some((f) => f.kind === 'attribute' && f.component === inner && f.part === 'root' && f.name === 'aria-hidden' && f.value === 'true');
+  return {
+    element: own('part', 'root')?.value?.element, role: own('role', 'root')?.value?.is, spoken: own('spoken', 'root')?.value?.prop,
+    off: kase.facts.find((f) => f.kind === 'state' && f.component === comp && f.name === 'disabled')?.value?.from,
+    placed: hides ? { element: kase.facts.find((f) => f.kind === 'part' && f.component === inner && f.part === 'root')?.value?.element, hiddenWhen: kase.facts.find((f) => f.kind === 'look' && f.component === comp && f.part === placedFact.part && f.css === 'display' && f.value === 'none' && f.when?.prop)?.when.prop } : null,
+  };
+}
+/* Each case's access reading held against accessFacts and the case: the root's element, the type (expected.json's
+   type), the root's own role and one shown node of it, its spoken name the case's value of the spoken option, disabled
+   as the case's value of the disabled state's option in both readings, and a shown placed part hidden from assistive
+   tech when its root carries aria-hidden="true" in the facts. No option is read by a name the facts do not give. */
+export function accessFaults(kase, access, leg) {
+  const { element, role, spoken, off, placed } = accessFacts(kase);
+  const shownIn = (c) => placed && !(placed.hiddenWhen && Object.entries(placed.hiddenWhen).every(([k, v]) => c.props[k] === v));
   const faults = [];
   for (const c of kase.expected.cases) {
     const r = access?.[c.name], at = `${c.name} · access`;
@@ -163,10 +193,11 @@ export function accessFaults(kase, access, leg) {
     if (r.unread) { faults.push(`${at}: ${r.unread}`); continue; }
     if (element && r.element !== element) faults.push(`${at}: element ${r.element} where the facts say ${element}`);
     if (kase.expected.type && r.type !== kase.expected.type) faults.push(`${at}: type ${r.type} where the answer is ${kase.expected.type}`);
-    if (r.buttons !== 1) faults.push(`${at}: ${r.buttons} buttons in the accessibility tree, not 1`);
-    if (!sameWord(r.name, c.props.wording)) faults.push(`${at}: spoken name ${JSON.stringify(r.name)} where the answer is ${JSON.stringify(c.props.wording)}`);
-    if (r.disabled !== !!c.props.disabled || r.axDisabled !== !!c.props.disabled) faults.push(`${at}: disabled ${r.disabled} in the DOM and ${r.axDisabled} in the accessibility tree where the case says ${!!c.props.disabled}`);
-    if (icon && c.props.caret && r.caret && (!r.caretHidden || r.graphics)) faults.push(`${at}: the caret is not hidden from assistive tech (aria-hidden ${r.caretHidden ? 'set' : 'not set'}, ${r.graphics} graphic(s) exposed)`);
+    if (role && r.role !== role) faults.push(`${at}: the root's role is ${r.role} where the facts say ${role}`);
+    if (role && role !== 'none' && r.sameRole !== 1) faults.push(`${at}: ${r.sameRole} ${role} nodes in the accessibility tree, not 1`);
+    if (spoken && !sameWord(r.name, c.props[spoken])) faults.push(`${at}: spoken name ${JSON.stringify(r.name)} where the answer is ${JSON.stringify(c.props[spoken])}`);
+    if (off && (r.disabled !== !!c.props[off] || r.axDisabled !== !!c.props[off])) faults.push(`${at}: disabled ${r.disabled} in the DOM and ${r.axDisabled} in the accessibility tree where the case says ${!!c.props[off]}`);
+    if (shownIn(c) && r.caret && (!r.caretHidden || r.graphics)) faults.push(`${at}: the placed ${placed.element} is not hidden from assistive tech (aria-hidden ${r.caretHidden ? 'set' : 'not set'}, ${r.graphics} graphic(s) exposed)`);
   }
   return faults;
 }
@@ -185,7 +216,7 @@ function pointsOf(kase, ties) {
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.tokens.json'))) walk(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), '');
   return points;
 }
-/* Each case's page loaded and read in each mode, in each of that mode's runs. `page(c)` gives { html, selector, after(tab) }; the states are forced on `selector`. */
+/* Each case's page loaded and read in each mode, in each of that mode's runs. `page(c)` gives { html, after(tab) }; the states are forced on the root rootOf finds. */
 async function readPages(kase, page, ties, icon) {
   const points = pointsOf(kase, ties);
   const browser = await launch().catch((e) => e);
@@ -201,14 +232,17 @@ async function readPages(kase, page, ties, icon) {
       await navigate(tab, 'http://round-trip.test/m1.html', { html: p.html });
       if (p.after) await p.after(tab);
       await releaseStates(tab);
-      access[c.name] = await readAccess(tab);
+      /* The root rootOf finds is marked, so a state is forced on it by no element name (light DOM only: forceState's
+         selector does not pierce a shadow root). */
+      await call(tab, (src) => { const r = new Function(`return (${src})`)()(); if (r) r.setAttribute('data-round-trip-root', ''); }, rootOf.toString());
+      access[c.name] = await readAccess(tab, accessFacts(kase).placed?.element);
       for (const mode of Object.keys(c.values)) {
         const pseudo = { hover: 'hover', press: 'active', focus: 'focus-visible' }[c.state];
         for (const [system, near, far] of RUNS[mode]) {
           await media(tab, { 'prefers-color-scheme': system });
           await call(tab, (n, f) => { const form = document.querySelector('form') || document.body; for (const [el, v] of [[form, n], [document.documentElement, f]]) if (v) el.setAttribute('data-mode', v); else el.removeAttribute('data-mode'); }, near, far);
-          if (pseudo) await forceState(tab, [{ selector: p.selector, pseudo }]); else await releaseStates(tab);
-          const got = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points, cssAlign.toString());
+          if (pseudo) await forceState(tab, [{ selector: '[data-round-trip-root]', pseudo }]); else await releaseStates(tab);
+          const got = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points, cssAlign.toString(), rootOf.toString());
           /* A page with no root reads as each key unread, never as a key of its own. */
           const r = got.unread ? Object.fromEntries(keys.map((k) => [k, { unread: got.unread }])) : got;
           const run = `system ${system}${near ? `, data-mode="${near}" on the form` : ''}${far ? ` inside data-mode="${far}"` : ''}`;
@@ -233,10 +267,9 @@ async function webComponentLeg(kase, made, dir) {
     const text = Object.entries(c.props).find(([k]) => wc.props?.[k]?.text)?.[1] ?? '';
     return {
       html: `<!DOCTYPE html><html><head>${sheets(made, dir)}</head><body><form><${wc.tag}${attrs}>${text}</${wc.tag}></form><script type="module">${mod}</script></body></html>`,
-      /* The states are forced on the root, the button inside the tag, and the elements around it (REFERENCE.md, The parts
-         in the browser); forced on the tag alone, the button never matched its own state. A button inside a shadow root
-         is out of the selector's reach. */
-      selector: `${wc.tag} button`,
+      /* The states are forced on the root rootOf finds inside the tag, and the elements around it (REFERENCE.md, The parts
+         in the browser); forced on the tag alone, the root never matched its own state. A root inside a shadow root is
+         out of the selector's reach. */
       after: async (tab) => { for (const [k, v] of Object.entries(c.props)) if (wc.props?.[k]?.property) await call(tab, (tag, p, val) => { document.querySelector(tag)[p] = val; }, wc.tag, wc.props[k].property, v); },
     };
   };
@@ -309,7 +342,7 @@ async function reactLeg(kase, made, dir) {
     const props = {}; let children;
     for (const [k, v] of Object.entries(c.props)) { const p = r.props?.[k]; if (p === 'children') children = v; else if (p) props[p] = v; }
     const markup = hearing(() => server.renderToString(React.createElement(Comp, props, children)));
-    return { html: `<!DOCTYPE html><html><head>${sheets(made, dir)}${css.map((x) => `<style>${x}</style>`).join('')}</head><body><form>${markup}</form></body></html>`, selector: 'button' };
+    return { html: `<!DOCTYPE html><html><head>${sheets(made, dir)}${css.map((x) => `<style>${x}</style>`).join('')}</head><body><form>${markup}</form></body></html>` };
   };
   const read = await readPages(kase, page, made.tokens || {}, iconImport(file, dir));
   if (warnings.length) return fail('react', `React warned while rendering: ${[...new Set(warnings)].map((w) => w.split('\n')[0]).join('; ')}`);
@@ -348,7 +381,7 @@ export function judged(kase, l) {
   if (l.fails) return { holds: false, line: `${l.name}: fails: ${l.fails}`, detail: [] };
   if (l.unchecked) return { holds: false, line: `${l.name}: not checked: ${l.unchecked}`, detail: [] };
   const j = judge(kase.expected, l.reading, l.ties, { leg: l.name });
-  return verdict(l.name, { ...j, faults: [...(j.faults || []), ...accessFaults(kase, l.access, l.name)] });
+  return verdict(l.name, { ...j, faults: [...accessFaults(kase, l.access, l.name), ...(j.faults || [])] });
 }
 
 async function main() {

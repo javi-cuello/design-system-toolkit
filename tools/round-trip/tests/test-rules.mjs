@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SOUND, PLANTS } from './fixtures-rules.mjs';
+import { WORD } from './rules.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RULES = path.join(HERE, 'rules.mjs');
@@ -55,7 +56,6 @@ function run(plant, o = {}) {
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
 
-const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', '3f': 'facts cited (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 17: 'values decide (17)', 21: 'node and tools only (21)' };
 const plants = [
   { plant: 'rule-1', rule: 1, said: /the writer write\/css\.mjs imports the reader read\/css\.mjs/ },
   { plant: 'rule-3-browser', rule: 3, said: /the drawer draw\/figma\.mjs asks a browser: \.\.\/\.\.\/shared\/cdp\.mjs/ },
@@ -77,6 +77,7 @@ const plants = [
   { plant: 'rule-3-gone', rule: '3f', said: /table\.json: the row ring cites figma-fact[:]no-such-fact, which tools\/component-contract\/figma-facts\.json does not hold/ },
   { plant: 'rule-17', rule: 17, said: /compare\.mjs:2: takes or compares a picture \(screenshot\)/ },
   { plant: 'rule-17-judge', rule: 17, said: /tests\/judge\.mjs:2: takes or compares a picture \(captureScreenshot\)/ },
+  { plant: 'rule-17-library', rule: 17, said: /tests\/judge\.mjs imports odiff-bin, not a module that reads values/ },
 ];
 
 let bad = 0;

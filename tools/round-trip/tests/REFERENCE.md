@@ -126,7 +126,7 @@ Every file is relative to `<o>`. A web component's prop is `{"attribute": "<name
 
 ## The parts in the browser
 
-The test finds the parts as a person would: the root is the first `button` of the case, through shadow roots; the label is the element whose own text is the wording; the caret is the first `svg` inside the root, through shadow roots. It forces hover, press and focus with the browser's own forced states, on the root and the elements around it.
+The test finds the parts as a person would, by no element name of its own: the root is the first element the component renders in the page's form, a custom element's own root taken from its shadow root or its children, and its element, role, spoken name and disabled state are held to what the facts say of the root (its part, role, spoken and disabled state facts); the label is the element whose own text is the wording; the caret is the first `svg` inside the root, through shadow roots, and a placed part whose root the facts hide from assistive tech is the first element of its root's element inside the root. It forces hover, press and focus with the browser's own forced states, on the root and the elements around it (light DOM only).
 
 ## The hidden plants
 
