@@ -10,6 +10,21 @@ import { TOKEN_REF } from './contract.mjs';
 /* A token's variable: its path, its steps joined by `/`, Figma's group separator (REFERENCE.md, Figma's words). */
 export const variableOf = (token) => token.split('.').join('/');
 export const tokenOf = (variable) => variable.split('/').join('.');
+/* The scope a number variable bound to a field is given (VariableScope, plugin-api.d.ts:11741), for the bindable
+   fields whose number Figma documents as pixels (https://developers.figma.com/docs/plugins/api/VariableScope and each
+   field's page under https://developers.figma.com/docs/plugins/api/node-properties/): a choice of our own among those
+   names. A FLOAT variable is read as a length in px only where every scope it holds is one of these; any other scope,
+   ALL_SCOPES or none says no unit, and the token is a named loss. */
+export const SIZE_SCOPE = {
+  cornerRadius: 'CORNER_RADIUS', topLeftRadius: 'CORNER_RADIUS', topRightRadius: 'CORNER_RADIUS', bottomLeftRadius: 'CORNER_RADIUS', bottomRightRadius: 'CORNER_RADIUS',
+  width: 'WIDTH_HEIGHT', height: 'WIDTH_HEIGHT', minWidth: 'WIDTH_HEIGHT', maxWidth: 'WIDTH_HEIGHT', minHeight: 'WIDTH_HEIGHT', maxHeight: 'WIDTH_HEIGHT',
+  itemSpacing: 'GAP', counterAxisSpacing: 'GAP', paddingTop: 'GAP', paddingBottom: 'GAP', paddingLeft: 'GAP', paddingRight: 'GAP',
+  strokeWeight: 'STROKE_FLOAT', fontSize: 'FONT_SIZE',
+};
+const SIZE_SCOPES = new Set(Object.values(SIZE_SCOPE));
+/* A FLOAT variable's scopes say it is a size in px: true, or the why it is not. */
+export const sizeInPx = (scopes) => (Array.isArray(scopes) && scopes.length && scopes.every((s) => SIZE_SCOPES.has(s)) ? true
+  : `its scopes (${(scopes || []).join(', ') || 'none'}) name no size, so Figma never says the number is in px`);
 /* A whole value that is one token, `{a.b}`, or null. */
 export const wholeToken = (v) => { const m = /^\{([^{}]+)\}$/.exec(String(v).trim()); return m ? m[1] : null; };
 /* A length in px, or 0 written bare (css-values-4 §6.1: a zero length may drop its unit); null where it is neither. */
@@ -200,3 +215,63 @@ export const WORDS = {
 function one(field, l) { return l.why ? l : { fields: { [field]: l.value }, bound: l.bound ? { [field]: l.bound } : {} }; }
 function paints(field, p) { return p.why ? p : { fields: { [field]: p }, bound: {} }; }
 function num(f, b, field) { return typeof f[field] === 'number' ? { v: lengthBack(f[field], b[field]) } : { why: `no ${field}` }; }
+
+/* An svg attribute's row of the table: the row whose CSS side is the attribute's name (a presentation attribute and its
+   property share the name, SVG 2 styling.html#PresentationAttributes) and whose Figma side is one field. */
+export const svgRow = (rows, name) => rows.find((r) => typeof r.figma === 'string' && [].concat(r.css ?? []).includes(name));
+/* Caps and joins: SVG 2's stroke-linecap and stroke-linejoin (https://www.w3.org/TR/SVG2/painting.html#LineCaps,
+   #LineJoin) against the Plugin API's StrokeCap (plugin-api.d.ts:7680) and StrokeJoin (:7689), the values both name:
+   a choice of our own among those names, settled by those pages. */
+const CAP = { butt: 'NONE', round: 'ROUND', square: 'SQUARE' }, JOIN = { miter: 'MITER', round: 'ROUND', bevel: 'BEVEL' };
+const backOf = (m, v) => Object.keys(m).find((k) => m[k] === v);
+const numberOf = (v) => (/^-?(\d+\.?\d*|\.\d+)(px)?$/.test(v) ? Number(v.replace(/px$/, '')) : null);
+/* Each svg attribute's Figma field, by the table's field name: put(value) → { fields } or { why }; get(field's value)
+   → { v } or nothing where the field says nothing of it. strokeMiterLimit is SVG's miter limit
+   (https://developers.figma.com/docs/plugins/api/properties/nodes-strokemiterlimit/); dashPattern the dash and gap
+   lengths in px (https://developers.figma.com/docs/plugins/api/properties/nodes-dashpattern/), an even count, since SVG
+   repeats an odd one (painting.html#StrokeDasharrayProperty) and Figma does not say it does. */
+const paintField = (field) => ({
+  put: (v) => { if (v === 'none') return { fields: { [field]: [] } }; const c = colourOf(v); return c.why ? c : { fields: { [field]: [{ type: 'SOLID', color: c.color, opacity: c.opacity, visible: true, blendMode: 'NORMAL' }] } }; },
+  get: (p) => (!Array.isArray(p) ? undefined : !p.length ? { v: 'none' } : p.length === 1 && p[0].type === 'SOLID' && p[0].opacity === 1 ? { v: p[0].color } : undefined),
+});
+export const SVG_FIELD = {
+  vectorPaths: { put: (v) => { const d = absolutePath(v); return d.why ? d : { fields: { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] } }; }, get: (p) => (p?.length === 1 ? { v: p[0].data } : undefined) },
+  fills: paintField('fills'),
+  strokes: paintField('strokes'),
+  strokeWeight: { put: (v) => { const n = Number(v); return Number.isFinite(n) ? { fields: { strokeWeight: n } } : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  strokeCap: { put: (v) => (CAP[v] ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
+  strokeJoin: { put: (v) => (JOIN[v] ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
+  strokeMiterLimit: { put: (v) => { const n = Number(v); return Number.isFinite(n) && n >= 1 ? { fields: { strokeMiterLimit: n } } : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  dashPattern: {
+    put: (v) => { if (v === 'none') return { fields: { dashPattern: [] } }; const n = v.split(/[\s,]+/).map(numberOf); return n.some((x) => x === null) ? { why: 'a dash length not in px' } : n.length % 2 ? { why: 'an odd count of dashes, which SVG repeats and Figma is not said to' } : { fields: { dashPattern: n } }; },
+    get: (p) => (!Array.isArray(p) ? undefined : { v: p.length ? p.join(' ') : 'none' }),
+  },
+};
+
+/* A path's d in Figma's own spelling (VectorPath.data: absolute M, L, Q, C and Z, numbers apart by spaces): the shape
+   the same, its spelling not (relative commands and H, V made absolute L). S, T and A have no Figma command: { why }. */
+function absolutePath(d) {
+  const tokens = String(d).match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
+  const out = [];
+  let x = 0, y = 0, sx = 0, sy = 0, cmd = null, i = 0;
+  const num = () => { const n = Number(tokens[i++]); if (!Number.isFinite(n)) throw new Error('a command lacks its numbers'); return n; };
+  const fmt = (n) => String(Math.round(n * 1e6) / 1e6);
+  try {
+    while (i < tokens.length) {
+      if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
+      else if (!cmd) return { why: 'a path that starts with no command' };
+      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+      if (C === 'Z') { out.push('Z'); x = sx; y = sy; cmd = null; continue; }
+      if (C === 'M' || C === 'L') { x = ox + num(); y = oy + num(); out.push(`${C} ${fmt(x)} ${fmt(y)}`); if (C === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; } }
+      else if (C === 'H') { x = ox + num(); out.push(`L ${fmt(x)} ${fmt(y)}`); }
+      else if (C === 'V') { y = (rel ? y : 0) + num(); out.push(`L ${fmt(x)} ${fmt(y)}`); }
+      else if (C === 'C' || C === 'Q') {
+        const pts = [];
+        for (let k = 0; k < (C === 'C' ? 3 : 2); k++) pts.push([ox + num(), oy + num()]);
+        [x, y] = pts[pts.length - 1];
+        out.push(`${C} ${pts.map(([a, b]) => `${fmt(a)} ${fmt(b)}`).join(' ')}`);
+      } else return { why: `the command ${cmd} has no Figma command` };
+    }
+  } catch (e) { return { why: e.message }; }
+  return { data: out.join(' ') };
+}

@@ -3,15 +3,15 @@
    variant's layers with the Plugin API's own fields. It reads the contract and the table, and through figma-words.mjs
    each word's Figma side; nothing else. A fact or a look with no Figma form is not written and is named in `losses`, in
    toolkit-standard §D 15's shape ({ at, kind, why }); a contract the writer cannot place at all is refused by its place.
-   An icon the start maps to a Figma key (icons.json) is placed by that key and never drawn, so its contract is no set
-   here (the plan's Step 0, decided: the drawer imports only the components the contract names by key). The same contract
-   gives the same bytes. */
+   Every contract of the start is a set, a contract another places (an icon, an avatar) too: the placing part is an
+   instance of that set's component. An svg's parts are layers: a part with a path (`d`) is a VECTOR, the svg holding it
+   a frame. The same contract gives the same bytes. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILE } from '../contract.mjs';
+import { FILE, readJson } from '../contract.mjs';
 import { at, faultList, grouped, rootsOf } from './css.mjs';
-import { WORDS, colourOf, lengthOf, variableOf } from '../figma-words.mjs';
+import { SIZE_SCOPE, SVG_FIELD, WORDS, colourOf, lengthOf, svgRow, variableOf } from '../figma-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /* Which CSS properties a child takes from its parent where it states none: mdn-data's `inherited`, the published list
@@ -19,6 +19,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MDN = path.join(HERE, '..', '..', 'component-contract', 'vendor', 'mdn-data', 'css', 'properties.json');
 /* The one mode of a collection whose tokens hold a value for every mode: the contract's own key for that value. */
 const ANY = 'any';
+/* A Reaction's trigger type, read from figma-nodes.json's Trigger (made from @figma/plugin-typings): the one type whose
+   last word is the given one; a typings bump that drops it, or names two, stops the writer rather than guess. */
+const TRIGGERS = readJson(HERE, '..', '..', 'component-contract', 'figma-nodes.json').objects.Trigger.values.type;
+function triggerType(word) {
+  const hit = TRIGGERS.filter((t) => t.split('_').at(-1) === word);
+  if (hit.length !== 1) throw new Error(`figma-nodes.json's Trigger names ${hit.length} types ending ${word}, not one`);
+  return hit[0];
+}
 
 /* A component's state property: { name, options: [Figma names], rest, byOption } from its states' `figma` (`<name>=<option>`),
    or { why }. The rest state, the one nobody enters and no option follows, is the default. */
@@ -42,6 +50,29 @@ function visibilityPart(name, looks) {
   const ok = of.every((l) => l.word === 'show' && l.value === 'none' && !l.when.state && Object.keys(l.when.prop).length === 1 && l.when.prop[name] === false);
   const parts = new Set(of.map((l) => l.part));
   return ok && parts.size === 1 ? [...parts][0] : null;
+}
+
+/* An svg's attributes (SVG 2's presentation attributes and the path's d) as the Plugin API's fields: each by the table's
+   row whose CSS side is its name, through that row's Figma field's converter (figma-words.mjs SVG_FIELD), one place for
+   the writer and the reader. viewBox "0 0 w h" is the frame's own size, the coordinates its children are drawn in, and
+   its text kept in the writer's own data (pluginData, PluginDataMixin), since no Figma field says a frame's size was a
+   viewBox. An attribute no row holds, a row whose field has no converter yet, or a value the field cannot hold
+   (currentColor) is a named loss. */
+function svgFields(attrs, node, holds, lose, rows) {
+  for (const a of attrs) {
+    const v = String(a.value).trim(), no = (why) => lose(at(a.i), 'attribute', `${a.name} on ${a.part}: ${why}`);
+    if (a.name === 'viewBox' && holds) {
+      const n = v.split(/[\s,]+/).map(Number);
+      if (n.length === 4 && n[0] === 0 && n[1] === 0 && n[2] > 0 && n[3] > 0) node.viewBox = { size: [n[2], n[3]], text: v }; else no('a viewBox not at 0 0 has no field');
+      continue;
+    }
+    const row = svgRow(rows, a.name);
+    if (!row) { no('no row of the table holds it'); continue; }
+    const conv = SVG_FIELD[row.figma];
+    if (!conv) { no(`the table's ${row.figma} is not written yet`); continue; }
+    const r = conv.put(v);
+    if (r.why) no(r.why); else Object.assign(node.fields, r.fields);
+  }
 }
 
 /* → { figma, losses } or { faults }. */
@@ -80,10 +111,8 @@ export function writeFigma(doc, rows) {
     variables[variableOf(t)] = { collection: f.collection, type, modes: values };
   }
 
-  const placedByKey = new Set(icons.map((i) => i.component));
   const sets = [];
   for (const [id, c] of components) {
-    if (placedByKey.has(id)) { lose(`${FILE}: /facts`, 'icon', `${id} is placed by its key in the icon map and never drawn, so its own facts are no set here`); continue; }
     const comp = (c.component || [])[0];
     if (!comp) { say(`${FILE}: /facts`, `${id} has no component fact`); continue; }
     const roots = rootsOf(c);
@@ -152,8 +181,10 @@ export function writeFigma(doc, rows) {
     const nodeOf = (p, cb, passed) => {
       const pid = p.part, isRoot = p.value.parent === null;
       const text = (c.text || []).find((t) => t.part === pid), placed = (c.placed || []).find((t) => t.part === pid);
-      const type = isRoot ? 'COMPONENT' : text ? 'TEXT' : placed ? 'INSTANCE' : 'FRAME';
+      const attrs = (c.attribute || []).filter((a) => a.part === pid);
+      const type = isRoot ? 'COMPONENT' : text ? 'TEXT' : placed ? 'INSTANCE' : attrs.some((a) => a.name === 'd') ? 'VECTOR' : 'FRAME';
       const node = { name: pid, type, part: pid, visible: true, fields: {}, bound: {}, references: {}, children: [] };
+      if (attrs.length) svgFields(attrs, node, kids(pid).length > 0, cb === combos[0] ? lose : () => {}, rows);
       if (placed) node.main = placed.value.component;
       if (text && properties[text.value.prop]?.type === 'TEXT') { node.fields.characters = properties[text.value.prop].default; node.references.characters = text.value.prop; }
       for (const [name, part] of hides) if (part === pid) { node.references.visible = name; node.visible = properties[name].default === true; }
@@ -173,11 +204,21 @@ export function writeFigma(doc, rows) {
       /* a text takes what its parents state of an inherited word and it does not (CSS's inheritance, mdn-data) */
       if (type === 'TEXT') for (const [word, l] of passed) if (!own.some((x) => x.word === word)) apply(l);
       for (const k of kids(pid)) node.children.push(nodeOf(k, cb, down));
+      if (node.viewBox) {
+        const [w, h] = node.viewBox.size;
+        node.pluginData = { viewBox: node.viewBox.text };
+        delete node.viewBox;
+        if (node.fields.width === undefined && node.fields.height === undefined) Object.assign(node.fields, { width: w, height: h });
+        if ((node.fields.width !== w || node.fields.height !== h) && cb === combos[0]) {
+          lose(at(attrs.find((a) => a.name === 'viewBox').i), 'attribute', `viewBox on ${pid}: its size differs from the layer's, and a frame holds one size`);
+        }
+      }
       return node;
     };
-    /* who enters a state, where a Reaction's trigger says so (Trigger, plugin-api.d.ts:5833): a person's pointer over
-       the element (:hover) is ON_HOVER, its activation (:active) ON_PRESS; any other `by` has no trigger */
-    const TRIGGER = { ':hover': 'ON_HOVER', ':active': 'ON_PRESS' };
+    /* who enters a state, where a Reaction's trigger says so: a person's pointer over the element (:hover) is a hover,
+       its activation (:active) a press, each the one of figma-nodes.json's Trigger types (the plugin typings') that
+       names it; any other `by` has no trigger */
+    const TRIGGER = { ':hover': triggerType('HOVER'), ':active': triggerType('PRESS') };
     const triggerOf = new Map();
     for (const s of states) {
       if (!s.value.by) continue;
@@ -195,9 +236,19 @@ export function writeFigma(doc, rows) {
     for (const l of looks) if (inherits(l.word) && WORDS[l.word]?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
     /* a component's folder is the page and the sections it stands in (PageNode, SectionNode), one per step of its path */
     const folder = typeof comp.value.folder === 'string' && comp.value.folder ? comp.value.folder.split('/') : [];
-    sets.push({ contract: id, name: comp.value.name, ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}), properties, variants });
+    const about = { ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}) };
+    sets.push({ contract: id, name: comp.value.name, ...about, properties, variants });
   }
   if (faults.length) return { faults };
+  /* a number variable's scopes are the scopes of the fields it is bound to (VariableScope): where it is bound to a
+     field with no size scope, or to none, it is given none, and the reader names its unit lost */
+  const scopes = new Map();
+  const walk = (n) => { for (const [k, v] of Object.entries(n.bound || {})) { if (!scopes.has(v)) scopes.set(v, new Set()); scopes.get(v).add(SIZE_SCOPE[k] ?? null); } (n.children || []).forEach(walk); };
+  for (const s of sets) for (const v of s.variants) walk(v.node);
+  for (const [name, v] of Object.entries(variables)) {
+    const got = [...(scopes.get(name) || [])];
+    if (v.type === 'FLOAT' && got.length && !got.includes(null)) v.scopes = got.sort();
+  }
   losses.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   return { figma: { collections, variables, sets }, losses };
 }

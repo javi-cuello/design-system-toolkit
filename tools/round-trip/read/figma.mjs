@@ -3,7 +3,7 @@
    is listed in `losses` by its kind, in toolkit-standard §D 15's shape ({ at, kind, why }), and so is a value Figma's
    fields could have come from more than one contract value. Looks are read back from the variants: the default
    variant's value is a look with no condition, and one that a single option changes is a look under that option. */
-import { WORDS, tokenOf, wholeToken } from '../figma-words.mjs';
+import { SVG_FIELD, WORDS, sizeInPx, svgRow, tokenOf, wholeToken } from '../figma-words.mjs';
 import { fact, pointer } from '../contract.mjs';
 
 const FILE = 'figma.json';
@@ -18,15 +18,15 @@ const KIND_LOSSES = [
   ['file', `the made file's name: Figma names no code file; ${RULING}`],
   ['event', `what the component hands on when pressed: Figma's layers hold no event; ${RULING}`],
   ['role', `the element's role and its settings (type): Figma's layers hold no role; ${RULING}`],
-  ['attribute', `an svg's or an element's attributes: Figma's layers hold none; ${RULING}`],
+  ['attribute', `an element's attributes, and an svg's that no layer field holds (aria-hidden, currentColor); a path's d comes back in Figma's absolute spelling, its shape the same; ${RULING}`],
   ['modes', `the attribute a page sets a mode by, and each mode's media query: a collection holds its modes alone; ${RULING}`],
   ['spoken', 'the spoken name: no Figma field holds it'],
   ['unstated', "a fact the hand left for a person to settle: Figma's words hold no such note"],
   ['component', "the component's folder: a set holds its name and description, and no folder"],
   ['part', "a part's element (button, span, svg): a layer is a frame, a text or an instance, never an element"],
   ['state', "a state's own name, its selector and who enters it: the variant property holds only its option's Figma name"],
-  ['icon', "an icon's import path: Figma holds a component's key, never the code's import; an icon placed by key is not drawn (report 029cc500)"],
-  ['token', 'a dimension token: a FLOAT variable holds a number and no unit'],
+  ['icon', "an icon's import path: Figma holds the component an instance places, never the code's import"],
+  ['token', "a dimension token's unit: a FLOAT variable holds a number and no unit, read as px only where its scopes name a size"],
   ['option', 'a text option: a TEXT property holds one default, and not whether it is required, a default or a sample'],
   ['look', `show: inline-flex or flex: auto layout holds the row, never whether its box is inline; ${RULING}`],
   ['look', "a look a part passes down to its texts (colour, type): Figma holds it on each text, so it comes back at the highest part whose texts all hold it"],
@@ -47,8 +47,10 @@ export function readFigma(doc, rows) {
   for (const [name, v] of Object.entries(doc.variables || {})) {
     const col = doc.collections?.[v.collection];
     if (!col) { lose(['variables', name, 'collection'], 'token', `the collection ${v.collection} is not in the file`); continue; }
-    /* a FLOAT variable is a number Figma reads as pixels (Variable.scopes, figma-nodes.json objects.Variable): a dimension in px */
+    /* a FLOAT variable is a number with no unit: a dimension in px only where its scopes name a size (Variable.scopes,
+       VariableScope, figma-words.mjs SIZE_SCOPE), else a named loss */
     if (v.type !== 'COLOR' && v.type !== 'FLOAT') { lose(['variables', name], 'token', `a variable of type ${v.type} is not read yet`); continue; }
+    if (v.type === 'FLOAT') { const px = sizeInPx(v.scopes); if (px !== true) { lose(['variables', name, 'scopes'], 'token', `${name}: ${px}`); continue; } }
     const value = { type: v.type === 'COLOR' ? 'color' : 'dimension' };
     for (const m of col.modes) value[m] = v.type === 'FLOAT' ? `${v.modes[m]}px` : v.modes[m];
     facts.push(fact({ kind: 'token', token: tokenOf(name), collection: v.collection }, value, here('variables', name)));
@@ -121,6 +123,7 @@ function readSet(set, si, rows, facts, lose) {
     if (node.type === 'INSTANCE' && node.main) facts.push(fact({ kind: 'placed', component: id, part }, { component: node.main }, here(...k, 'main')));
     const hide = node.references?.visible;
     if (hide && props[hide]?.type === 'BOOLEAN' && props[hide].contract !== undefined) facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
+    svgAttributes(node, k, part, id, facts, lose, rows);
     if (node.fields?.layoutMode) lose([...k, 'fields', 'layoutMode'], 'look', `show on ${part}: ${node.fields.layoutMode} is flex or inline-flex`);
   }
   const said = new Set(), from = facts.length;
@@ -165,6 +168,25 @@ function readSet(set, si, rows, facts, lose) {
     });
   }
   liftInherited(facts, from, base, layers[d], id);
+}
+
+/* An svg's attributes from its layers: on a VECTOR, each table row whose Figma field has an svg converter
+   (figma-words.mjs SVG_FIELD, the writer's own), read back under the row's CSS name; the frame that holds vectors is the
+   svg, its viewBox the one the writer kept in its data, and its empty fills fill none. */
+const holdsVector = (n) => (n.children || []).some((c) => c.type === 'VECTOR' || holdsVector(c));
+function svgAttributes(node, k, part, id, facts, lose, rows) {
+  const f = node.fields || {}, put = (name, value, field) => facts.push(fact({ kind: 'attribute', component: id, part, name }, value, here(...k, 'fields', field)));
+  const read = (row) => { const r = SVG_FIELD[row.figma].get(f[row.figma]); if (r) put([].concat(row.css)[0], r.v, row.figma); };
+  if (node.type === 'VECTOR') {
+    for (const row of rows) if (typeof row.figma === 'string' && SVG_FIELD[row.figma] && svgRow(rows, [].concat(row.css ?? [])[0]) === row && row.figma in f) read(row);
+  } else if (holdsVector(node)) {
+    /* a viewBox only as the writer kept it in its own data (pluginData); a frame's size alone never says it was one */
+    const vb = node.pluginData?.viewBox;
+    if (typeof vb === 'string') facts.push(fact({ kind: 'attribute', component: id, part, name: 'viewBox' }, vb, here(...k, 'pluginData', 'viewBox')));
+    else lose(k, 'attribute', `viewBox on ${part}: no viewBox is kept in the writer's data, and a frame's size never says it was one`);
+    const fill = svgRow(rows, 'fill');
+    if (fill && Array.isArray(f[fill.figma]) && !f[fill.figma].length) put('fill', 'none', fill.figma);
+  }
 }
 
 /* A text's word (a TEXT row: colour and type, each an inherited property in CSS, mdn-data) is written on every text that

@@ -54,6 +54,7 @@ try {
   for (const [name, v] of Object.entries(F.variables)) {
     const { col, ids } = cols[v.collection];
     const x = figma.variables.createVariable(name, col, v.type); made.push(x);
+    if (v.scopes) x.scopes = v.scopes;
     for (const [m, val] of Object.entries(v.modes)) x.setValueForMode(ids[m], v.type === 'COLOR' ? rgb(val) : val);
     vars[name] = x;
   }
@@ -65,6 +66,7 @@ try {
      paints, effects and a size by their own kind; the weight not at all (TextNode.fontWeight is read-only) */
   const fill = async (n, d) => {
     n.name = d.name;
+    for (const [k, v] of Object.entries(d.pluginData || {})) n.setSharedPluginData(NS, k, v);
     const f = d.fields;
     if (d.type === 'TEXT') await figma.loadFontAsync(n.fontName);
     for (const [k, v] of Object.entries(f)) {
