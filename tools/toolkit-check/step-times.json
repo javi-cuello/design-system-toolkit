@@ -347,6 +347,7 @@
   "s_suite tools/shared/test-free-port.mjs": 172,
   "s_suite tools/shared/test-fs-events.mjs": 321,
   "s_suite tools/shared/test-gate-base.mjs": 964,
+  "s_suite tools/shared/test-import-closure.mjs": 41,
   "s_suite tools/shared/test-kb-facts.mjs": 509,
   "s_suite tools/shared/test-kb-quotes.mjs": 352,
   "s_suite tools/shared/test-kb-restated.mjs": 649,

@@ -74,7 +74,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `phases.mjs` | phase targets |
 | `land-counts.mjs` | each gate's number, by land (`bin/status --counts <stage>`) |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. Table 0 ranks stages, blockers and unblocks; table 3, count moves. `--progress` draws phases and milestones; `--due` lists reports owed |
+| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. `--progress` draws phases and milestones; `--due` lists reports owed |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
@@ -93,8 +93,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
-| `import-closure.mjs` | the files a module runs through |
-| `module-names.mjs` | which modules a source file names, its comments aside |
+| `import-closure.mjs`, `module-names.mjs` | the files a module runs through; the modules a file names |
 | `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |
