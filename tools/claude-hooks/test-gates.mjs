@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, shellDir, bareShell, readOnlyShell, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
+import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
 import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, hearHunt, huntOwed, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
@@ -1829,6 +1829,13 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
+  // a tree it does not name keeps its lines: a full batch still waits for its own review, a small one owes nothing
+  for (const [n, want] of [[200, /^Not pushed: [^]*reviewed once per batch/], [5, /^null$/]]) {
+    const o = session([user('build it'), edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', 'No High.')]);
+    fs.writeFileSync(planPath(o.id), PLAN_TEXT);
+    assert.match(String(planGate(o.id, o.file, REPOS, { id: 'l4', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), want, `${n} lines`);
+    o.clean();
+  }
 });
 
 test('push gate: the review that lets work through answers every principle, each at a place that exists, or not met with its owner', () => {

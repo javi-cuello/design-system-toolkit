@@ -1066,21 +1066,21 @@ function record(st, line, repos, sub) {
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
-      // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
-      const said = JSON.stringify(c.input || {});
-      const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
-      // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree hears every review
-      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !TREE_DIR.test(t));
-      if (size(sessionsOwn(st, st.since, repos)).full) {
+      // the trees it reviews: the worktrees it names, and every tree when it names none; a tree that is no worktree is in every review
+      const its = namedTrees(c, repos), covers = (t) => !its.size || its.has(realPath(t)) || !TREE_DIR.test(t), hears = (t) => !!c.id && covers(t);
+      // a tree it does not review keeps its lines, and so does an agent's it never named: they are still owed a review before that branch lands
+      const said = JSON.stringify(c.input || {}), only = (w, on) => { const files = Object.fromEntries(Object.entries(w?.files || {}).filter(([f]) => on(f))); return { files, wide: (w?.wide || []).filter((f) => f in files) }; };
+      const skips = (f) => { const t = where(f, repos)?.repo; return !!t && (!covers(t) || (agentsTree(st, f, repos) && !named(said, t))); }, read = (f) => !skips(f);
+      const own = only(st.since, read), taken = only(st.inherited, read);
+      if (size(sessionsOwn(st, own, repos)).full) {
         st.owed = true;
-        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
+        for (const t of new Set(Object.keys(own.files).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
-      const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
+      const all = plus(own, taken), seen = Object.keys(all.files);
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
-        const own = seen.filter((f) => where(f, repos).repo === repo);
-        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
+        if (size(only(all, (f) => where(f, repos)?.repo === repo)).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
         if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: hears(repo) ? [c.id] : [], got: [], files: [] }; // (an agent's full-size tree too)
       }
       // the files each review answers for: those counted, and what git says the tree holds (a debt kept before they were has none, and stays unknown)
@@ -1089,10 +1089,9 @@ function record(st, line, repos, sub) {
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
       for (const [t, p] of Object.entries(st.principles || {})) if (hears(t)) p.by.push(c.id);
-      const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
-      settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
-      st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
-      st.since = keep; st.reviewedAt = rec.timestamp || '';
+      settle(st, Object.keys(own.files));
+      st.cleared.push(...Object.keys(own.files), ...Object.keys(taken.files)); st.inherited = only(st.inherited, skips);
+      st.since = only(st.since, skips); st.reviewedAt = rec.timestamp || '';
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
       continue;
     }
@@ -1527,7 +1526,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask a reviewer of this batch again (SendMessage), or a fresh one, then push:\n${setQuestions(left)}`;
+      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask the reviewer of ${(alone ? [alone] : Object.keys(st.answers)).join(', ')} again (SendMessage), or a fresh one whose prompt names it, then push:\n${setQuestions(left)}`;
     }
   }
   if (planned) {
