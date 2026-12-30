@@ -8,6 +8,8 @@ A hand that does not build the tool wrote the tests first. The tool so far takes
 node tools/round-trip/exit.mjs
 node tools/round-trip/exit.mjs 2 button
 node tools/round-trip/exit.mjs 2 button --handed-in   # the test's hand only, on a frozen commit
+node tools/round-trip/exit.mjs --marks               # the mark ids a piece's "moves:" may name
+node tools/round-trip/exit.mjs --cases 2 button      # milestone 2 over every known case: each mark "holds on N of M cases"
 node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn by the date, to open and confirm
 ```
 

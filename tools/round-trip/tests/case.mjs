@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../shared/hash.mjs';
 import { HOME } from './plan-folder.mjs';
 import { caseRole, ownCase } from './roles.mjs';
-export { caseRole, ownCase };
 export { PLAN } from './plan-folder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +18,7 @@ export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
 /* The case a test runs on: the own case of the test's kind (from its file name, m<n>-<kind>.mjs), or the known case
    exit.mjs names in ROUND_TRIP_CASE (exit.mjs alone sets it, and refuses a caller's). */
 const TEST_KIND = (/m\d-([a-z]+)\.mjs$/.exec(process.argv[1] || '') || [])[1] || 'button';
-export const CASE_NAME = process.env.ROUND_TRIP_CASE || ownCase(TEST_KIND);
+const CASE_NAME = process.env.ROUND_TRIP_CASE || ownCase(TEST_KIND);
 if (!CASE_NAME) { console.log(`no case of kind ${TEST_KIND} in tests/cases says role "own" in its expected.json`); process.exit(2); }
 const CASE = path.join(HERE, 'cases', CASE_NAME);
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
