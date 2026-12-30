@@ -57,6 +57,10 @@ for (const at of ['**Source:** ', '- Source: ', '**Source**: ']) { const r = sho
   tried('a task, or an id no stage has, among a staged plan\'s rows is named, exit 2, and not drawn', task, () => task.status === 2 && /Tests on main \(no stage/.test(task.stderr) && /M2 button \(no stage|M2, 0 of 1: button \(no stage/.test(task.stderr) && !/Tests|M2/.test(task.stdout) && /W1 The way/.test(task.stdout));
   tried('a stage with no count is named', bare, () => bare.status === 2 && /\(no count/.test(bare.stderr));
   tried('stages out of the table\'s order are named', turned, () => turned.status === 2 && /\(out of the stage table's order\)/.test(turned.stderr));
+  const twice = of('- W1, 0 of 2: The way | 0% |\n- S8, 1 of 2: tests on main | 50% |\n- S9, 0 of 1: Last | 0% |');
+  tried('a stage\'s second row is named', twice, () => twice.status === 2 && /tests on main \(a second row of one stage\)/.test(twice.stderr));
+  const later = show(`# Plan\n\n${STAGES.replace('S9 |', 'S9 W3 after W1 |')}## Progress\n- W1, 0 of 2: The way | 0% |\n- W3, 0 of 1: Last | 0% |\n`);
+  tried('a phase a later stage\'s cell also names stays its own stage\'s', later, () => later.status === 0 && cellsIn(tablesIn(later)[0]).length === 2);
   const bold = show(`# Plan\n\n${STAGES.replace('S9 |', 'S9 after S8 is done |')}## Progress\n- **S8**, 0 of 2: The way | 0% |\n- **S9, 0 of 1: Last** | 0% |\n`);
   tried('an id, or a whole item, in bold is read, and a cell that names another stage moves none', bold, () => bold.status === 0 && cellsIn(tablesIn(bold)[0]).length === 2);
   tried('stages by either id, counted and in order, are drawn', good, () => good.status === 0 && cellsIn(tablesIn(good)[0]).length === 2);

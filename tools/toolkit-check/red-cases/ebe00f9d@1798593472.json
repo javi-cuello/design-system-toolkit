@@ -1,0 +1,7 @@
+{
+ "report": "ebe00f9d",
+ "at": 1798593472,
+ "test": "tools/claude-hooks/test-rules-read.mjs",
+ "case": "the hook denies an amend of a commit another session signed",
+ "red": "2026-12-30"
+}

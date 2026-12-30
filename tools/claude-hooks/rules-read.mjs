@@ -22,6 +22,8 @@ import { spawnSync } from 'node:child_process';
 import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
+import { commitOwner, signsWith, unreadLine } from './owners.mjs';
+import { shellCommands } from './gates.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { predates } from '../shared/gate-base.mjs';
 
@@ -42,6 +44,34 @@ export function commitOf(command, cwd) {
   for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
   for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
   return { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[2] : null };
+}
+/* Why a `git commit --amend` would rewrite another session's commit, or null (report ebe00f9d: in a shared checkout an amend
+   put one session's change under another's message, and it was pushed). HEAD is another's where its Claude-Session: line
+   names another session than `own`, or, where that cannot be told, where another session's transcript shows it made; one
+   nothing tells of passes. Read by gates.mjs shellCommands; what it cannot read for sure is asked for plainly. */
+const idOf = (x) => x.split('/').pop().replace(/^(?:session|cse)_/, '');
+const MOVES = /^(?:commit|checkout|switch|reset|merge|pull|rebase|cherry-pick|revert)$/;
+export function amendsAnother(command, cwd, own = process.env.CLAUDE_CODE_BRIDGE_SESSION_ID, id = process.env.CLAUDE_CODE_SESSION_ID || '', owner = commitOwner, signs = signsWith) {
+  let moved = false;
+  for (const { words, dir: from, at } of shellCommands(command, cwd)) {
+    if (!/^(?:\S*\/)?git$/.test(words[0] || '')) continue;
+    let k = 1, dir = from;
+    for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k])) { if (/^(?:-C|--git-dir)$/.test(words[k++])) dir = at(dir, words[k] || ''); } else if (words[k].startsWith('--git-dir=')) dir = at(dir, words[k].slice(10));
+    const all = words.slice(k + 1), end = all.indexOf('--'), args = end < 0 ? all : all.slice(0, end);
+    if (words[k] !== 'commit' || !args.some((x, i) => /^--amend(?:\d?>.*)?$/.test(x) && !/^(?:-\w*[mF]|--message|--file)$/.test(args[i - 1] || ''))) { if (MOVES.test(words[k] || '') && (end < 0 || words[k] === 'commit')) moved = true; continue; }
+    if (!dir) return 'This amends a commit in a folder only the shell knows, so whose commit it is cannot be read: write the folder out, then retry.';
+    if (moved) return 'This amends after moving HEAD in the same command, so whose commit it will be cannot be read yet: run the amend as a command of its own.';
+    const r = spawnSync('git', ['-C', dir, 'log', '-1', '--format=%h %s%x00%ct%x00%(trailers:key=Claude-Session,valueonly,separator=%x20)'], { encoding: 'utf8' });
+    if (r.status !== 0) continue; // (no commit there: git says so itself)
+    const [head, made, signed] = r.stdout.trim().split('\0'), its = signed.split(/\s+/).filter(Boolean).map(idOf);
+    if (own && its.includes(idOf(own))) continue;
+    const mine = its.length ? signs(id) : null;
+    if (its.some((x) => mine?.has(x))) continue;
+    const who = its.length && (own || mine?.size) ? 'another session' : owner(head.split(' ')[0], { except: id, since: made * 1000 });
+    if (!who && unreadLine()) throw new Error(`whose "${head}" is, by the logs (${unreadLine()})`);
+    if (who) return `This would amend "${head}", made by ${who}: your change would stand under its message. Make a new commit instead, with your own message; where only its message is wrong, that session rewords it.`;
+  }
+  return null;
 }
 /* the message git would write, or null where it cannot be seen */
 export function messageOf(c) {

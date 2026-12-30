@@ -6,8 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { rulesUnread } from './rules-read.mjs';
 import { predates } from '../shared/gate-base.mjs';
+import { gitIn } from '../shared/quiet-git.cjs';
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-read-'));
@@ -53,5 +55,36 @@ try {
 ok('a branch begun before the gate landed is told warn-only, as gate-base.mjs reads it; a commit with nothing wrong is not',
   Boolean(rulesUnread(ruled('x'), readD0(), TK, TK).warnOnly) === predates(TK, 'tools/claude-hooks/rules-read.mjs')
   && !rulesUnread(ruled('toolkit-standard §D 0'), readD0(), TK, TK).length);
+// report ebe00f9d, 2026-12-29: an amend put one session's change under the message of another's commit, and it was pushed
+{ Object.assign(process.env, { TOOLKIT_TRANSCRIPTS: dir, CLAUDE_CODE_SESSION_ID: 'me' }); // (a made-up folder of logs, never this session's)
+  const { amendsAnother } = await import('./rules-read.mjs'), repo = path.join(dir, 'shared'), URL = 'Claude-Session: https://claude.ai/code/';
+  fs.mkdirSync(repo); gitIn(repo, 'init', '-q'); gitIn(repo, 'config', 'user.email', 't@t'); gitIn(repo, 'config', 'user.name', 't');
+  const head = (body) => gitIn(repo, 'commit', '-q', '--allow-empty', '-m', `a change\n\n${body}`), at = (c, own = 'session_me') => amendsAnother(c, repo, own), AMEND = 'git commit -q --amend -F m.txt -- a.md';
+  head(`${URL}session_you`);
+  const said = spawnSync('node', [path.join(TK, 'tools/claude-hooks/hooks.mjs'), 'edit'], { input: JSON.stringify({ session_id: `amend-${process.pid}`, cwd: repo, transcript_path: '/nonexistent.jsonl', tool_name: 'Bash', tool_input: { command: AMEND } }), encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_BRIDGE_SESSION_ID: 'session_me', TOOLKIT_GATES: '' } });
+  ok('the hook denies an amend of a commit another session signed', /"permissionDecision":"deny"[^]*made by another session/.test(said.stdout));
+  ok('an amend where git has no commit is left to git', amendsAnother(AMEND, dir, 'session_me') === null);
+  ok('…of another session\'s is refused, the commit named', /amend "\w+ a change", made by another session/.test(at(AMEND)));
+  ok('…from another folder, in a subshell, and before a further command, too', [`git -C ${repo} commit --amend --no-edit`, `(cd ${repo} && git commit --amend)`, `cd ${repo} && git commit -m x --amend; git push`].every((c) => amendsAnother(c, '/tmp', 'session_me')));
+  ok('…while a new commit, a path or a message that says --amend, one searched for or printed, and a session with no id of its own pass',
+    ['git commit -m "--amend"', 'git commit -m x -- --amend', 'grep "git commit --amend" .', 'git commit -m x; echo --amend'].every((c) => at(c) === null) && amendsAnother(AMEND, repo, '', 'me', () => '') === null);
+  ok('…and a subshell\'s folder ends with it', /made by another session/.test(at('(cd /tmp && ls) && git commit --amend')));
+  ok('…behind a lone &, env, timeout or then, and after a dry run, it is still judged', ['git add a & git commit --amend', 'env A=1 git commit --amend', 'timeout 5 git commit --amend', 'if true; then git commit --amend; fi', 'git commit \\\n  --amend 2>&1', 'git commit -m "say \\"hi\\"" --amend'].every((c) => /made by another session/.test(at(c))));
+  ok('…a cd that throws its words away is a cd, and an amend after HEAD moved is asked for alone', /made by another session/.test(amendsAnother(`cd ${repo} 2>/dev/null && git commit --amend`, '/tmp', 'session_me')) && ['git checkout x && git commit --amend', 'git commit -m x || git commit --amend'].every((c) => /a command of its own/.test(at(c)))
+    && ['git add merge.mjs && git commit --amend', 'git checkout -- a.md && git commit --amend'].every((c) => /made by another session/.test(at(c))));
+  ok('…and a folder in a variable is asked for in full', ['cd "$W" && git commit --amend', 'git -C $W commit --amend'].every((c) => /write the folder out/.test(at(c.replace('W', 'NO_SUCH_FOLDER')))));
+  fs.renameSync(repo, `${repo} one`);
+  ok('…while one whose name holds a space, or that the command itself set, is read', [`git -C "${repo} one" commit --amend`, `cd '${repo} one' && git commit --amend`, `W="${repo} one"; cd "$W" && git commit --amend`].every((c) => /made by another session/.test(amendsAnother(c, '/tmp', 'session_me'))));
+  fs.renameSync(`${repo} one`, repo);
+  head(`${URL}session_me`); ok('an amend of this session\'s own commit passes', at(AMEND) === null);
+  head('no trailer'); const by = (who) => amendsAnother(AMEND, repo, 'session_me', 'me', (sha, o) => (o.except === 'me' ? who : 'me'));
+  ok('one no session signed is refused where another\'s transcript shows it, and passes where none does', /made by round-trip/.test(by('round-trip')) && by('') === null);
+  head(`${URL}session_you`); ok('…and one signed, where this session has no id to compare', /made by round-trip/.test(amendsAnother(AMEND, repo, '', 'me', () => 'round-trip')));
+  const ids = (...x) => () => new Set(x);
+  ok('an amend of a commit this session signed with an earlier id of its own passes, and one none of its ids signed does not', amendsAnother(AMEND, repo, 'session_me', 'me', () => '', ids('me', 'you')) === null && /another session/.test(amendsAnother(AMEND, repo, '', 'me', () => '', ids('me', 'old'))));
+  const shut = path.join(dir, 'logs'), log = path.join(shut, 'other.jsonl'); fs.mkdirSync(shut); fs.writeFileSync(log, '{"type":"user"}\n'); fs.chmodSync(log, 0);
+  head('no trailer'); let told = ''; try { amendsAnother(AMEND, repo, 'session_me'); } catch (e) { told = e.message; } fs.rmSync(shut, { recursive: true });
+  ok('a log that does not open is said, never that nobody made the commit', /could not be read/.test(told));
+  head(`${URL}session_you`); ok('…a --git-dir apart from its folder, and a redirect against --amend, are read', [`git --git-dir ${repo}/.git commit --amend`, `git --git-dir=${repo}/.git commit --amend`, `cd ${repo} && git commit --amend>/dev/null`].every((c) => /made by another session/.test(amendsAnother(c, '/tmp', 'session_me')))); }
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`${n}/${n} passed`);

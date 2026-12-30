@@ -75,12 +75,12 @@ export const sourceOf = (text) => (/^[ \t>*_+-]*Source[*_]*:[^\n]*?\bplans\/((?:
    table's order. Any other goes to `unread` with why: a list of tasks told the person nothing of the plan (report 5a6fcba7).
    A plan with no stage table shows its own work items, as they are. */
 function staged(rows, stages, unread) {
-  const at = new Map(stages.flatMap((r, i) => String(cellOf(r, 'stage') || '').split(/[\s*`]+/).filter((w) => PHASE.test(w)).map((id) => [id, i])));
-  stages.forEach((r, i) => at.set(r.id, i)); // (a row's own id over one its cell only names)
+  const at = new Map(stages.flatMap((r, i) => String(cellOf(r, 'stage') || '').split(/[\s*`]+/).filter((w) => PHASE.test(w)).map((id) => [id, i])).reverse());
+  stages.forEach((r, i) => at.set(r.id, i)); // (a row's own id over one a cell only names, and of two cells the first)
   if (!at.size) return rows;
   let last = -1;
   return rows.filter((r) => {
-    const i = at.get(r.id), why = i === undefined ? 'no stage of the plan\'s stage table: "<stage id>, <n> of <m>: <name>"' : !r.done ? 'no count: "<stage id>, <n> of <m>: <name>"' : i < last ? 'out of the stage table\'s order' : '';
+    const i = at.get(r.id), why = i === undefined ? 'no stage of the plan\'s stage table: "<stage id>, <n> of <m>: <name>"' : !r.done ? 'no count: "<stage id>, <n> of <m>: <name>"' : i === last ? 'a second row of one stage' : i < last ? 'out of the stage table\'s order' : '';
     if (why) unread.push(`${r.item} (${why})`); else last = i;
     return !why;
   });

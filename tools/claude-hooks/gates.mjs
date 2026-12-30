@@ -422,6 +422,8 @@ function shellParts(cmd, { brackets = false } = {}) {
   const end = () => { if (word) parts[parts.length - 1].push(word); word = null; };
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
+    // (a backslash takes the next character as it is; in double quotes only one of these)
+    if (ch === '\\' && q !== "'" && (q ? /["\\$`]/ : /[^\n]/).test(cmd[i + 1] || '')) { word ||= { raw: '', text: '' }; word.raw += ch + cmd[i + 1]; word.text += cmd[++i]; continue; }
     if (q) { if (ch === q) q = null; else word.text += ch; word.raw += ch; continue; }
     if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
     if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
@@ -448,9 +450,15 @@ function wiped(args, dir, at) {
    under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
    shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
    splits them, each cd and VAR=value before the rm followed, a subshell's ending with it. Not read: a folder only the shell knows,
-   a script's, `bash -c`'s or find's own delete, one behind `command` or pushd, a glob that spells its letters. */
+   a script's, `bash -c`'s or find's own delete, one behind pushd, a glob that spells its letters. */
 const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|(?:\/(?!scratchpad\/)[^/]+)+\/scratchpad)$/;
 export function scratchWipe(cmd, cwd) {
+  for (const { words: [c, ...args], dir, at } of shellCommands(cmd, cwd)) if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
+  return null;
+}
+/* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
+   folder it runs in, null where only the shell knows it; and `at(dir, to)`, a path from there, null alike. */
+export function* shellCommands(cmd, cwd) {
   const text = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/\\\r?\n/g, ' ');
   let vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
@@ -462,11 +470,10 @@ export function scratchWipe(cmd, cwd) {
     if (p[0].raw === ')') { if (outer.length) [dir, vars] = outer.pop(); continue; }
     const words = (p[0].raw === '{' ? p.slice(1) : p).map((w) => full(w.text));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
-    const [c, ...args] = words.slice(Math.max(0, words.findIndex((w) => !LAND_LEAD.test(w) && w !== 'sudo')));
-    if (c === 'cd') { const to = args.find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
-    else if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
+    const first = words.findIndex((w) => !LAND_LEAD.test(w) && !/^(?:sudo|command)$/.test(w)), its = words.slice(Math.max(0, first));
+    if (its[0] === 'cd') { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
+    else yield { words: its, dir, at };
   }
-  return null;
 }
 export function readOnlyShell(cmd) {
   // (a strict plain form, not a model of the shell: words, simple quoted literals, pipes, && || ; and a stream sent to

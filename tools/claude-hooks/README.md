@@ -101,7 +101,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
 | `knowledge-read.mjs`, `facts-read.mjs` | commit gates: unread knowledge pages, facts |
-| `rules-read.mjs` | the `Rules:` commit gate |
+| `rules-read.mjs` | the `Rules:` and amend gate |
 | `stop-items.mjs` | hands each open item over once |
 | `owners.mjs` | which session owns a path or commit |
 | `validate-turn.mjs` | the system's checker, at stops |

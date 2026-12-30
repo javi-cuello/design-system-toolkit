@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { transcripts, ownersOf, unreadLine, lastWrites, commitOwner, worktreeOwner } from './owners.mjs';
+import { transcripts, ownersOf, unreadLine, lastWrites, commitOwner, signsWith, worktreeOwner } from './owners.mjs';
 import { commitPaths } from './stop-items.mjs';
 
 // what a commit took, as the house writes it (git commit -- <paths>), from a cd, with -C, or none named
@@ -57,6 +57,14 @@ try {
   assert.equal((await lastWrites([file], { root, except: B }))[file], Date.parse('2026-12-10T10:00:00Z'), 'leaving B out, A\'s');
 
   assert.match(commitOwner('1a2b3c4d', { root }), /aaaaaaaa/, 'a commit is the session whose transcript shows git printing it');
+  const own = transcripts(root).find((t) => /aaaaaaaa/.test(t.id)).id;
+  assert.equal(commitOwner('1a2b3c4d', { root, except: own }), null, 'one\'s own is told apart from nobody\'s');
+  assert.equal(commitOwner('1a2b3c4d', { root, since: Date.now() + 6e4 }), '', 'a log not written since the commit is not opened');
+  const long = path.join(proj, 'long.jsonl'), cut = (1 << 26) - 5; fs.writeFileSync(long, Buffer.concat([Buffer.alloc(cut, 'x'), Buffer.from('[main 5e6f7a8b] over the edge')]));
+  assert.equal(transcripts(root).some((t) => t.id === 'long') && commitOwner('5e6f7a8b', { root }) !== '', true, 'a commit across two pieces of a long log is found'); fs.rmSync(long);
+  assert.equal(signsWith('nobody', root), null, 'a session with no transcript has no ids to tell');
+  const signer = path.join(proj, 'signer.jsonl'); fs.writeFileSync(signer, '{"bridgeSessionId":"cse_one"}\n{"bridgeSessionId":"cse_two"}\n');
+  assert.deepEqual([...signsWith('signer', root)], ['one', 'two'], 'every id a session signed with is told'); fs.rmSync(signer);
   assert.equal(commitOwner('deadbeef', { root }), '', 'a commit no transcript shows is unknown, never guessed');
 
   fs.mkdirSync(path.join(proj, A, 'subagents'), { recursive: true });

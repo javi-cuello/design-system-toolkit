@@ -265,6 +265,10 @@ if (mode === 'edit') {
     const wiped = (await import('./gates.mjs')).scratchWipe(payload.tool_input?.command, payload.cwd || process.cwd());
     if (wiped) refused = `This deletes everything in ${wiped}, the scratch folder other agents of this session keep files in. Delete your own files or folders there by name, then retry.`;
   } catch (e) { note = [note, `The scratch folder check (${SHOWN}/tools/claude-hooks/gates.mjs scratchWipe) failed and did not judge this call: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
+  // an amend of a commit this session did not make is refused every time (rules-read.mjs amendsAnother)
+  if (!refused && !gatesOff && payload.tool_name === 'Bash') try {
+    refused = (await import('./rules-read.mjs')).amendsAnother(payload.tool_input?.command, payload.cwd || process.cwd()) || refused;
+  } catch (e) { note = [note, `The amend check (${SHOWN}/tools/claude-hooks/rules-read.mjs amendsAnother) failed and did not judge this call: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   // a commit's Knowledge: trailer names pages read whole, in any repo, registered or not (knowledge-read.mjs);
   // refused every time until they are, since a trailer is the only proof the push check has
   if (!refused && !gatesOff && payload.tool_name === 'Bash') {

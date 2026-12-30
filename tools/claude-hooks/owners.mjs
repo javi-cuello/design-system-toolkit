@@ -86,10 +86,31 @@ export async function lastWrites(paths, { except = '', root = PROJECTS() } = {})
   return out;
 }
 
-/* The session whose transcript shows git making this commit, or ''. */
-export function commitOwner(short, { except = '', root = PROJECTS() } = {}) {
-  const hit = naming(transcripts(root).filter((t) => t.id !== except), [` ${short}] `]);
-  return hit.length ? sessionName(hit[0].id) : '';
+/* A log's text a piece at a time, each beginning with the end of the one before, so no short needle is cut in two. By bytes: grep
+   took 4 to 9 s over the same logs, and a hook waits for this; in pieces: a log can outgrow what one read may hold. */
+const PIECE = 1 << 26, LAP = 256;
+function* pieces(file) {
+  const fd = fs.openSync(file, 'r'), b = Buffer.allocUnsafe(PIECE);
+  try { for (let at = 0, n; (n = fs.readSync(fd, b, 0, PIECE, at)) > 0; at += n - LAP) { yield b.subarray(0, n); if (n <= LAP) return; } } finally { fs.closeSync(fd); }
+}
+/* The session whose transcript shows git making this commit; null where `except`'s own shows it, whoever quotes it since; '' where none
+   does: made in a terminal, by a subagent (its log is not read), or over three days ago. A log that did not open is unreadLine's to say.
+   `since`, the ms it was committed at: a log not written since does not hold it, and is not opened. */
+export function commitOwner(short, { except = '', root = PROJECTS(), since = 0 } = {}) {
+  const shows = (t) => { try { if (fs.statSync(t.file).mtimeMs >= since) for (const b of pieces(t.file)) if (b.includes(` ${short}] `)) return true; } catch { unread.add(t.file); } return false; };
+  const all = transcripts(root);
+  if (all.some((t) => t.id === except && shows(t))) return null;
+  const hit = all.find((t) => t.id !== except && shows(t));
+  return hit ? sessionName(hit.id) : '';
+}
+
+/* The ids a session signs its commits with (it may have had more than one), as its transcripts hold them; null with no transcript. */
+export function signsWith(session, root = PROJECTS()) {
+  const files = names(root).map((d) => path.join(root, d, `${session}.jsonl`)).filter((f) => fs.existsSync(f));
+  if (!files.length) return null;
+  const ids = new Set(), KEY = '"bridgeSessionId":"cse_';
+  for (const f of files) for (const b of pieces(f)) for (let i = b.indexOf(KEY); i >= 0; i = b.indexOf(KEY, i + 1)) { const id = b.toString('latin1', i + KEY.length, i + KEY.length + 80).match(/^([A-Za-z0-9]+)"/); if (id) ids.add(id[1]); }
+  return ids;
 }
 
 /* The session that ran the agent whose worktree this is (.claude/worktrees/agent-<id>), or ''. */
@@ -123,7 +144,7 @@ export async function blockedBy(repo, except = process.env.CLAUDE_CODE_SESSION_I
     const owner = commitOwner(l.split(' ')[0], { except });
     // this session's own commits are not another's; one no transcript shows was made outside Claude Code
     if (owner) out.push(`unpushed, ${owner}: ${l}`);
-    else if (!naming(transcripts().filter((t) => t.id === except), [` ${l.split(' ')[0]}] `]).length) out.push(`unpushed, no session's transcript shows it (made in a terminal, with git commit -q, amended, or over three days ago): ${l}`);
+    else if (owner === '') out.push(`unpushed, no session's transcript shows it (made in a terminal, with git commit -q, amended, or over three days ago): ${l}`);
   }
   return unreadLine() ? [...out, unreadLine()] : out;
 }
