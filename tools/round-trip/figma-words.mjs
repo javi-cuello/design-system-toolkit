@@ -51,7 +51,7 @@ export function colourOf(v) {
   return { why: `${JSON.stringify(v)} is no colour this side reads: a hex, rgb(), rgba() or transparent` };
 }
 /* A colour written back as the contract writes one: transparent, a hex, or rgba() with Chrome's spacing. */
-export function colourWord(color, opacity = 1) {
+function colourWord(color, opacity = 1) {
   if (opacity === 0 && color === '#000000') return 'transparent';
   if (opacity === 1) return color;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
@@ -179,9 +179,13 @@ export const WORDS = {
   'main-place': { put: (v) => (MAIN[v] ? { fields: { primaryAxisAlignItems: MAIN[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(MAIN, f.primaryAxisAlignItems) },
   'cross-place': { put: (v) => (CROSS[v] ? { fields: { counterAxisAlignItems: CROSS[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(CROSS, f.counterAxisAlignItems) },
   /* display: none is a hidden layer; flex and inline-flex are a row of auto layout (flex-direction unstated is row, CSS's
-     initial value, css-flexbox-1 §5.1), and Figma holds no difference between them, so back it is not read. */
+     initial value, css-flexbox-1 §5.1), and Figma holds no difference between them, so back it is not read. Unsized, a
+     box's height is its content's (CSS 2.2 §10.6.3) and an inline-level box's width shrinks to fit (§10.3.9): Figma's
+     AUTO sizing, the axes HUG; a block's auto width takes its container's, which a component's root has none of. */
   show: {
-    put: (v) => (v === 'none' ? { fields: { visible: false }, bound: {} } : v === 'flex' || v === 'inline-flex' ? { fields: { layoutMode: 'HORIZONTAL' }, bound: {} } : { why: `display: ${v} has no Figma field` }),
+    put: (v) => (v === 'none' ? { fields: { visible: false }, bound: {} }
+      : v === 'inline-flex' ? { fields: { layoutMode: 'HORIZONTAL', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO' }, bound: {} }
+        : v === 'flex' ? { fields: { layoutMode: 'HORIZONTAL', counterAxisSizingMode: 'AUTO' }, bound: {} } : { why: `display: ${v} has no Figma field` }),
     get: (f) => (f.visible === false ? { v: 'none' } : { why: 'flex or inline-flex: Figma holds the row and not whether its box is inline' }),
   },
   /* flex: none is grow 0 (and shrink 0, basis auto: Figma holds no shrink, README's leave-outs); back, grow 0 is also

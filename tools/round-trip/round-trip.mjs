@@ -13,6 +13,9 @@ import { writeCss } from './write/css.mjs';
 import { writeFigma } from './write/figma.mjs';
 import { readFigma } from './read/figma.mjs';
 import { readCss } from './read/css.mjs';
+import { drawCode } from './draw/plugin.mjs';
+import { drawFacts, drawRefusal } from '../shared/draw-target.mjs';
+import { cloudExec, oneLine } from '../shared/cloud-draw.mjs';
 import { make } from './write/make.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -90,7 +93,7 @@ function main(argv) {
   /* make takes a hand-written start too (the tests' m1-button.mjs makes one): taken first, as take would, refused the
      same way, and its unknown and told lines said as take says them. */
   let c, taken = null;
-  if (verb === 'make' && !fs.existsSync(path.join(path.resolve(pos[0]), FILE)) && fs.existsSync(path.join(path.resolve(pos[0]), 'contracts'))) {
+  if ((verb === 'make' || verb === 'draw') && !fs.existsSync(path.join(path.resolve(pos[0]), FILE)) && fs.existsSync(path.join(path.resolve(pos[0]), 'contracts'))) {
     const rows = tableRows(opt);
     const r = take(path.resolve(pos[0]), rows);
     if (r.faults.length || r.asked.length) return refuse([...r.faults, ...r.asked, ...r.unknown, ...r.told]);
@@ -129,8 +132,31 @@ function main(argv) {
     if (taken?.told.length) console.log(taken.told.join('\n'));
     return 0;
   }
-  if (verb === 'draw') return refuse([`${FILE}: /: the drawer is not built`]);
+  /* draw: Figma's words as plugin code, sent into the project's scratch file alone (draw-target.mjs, the one door) through
+     Figma's cloud (cloud-draw.mjs, the carrier in tools/shared; the bridge's is not, and the tool imports nothing else:
+     rules.mjs, row 21). Its parts are sent whole each time (`read` answers none kept), so no Figma token is read; what it
+     made is drawn.json: the file, the page, the collections and each set's node, by id. */
+  if (verb === 'draw') {
+    if (!opt.out || !opt.project) return broken('draw <dir> --project <label> --out <o>');
+    const rows = tableRows(opt);
+    const wrong = tableFaults(rows);
+    if (wrong.length) return refuse(wrong);
+    const facts = drawFacts(opt.project);
+    if (facts.error) return refuse([`${FILE}: /: ${opt.project}: ${facts.error}`]);
+    const no = drawRefusal(opt.project, facts.scratch);
+    if (no) return refuse([`${FILE}: /: ${no}`]);
+    const f = writeFigma(c.doc, rows);
+    if (f.faults) return refuse(f.faults);
+    const p = drawCode(f.figma, { page: 'Round trip' });
+    const out = path.resolve(opt.out);
+    writeFiles(out, { 'figma.json': json(f.figma), 'draw.js': `${p.code}\n`, [LOSSES]: json({ unstated: { gaps: [...f.losses, ...p.losses], assisted: {} } }) });
+    const send = cloudExec(facts.scratch, null, { read: async () => ({ parts: new Set() }) });
+    return send(p.code, 120000, { does: 'writes' }).then(
+      (made) => { writeFiles(out, { 'drawn.json': json({ file: facts.scratch, ...made }) }); return 0; },
+      (e) => refuse([`${FILE}: /: ${facts.scratch}: ${oneLine(e.message)}`]),
+    );
+  }
   return broken(`${verb} is not built yet`);
 }
 
-process.exitCode = main(process.argv.slice(2));
+Promise.resolve(main(process.argv.slice(2))).then((code) => { process.exitCode = code; });

@@ -18,7 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
    losses.mjs reads too. */
 const MDN = path.join(HERE, '..', '..', 'component-contract', 'vendor', 'mdn-data', 'css', 'properties.json');
 /* The one mode of a collection whose tokens hold a value for every mode: the contract's own key for that value. */
-export const ANY = 'any';
+const ANY = 'any';
 
 /* A component's state property: { name, options: [Figma names], rest, byOption } from its states' `figma` (`<name>=<option>`),
    or { why }. The rest state, the one nobody enters and no option follows, is the default. */

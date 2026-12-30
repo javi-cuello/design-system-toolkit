@@ -2,7 +2,7 @@
 
 The round trip carries a component between Figma, React, a web component and its contract. It comes back unchanged, and every loss is named. Its plan is the round-trip session's masterplan, outside this repository. This folder is stage 0 of it (S34).
 
-A hand that does not build the tool wrote the tests first. The tool so far takes a hand-written start into the contract and checks a contract. It lists its facts, writes its CSS and Figma's words, reads both back, makes React and the web component, and draws into the project's scratch file. What a side cannot hold is named in a `losses.json` beside what was written or read, never carried from the contract.
+A hand that does not build the tool wrote the tests first. The tool so far takes a hand-written start into the contract and checks a contract. It lists its facts and writes its CSS and Figma's words. It reads both back, makes React and the web component, and draws into the project's scratch file. What a side cannot hold is named in a `losses.json` beside what was written or read, never carried from the contract.
 
 ```sh
 node tools/round-trip/exit.mjs
@@ -19,9 +19,10 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `contract.mjs` | the contract's form: one `contract.json`, a list of facts, each with its value and its source. A fact without a source is refused by its place |
 | `take.mjs` | a hand-written start (contracts, tokens and their resolver, icon map) into the contract. A silent field is refused by its place, an unknown word named and kept. An option's type is string, enum, boolean or slot: Figma's plugin typings list `SLOT` among ComponentPropertyType (@figma/plugin-typings 1.142.0, the version losses.mjs reads, plugin-api.d.ts:11136) |
 | `write/css.mjs` | the CSS writer: the contract's tokens as custom properties by mode, and its looks through the table's CSS side. It reads the contract and the table alone |
-| `write/figma.mjs` | the Figma writer: `figma.json`, the tokens as variables in collections and each component as a set of variants, through the table and `figma-words.mjs`; an icon placed by its key is not drawn |
+| `write/figma.mjs` | the Figma writer, `figma.json`: tokens as variables in collections, each component as a set of variants. An icon placed by its key is not drawn |
 | `figma-words.mjs` | each word's Figma fields, both ways, from the Plugin API's own fields |
-| `read/figma.mjs`, `read/css.mjs` | the readers: what `figma.json` or the stylesheet holds back into facts, and each kind of fact that side has no field for listed as a loss |
+| `draw/plugin.mjs` | the drawer: `figma.json` as plugin code making the page, the variables and each set. It reads no node it did not make. An unsettled icon key (report 029cc500) and the read-only text weight are named losses |
+| `read/figma.mjs`, `read/css.mjs` | the readers: `figma.json` or the stylesheet back into facts. Each kind of fact a side has no field for is a loss |
 | `write/make.mjs` | the React and web component writers: each component as a `.tsx` and a custom element's module, beside the stylesheet, and `made.json`. A field the contract leaves silent is refused by its place |
 | `table.json` | the one table: each neutral word with its CSS and its Figma field |
 | `table.mjs` | the table's check: each row's two sides held to `meanings.json`, and the rows held together; `table` names each wrong row |
@@ -38,5 +39,6 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `table` | names each wrong row of the table |
 | `write --to css` | writes the contract's CSS |
 | `write --to figma` | writes Figma's words, `figma.json`, and its `losses.json` |
+| `draw --project <label>` | draws into the project's scratch file alone (`tools/shared/draw-target.mjs`), through Figma's cloud (`tools/shared/cloud-draw.mjs`), and writes `drawn.json` |
 | `read --from figma` or `css` | reads either back into a contract, and its `losses.json` |
 | `make` | makes the React and web component |

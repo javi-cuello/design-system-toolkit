@@ -6,7 +6,7 @@
 import { fact } from '../contract.mjs';
 
 /* Each kind of fact a stylesheet holds no field for, and why: said whatever the contract held. */
-export const KIND_LOSSES = [
+const KIND_LOSSES = [
   ['component', "the component's name, folder and description: a stylesheet holds its id as a class, and nothing else of it"],
   ['option', "an option's type, values and default: a stylesheet holds only the values a rule selects"],
   ['part', "a part's parent, order and element: the markup holds them, never the stylesheet"],

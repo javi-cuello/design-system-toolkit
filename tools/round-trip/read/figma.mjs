@@ -14,7 +14,7 @@ const here = (...k) => `${FILE}#${pointer(k)}`;
    outside this stage (draft-8-part-1.md:987). */
 const RULING = 'the ruling of 2026-12-30 (stage-0.md:7, stage-0.md:87; shared plugin data is outside this stage, draft-8-part-1.md:987)';
 /* Each kind of fact Figma's words hold no field for, and why: said whatever the contract held. */
-export const KIND_LOSSES = [
+const KIND_LOSSES = [
   ['file', `the made file's name: Figma names no code file; ${RULING}`],
   ['event', `what the component hands on when pressed: Figma's layers hold no event; ${RULING}`],
   ['role', `the element's role and its settings (type): Figma's layers hold no role; ${RULING}`],
