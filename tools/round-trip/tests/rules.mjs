@@ -134,7 +134,7 @@ function check(root, n) {
   }
 
   /* Facts cited: a row of the table that rests on what Figma or the browser does names the fact it rests on, and every fact a
-     row names stands in its store (the plan's rule 3: "each row of the table that rests on one cites it"). A row rests on a
+     row names stands in its store (the plan's rule that a table row resting on Figma or the browser cites a fact: "each row of the table that rests on one cites it"). A row rests on a
      side's behaviour when it declares an exception of translate-not-measure.md §3: its sides are not matched by meaning, so
      what joins them is what Figma or the browser does. A row that rests on one and says nothing of it is not seen
      (REFERENCE.md, What the tests leave out). */
