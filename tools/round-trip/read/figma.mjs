@@ -70,7 +70,11 @@ function readSet(set, si, rows, facts, lose) {
   const stateProp = Object.keys(props).find((n) => props[n].contract === 'state');
   const optionProps = Object.keys(props).filter((n) => n !== stateProp);
   const yesNo = (p) => p.type === 'VARIANT' && p.options.length === 2 && p.options.includes('true') && p.options.includes('false');
+  /* A property's contract name is figma.json's field beside it: one without it is named a loss at its place, never
+     filled from Figma's own property name. */
+  const unnamed = (n) => { if (props[n]?.contract !== undefined) return false; lose(['sets', si, 'properties', n], 'option', `${n}: figma.json gives no contract name for this property, and none is taken from Figma's own name`); return true; };
   for (const n of optionProps) {
+    if (unnamed(n)) continue;
     const p = props[n], at = here('sets', si, 'properties', n);
     if (p.type === 'BOOLEAN') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default }, at));
     else if (yesNo(p)) facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default === 'true' }, at));
@@ -86,10 +90,12 @@ function readSet(set, si, rows, facts, lose) {
   /* the text a part shows, the component it places, and the option that hides it (a BOOLEAN property's layer is shown
      while it is true, ComponentPropertyReferences.visible) */
   for (const [part, { node, k }] of base) {
-    if (node.references?.characters) facts.push(fact({ kind: 'text', component: id, part }, { prop: props[node.references.characters]?.contract ?? node.references.characters }, here(...k, 'references', 'characters')));
+    const shown = node.references?.characters;
+    if (shown && props[shown]?.contract !== undefined) facts.push(fact({ kind: 'text', component: id, part }, { prop: props[shown].contract }, here(...k, 'references', 'characters')));
+    else if (shown) lose([...k, 'references', 'characters'], 'text', `${part}: its text follows ${shown}, a property figma.json gives no contract name, and none is taken from Figma's own name`);
     if (node.type === 'INSTANCE' && node.main) facts.push(fact({ kind: 'placed', component: id, part }, { component: node.main }, here(...k, 'main')));
     const hide = node.references?.visible;
-    if (hide && props[hide]?.type === 'BOOLEAN') facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
+    if (hide && props[hide]?.type === 'BOOLEAN' && props[hide].contract !== undefined) facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
     if (node.fields?.layoutMode) lose([...k, 'fields', 'layoutMode'], 'look', `show on ${part}: ${node.fields.layoutMode} is flex or inline-flex`);
   }
   const said = new Set();
@@ -111,18 +117,19 @@ function readSet(set, si, rows, facts, lose) {
     put(null, b, d);
     /* one option moved from its default, everything else at the default: a look under that option where it differs */
     const single = new Map();
-    for (const n of optionProps.filter((x) => props[x].type === 'VARIANT')) for (const o of props[n].options) {
+    for (const n of optionProps.filter((x) => props[x].type === 'VARIANT' && props[x].contract !== undefined)) for (const o of props[n].options) {
       if (o === props[n].default) continue;
       const vi = variants.findIndex((v) => Object.entries(dflt).every(([m, x]) => v.variant[m] === (m === n ? o : x)));
       if (vi < 0) continue;
       const v = valueIn(vi, part, row);
       if (v !== b) { single.set(`${n}=${o}`, v); put({ prop: { [props[n].contract]: asOption(n, o) } }, v, vi); }
     }
-    /* every other variant must be what those looks give; a state's own value, or two options', is named, never guessed */
+    /* every other variant must be what those looks give; a state's own value, or two options' that differ, is named,
+       never guessed: where two options each move a word to its own value, the file does not say which wins */
     variants.forEach((v, vi) => {
-      const hits = Object.entries(v.variant).filter(([n, o]) => n !== stateProp && single.has(`${n}=${o}`)).map(([n, o]) => single.get(`${n}=${o}`));
+      const hits = [...new Set(Object.entries(v.variant).filter(([n, o]) => n !== stateProp && single.has(`${n}=${o}`)).map(([n, o]) => single.get(`${n}=${o}`)))];
       const got = valueIn(vi, part, row);
-      if (got === (hits.length ? hits[hits.length - 1] : b) || (hits.length > 1 && hits.includes(got))) return;
+      if (hits.length <= 1 && got === (hits.length ? hits[0] : b)) return;
       const inState = stateProp && v.variant[stateProp] !== rest;
       const key = `${part} ${row.word} ${inState ? v.variant[stateProp] : 'options'}`;
       if (said.has(key)) return;
