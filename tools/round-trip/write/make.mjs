@@ -13,8 +13,13 @@ import { at, faultList, grouped, partClass, rootsOf, writeCss } from './css.mjs'
 const ATTRIBUTE_NAME = /^[^\u0000-\u0020\u007F-\u009F"'>/=\uFDD0-\uFDEF\uFFFE\uFFFF]+$/u;
 
 /* An element's tag name: ASCII alphanumerics, a letter first (HTML standard, syntax: start tags), or a valid custom
-   element name. */
-const ELEMENT_NAME = /^[A-Za-z][A-Za-z0-9]*$/;
+   element name. The first letter is lower-case: JSX reads a capital first letter as a component, not an element
+   ("an intrinsic element always starts with a lowercase letter", https://www.typescriptlang.org/docs/handbook/jsx.html#intrinsic-elements).
+   Capitals after it stay: SVG's element names are camelCase, such as clipPath and linearGradient, and the HTML parser
+   restores that case (the rules for parsing tokens in foreign content, its table of SVG tag names,
+   https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inforeign), so lower-casing them would name another
+   element in JSX. */
+const ELEMENT_NAME = /^[a-z][A-Za-z0-9]*$/;
 /* A valid custom element name, held to its ASCII subset: a lowercase letter, then lowercase letters, digits, `-`, `.`
    and `_`, with a hyphen (HTML standard, valid custom element name). The eight names it reserves are refused by
    customElements.define itself, not listed here. */
@@ -53,7 +58,7 @@ function shapeOf(id, c, icons, rows, say) {
   if (roots.length !== 1) { say(`${FILE}: /facts`, `${id} has ${roots.length} root parts, not one`); return null; }
   const placed = new Map((c.placed || []).map((p) => [p.part, p]));
   for (const p of parts.values()) if (!p.value.element && !placed.has(p.part)) say(at(p.i, 'value', 'element'), `the part ${p.part} of ${id} names no element and places nothing`);
-  for (const p of parts.values()) if (p.value.element && !(ELEMENT_NAME.test(p.value.element) || validTag(p.value.element))) say(at(p.i, 'value', 'element'), `the element ${JSON.stringify(p.value.element)} of ${p.part} is not an element name`);
+  for (const p of parts.values()) if (p.value.element && !(ELEMENT_NAME.test(p.value.element) || validTag(p.value.element))) say(at(p.i, 'value', 'element'), `the element ${JSON.stringify(p.value.element)} of ${p.part} is not an element name with a lower-case first letter`);
   const htmlRow = new Set(rows.flatMap((r) => [].concat(r.html || [])));
   const options = (c.option || []).map((o) => ({ ...o, html: htmlRow.has(o.name) }));
   for (const a of c.attribute || []) if (!ATTRIBUTE_NAME.test(a.name)) say(at(a.i, 'name'), `the attribute name ${JSON.stringify(a.name)} of ${a.part} is not a valid HTML attribute name`);
