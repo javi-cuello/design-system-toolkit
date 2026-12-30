@@ -408,9 +408,11 @@ export function take(start, tableRows) {
     try { docs.push([rel, readJson(dir, n)]); } catch (e) { faults.push(`${rel}: /: does not parse: ${e.message}`); }
   }
   /* A contract's file name, the start's own: its contract file is <name>.contract.json, and make writes the component
-     under that name. A file named otherwise gives none, and none is made up. */
+     under that name. A file named otherwise gives none, and none is made up. `byFile` holds each by that name. */
+  const byFile = new Map();
   for (const [rel, doc] of docs) {
     const m = CONTRACT_FILE.exec(path.basename(rel));
+    if (m) byFile.set(m[1], [rel, doc]);
     if (!m) faults.push(`${rel}: /: the file is not named <name>.contract.json, so the contract states no file name, and none is made up`);
     else if (typeof doc.id === 'string' && doc.id) facts.push(fact({ kind: 'file', component: doc.id }, m[1], `${rel}: the start's file name`));
   }
@@ -423,7 +425,16 @@ export function take(start, tableRows) {
     if (!map.icons || typeof map.icons !== 'object' || Array.isArray(map.icons)) faults.push('icons.json: /icons: the icon map holds no icons, and none is taken');
     else icons = map.icons;
   }
-  for (const [name, icon] of Object.entries(icons)) facts.push(fact({ kind: 'icon', name }, icon, `icons.json#${pointer(['icons', name])}`));
+  /* Each icon is tied to its contract by the map's key, the icon's neutral name, which is that contract's file name in
+     the start (icons.json's about: each placed icon's neutral name); an icon no contract file is named for is refused.
+     The start's contracts hold no field of their own naming an icon, so this key is the start's one tie; take writes it
+     into the contract as the icon fact's component, which make reads. The Figma side is linked by the map's key field,
+     never by a name (the tests' REFERENCE.md, C.icon). */
+  for (const [name, icon] of Object.entries(icons)) {
+    const tied = byFile.get(name);
+    if (!tied || typeof tied[1].id !== 'string' || !tied[1].id) { faults.push(`icons.json: ${pointer(['icons', name])}: the icon ${name} names no contract: the start holds no ${CONTRACTS}/${name}.contract.json with an id, and no tie is made up`); continue; }
+    facts.push(fact({ kind: 'icon', name, component: tied[1].id }, icon, `icons.json#${pointer(['icons', name])}; ${tied[0]}: the contract whose file name is the icon's neutral name`));
+  }
   for (const [rel, doc] of docs) {
     const r = takeContract(rel, doc, { tokens: t.tokens, table, ids });
     facts.push(...r.facts); faults.push(...r.faults); unknown.push(...r.unknown); told.push(...r.told); asked.push(...r.asked);

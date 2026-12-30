@@ -64,10 +64,10 @@ function shapeOf(id, c, icons, rows, say) {
   if (fileFacts.length !== 1) say(`${FILE}: /facts`, `${id} has ${fileFacts.length} file facts, not one, and no file name is made up`);
   const file = fileFacts.length === 1 ? fileFacts[0].value : null;
   if (fileFacts.length === 1 && !oneName(file)) say(at(fileFacts[0].i, 'value'), `the file name ${JSON.stringify(file)} is not one name in the made folder`);
-  /* The icon map links a placed component by its name, written without spaces: the contract has no other link. */
-  const icon = icons.filter((x) => x.name === exportName);
-  if (icon.length > 1) say(at(icon[1].i), `two icons of the map are named ${exportName}`);
-  if (icon.length && (typeof icon[0].value.import !== 'string' || !icon[0].value.import)) say(at(icon[0].i, 'value', 'import'), `the icon ${exportName} names no file to import, and none is made up`);
+  /* An icon is the component its icon fact ties it to (the tests' REFERENCE.md, C.icon: linked by key, never by name). */
+  const icon = icons.filter((x) => x.component === id);
+  if (icon.length > 1) say(at(icon[1].i, 'component'), `two icons are tied to ${id}`);
+  if (icon.length && (typeof icon[0].value.import !== 'string' || !icon[0].value.import)) say(at(icon[0].i, 'value', 'import'), `the icon ${icon[0].name} names no file to import, and none is made up`);
   return {
     id, exportName, tag, file, importAs: icon.length ? icon[0].value.import : file, root: roots[0], parts, placed, options,
     attrs: c.attribute || [], text: new Map((c.text || []).map((t) => [t.part, t])), role, rolePart: role?.part, settings,
@@ -198,6 +198,8 @@ export function make(doc, rows) {
   if (css.faults) return { faults: css.faults };
   const { faults, say } = faultList();
   const { icons, components } = grouped(doc);
+  /* An icon fact without its tie, or tied to no component of the contract, is refused by its place, never matched by name. */
+  for (const x of icons) if (typeof x.component !== 'string' || !components.has(x.component)) say(at(x.i, 'component'), `the icon ${x.name} is tied to no component of the contract, and none is found by its name`);
   const shapes = new Map();
   for (const [id, c] of components) { const s = shapeOf(id, c, icons, rows, say); if (s) shapes.set(id, s); }
   const files = { 'styles.css': css.css }, list = [];
