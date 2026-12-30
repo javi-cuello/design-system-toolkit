@@ -64,7 +64,7 @@ function rulesRed(n, kind) {
   const gone = pastEnd(n, kind);
   if (r.status === 0 && !gone.length) return null;
   const lines = [r.status === 0 ? '' : said, ...gone.map((g) => `  ${g}`)].filter(Boolean).join('\n');
-  return { code: 1, out: `m${n} ${kind}: the plan's rules are not kept\n${lines}` };
+  return { code: 1, out: `m${n} ${kind}: the plan's rules are not kept (${RULES})\n${lines}` };
 }
 
 /* One source by lot, for the test's hand to open and confirm (the masterplan's looked-before-building rule; check-rules.py asks for the verdict line, not
