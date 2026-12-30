@@ -23,6 +23,9 @@ export function tableFaults(rows) {
     const bad = (why) => out.push(`${word}: ${why}`);
     if (word === `row ${i}`) return bad('a row names its word');
     if (words.has(word)) bad(`the word is also row ${words.get(word)}'s`);
+    /* An element's implicit role has one owner, tools/shared/kb-facts.mjs implicitRole, which make reads: a row
+       holding its own map would be a second, never checked against it. */
+    if (Object.hasOwn(r, 'implicit')) bad('an implicit role is kb-facts.mjs implicitRole\'s, not a row\'s');
     words.set(word, i);
     /* A row's Figma fields mean what meanings.json gives for the node type the row names, or for any node (`*`) where
        it names none: no node type is assumed. */
