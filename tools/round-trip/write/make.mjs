@@ -29,8 +29,15 @@ const oneName = (f) => typeof f === 'string' && f !== '' && f !== '.' && f !== '
 
 /* One component's shape, read from its facts: → { id, name, exportName, tag, root, parts, options, ... } or faults. */
 function shapeOf(id, c, icons, rows, say) {
-  const comp = (c.component || [])[0];
-  if (!comp) { say(`${FILE}: /facts`, `${id} has facts and no component fact naming it`); return null; }
+  const comps = c.component || [];
+  if (comps.length !== 1) { say(`${FILE}: /facts`, `${id} has ${comps.length} component facts naming it, not one`); return null; }
+  const comp = comps[0];
+  /* A part, its placed component and its text are each stated once: a second fact for one part is refused by its
+     place, never written over the first. */
+  for (const kind of ['part', 'placed', 'text']) {
+    const seen = new Set();
+    for (const f of c[kind] || []) { if (seen.has(f.part)) say(at(f.i), `a second ${kind} fact for the part ${f.part} of ${id}`); seen.add(f.part); }
+  }
   const w = words(comp.value.name);
   /* A custom element's name holds a hyphen (HTML standard, valid custom element name): a one-word name gives none. */
   if (w.length < 2) say(at(comp.i, 'value', 'name'), `the name ${JSON.stringify(comp.value.name)} gives no custom element name, which needs two words`);

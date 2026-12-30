@@ -34,13 +34,16 @@ function withVars(value, tokens) {
   return why ? { why } : { css };
 }
 
-/* The facts of a contract grouped: → { tokens, modes, icons, components: Map(id → { facts by kind }) }, each fact with
-   its index `i` in the contract. */
+/* The facts of a contract grouped: → { tokens, modes, icons, components: Map(id → { facts by kind }), twice }, each
+   fact with its index `i` in the contract. A token or the modes fact stated twice is in `twice`, [place, why], for the
+   writer to refuse: neither is written over the other. */
 export function grouped(doc) {
-  const tokens = new Map(), components = new Map(), icons = [];
+  const tokens = new Map(), components = new Map(), icons = [], twice = [];
   let modes = null;
   doc.facts.forEach((f, i) => {
-    if (f.kind === 'token') tokens.set(f.token, { ...f, i });
+    if (f.kind === 'token' && tokens.has(f.token)) twice.push([at(i, 'token'), `the token ${f.token} is also the fact ${pointer(['facts', tokens.get(f.token).i])}`]);
+    else if (f.kind === 'token') tokens.set(f.token, { ...f, i });
+    else if (f.kind === 'modes' && modes) twice.push([at(i), `a second modes fact; the first is ${pointer(['facts', modes.i])}`]);
     else if (f.kind === 'modes') modes = { ...f, i };
     else if (f.kind === 'icon') icons.push({ ...f, i });
     else if (f.component) {
@@ -49,7 +52,7 @@ export function grouped(doc) {
       (c[f.kind] = c[f.kind] || []).push({ ...f, i });
     }
   });
-  return { tokens, modes, icons, components };
+  return { tokens, modes, icons, components, twice };
 }
 
 /* A state's selector: one pseudo-class without arguments (selectors-4 §3.6). */
@@ -80,7 +83,8 @@ function selectorOf(c, id, root, look, say) {
 /* → { css, tokens: { path: custom property } } or { faults }. */
 export function writeCss(doc, rows) {
   const { faults, say } = faultList();
-  const { tokens, modes, components } = grouped(doc);
+  const { tokens, modes, components, twice } = grouped(doc);
+  for (const [place, why] of twice) say(place, why);
   const byWord = new Map(rows.map((r) => [r.word, r]));
   const out = [], map = {};
   /* The tokens: a value for any mode on :root; each mode's own values under its attribute, the default's on :root too,

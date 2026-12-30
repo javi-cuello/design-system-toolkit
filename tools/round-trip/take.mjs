@@ -50,11 +50,19 @@ function takeTokens(start) {
     faults.push(`${where}: a token of type ${t} in this shape is not read yet`);
     return null;
   };
-  const tokens = new Map();
+  /* A token is defined once: one in two sets, two files of a set, two modifiers or a set and a modifier is refused,
+     naming both, never one written over the other. `from` says where each was read. */
+  const tokens = new Map(), from = new Map();
   for (const [setName, set] of Object.entries(res.sets || {})) {
     for (const [i, src] of (set.sources || []).entries()) {
-      if (!src.$ref) { faults.push(`${file}: ${pointer(['sets', setName, 'sources', i])}: a source names no file`); continue; }
-      for (const leaf of leaves(src.$ref, [])) tokens.set(leaf.path, { type: leaf.node.$type, value: { type: leaf.node.$type, any: valueOf(leaf) }, source: `${leaf.file}#${pointer(leaf.at)}` });
+      const at = ['sets', setName, 'sources', i];
+      if (!src.$ref) { faults.push(`${file}: ${pointer(at)}: a source names no file`); continue; }
+      for (const leaf of leaves(src.$ref, [])) {
+        const here = `the set ${setName} (${leaf.file})`;
+        if (from.has(leaf.path)) { faults.push(`${file}: ${pointer(at)}: the token ${leaf.path} is defined in ${from.get(leaf.path)} and in ${here}, and neither is taken`); continue; }
+        from.set(leaf.path, here);
+        tokens.set(leaf.path, { type: leaf.node.$type, value: { type: leaf.node.$type, any: valueOf(leaf) }, source: `${leaf.file}#${pointer(leaf.at)}` });
+      }
     }
   }
   const modes = [];
@@ -70,17 +78,21 @@ function takeTokens(start) {
       for (const [i, src] of mod.contexts[mode].entries()) {
         if (!src.$ref) { faults.push(`${file}: ${pointer([...at, 'contexts', mode, i])}: a context names no file`); continue; }
         for (const leaf of leaves(src.$ref, [])) {
-          if (!per.has(leaf.path)) per.set(leaf.path, { type: leaf.node.$type, by: {}, sources: [] });
+          if (!per.has(leaf.path)) per.set(leaf.path, { type: leaf.node.$type, by: {}, files: {}, sources: [] });
           const p = per.get(leaf.path);
+          if (Object.hasOwn(p.by, mode)) { faults.push(`${file}: ${pointer([...at, 'contexts', mode, i])}: the token ${leaf.path} is defined twice in the mode ${mode}, in ${p.files[mode]} and in ${leaf.file}, and neither is taken`); continue; }
           p.by[mode] = valueOf(leaf);
+          p.files[mode] = leaf.file;
           p.sources.push(`${leaf.file}#${pointer(leaf.at)}`);
         }
       }
     }
     for (const [tp, p] of per) {
       const gone = names.filter((m) => !Object.hasOwn(p.by, m));
-      if (tokens.has(tp)) { faults.push(`${file}: ${pointer(at)}: ${tp} is in the base and in a mode; reading both is not built yet`); continue; }
+      const here = `the modifier ${name} (${[...new Set(Object.values(p.files))].join(', ')})`;
+      if (from.has(tp)) { faults.push(`${file}: ${pointer(at)}: the token ${tp} is defined in ${from.get(tp)} and in ${here}, and neither is taken`); continue; }
       if (gone.length) { faults.push(`${file}: ${pointer(at)}: ${tp} has no value in ${gone.join(', ')}, and none is filled`); continue; }
+      from.set(tp, here);
       tokens.set(tp, { type: p.type, value: { type: p.type, ...p.by }, source: p.sources.join('; ') });
     }
   }
@@ -415,6 +427,13 @@ export function take(start, tableRows) {
     if (m) byFile.set(m[1], [rel, doc]);
     if (!m) faults.push(`${rel}: /: the file is not named <name>.contract.json, so the contract states no file name, and none is made up`);
     else if (typeof doc.id === 'string' && doc.id) facts.push(fact({ kind: 'file', component: doc.id }, m[1], `${rel}: the start's file name`));
+  }
+  /* A component is stated by one contract: an id two files give is refused, naming both, never their facts merged. */
+  const idAt = new Map();
+  for (const [rel, d] of docs) {
+    if (typeof d.id !== 'string' || !d.id) continue;
+    if (idAt.has(d.id)) faults.push(`${rel}: /id: the id ${d.id} is also ${idAt.get(d.id)}'s, and neither contract is taken`);
+    else idAt.set(d.id, rel);
   }
   const ids = new Set(docs.map(([, d]) => d.id));
   const iconsFile = path.join(start, 'icons.json');
