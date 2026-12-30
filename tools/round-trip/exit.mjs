@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PLAN, HOME, keepFile } from './tests/plan-folder.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { OUTSIDE, PACKAGES, MOVERS, packageJson, tree } from './tests/outside.mjs';
-import { ownCase } from './tests/case.mjs';
+import { ownCase } from './tests/roles.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -255,7 +255,7 @@ function marks() {
 }
 
 /* Milestone 8's first line says both counts ("8a: N of 4 buttons …; 8b: M of 4 alerts …"); read from that one test. */
-const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.own || ''); return r.code === 2 || r.gated || !m ? 0 : Number(m[1]); };
+const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.own || ''); return r.code === 2 || r.gated || (r.fell || []).length || !m ? 0 : Number(m[1]); };
 
 if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
   /* Any variable that moves what the tests read makes a run that never counts, nor is logged: every ROUND_TRIP_ one

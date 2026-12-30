@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../shared/hash.mjs';
 import { HOME } from './plan-folder.mjs';
+import { caseRole, ownCase } from './roles.mjs';
+export { caseRole, ownCase };
 export { PLAN } from './plan-folder.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -14,17 +16,11 @@ const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
 /* A JSON file read. */
 export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
-/* A case's role, from its expected.json: "own" (the milestone's own case, whose hidden plants the test's hand keeps),
-   "practised" (a known case the builder sees) or "held back" (a known case kept from the builder, reported apart). */
-export function caseRole(name) { try { return readJson(path.join(HERE, 'cases', name, 'expected.json')).role || 'practised'; } catch { return null; } }
-/* The milestone's own case of a kind: the one whose expected.json says role "own". */
-export function ownCase(kind) {
-  return fs.readdirSync(path.join(HERE, 'cases')).find((c) => { try { const e = readJson(path.join(HERE, 'cases', c, 'expected.json')); return e.kind === kind && e.role === 'own'; } catch { return false; } }) || null;
-}
 /* The case a test runs on: the own case of the test's kind (from its file name, m<n>-<kind>.mjs), or the known case
    exit.mjs names in ROUND_TRIP_CASE (exit.mjs alone sets it, and refuses a caller's). */
 const TEST_KIND = (/m\d-([a-z]+)\.mjs$/.exec(process.argv[1] || '') || [])[1] || 'button';
 export const CASE_NAME = process.env.ROUND_TRIP_CASE || ownCase(TEST_KIND);
+if (!CASE_NAME) { console.log(`no case of kind ${TEST_KIND} in tests/cases says role "own" in its expected.json`); process.exit(2); }
 const CASE = path.join(HERE, 'cases', CASE_NAME);
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
 const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(HOME, 'Projects', 'temp', 'round-trip-new', 's34-hidden');
