@@ -10,6 +10,7 @@ import { fact, pointer, readJson, TOKEN_REF } from './contract.mjs';
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
 const RESOLVER = 'tokens.resolver.json';
+const CONTRACT_FILE = /^(.+)\.contract\.json$/;
 /* The keys a hand-written contract may hold at each place; any other is a word the tool does not know, named and kept. */
 const KNOWN = {
   top: ['form', 'id', 'name', 'folder', 'description', 'modes', 'kind', 'props', 'parts', 'looks', 'states', 'events', 'unstated'],
@@ -405,6 +406,13 @@ export function take(start, tableRows) {
   for (const n of names) {
     const rel = `${CONTRACTS}/${n}`;
     try { docs.push([rel, readJson(dir, n)]); } catch (e) { faults.push(`${rel}: /: does not parse: ${e.message}`); }
+  }
+  /* A contract's file name, the start's own: its contract file is <name>.contract.json, and make writes the component
+     under that name. A file named otherwise gives none, and none is made up. */
+  for (const [rel, doc] of docs) {
+    const m = CONTRACT_FILE.exec(path.basename(rel));
+    if (!m) faults.push(`${rel}: /: the file is not named <name>.contract.json, so the contract states no file name, and none is made up`);
+    else if (typeof doc.id === 'string' && doc.id) facts.push(fact({ kind: 'file', component: doc.id }, m[1], `${rel}: the start's file name`));
   }
   const ids = new Set(docs.map(([, d]) => d.id));
   const iconsFile = path.join(start, 'icons.json');

@@ -23,6 +23,8 @@ const validTag = (t) => CUSTOM_ELEMENT.test(t);
 const bindable = (name) => { try { new Function(`let ${name};`); return /^[A-Za-z_$][\w$]*$/.test(name); } catch { return false; } };
 
 const words = (name) => String(name).split(/\s+/).filter(Boolean);
+/* One file name in the made folder: a non-empty string with no path separator, neither `.` nor `..`. */
+const oneName = (f) => typeof f === 'string' && f !== '' && f !== '.' && f !== '..' && !/[/\\\0]/.test(f);
 
 /* One component's shape, read from its facts: → { id, name, exportName, tag, root, parts, options, ... } or faults. */
 function shapeOf(id, c, icons, rows, say) {
@@ -56,14 +58,18 @@ function shapeOf(id, c, icons, rows, say) {
   const role = roleFacts[0];
   const settings = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
   for (const [k] of settings) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);
-  /* A placed component's file: the icon map's import for it, or refused; a component the map does not hold is
-     written under its export name. */
+  /* The component's file: its file fact, the contract's own name for it, or refused by its place; never its export
+     name. Every file make writes sits beside the others in the made folder, so a file name is one name there. */
+  const fileFacts = c.file || [];
+  if (fileFacts.length !== 1) say(`${FILE}: /facts`, `${id} has ${fileFacts.length} file facts, not one, and no file name is made up`);
+  const file = fileFacts.length === 1 ? fileFacts[0].value : null;
+  if (fileFacts.length === 1 && !oneName(file)) say(at(fileFacts[0].i, 'value'), `the file name ${JSON.stringify(file)} is not one name in the made folder`);
   /* The icon map links a placed component by its name, written without spaces: the contract has no other link. */
   const icon = icons.filter((x) => x.name === exportName);
   if (icon.length > 1) say(at(icon[1].i), `two icons of the map are named ${exportName}`);
   if (icon.length && (typeof icon[0].value.import !== 'string' || !icon[0].value.import)) say(at(icon[0].i, 'value', 'import'), `the icon ${exportName} names no file to import, and none is made up`);
   return {
-    id, exportName, tag, file: icon.length ? icon[0].value.import : exportName, root: roots[0], parts, placed, options,
+    id, exportName, tag, file, importAs: icon.length ? icon[0].value.import : file, root: roots[0], parts, placed, options,
     attrs: c.attribute || [], text: new Map((c.text || []).map((t) => [t.part, t])), role, rolePart: role?.part, settings,
     events: c.event || [],
   };
@@ -94,7 +100,7 @@ function react(s, shapes, say) {
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
       if (!other) { say(at(s.placed.get(p.part).i, 'value', 'component'), `the placed component ${s.placed.get(p.part).value.component} is not in the contract`); return ''; }
-      imports.push(`import { ${other.exportName} } from ${JSON.stringify(`./${other.file}`)};`);
+      imports.push(`import { ${other.exportName} } from ${JSON.stringify(`./${other.importAs}`)};`);
       return `<${other.exportName} className=${cls} />`;
     }
     const a = [`className=${cls}`];
@@ -150,7 +156,7 @@ function wc(s, shapes, say) {
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
       if (!other) return "''";
-      imports.push(`import ${JSON.stringify(`./${other.file}.js`)};`);
+      imports.push(`import ${JSON.stringify(`./${other.importAs}.js`)};`);
       return `${JSON.stringify(`<${other.tag} class="`)} + ${cls} + ${JSON.stringify(`"></${other.tag}>`)}`;
     }
     /* The root carries the classes its host is given, as the React root takes className, so a placing component's
