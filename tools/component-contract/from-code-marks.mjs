@@ -27,7 +27,7 @@ const SIZES = [['width', 'x'], ['minWidth', 'x'], ['maxWidth', 'x'], ['height', 
    axis by that axis's share, a corner, a stroke of one width and its dash by the one share both axes have. `at` the fields
    that change, whole, as a variant's set replaces them; `unsaid` the ones no number says: a length a token names, a corner,
    a stroke or a dash of a box scaled unevenly (as to-figma's radiiScaled), and a shadow and a vector's own corners, whose
-   lengths this scales at no size. Tested by test-from-code.mjs. */
+   lengths this scales at no size. Tested by test-from-code-layers.mjs. */
 export function lengthsAt(g, kx, ky) {
   const at = {}, unsaid = [];
   if (kx === 1 && ky === 1) return { at, unsaid };

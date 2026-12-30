@@ -101,7 +101,7 @@ export function axisValueOf(vals, attrs, innerDisabled = false, pseudo = null, d
    contract (`defaults`, defaultsByArg), the value to-markup's toParity gives no args, as generated markup writes every
    enum prop, its default too (data-spacing-deprecated="none"). A value stated that is not the default (hand-written
    size="sm" where the default is md) says nothing; no defaults, no enum read (2026-12-20, no guesses). Tested by
-   test-from-code.mjs. */
+   test-from-code-props.mjs. */
 export function restStated(others, attrs, defaults = null, taken = null, takes = null) {
   const atDefault = (k, v) => typeof v === 'string' && defaults != null && defaults[k] != null && attrOf(attrs, k) === String(defaults[k]) && !others.some((b) => typeof b[k] === 'string' && carries(attrs, k, b[k], taken));
   return others.length > 0 && others.every((a) => Object.entries(a).some(([k, v]) => (v === true && carries(attrs, k, false, taken, takes)) || atDefault(k, v)));
@@ -111,7 +111,7 @@ export function restStated(others, attrs, defaults = null, taken = null, takes =
    propsOf name, a prop renamed off an HTML attribute's name, typeOption, back to its own, type). `props`: to-markup's
    propsOf, or none where the mapping keys args by the contract's own keys; `recorded`: the renames its module records, asked
    first, as attrsByArg asks them (writtenArg). A prop with no default stated is left out.
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-props.mjs. */
 export function defaultsByArg(c, props = [], recorded = {}) {
   const byKey = new Map(props.map((x) => [x.key, x]));
   const out = {};
@@ -712,7 +712,7 @@ export const selfSlotControl = (x) => ({ control: 'slot', ...(x.placed && { plac
    test-from-code.mjs. */
 /* The reading's own marks taken off every prop of each props map given: no contract written carries `placed`, nor a
    default for a boolean marked `undefaulted` (selfControl), whose off was the reading's start alone. Tested by
-   test-from-code.mjs. */
+   test-from-code-props.mjs. */
 export function dropPlaced(...maps) {
   for (const m of maps) for (const p of Object.values(m || {})) { delete p.placed; delete p.sample; if (p.undefaulted) { delete p.undefaulted; delete p.default; } }
 }
@@ -802,7 +802,7 @@ export function shownRead(fc, w, shown) {
    that name, its key (an instance's component and key; a swap's value and its withKeys: another library's, by its bare
    name, ".Icon / <QueuesIcon> (Refresh)"; a variant's set says both flat by id), spelt as a swap's value spells that key (data-icon "Icons/menu", the
    design's "menu"); null where none is, or two spellings are: never a guess from the name (toolkit-standard §D 15).
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-props.mjs and test-from-code-run.mjs. */
 export const figmaNameIn = (contracts) => {
   const all = [...contracts];
   let keysOf, spelt;
@@ -916,7 +916,7 @@ export function boundText(content, id, props, args, design, joined = {}, said = 
    (`joined`, design key to its code prop, as boundText reads it). The design fixes those words on the instance; the
    code passes its own prop down, given the story's words: the words drawn are the reading's, and that they came through
    the prop is the harness's parameter, an input echo (eval.mjs INPUTS, placed-words-echo), never a difference. A date
-   input's Label, its words its own label's. Tested by test-from-code.mjs. */
+   input's Label, its words its own label's. Tested by test-from-code-props.mjs. */
 export function placedEcho(id, k, props, all, design, joined = {}) {
   const q = props[k];
   if (!q || q.type !== 'string' || !design) return false;
@@ -926,8 +926,6 @@ export function placedEcho(id, k, props, all, design, joined = {}) {
   return false;
 }
 
-/* Whether a layer's name is its own: not the one its id spells back (layers.mjs partName: Action footer at actionFooter,
-   or at actionFooter_2), derive's own test for leaving it unsaid. Tested by test-from-code.mjs. */
 /** The mode keys an element may carry as `data-<key>` (tools/tokens/modes.cjs `attribute`): the axes of the project's
  *  tokens, and every key the official contract sets a mode under (its parts' own, and what a variant sets), as
  *  derive keys a collection the tokens lack (modes.cjs `keyed`) and to-markup writes it. */
@@ -939,6 +937,8 @@ export function modeKeysOf(axes, contract) {
   return [...set];
 }
 
+/* Whether a layer's name is its own: not the one its id spells back (layers.mjs partName: Action footer at actionFooter,
+   or at actionFooter_2), derive's own test for leaving it unsaid. Tested by test-from-code-props.mjs. */
 export const keepsName = (name, id) => partName(id) !== name;
 /* At a pointer state, an element's variable modes under `keys` as its computed values say them, where they differ from
    what its attributes give (`modes`): a sheet sets a mode there by re-declaring the custom properties the page's rules

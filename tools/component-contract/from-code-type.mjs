@@ -18,7 +18,7 @@ export function namesRead(read) {
 /* A text's fields (typedText's, no style picked) with the tokens its type was written with (`vars`: each property's
    custom properties, authoredVars): `typography` an object of its four fields where one is bound, else the string it was (a bound
    family or line height `{ token }`, as derive writes it: a bare string there is a family's own name or a stated line);
-   letter spacing and indent beside it. `unsaid`: a binding the contract has no place for. Tested by test-from-code.mjs. */
+   letter spacing and indent beside it. `unsaid`: a binding the contract has no place for. Tested by test-from-code-capabilities.mjs. */
 export function typeBound(t, fields, vars, table, names = {}) {
   const out = { ...fields }, unsaid = [], by = (kind, p, v) => (v == null || v === '' ? null : namedBy(kind, v, table, vars[p], names));
   const weight = Object.hasOwn(WEIGHTS, t.weight) ? WEIGHTS[t.weight] : +t.weight || null;

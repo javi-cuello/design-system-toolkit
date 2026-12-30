@@ -93,7 +93,7 @@ export function asShape(x, fa, hasChildren, here = null, drawn = false) {
    design's line there. A filled bar or a spacer with no such stroke stays a rectangle too. A length however long is a rounded box's, so a pill stays a graphic with its radius. Only
    on the toolkit's own page (`self`), whose markup says which parts are drawings: a project's empty aria-hidden spacer
    or caret is its own convention, read there as the design draws it (asShape, design-kind). The code's word, so no
-   assist; returns whether it read the part as a drawing. Tested by test-from-code.mjs. */
+   assist; returns whether it read the part as a drawing. Tested by test-from-code-props.mjs and test-from-code-turned.mjs. */
 const strokedAcross = (b) => {
   // (a see-through colour draws nothing, a clear ring's included; a stroke on either end too is a box's sides, a
   // border-trick shape's; a stroke all round in the layout makes the box its two widths tall, a rectangle, where one
@@ -112,20 +112,15 @@ export function drawnShape(x, { self = false, unspoken = false, ellipse = false 
   return true;
 }
 
-/* A part the design lists nowhere at the combination read, inside a placed instance it lists nothing inside there (it
-   draws its component as is: a radio's icon at focus and checked), as that component draws it at the instance's props:
-   the part as the design draws it there, for asShape (a dot's box, a container in its checked variant, is no rectangle
-   for having no child the mapping reads). The outermost such instance; null where none is, or one lists a layer inside.
-   `A` is the design's anatomy at the combination (expand). Tested by test-from-code.mjs. */
 /* Each `with` a contract gives its layer `k`: in its anatomy, as a variant sets it and as a variant adds it. Tested by
-   test-from-code.mjs. */
+   test-from-code-props.mjs. */
 export function withsOf(c, k) { return [((c.anatomy || {})[k] || {}).with, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${k}.with`], ((v.add || {})[k] || {}).with])]; }
 
 /* A glyph the code draws in `id` (`e`, its reading, and each variant's `${id}.asset`), read as the wrapper the design
    places there, the library holding no contract for it, whose own prop names the glyph (a <icon>: Warning): the first
    of its swap props (`keys`, swapKeysOf) whose values among the design's `withs` (withsOf) cover every glyph drawn, in
    any case, gives `e.with` and each variant's `${id}.with` at that prop in the design's spelling, the variant's asset
-   taken away. Returns whether it did; else nothing changes. Tested by test-from-code.mjs. */
+   taken away. Returns whether it did; else nothing changes. Tested by test-from-code-props.mjs. */
 export function wrapGlyph(id, e, variants, keys, withs) {
   const drawn = [e.asset, ...variants.map((v) => (v.set || {})[`${id}.asset`]).filter((g) => typeof g === 'string')];
   for (const wk of keys) {
@@ -142,6 +137,11 @@ export function wrapGlyph(id, e, variants, keys, withs) {
   return false;
 }
 
+/* A part the design lists nowhere at the combination read, inside a placed instance it lists nothing inside there (it
+   draws its component as is: a radio's icon at focus and checked), as that component draws it at the instance's props:
+   the part as the design draws it there, for asShape (a dot's box, a container in its checked variant, is no rectangle
+   for having no child the mapping reads). The outermost such instance; null where none is, or one lists a layer inside.
+   `A` is the design's anatomy at the combination (expand). Tested by test-from-code-props.mjs. */
 export function placedHere(A, id, mainOf) {
   if (!A || !mainOf || A[id]) return null;
   const { placedAs } = req('./derive.cjs'), segs = id.split('/');
@@ -155,7 +155,7 @@ export function placedHere(A, id, mainOf) {
 }
 
 // a token whose value paints nothing (rgba(…, 0), rgb(… / 0), #rrggbb00, transparent): the browser reads no fill there
-// (`seeThrough` the colour itself, passed into the page as source; tested by test-from-code.mjs)
+// (`seeThrough` the colour itself, passed into the page as source; tested by test-from-code-props.mjs)
 export function seeThrough(v) { v = String(v ?? ''); return /rgba?\((?:[^,)]*,){3}\s*0(\.0+)?%?\s*\)$|\/\s*0(\.0+)?%?\s*\)$|^\s*transparent\s*$/i.test(v) || /^#[0-9a-f]{6}00$/i.test(v) || /^#[0-9a-f]{3}0$/i.test(v); }
 export const seeThroughIn = (value, t) => seeThrough(value(t));
 
@@ -253,7 +253,7 @@ export function zeroTokens(e, fe, value, { fill = false } = {}) {
    `clipped` where the page's computed overflow clips by any value, rules.mjs clipsOverflow), a placed component's own
    elements spilling past it (`spill`, placedSpills) as its parts out of the flow: a menu a header opens, placed past the
    header's box, can be drawn over the header's siblings, so their order shows there. A Map from part to rects; a part
-   holding none is absent. Runs in the page (passed as source, with the two it calls); tested by test-from-code.mjs. */
+   holding none is absent. Runs in the page (passed as source, with the two it calls); tested by test-from-code-layers.mjs. */
 export function spilledBoxes(out, spilling = spillingParts, clips = clipsOverflow) {
   const byParent = new Map();
   for (const e of out) if (e.parent != null) byParent.set(e.parent, [...(byParent.get(e.parent) || []), e]);
@@ -273,7 +273,7 @@ export function spilledBoxes(out, spilling = spillingParts, clips = clipsOverflo
 /* A placed component's own elements that leave its box (`box`), as rules.mjs spillingParts finds them over the page's
    elements: placed absolutely or fixed (computed), not wholly inside their holder's box, none under one whose overflow
    clips (clipsOverflow); their boxes as [left, top, right, bottom], those of no size left out. `style` is
-   getComputedStyle. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   getComputedStyle. Runs in the page (passed as source); tested by test-from-code-layers.mjs. */
 export function placedSpills(box, style, spilling = spillingParts, clips = clipsOverflow) {
   const r = (n) => { const b = n.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
   const t = {
@@ -444,7 +444,7 @@ export function stackLikeDesign(code, design, value, mains = null, settings = un
 /* The paths stackLikeDesign changed in a reading, `was` before and `now` after, said as finely as the change is: a layer
    it adds (`variants.<n>`) by each layout it sets (`variants.<n>.set.<id>.layout`), and a layout it sets whole where it
    is the code's own there but for its stacking, by that one field (`….layout.firstOnTop`), so eval.mjs's complement can
-   tell the stacking it took from a layout it took. Tested by test-from-code.mjs. */
+   tell the stacking it took from a layout it took. Tested by test-from-code-layers.mjs. */
 export function stackPaths(was, now) {
   const D = variantDefaults(was), out = [];
   const plain = (l) => JSON.stringify(Object.entries(l || {}).filter(([k]) => k !== 'firstOnTop').sort(([x], [y]) => (x < y ? -1 : 1)));

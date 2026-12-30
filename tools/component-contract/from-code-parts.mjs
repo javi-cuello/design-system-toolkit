@@ -905,7 +905,7 @@ const givenBack = (m) => {
 /* A gap below 0 written from the other side (`margins` the children's in the flow, in order, as insetPadding takes them;
    `side` the one the flow goes to): every child but the last with one margin below 0 there. `gap` that length, `own` whether
    it is the first child's margin as it stands (nothing given back), and `margins` with it taken off, the last's own left:
-   that is the box's padding. Null where the children do not all say one. Tested by test-from-code.mjs. */
+   that is the box's padding. Null where the children do not all say one. Tested by test-from-code-capabilities.mjs. */
 export function endPull(margins, side) {
   const all = margins.map(givenBack), pulls = all.slice(0, -1);
   if (!pulls.length || !pulls.every((m) => m && m[side] < 0 && m[side] === pulls[0][side])) return null;

@@ -499,7 +499,7 @@ export const outlineRules = (tab, selector, cache = null) => Promise.all(['outli
 /* Whether an outline a box draws is its own stroke (else, in a focused render, a focus ring layer): not one drawn by an
    ::after, nor on a box with a border of its own, nor clear (a placeholder drawing nothing); and at rest, or inside a
    placed component's insides (insidePlaced) unless the design keeps a ring there (`ringed`: its `<id>/focusRing`, or ringKeyOf's).
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-capabilities.mjs. */
 export function outlineIsOwn(x, focused, inPlaced, ringed) {
   return !!x.outline && !x.outline.after && (!focused || (inPlaced && !ringed)) && !x.border && !/^(rgba\((?:[^,)]*,){3}\s*0\)|transparent)$/.test(String(x.outline.color).trim());
 }
@@ -622,7 +622,7 @@ export async function shadowLayers(parsed, colourOf, lengthsOf = null) {
 }
 /* A box's shadow layers, top first, each with its place `at` among the computed layers, against the ring of `width` px
    its stroke was read from: `strokes`, that ring's neighbours next under it, inset, unmoved, unblurred and as wide (a box's
-   strokes share one width), bottom first as the contract lists paints, and `rest`, the effect's. Tested by test-from-code.mjs. */
+   strokes share one width), bottom first as the contract lists paints, and `rest`, the effect's. Tested by test-from-code-capabilities.mjs. */
 export function ringStrokes(layers, width) {
   let n = 0;
   if (layers.length && layers[0].at === 1) while (n < layers.length) { const l = layers[n]; if (l.at !== n + 1 || !l.inset || l.x || l.y || l.blur || l.spread !== width) break; n++; }
@@ -635,7 +635,7 @@ export function entryInk(n, styleOf) { return styleOf(n, '::placeholder').color;
    in its order (`rest`), and `unread`, what that split does not keep. A drop-shadow()'s third length is a standard
    deviation (Filter Effects 1, https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow), half a shadow's blur;
    it takes no spread. A filter is drawn function after function, so one written in another order than css.mjs writes
-   (shadows, then the blur, then the rest) is said: the contract holds no order between them. Tested by test-from-code.mjs. */
+   (shadows, then the blur, then the rest) is said: the contract holds no order between them. Tested by test-from-code-capabilities.mjs. */
 export function filterRead(css) {
   const all = String(css || '').trim(), fns = all && all !== 'none' ? all.match(/[a-z-]+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi) || [] : [];
   const twice = (v) => +(2 * v).toFixed(4), named = fns.map((f) => [/^[a-z-]+/i.exec(f)[0].toLowerCase(), f]);
@@ -660,7 +660,7 @@ export function isolatedBlend(isolation, authored, stacks) {
 }
 /* A text's parts, each { start, end, color, fields } (its type's own fields), as the contract holds them: `colorRanges`
    where they differ in colour alone, else `styledTextSegments`, with a colour only where the colours differ; equal
-   neighbours one, never both lists, neither where all are alike. Tested by test-from-code.mjs. */
+   neighbours one, never both lists, neither where all are alike. Tested by test-from-code-capabilities.mjs. */
 export function textParts(runs) {
   const differ = (of) => new Set(runs.map((r) => JSON.stringify(of(r) ?? null))).size > 1, styled = differ((r) => r.fields), inked = differ((r) => r.color), out = [];
   for (const { start, end, color, fields } of runs) {
@@ -888,7 +888,7 @@ function oneToken(ts, slugs, colour) {
    https://www.w3.org/TR/css-backgrounds-3/#box-shadow, two to four lengths together, the colour before or after them):
    `text` is the layer as written, `l` its computed lengths, each token held to its own (namedBy). A var is a length or
    the colour by what its token holds; one no row names leaves the places untold, so none is named. Only a var written
-   in the layer itself: one that leads to a token through another property is read as its value. Tested by test-from-code.mjs. */
+   in the layer itself: one that leads to a token through another property is read as its value. Tested by test-from-code-capabilities.mjs. */
 export function shadowLengths(text, l, table, names = {}) {
   const lengths = [];
   for (const p of unsigned(text || '').trim().match(/(?:[^\s()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))+/g) || []) {
@@ -908,7 +908,7 @@ export function shadowLengths(text, l, table, names = {}) {
    `color`'s, from that shadow's own text; none of either where the shadows written are not as many as those computed (a
    var() holding a whole list). A drop-shadow()'s third length is half Figma's radius (Filter Effects 1,
    https://www.w3.org/TR/filter-effects-1/#funcdef-filter-drop-shadow): the radius' token is the one written halved,
-   `calc(var(--x) / 2)`; one written whole holds half the radius, and is read as its value. Tested by test-from-code.mjs. */
+   `calc(var(--x) / 2)`; one written whole holds half the radius, and is read as its value. Tested by test-from-code-capabilities.mjs. */
 export function castBound(property, css, list, table, names = {}) {
   const drops = property === 'filter', args = '((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*)';
   const texts = !css ? [] : drops ? [...css.matchAll(new RegExp(`(?<![\\w-])drop-shadow\\(${args}\\)`, 'gi'))].map((m) => m[1]) : splitTop(css);
@@ -922,7 +922,7 @@ export function castBound(property, css, list, table, names = {}) {
 }
 /* A fill or a border written with the custom property of a paint style the token file holds (`styles`), and no token's of
    that name: the style is said, since its paints are what the page draws and are what is read. A style named by a class or
-   a mixin leaves nothing on the page to say it by. Tested by test-from-code.mjs. */
+   a mixin leaves nothing on the page to say it by. Tested by test-from-code-capabilities.mjs. */
 export function styleUnsaid(field, vars, styles, table, names = {}) {
   return [...new Set(vars)].flatMap((v) => { const s = !table.some((r) => isRow(v, r, names)) && styles.find((x) => writtenAs(v, x.name)); return s ? [`${field} written \`var(${v})\`, the paint style ${s.name}: its paints are read, not the style`] : []; });
 }
@@ -960,7 +960,7 @@ function listSpacingSaid(s, items, px = barePx) {
    value and no token's; null, no mix. The space it is mixed in may be left out, and Chrome leaves oklab, the default, out. A relative colour that keeps its origin's channels says the same (CSS Color 5 §4:
    the alpha written, or the origin's own times a number); one that changes a channel, or whose alpha is no number, is
    `relative`, a value. A paint's opacity is read only where the part's own property is written so: a custom property's
-   value written so is that token's own colour (emptyRuleOf says it). Tested by test-from-code.mjs. */
+   value written so is that token's own colour (emptyRuleOf says it). Tested by test-from-code-capabilities.mjs. */
 export function mixRead(css) {
   const from = /^\s*(rgba?|hsla?|hwb|lab|oklab|lch|oklch|color)\(\s*from\s+(.*)\)\s*$/is.exec(css || '');
   if (from) {
@@ -976,7 +976,7 @@ export function mixRead(css) {
 }
 /* The paint a background written as a colour mixed with transparent is: that colour's token at its `opacity`, where the
    colour is one var() whose token, in some mode, drawn at that opacity is the colour read (`read`); else null, and the
-   value stands. Tested by test-from-code.mjs. */
+   value stands. Tested by test-from-code-capabilities.mjs. */
 export function mixedPaint(css, read, table, names = {}) {
   const m = mixRead(css), v = m && m.of && (/^var\(\s*(--[\w-]+)\s*\)$/i.exec(m.of) || [])[1], got = v && parseColour(read);
   if (!got) return null;
@@ -1036,7 +1036,7 @@ export function styleFor(t, styles, designed = null) {
 
 /* The axes a box scrolls on, as the contract's overflowDirection says them (Figma's), from its computed overflow; null
    where neither does. CSS computes an axis left open beside one that scrolls to auto (css-overflow-3 §3.1), so that
-   box scrolls on both. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   box scrolls on both. Runs in the page (passed as source); tested by test-from-code-capabilities.mjs. */
 export function scrollsAs(s) {
   const [x, y] = [s.overflowX, s.overflowY].map((v) => v === 'auto' || v === 'scroll');
   return x && y ? 'BOTH' : x ? 'HORIZONTAL' : y ? 'VERTICAL' : null;
@@ -1044,7 +1044,7 @@ export function scrollsAs(s) {
 
 /* The CSS values a part holds as written that it inherits unless it says its own (css-ui-4 §5.1.1, css-writing-modes-4 §3.2):
    its `cursor` and `writingMode`, each only where it is neither its initial value nor the one of the part it sits in. `s`
-   the part's computed style, `up` that part's. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   the part's computed style, `up` that part's. Runs in the page (passed as source); tested by test-from-code-capabilities.mjs. */
 export function ownWords(s, up) {
   const own = (k, initial) => (s[k] && s[k] !== initial && s[k] !== up[k] ? { [k]: s[k] } : {});
   return { ...own('cursor', 'auto'), ...own('writingMode', 'horizontal-tb') };
@@ -1057,7 +1057,7 @@ export function ownWords(s, up) {
    own, whatever the body's is (css-ui-4 §5.1.1, `cursor` is inherited). Bare is null for a custom element, whose every rule
    is its component's own. `seen` holds one answer per copy's markup, over one walk. Not seen: a rule under an ancestor, or
    at a state the page is held in (`:hover`), and, named, one that also asks the tag (`button.close`). Runs in the page
-   (passed as source); tested by test-from-code.mjs. */
+   (passed as source); tested by test-from-code-walk.mjs. */
 export function bareCursor(n, seen, named = false) {
   if (!named && n.localName.includes('-')) return null;
   // our words (class, id, style, name): the attributes that say which element this is or how it looks, never what kind it is

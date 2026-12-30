@@ -233,7 +233,7 @@ function sweepOf(from, cu, cv) {
    fill its unit square. Figma blends the last stop round the seam into the first (figma-fact:angular-gradient-sweep) where
    CSS holds each end's colour, so the seam stops css.mjs adds (0deg, 360deg) are dropped only where they are that blend,
    and a conic without them has its end colours held by stops of their own. Null where its stops turn back or leave the
-   turn. Tested by test-from-code.mjs. */
+   turn. Tested by test-from-code-capabilities.mjs. */
 function conicFromCss(css, box) {
   const c = box && box.w > 0 && Math.abs(box.w - box.h) <= 0.01 ? conicParts(css) : null;
   if (!c) return null;

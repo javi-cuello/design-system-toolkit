@@ -393,7 +393,7 @@ export function runsAsDrawn(n, s, color, drawn = wordsAsDrawn, nodes = wordNodes
 /* The boxes a box's own words take on the page: each text node's box, run by run, by `range` (a DOM Range), each
    blank or empty one left out; null where none draws. Each its own, so an element between two runs is not taken as
    covered, and a sibling a margin pulls over one is seen to overlap (the page's overlap, stackLikeDesign's for a placed instance). Runs in the
-   page (passed as source); tested by test-from-code.mjs. */
+   page (passed as source); tested by test-from-code-layers.mjs. */
 export function wordsRect(n, range, nodes = wordNodes) {
   const out = [];
   for (const c of nodes(n)) {
@@ -494,7 +494,7 @@ export function standInAttrs(n) {
    only so, or where none is found and a layer around it in its main is gone too (`aroundGone`, as its own reading finds it: this component took
    that layer away whole, as a design hides a checkbox's box and value, and the markup leaves it out, dom.js dressed), so
    it says nothing of the boolean; false where a copy is found and hidden; 'gone' where none is, which a layer left out of
-   the page and one replaced by the content passed in its place both are (slotState). Runs in the page (passed as source); tested by test-from-code.mjs. */
+   the page and one replaced by the content passed in its place both are (slotState). Runs in the page (passed as source); tested by test-from-code-props.mjs. */
 export function shownState(found, aroundGone) {
   if (found.some(([drawn]) => drawn)) return true;
   if (!found.length) return aroundGone ? null : 'gone';
@@ -504,7 +504,7 @@ export function shownState(found, aroundGone) {
 /* Whether a layer around a placed instance's boolean's layer is gone (shownState's `aroundGone`): only where this
    component's own reading says so, its mapping (`mapped`, id → selector) naming that layer inside the instance (`id`) and
    finding nothing there (`has`, whether a selector finds an element); one it does not name says nothing. `around`: the
-   layers around it in its main, by their ids there. Runs in the page (passed as source); tested by test-from-code.mjs. */
+   layers around it in its main, by their ids there. Runs in the page (passed as source); tested by test-from-code-props.mjs. */
 export function aroundGone(around, id, mapped, has) {
   return around.some((rel) => { const q = mapped[`${id}/${rel}`]; return !!q && !has(q); });
 }
@@ -512,14 +512,14 @@ export function aroundGone(around, id, mapped, has) {
 /* Whether a layer a boolean shows is drawn: laid out, not hidden and painted, or at opacity 0 where the design draws
    that layer at 0 too (`atZero`: a tooltip until hovered, as Figma's boolean shows a layer by its visibility alone);
    one code draws at 0 for good, where the design paints it, is not drawn. `rects` its client rects' count, `cs` its
-   computed style. Tested by test-from-code.mjs. */
+   computed style. Tested by test-from-code-props.mjs. */
 export function layerShown(rects, cs, atZero = false) { return rects > 0 && cs.visibility !== 'hidden' && (atZero || +cs.opacity > 0); }
 
 /* Whether a contract draws its layer `id` at opacity 0 at some combination: in its anatomy, as a variant sets it or as a
    variant adds it (a tooltip drawn at 0 until hovered). Decided once per component, not per combination: a layer drawn
    at 0 at one combination is taken as shown at 0 at every one, so code drawing it at 0 where the design paints it at
    another combination still reads as shown (the placed instance's props are not matched against the variants here).
-   Tested by test-from-code.mjs. */
+   Tested by test-from-code-props.mjs. */
 export function drawnAtZero(c, id) {
   return !!c && [((c.anatomy || {})[id] || {}).opacity, ...(c.variants || []).flatMap((v) => [(v.set || {})[`${id}.opacity`], ((v.add || {})[id] || {}).opacity])].some((o) => o === 0);
 }
@@ -651,7 +651,7 @@ export function afterRing(s, f, r, corner, drawn) {
 export const MARK_FIELDS = ['radius', 'full', 'outline', 'ownOutline', 'border', 'overflow', 'shadow', 'shadowAt', 'shadowAll', 'ringsUsed', 'layout', 'padding', 'rtl'];
 /* Whether a mark draws no glyph of its own: no child element, no text of its own (an icon font's ligature, home), and no
    pseudo-element with content (`pseudo` each one's computed content), so the colour it is read at is no glyph's. `text`
-   its own text content. Tested by test-from-code.mjs. */
+   its own text content. Tested by test-from-code-props.mjs. */
 export function glyphless(children, text, pseudo) { return !children && !String(text || '').trim() && pseudo.every((c) => !c || c === 'none' || c === 'normal'); }
 
 /* Whether `m`, found in the placed instance `n` by its layer's selector `q`, is that instance's own layer, not one of

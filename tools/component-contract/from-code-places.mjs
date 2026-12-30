@@ -20,7 +20,7 @@ const req = createRequire(import.meta.url);
    component's. One it has at none is the design's own, added in the instance, whose place derive keeps. One its place alone
    gives where several could be meant is the part derive takes it for on a reading too: one reading holds one answer.
    `say(id)`: one no variant matches but so, derive's own say (`placed`) covering the instance's props alone.
-   Tested by test-from-code.mjs and test-from-code-layers.mjs. */
+   Tested by test-from-code-layers.mjs. */
 export function statedIn(anatomy, hid, id, m, mainOf, say = () => {}) {
   const { placedAs, innerMatch } = req('./derive.cjs');
   const rel = id.slice(hid.length + 1);
@@ -41,7 +41,7 @@ export function statedIn(anatomy, hid, id, m, mainOf, say = () => {}) {
 /* The layout a part of a reading has, for where its children sit (unplacedIn, outOfFlowIn): a placed instance's is its
    main's root at the props it is drawn at (`withOf`, by id, else its own `with`), as derive lays its insides out there,
    so a component whose root lays out a row at one value and places its parts absolutely at another is read at the one
-   drawn; any other part's its own. Tested by test-from-code.mjs. */
+   drawn; any other part's its own. Tested by test-from-code-layers.mjs. */
 export const placedLayoutOf = (mainOf, withOf = new Map()) => (u) => {
   if (u.kind !== 'instance') return u.layout;
   const m = mainOf(u.component, u.key);
@@ -257,7 +257,7 @@ export function insetsIn(doc, unturnSrc, turnSrc, laidSrc) {
 
 /* Whether an absolutely placed box's written size leaves it to shrink to fit (css2 §10.3.7): none written, auto or a
    content keyword, or a CSS-wide keyword that takes the size back to auto (a variant's `unset` over the base's length,
-   a label that hugs once it floats). Tested by test-from-code.mjs. */
+   a label that hugs once it floats). Tested by test-from-code-layers.mjs. */
 export const autoSized = (v) => !String(v ?? '').trim() || AUTO_SIZE(v);
 /* Whether a size as written is `fit-content`: the box as long as what it holds asks for, up to the room it has, which Figma
    says as hug and to-code writes for it. Tested by test-from-code.mjs. */
@@ -273,7 +273,7 @@ const AUTO_SIZE = cssWide(['auto', 'fit-content', 'max-content', 'min-content'],
    middle it measured). Never a box that merely sits at the middle (a translate of another length, any other transform),
    nor one at its static position (no inset), which its parent's alignment places and this does not read; and none where
    the physical and logical spellings of an inset or margin both say it, differently: which wins is the cascade's, not
-   weighed here. Tested by test-from-code.mjs. */
+   weighed here. Tested by test-from-code-layers.mjs and test-from-code-rules.mjs. */
 const NO_PIN = cssWide(['auto']);
 export function statedCentre(pos, axis) {
   const h = axis === 'horizontal', sv = (v) => String(v ?? '').trim();
@@ -305,7 +305,7 @@ export function statedCentre(pos, axis) {
 /* Whether a part placed out of the flow says so (`position: absolute`), as derive says it: only where its parent lays out
    its children (an auto layout), the part taken out of it; in a frame of no auto layout every part is at its point and
    the design writes no position. A placed component's parent is laid out as its main's root says (`layoutOf`); one the
-   library does not hold (`mainOf` none) is taken to lay out, as before. Tested by test-from-code.mjs. */
+   library does not hold (`mainOf` none) is taken to lay out, as before. Tested by test-from-code-layers.mjs. */
 export function outOfFlowIn(up, layoutOf = (u) => u.layout, mainOf = null) {
   if (!up) return true;
   if (up.kind === 'instance' && !(mainOf && mainOf(up))) return true;

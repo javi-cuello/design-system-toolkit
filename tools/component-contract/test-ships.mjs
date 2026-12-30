@@ -36,21 +36,21 @@ process.env.TOOLKIT_LOCK_DIR = locks;
 process.on('exit', () => fs.rmSync(locks, { recursive: true, force: true }));
 
 /* ── with no browser ── */
-for (const part of ['audits', 'published']) {
+if (mine()) for (const part of ['audits', 'published']) {
   const r = spawnSync(process.execPath, [path.join(OWN, 'tools/component-contract/ships.mjs'), '--count', part, '--items'], { encoding: 'utf8' });
   ok(`${part}: on a library that holds nothing to read it from there is no number, and the reason is what is said first`, r.status === 1 && !r.stdout && /^not measurable here: no (audit of this library is stored|published\.json): /.test(r.stderr), r);
 }
-{ // (2026-12-24, a review: a project's library was judged folded, one kept in the tree as it is stored)
+if (mine()) { // (2026-12-24, a review: a project's library was judged folded, one kept in the tree as it is stored)
   const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, asked = [], stored = await libraryOf(OWN, own);
   const folded = await libraryOf(OWN, { ...own, fold: { foldedLibrary: (l) => { asked.push(Object.keys(l).length); return Object.fromEntries(Object.entries(l).map(([k, c]) => [k, { ...c, seenFolded: true }])); } } });
   ok('a library the tree keeps is judged folded, as a project\'s is, where the tree judged folds', asked.join() === String(Object.keys(stored.library).length) && Object.values(folded.library).filter((c) => c.seenFolded).length === asked[0], asked);
 }
-{ // (2026-12-24, a review: a state was forced by a list of three words, never by the library's settings)
+if (mine()) { // (2026-12-24, a review: a state was forced by a list of three words, never by the library's settings)
   const own = { markup, code, layers }, c = { component: 'B', folder: 'b', props: { state: { type: 'enum', role: 'interaction', values: ['rest', 'focused', 'keyboard', 'lifted'], default: 'rest', pointer: ['focused', 'keyboard', 'lifted'] } }, anatomy: { root: { kind: 'container' } }, variants: ['focused', 'keyboard', 'lifted'].map((state) => ({ when: { state }, set: {} })) };
   const shown = shownOf(c, { library: { B: c }, settingsOf: () => ({ ...code.HOUSE, pseudoClasses: { Focused: ':focus', Keyboard: ':focus-visible' } }) }, own);
   same('a state is forced as the pseudo-class the library\'s settings give it, pointer focus by itself where keyboard focus is drawn apart, and one they do not name is not read', shown.map((s) => [s.pointer, !!s.plain, !!s.why]), [[null, false, false], ['focus', true, false], ['focus-visible', false, false], [null, false, true]]);
 }
-{ // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
+if (mine()) { // the keys of a kind are not written yet: what waits for them is said beside the number, and what is read as bad is in it
   const own = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') }, L = await libraryOf(OWN, own), { said, say } = heard(), roles = { button: ['button'] };
   const read = (more = {}) => ({ components: Object.fromEntries(Object.values(L.library).map((c) => [c.folder, { states: {}, roles: { ...roles, ...more }[c.folder] || [] }])) });
   const xs = judged('keyboard', { L, read: read(), say });
@@ -59,7 +59,7 @@ for (const part of ['audits', 'published']) {
   let none = ''; try { judged('keyboard', { L, read: read({ 'option-row': ['option'], 'search-input': ['searchbox'] }), say: () => {} }); } catch (e) { none = e.message; }
   ok('…and with nothing else to judge there is no number', /^not measurable here: no keyboard and focus script for button: /.test(none), none);
 }
-{ // a size is shown for every component and held to nothing: bad is one with none
+if (mine()) { // a size is shown for every component and held to nothing: bad is one with none
   const c = (folder) => ({ component: folder, folder, props: {}, anatomy: {} }), L = { library: { card: c('card'), chip: c('chip') }, fileOf: (f) => `/${f}/contract.json` }, said = [];
   const made = { contracts: Object.fromEntries(['card', 'chip'].map((f) => [gates.folderKey(f), 'k'])), inputs: 'i', generator: 'g' }, faults = (st, more = made) => judged('bytes', { L, G: { gates }, sized: { st, line: { bytes: st.bytes, ...more } }, say: said.push.bind(said), once: ships.onceOf() });
   const sized = (st, more) => faults(st, more).map((i) => i.bad), both = { bytes: { card: { sheet: 7, markup: 1 }, chip: { sheet: 5, markup: 2 } }, notJudged: {} };
@@ -87,11 +87,14 @@ if (mine()) { // the sample shipped by the project commands of the tree judged, 
     same('shipped: put right, none', await bad(), []);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 }
+if (mine()) {
 same('a corner, a side and a value take their logical names', ['margin-left:0', 'left:0', 'border-top-right-radius:0', 'border-left-width:0', 'text-align:right', 'float:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }),
   ['margin-inline-start', 'inset-inline-start', 'border-start-end-radius', 'border-inline-start-width', 'text-align: end', 'float: inline-start']);
 same('what has no logical twin, or is one, is no fault', ['margin-inline-start:0', 'text-align:start', 'width:0', 'scroll-snap-align:left'].map((d) => { const [prop, value] = d.split(':'); return logicalOf({ prop, value }); }), [null, null, null, null]);
+}
 const colours = { collections: { Look: { modes: ['Light', 'Dark'], values: { Light: { 'Color/a': '#fff' }, Dark: { 'Color/a': '#000' } } }, Size: { modes: ['md', 'sm'], values: { md: { 'Space/4': 4 }, sm: { 'Space/4': 2 } } } } };
 const named = (t) => themesOf(t).themes.map((x) => x.name), plain = (_, n) => `--${n}`, apartOf = (t, ...names) => drawnApart(t, tokensHeld(t, plain).filter(([, , n]) => names.includes(n))).apart;
+if (mine()) {
 same('a theme is a mode of a collection a token is read through, whatever the token holds', named(colours), ['the default modes', 'Look: Dark', 'Size: sm', 'Look: Dark with Size: sm']);
 { // (2026-12-24, a review: a theme moved one collection, so an axis was read once a collection and no two axes together)
   const c = (name, values, defaultMode) => ({ modes: Object.keys(values), defaultMode: defaultMode || Object.keys(values)[0], values: Object.fromEntries(Object.entries(values).map(([m, v]) => [m, { [name]: v }])) });
@@ -132,7 +135,9 @@ same('a collection no theme names is in its default mode, wherever that stands i
   same('a token that points into a theme only in its own default mode is moved by it', apartOf(t, 'edge').some((x) => x.name === 'Theme: Dark'), true); }
 same('a library with no second mode has one theme', named({ collections: { Look: { modes: ['Only'], values: { Only: { 'Color/a': '#fff' } } } } }), ['the one theme']);
 ok('a theme writes its own mode, the rest at their first', /: #000;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)) && /: 4px;/.test(tokensCssOf(colours, { Look: 'Dark' }, cssName)));
+}
 
+if (mine()) {
 ok('a token bound at an opacity is a plain number, whatever its name', /: 0\.4;/.test(tokensCssOf({ collections: { A: { modes: ['x'], values: { x: { 'Fade/a': 0.4 } } } } }, {}, cssName, bareOf({ library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } }))));
 ok('…and one scoped to opacity counts to 100 whatever its size, as the build writes it', /: 0\.01;/.test(tokensCssOf(...((t) => [t, {}, cssName, bareOf({ tokens: t, library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' } } } } })])({ collections: { A: { modes: ['x'], values: { x: { 'Fade/a': 1 } }, scopes: { 'Fade/a': ['OPACITY'] } } } }))));
 ok('…each by its own scope: one beside it scoped to nothing is written as it is', (() => { const t = { collections: { A: { modes: ['x'], values: { x: { 'Fade/a': 50, 'Fade/b': 0.4 } }, scopes: { 'Fade/a': ['OPACITY'] } } } }, css = tokensCssOf(t, {}, cssName, bareOf({ tokens: t, library: { a: { folder: 'a', anatomy: { root: { opacity: 'Fade/a' }, in: { opacity: 'Fade/b' } } } } })); return /: 0\.5;/.test(css) && /: 0\.4;/.test(css); })());
@@ -171,14 +176,17 @@ same('a token that is no colour is read in each mode of its collection', apartOf
   const t = { collections: { Hues: { id: 'C:Hues', modes: ['Light', 'Dark'], defaultMode: 'Light', values: { Light: { ink: '#000000' }, Dark: { ink: '#ffffff' } } }, Part: { modes: ['Only'], defaultMode: 'Only', values: { Only: { edge: '#000000' } }, alias: { Only: { edge: 'ink' } } } } }, got = apartOf(t, 'edge');
   same('a value the store cannot vouch for in a theme is drawn there and said', got.map((x) => [x.css, x.unread.length, x.unsaid.length]), [['--edge: #000000;', 0, 1]]);
   same('...and one it can vouch for says nothing', apartOf(t, 'ink').map((x) => x.unsaid), [[], []]); }
+}
 
 const index = '<span class=pubdate>1 May 2026</span>', row = (...c) => `<tr><th>${c[0]}<td>x<td>${c[1]}<td>flow<td>${c[2]}<td>g<td>D`;
 const page = `Last Updated ${index}<table><caption>List of elements</caption><tr><th>Element<th>Description<th>Categories<th>Parents<th>Children<th>Attributes<th>Interface${row('<a href=x>div</a>', 'flow; palpable', 'flow*')}${row('button', 'flow; phrasing', 'phrasing*')}${row('h1, h2', 'flow', 'phrasing')}</table>`;
+// (in every part: the case that holds html-content.json is read by generated-now.mjs, which counts one under a part's if as skippable; it reads two files)
+const cut = fs.readFileSync(INDEX, 'utf8'), focus = fs.readFileSync(FOCUS, 'utf8');
+ok('html-content.json is what the published index says', contentJson(cut, focus) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
+if (mine()) {
 same('the index is read by its own columns, a row of several names each its own', contentFrom(page).elements, { div: { categories: ['flow', 'palpable'], children: ['flow*'] }, button: { categories: ['flow', 'phrasing'], children: ['phrasing*'] }, h1: { categories: ['flow'], children: ['phrasing'] }, h2: { categories: ['flow'], children: ['phrasing'] } });
 let threw = ''; try { contentFrom('<p>another page'); } catch (e) { threw = e.message; }
 ok('a page that is not the index makes nothing', /no list of elements/.test(threw), threw);
-const cut = fs.readFileSync(INDEX, 'utf8'), focus = fs.readFileSync(FOCUS, 'utf8');
-ok('html-content.json is what the published index says', contentJson(cut, focus) === fs.readFileSync(new URL('./html-content.json', import.meta.url), 'utf8'));
 same('what is kept of the page reads as the whole page does, and cut again is the same', [contentFrom(indexCut(page)), indexCut(cut) === cut, indexCut(indexCut(page)) === indexCut(page)], [contentFrom(page), true, true]);
 { let short = ''; try { contentFrom(cut.replace('Hyperlink<td>', 'Hyperlink ')); } catch (e) { short = e.message; }
   ok('a row of the index with a cell missing is refused, never left out', /has 6 cells, not seven: a$/.test(short), short); }
@@ -187,9 +195,10 @@ ok('an element changed in the page kept changes the file', contentJson(cut.repla
   same('what the Standard says is focusable is read from its own list, each element with its condition, a row that names none left out; another page is refused',
     [Object.keys(htmlContent().focusable), htmlContent().focusable.a, focusCut(focus) === focus, /no list of what is focusable/.test(none)], [['a', 'button', 'input', 'select', 'textarea', 'summary'], 'that have an href attribute', true, true]); }
 ok('the stored index holds what it says it is', Object.keys(htmlContent().elements).length > 100 && /last updated/.test(htmlContent().source));
+}
 
 const G = { markup, code, layers, official, projects: createRequire(import.meta.url)('../snapshot/projects.cjs') };
-{ // the token part, both ways
+if (mine()) { // the token part, both ways
   const L = await libraryOf(OWN, G), c = structuredClone(L.library.Tag);
   same('a component bound throughout has no raw value a token names', unboundOf(c, L, G), []);
   c.anatomy.root.radius = 4; c.anatomy.label.color = '#14171C';
@@ -374,10 +383,10 @@ else {
   }
 }
 // a token that points into a collection of several modes is read there, never as the one value stored beside it (report ccaf5c15)
-{ const c = (values, alias = {}) => ({ id: `C:${Object.keys(values.Light)[0]}`, modes: ['Light', 'Dark'], defaultMode: 'Light', values, alias: { Light: alias, Dark: alias }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, Object.fromEntries(Object.keys(alias).map((n) => [n, { id: 'v', collection: 'Raw', collectionId: 'C:Raw/a', modeId: '1:0', modes: 2, further: [] }]))])) });
+if (mine()) { const c = (values, alias = {}) => ({ id: `C:${Object.keys(values.Light)[0]}`, modes: ['Light', 'Dark'], defaultMode: 'Light', values, alias: { Light: alias, Dark: alias }, aliasTo: Object.fromEntries(['Light', 'Dark'].map((m) => [m, Object.fromEntries(Object.keys(alias).map((n) => [n, { id: 'v', collection: 'Raw', collectionId: 'C:Raw/a', modeId: '1:0', modes: 2, further: [] }]))])) });
   const t = { collections: { Look: c({ Light: { 'Look/a': '#ffffff' }, Dark: { 'Look/a': '#000000' } }, { 'Look/a': 'Raw/a' }), Raw: c({ Light: { 'Raw/a': '#ffffff' }, Dark: { 'Raw/a': '#000000' } }) } }, names = ['Look/a', 'Raw/a'].map((n) => cssName('', n));
   ok('a theme moves every collection of its axis, whichever of them names it', ['Look', 'Raw'].every((col) => { const css = tokensCssOf(t, { [col]: 'Dark' }, cssName), of = apartOf(t, `${col}/a`).map((x) => x.name); return names.every((n) => css.includes(`${n}: #000000;`)) && of.join() === 'Light,Dark'; }), tokensCssOf(t, { Look: 'Dark' }, cssName)); }
-{ const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#ffffff' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#000000' }, Light: { 'Theme/x': '#ffffff' } }, alias: {}, aliasTo: {} } } }, at = (mode) => tokensCssOf(t, { Theme: mode }, cssName), p = cssName('', 'Part/x');
+if (mine()) { const t = { collections: { Part: { id: 'C:Part', modes: ['Light'], defaultMode: 'Light', values: { Light: { 'Part/x': '#ffffff' } }, alias: { Light: { 'Part/x': 'Theme/x' } }, aliasTo: { Light: { 'Part/x': { id: 'v', collection: 'Theme', collectionId: 'C:Theme', modeId: '1:0', modes: 2 } } } }, Theme: { id: 'C:Theme', modes: ['Dark', 'Light'], defaultMode: 'Dark', values: { Dark: { 'Theme/x': '#000000' }, Light: { 'Theme/x': '#ffffff' } }, alias: {}, aliasTo: {} } } }, at = (mode) => tokensCssOf(t, { Theme: mode }, cssName), p = cssName('', 'Part/x');
   ok('a theme writes a token that points into it at its own value, and moves it', at('Dark').includes(`${p}: #000000;`) && at('Light').includes(`${p}: #ffffff;`) && apartOf(t, 'Part/x').map((x) => x.name).join() === 'Dark,Light', at('Dark'));
   const L = { tokens: t, library: { a: { folder: 'a', anatomy: { root: { fill: 'Part/x' } } } } };
   ok('a raw colour equal to what a pointed token is in any mode is one it names', unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G).some((x) => JSON.stringify(x).includes('Part/x')), JSON.stringify(unboundOf({ folder: 'b', anatomy: { root: { fill: '#000000' } } }, L, G))); }
