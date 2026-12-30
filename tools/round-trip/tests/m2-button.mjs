@@ -99,6 +99,7 @@ function loadTable() {
 function asListed(f, table) {
   const out = { ...f };
   delete out.source;
+  delete out.home;
   if (f.kind === 'look') {
     if ('word' in f) { out.css = table?.css.get(f.word) ?? [`(no row for the word ${f.word})`]; delete out.word; }
     if (f.token && out.value === undefined) out.value = `{${f.token}}`;
@@ -171,17 +172,19 @@ async function main() {
     beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
   } else beside.repeat = `fails: ${took}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
-function mark2a(c, mine, table) {
+function mark2a(c, mine, table, out) {
   if (mine.why) return fails(mine.why);
   if (table.why) return fails(`a look's word cannot be read as CSS: ${table.why}`);
   const homeless = c.facts.filter((f) => !mine.facts.some((g) => stands(f, g))).map((f) => f.id);
   const unsourced = mine.raw.filter((f) => typeof f.source !== 'string' || !f.source.trim()).length;
+  const unplaced = mine.raw.filter((f) => !atHome(out, f.home)).map((f) => `${f.kind} ${f.home ?? '(no home)'}`);
   const why = [];
   if (homeless.length) why.push(`${homeless.length} of ${c.facts.length} facts have no home: ${few(homeless)}`);
   if (unsourced) why.push(`${unsourced} facts listed with no source`);
+  if (unplaced.length) why.push(`${unplaced.length} facts listed with a home that is no fact in the contract: ${few(unplaced)}`);
   /* A second contract, so a tool that prints facts.json back is caught: step.small edited from 6px to 7px by the test,
      and F003 must follow the edit. */
   const edited = scratchStart('go-button');
@@ -321,16 +324,18 @@ function selectorsOf(start) {
   const dir = path.join(start, 'contracts');
   return Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.contract.json')).flatMap((f) => Object.entries(readJson(path.join(dir, f)).states ?? {}).map(([name, st]) => [name, st.is?.value])));
 }
-/* The read's named losses: the kinds of `losses.json`'s gaps, beside the contract read back (REFERENCE.md, read). */
-function lossKinds(back) {
+/* The read's named losses, each a fact's home and its kind as `<home> <kind>`: `losses.json`'s gaps, beside the contract
+   read back (REFERENCE.md, read). A loss names its fact by its home, so one of a kind covers no other fact of it (report 096d4a1e). */
+const lossOf = (home, kind) => `${home} ${kind}`;
+function lossesNamed(back) {
   const f = path.join(back, 'losses.json');
   if (!fs.existsSync(f)) return new Set();
-  try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => g.kind)); } catch { return new Set(); }
+  try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => lossOf(g.at, g.kind))); } catch { return new Set(); }
 }
 
 /* Both parts must hold: the read-back, and the values of expected.json judged on m1-button.mjs's own readings of the
    taken contract (judge.mjs), so 2b and milestone 1 never read differently. The read-back is compared as each side can
-   hold it (heldBy), and each kind it cannot hold must be named among the read's losses. */
+   hold it (heldBy), and each fact it cannot hold, whole or in part, must be named among the read's losses by its home. */
 async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
@@ -367,8 +372,8 @@ async function mark2b(c, out, mine, took) {
     const a = new Set(mineHeld.filter((h) => h.fact).map(key)), b = new Set(gotHeld.filter((h) => h.fact).map(key));
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
-    const named = lossKinds(back), unnamed = [...new Set(mineHeld.map((h) => h.lost).filter(Boolean))].filter((k) => !named.has(k)).sort();
-    if (unnamed.length) why.push(`${side} cannot hold some ${unnamed.join(', ')} facts and its read names no loss of ${unnamed.length > 1 ? 'those kinds' : 'that kind'}`);
+    const named = lossesNamed(back), unnamed = mine.raw.filter((f, i) => mineHeld[i].lost && !named.has(lossOf(f.home, mineHeld[i].lost))).map((f, i) => `${f.kind} ${f.home ?? '(no home)'}`);
+    if (unnamed.length) why.push(`${side}'s read names no loss at the home of ${unnamed.length} facts it cannot hold: ${few(unnamed)}`);
   }
   const legs = (await readings(c, out, scratch('values'))).map((l) => judged(c, l));
   const bad = legs.filter((l) => !l.holds && l.line.includes(': fails: ')), open = legs.filter((l) => !l.holds && !bad.includes(l));
@@ -480,6 +485,19 @@ function mark2e(c, table) {
     }
   }
   return why.length ? fails(why.join('; ')) : holds();
+}
+
+/* Does `home`, `<file>#<JSON pointer>` (REFERENCE.md, facts), name a fact in the contract folder: an object holding a source? */
+function atHome(dir, home) {
+  const m = /^([^#]+)#(\/.*|)$/.exec(typeof home === 'string' ? home : '');
+  if (!m || path.isAbsolute(m[1]) || m[1].split(/[\\/]/).includes('..') || !fs.existsSync(path.join(dir, m[1]))) return false;
+  let v;
+  try { v = readJson(path.join(dir, m[1])); } catch { return false; }
+  for (const k of m[2].split('/').slice(1).map((x) => x.replace(/~1/g, '/').replace(/~0/g, '~'))) {
+    if (!v || typeof v !== 'object' || !Object.hasOwn(v, k)) return false;
+    v = v[k];
+  }
+  return !!v && typeof v === 'object' && !Array.isArray(v) && typeof v.source === 'string' && !!v.source.trim();
 }
 
 /* The first JSON object in the contract folder holding a value and a source: { file, pointer, doc, at }. */

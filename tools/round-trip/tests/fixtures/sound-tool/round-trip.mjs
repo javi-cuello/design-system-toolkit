@@ -3,9 +3,10 @@
    the go-button case's open files say (facts.json, plants.json) and the code written by hand in made/, so m1-button.mjs
    and m2-button.mjs can be run whole, their browser and file reading included. It is no part of the tool and is never
    counted: exit.mjs refuses a run with ROUND_TRIP_TOOL set. ROUND_TRIP_PLANT plants one fault in its output:
-   `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists, `warn`
+   `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists, `home`
+   lists the event fact at a home past the contract's facts, `warn`
    writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property;
-   `unnamed`, `held` and `role` move what `read` gives back (below).
+   `unnamed`, `held`, `role`, `trigger` and `one` move what `read` gives back (below).
    Written by the test's hand. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -120,30 +121,35 @@ if (verb === 'take') {
   write(path.join(out, 'contract.json'), { facts: take(path.resolve(args[1])) });
 } else if (verb === 'check') contract(path.resolve(args[1]));
 else if (verb === 'facts') {
-  const facts = contract(path.resolve(args[1]));
-  console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : facts }));
+  /* Each fact with its home, its place in the contract folder (REFERENCE.md, facts). */
+  const dir = path.resolve(args[1]), facts = contract(dir).map((f, i) => (fs.existsSync(path.join(dir, 'contract.json')) ? { ...f, home: `contract.json#/facts/${i}` } : f));
+  console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : PLANT === 'home' ? facts.map((f) => (f.kind === 'event' ? { ...f, home: `contract.json#/facts/${facts.length}` } : f)) : facts }));
 } else if (verb === 'write') {
   const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out'));
-  write(path.join(out, 'carried.json'), { facts });
+  write(path.join(out, 'carried.json'), { facts: facts.map((f, i) => ({ ...f, home: `contract.json#/facts/${i}` })) });
   if (flag('--to') === 'figma') {
     const node = { name: 'Go button', type: 'COMPONENT', part: 'root', visible: true, fields: { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', itemSpacing: 6, paddingTop: 10, paddingBottom: 10, paddingLeft: 22, paddingRight: 16, cornerRadius: 999, fills: [{ type: 'SOLID', color: '#1c1917', bound: 'plate/dark' }], effects: [{ type: 'DROP_SHADOW', color: '#1c191733', offset: { x: 0, y: 2 }, radius: 5, spread: 0 }] }, bound: { itemSpacing: 'step/small', paddingTop: 'step/mid', paddingBottom: 'step/mid', paddingLeft: 'step/wide', cornerRadius: 'arc/full' }, children: [] };
     write(path.join(out, 'figma.json'), { variables: {}, sets: [{ contract: 'c_go_button', name: 'Go button', properties: {}, variants: [{ variant: {}, node }] }] });
   } else fs.writeFileSync(path.join(out, 'go-button.css'), css());
 } else if (verb === 'read') {
   /* What it carried comes back whole, and the kinds a side cannot hold are named as losses, by the stand-in's own list
-     (REFERENCE.md, read). Plants: `unnamed` names none; `held` drops a token, which both sides hold; `role` drops the
-     button's role, which neither holds; `trigger` drops, from Figma, who enters the hover state, which its trigger holds. */
+     (REFERENCE.md, read), each fact of those kinds by its home. Plants: `unnamed` names none; `held` drops a token, which
+     both sides hold; `role` drops the roles, which neither holds; `trigger` drops, from Figma, who enters the hover state,
+     which its trigger holds; `one` drops the roles from Figma and names the loss of the first alone. */
   const side = flag('--from'), out = path.resolve(flag('--out'));
-  let facts = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
+  const carried = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
+  let facts = carried.map(({ home, ...f }) => f);
   if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
-  if (PLANT === 'role') facts = facts.filter((f) => f.kind !== 'role');
+  if (PLANT === 'role' || (PLANT === 'one' && side === 'figma')) facts = facts.filter((f) => f.kind !== 'role');
   if (PLANT === 'trigger' && side === 'figma') facts = facts.map((f) => (f.kind === 'state' && f.name === 'hover' ? { ...f, value: Object.fromEntries(Object.entries(f.value).filter(([k]) => k !== 'by')) } : f));
   write(path.join(out, 'contract.json'), { facts });
   const LOST = {
     figma: ['role', 'spoken', 'event', 'part', 'state', 'modes', 'option', 'attribute', 'look'],
     css: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file', 'state', 'modes', 'token', 'attribute', 'look'],
   };
-  write(path.join(out, 'losses.json'), { unstated: { gaps: PLANT === 'unnamed' ? [] : LOST[side].map((kind) => ({ at: '/', kind, why: `the stand-in's ${side} side holds no field for some ${kind} facts` })), assisted: {} } });
+  let gaps = PLANT === 'unnamed' ? [] : carried.filter((f) => LOST[side].includes(f.kind)).map((f) => ({ at: f.home, kind: f.kind, why: `the stand-in's ${side} side holds no field for some of this ${f.kind} fact` }));
+  if (PLANT === 'one' && side === 'figma') gaps = gaps.filter((g) => g.kind !== 'role' || g === gaps.find((x) => x.kind === 'role'));
+  write(path.join(out, 'losses.json'), { unstated: { gaps, assisted: {} } });
 } else if (verb === 'make') {
   contract(path.resolve(args[1]));
   const out = path.resolve(flag('--out'));
