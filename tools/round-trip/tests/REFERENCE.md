@@ -152,10 +152,10 @@ m2-button.mjs also prints the masterplan's runtime rules that fall due at milest
 
 - The alert, and milestones 3 to 8.
 - Behaviour beyond the root's element, type, spoken name and disabled state: the walk is milestone 6's.
-- Where each box stands beyond the caret's side.
-- The values of a hidden caret, and the ring layer's corners.
-- In Figma: font fallbacks, the style and colour of a line 0 wide, a part's shrink and basis.
-- Colour and type the root passes to the label may come back from Figma on either.
+- Where each box stands beyond the caret's side. Owner: not stated in the plan. Reason: not stated in the plan; milestone 1's first half asks that the button "stands right in all places" (stage-0.md, the milestones' table, row 1) and milestone 3's comparer compares values (row 3), but neither names box places.
+- The values of a hidden caret, and the ring layer's corners. Owner: not stated in the plan. Reason: not stated in the plan; of the ring, stage-0-m2-button.md's reading takes only its size and a slanted gradient, from Figma's laid-out size (exception 3), and lists the ring's radius among what the trials' drawer invented.
+- In Figma: font fallbacks, the style and colour of a line 0 wide, a part's shrink and basis. Owner: not stated in the plan. Reason: not stated in the plan; of fonts, stage-0-m2-button.md lists "a font settle" among what the trials' drawer invented.
+- Colour and type the root passes to the label may come back from Figma on either. Owner: not stated in the plan. Reason: not stated in the plan.
 - The React leg of the tests' own cases (`test-judge.mjs`): React is not installed in the toolkit yet.
 - Reading the real Figma file: not written; the Figma reader owns it, starting with the scratch-file probe. Until then the Figma leg says "not checked" and never holds.
 - In rules.mjs: a library's name (no list of them may stand in this public repository) and whether a mend's commit names a second case (enforced.md's row 9 asks both); a tool file's first commit is judged against `tests/m2-button.mjs`'s alone, the first test of stage 0's order, never against the test of the milestone the file serves, which no file says (enforced.md's row 10); a correction kept as a value is seen only on a value read through the name `contract` (enforced.md's row 3).
