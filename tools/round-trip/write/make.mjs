@@ -55,6 +55,8 @@ function shapeOf(id, c, icons, rows, say) {
   const options = (c.option || []).map((o) => ({ ...o, html: htmlRow.has(o.name) }));
   for (const a of c.attribute || []) if (!ATTRIBUTE_NAME.test(a.name)) say(at(a.i, 'name'), `the attribute name ${JSON.stringify(a.name)} of ${a.part} is not a valid HTML attribute name`);
   for (const o of options) if (!['string', 'enum', 'boolean'].includes(o.value.type)) say(at(o.i, 'value', 'type'), `the option type ${JSON.stringify(o.value.type)} of ${o.name} is not one make writes`);
+  for (const o of options) if (o.value.type === 'enum' && (!Array.isArray(o.value.values) || !o.value.values.length)) say(at(o.i, 'value', 'values'), `the enum ${o.name} states no values, and none are made up`);
+  for (const t of c.text || []) if (!options.some((o) => o.name === t.value.prop)) say(at(t.i, 'value', 'prop'), `the part ${t.part} shows ${JSON.stringify(t.value.prop)}, which is no option of ${id}`);
   /* An option is a React prop and a custom element's attribute or property: a JavaScript name, never className, the
      React root's own. An event's handler, on<Name>, is one too. */
   for (const o of options) if (!bindable(o.name) || o.name === 'className') say(at(o.i, 'name'), `the option ${JSON.stringify(o.name)} of ${id} is not a JavaScript name make can bind`);
@@ -217,6 +219,8 @@ export function make(doc, rows) {
   for (const x of icons) if (typeof x.component !== 'string' || !components.has(x.component)) say(at(x.i, 'component'), `the icon ${x.name} is tied to no component of the contract, and none is found by its name`);
   const shapes = new Map();
   for (const [id, c] of components) { const s = shapeOf(id, c, icons, rows, say); if (s) shapes.set(id, s); }
+  /* A shape refused is not written: its faults are said first, and nothing is rendered from it. */
+  if (faults.length) return { faults };
   const files = { 'styles.css': css.css }, list = [];
   for (const s of shapes.values()) {
     files[`${s.file}.tsx`] = react(s, shapes, say);

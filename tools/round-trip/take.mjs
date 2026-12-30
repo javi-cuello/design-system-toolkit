@@ -74,7 +74,10 @@ function takeTokens(start) {
        keys: a context named as one of those is refused, never written over it. */
     for (const n of names) if (MODE_TAKEN.includes(n)) faults.push(`${file}: ${pointer([...at, 'contexts', n])}: a mode named ${n} would stand where a token's or the modes fact's own ${n} is`);
     if (!Object.hasOwn(mod, 'default')) faults.push(`${file}: ${pointer([...at, 'default'])}: the modifier states no default mode, and none is taken`);
+    else if (!names.includes(mod.default)) faults.push(`${file}: ${pointer([...at, 'default'])}: the default ${JSON.stringify(mod.default)} is no context of the modifier ${name}`);
     const ext = mod.$extensions?.['dev.roundtrip'] || {};
+    /* A mode is set on the page by an attribute the modifier names; one that names none is refused by its place. */
+    if (typeof ext.attribute !== 'string' || !ext.attribute) faults.push(`${file}: ${pointer([...at, '$extensions', 'dev.roundtrip', 'attribute'])}: the modifier names no attribute to set a mode by, and none is taken`);
     /* A mode's media query sits in the modes fact under the mode's own name, beside the fact's own keys: a media key
        that names no mode of the modifier, or one of those keys, is refused, never written over them. */
     const own = { name, modes: names, default: mod.default, attribute: ext.attribute };
@@ -275,8 +278,12 @@ function takeContract(rel, hand, { tokens, table, ids }) {
     strange(s, KNOWN.state, at);
     if (Object.hasOwn(s, 'from') && !Object.hasOwn(props, s.from)) bad([...at, 'from'], `${s.from} is not an option`);
     if (typeof s.figma !== 'string') bad([...at, 'figma'], 'the state states no Figma name, and none is made up');
+    /* A state someone enters names who (`by`) and its selector (`is`) together; the rest state names neither, since
+       nothing selects it. One without the other is refused by its place, never filled. */
+    if (Object.hasOwn(s, 'by') !== Object.hasOwn(s, 'is')) bad([...at, Object.hasOwn(s, 'by') ? 'is' : 'by'], `the state ${name} states ${Object.hasOwn(s, 'by') ? 'who enters it and no selector' : 'a selector and not who enters it'}, and none is made up`);
+    else if (Object.hasOwn(s, 'from') && !Object.hasOwn(s, 'is')) bad([...at, 'is'], `the state ${name} follows ${s.from} and states no selector, and none is made up`);
     const value = Object.fromEntries(['figma', 'from', 'by'].filter((k) => Object.hasOwn(s, k)).map((k) => [k, s[k]]));
-    put(at, { kind: 'state', component: id, name, is: s.is ?? null }, value, src(at));
+    put(at, { kind: 'state', component: id, name, ...(Object.hasOwn(s, 'is') ? { is: s.is } : {}) }, value, src(at));
   }
   /* A slot is filled as a frame in Figma, and a slot named like a variant property is drawn as a plain box (the plan's
      reading, row 31; X71): refused. The variant properties are the enum and boolean options and the states' property. */
@@ -384,7 +391,8 @@ function cannot(looks, parts, tokens) {
       }
       if (css === 'border-color' && new Set(words(v)).size > 1) out.push({ at, why: `cannot be translated: lines of ${new Set(words(v)).size} colours; Figma paints a node's lines in one` });
       if (css === 'row-gap' || css === 'column-gap' || css === 'gap') {
-        // flex-direction unstated is row, CSS's own initial value (css-flexbox-1 §5.1), not a value made up
+        // flex-direction unstated is row, CSS's own initial value (css-flexbox-1 §5.1, Initial: row,
+        // https://www.w3.org/TR/css-flexbox-1/#flex-direction-property), not a value made up
         const dir = String(stated(looks, l.part, ['flex-direction'], l.when) ?? 'row');
         const column = dir.startsWith('column');
         const across = css === 'gap' ? words(v).length > 1 && words(v)[0] !== words(v)[1] : (css === 'row-gap') !== column;

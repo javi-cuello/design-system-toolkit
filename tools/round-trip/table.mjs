@@ -11,8 +11,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MEANINGS = path.join(HERE, 'meanings.json');
 /* translate-not-measure.md §3 numbers its exceptions 1 to 3; no other is declared. */
 const EXCEPTIONS = new Set([1, 2, 3]);
-const FRAME = 'FRAME';
-
 
 /* Each fault of a table: ["<word>: <why>"]. */
 export function tableFaults(rows) {
@@ -26,7 +24,11 @@ export function tableFaults(rows) {
     if (word === `row ${i}`) return bad('a row names its word');
     if (words.has(word)) bad(`the word is also row ${words.get(word)}'s`);
     words.set(word, i);
-    const [css, figma, html] = [r.css, r.figma, r.html].map((x) => [].concat(x ?? [])), node = r.node ?? FRAME;
+    /* A row's Figma fields mean what meanings.json gives for the node type the row names, or for any node (`*`) where
+       it names none: no node type is assumed. */
+    const [css, figma, html] = [r.css, r.figma, r.html].map((x) => [].concat(x ?? [])), node = r.node;
+    const onNode = node === undefined ? 'any node' : `a ${node}`;
+    const meant = (f) => (meanings.figma[f] ? (node === undefined ? meanings.figma[f].means['*'] : meanings.figma[f].means[node] ?? meanings.figma[f].means['*']) : undefined);
     for (const h of html) {
       if (htmlAt.has(h)) bad(`${h} is also in the row ${htmlAt.get(h)}`);
       else htmlAt.set(h, word);
@@ -43,9 +45,9 @@ export function tableFaults(rows) {
       if (contractAt.has(r.contract)) bad(`${r.contract} is also in the row ${contractAt.get(r.contract)}`);
       else contractAt.set(r.contract, word);
       if (!figma.length) return bad('a row holds a contract place and Figma fields alone');
-      const fm = figma.map((f) => [f, meanings.figma[f] ? (meanings.figma[f].means[node] ?? meanings.figma[f].means['*']) : undefined]);
+      const fm = figma.map((f) => [f, meant(f)]);
       for (const [f, m] of fm) {
-        if (!m) bad(`meanings.json says nothing of the Figma field ${f} on a ${node}, so the row cannot be held`);
+        if (!m) bad(`meanings.json says nothing of the Figma field ${f} on ${onNode}, so the row cannot be held`);
         else if (m.some((x) => !cm.includes(x))) bad(`the Figma field ${f} means ${m.filter((x) => !cm.includes(x)).join(', ')}, which the contract's ${r.contract} does not`);
       }
       return;
@@ -56,9 +58,9 @@ export function tableFaults(rows) {
       else cssAt.set(c, word);
     }
     const cssMeans = new Map(css.map((c) => [c, meanings.css[c]?.means]));
-    const figMeans = new Map(figma.map((f) => [f, meanings.figma[f] ? (meanings.figma[f].means[node] ?? meanings.figma[f].means['*']) : undefined]));
+    const figMeans = new Map(figma.map((f) => [f, meant(f)]));
     for (const [c, m] of cssMeans) if (!m) bad(`meanings.json says nothing of the CSS name ${c}, so the row cannot be held`);
-    for (const [f, m] of figMeans) if (!m) bad(`meanings.json says nothing of the Figma field ${f} on a ${node}, so the row cannot be held`);
+    for (const [f, m] of figMeans) if (!m) bad(`meanings.json says nothing of the Figma field ${f} on ${onNode}, so the row cannot be held`);
     if ('exception' in r) {
       if (!EXCEPTIONS.has(r.exception)) bad(`exception ${JSON.stringify(r.exception)} is not one of translate-not-measure.md §3's`);
       if (typeof r.why !== 'string' || !r.why.trim()) bad('a declared exception says why');
