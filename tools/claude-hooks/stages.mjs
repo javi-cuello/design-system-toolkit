@@ -117,7 +117,7 @@ export const section = (text, h) => {
    waits on something goes to `unread`, never dropped. */
 export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
 export const PROGRESS_SHAPE = '"- <work item> | <0–100>% | <waits on, or empty>", with a stage table each item "<stage id>, <n> of <m>: <name>"';
-const SETTLED = /^(done(?:\s*[,;:./(—–-].*|\s+\d.*)?|(nothing|none)\.?|[—–-])$/i; // what a finished row may say under "Waits on": "done", alone or with a time or a note after a mark, never "done once …"
+const SETTLED = /^(?!done\W+(?:once|until|when|after)\b)(done(?:\s*[,;:./(—–-].*|\s+\d.*)?|(nothing|none)\.?|[—–-])$/i; // what a finished row may say under "Waits on": "done", alone or with a time or a note after a mark, never "done once …"
 export function progressRows(text) {
   const rows = [], unread = [];
   for (const l of shown(section(headText(text), 'Progress[ \\t]*$')).split('\n').filter((x) => /^\s*([-*+]|\d+[.)])\s|\|/.test(x))) {
