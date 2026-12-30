@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* The round trip's one entry (tests/REFERENCE.md, The interface the builder must meet). Exit 0 done, 1 refused, 2 broken.
+/* The round trip's one entry (the interface the builder must meet, in the tests' REFERENCE.md). Exit 0 done, 1 refused, 2 broken.
    A refusal prints each fault on its own line: `<file>: <JSON pointer>: <why>`. Built so far: take, check, facts
    (stage-0-m2-button.md step 3) and table (step 4); the other verbs check the contract, then say they are not built. */
 import fs from 'node:fs';
