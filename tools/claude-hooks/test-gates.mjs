@@ -1829,12 +1829,22 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
-  // what B's reviewer finds at a whole path in A holds A too, and a place of B's own holds B alone
-  const f = session([user('build it'), work(A, 'a.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${A}` }), 'va'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', hunted([], [{ at: `${A}/bin/check:3`, what: 'a limit raised', fix: 'its cause' }, { at: 'bin/check:4', what: 'a sleep over a race', fix: 'wait for it' }]))]);
-  fs.writeFileSync(planPath(f.id), PLAN_TEXT);
-  planGate(f.id, f.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT);
-  assert.deepEqual(JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).principles[A].hunt.rows?.map((r) => [r.at, r.what]), [['bin/check:3', 'a limit raised']]);
-  f.clean();
+  // what B's reviewer finds at a whole path in A holds A too, B small or not, and a place of B's own holds B alone; read as A's own reviewer's is
+  const stray = { at: `${A}/bin/check:3`, what: 'a limit <b> raised', fix: 'its cause' }, near = { at: 'bin/check:4', what: 'a sleep over a race', fix: 'wait for it' }, away = 'withdrawn: the limit is the real one';
+  const rowsOf = (n, ...said) => {
+    const f = session([user('build it'), work(A, 'a.mjs'), edit(path.relative(TOOLKIT, path.join(B, 'b.mjs')), n), withId(review({ prompt: `Review ${A}` }), 'va'), withId(review({ prompt: `Review ${B}` }), 'vb'), ...said.map(([id, text]) => checkResult(id, text))]);
+    fs.writeFileSync(planPath(f.id), PLAN_TEXT);
+    const no = String(planGate(f.id, f.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), { said: heard, rows = [], odd = [] } = JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).principles[A].hunt;
+    f.clean();
+    assert.match(no, /^Not pushed: /);
+    return [rows.filter((r) => !r.closed).map((r) => [r.at, r.what]), !!heard, odd.length];
+  };
+  const held = [[['bin/check:3', stray.what]], false, 0], none = [[], false, 0], found = hunted([], [stray, near]);
+  for (const n of [200, 10]) assert.deepEqual(rowsOf(n, ['vb', found]), held, `B of ${n} lines`);
+  assert.deepEqual(rowsOf(200, ['vb', found], ['vb', found.replace('<b>', '&lt;b&gt;')]), held, 'delivered twice, once with its marks as entities');
+  assert.deepEqual(rowsOf(200, ['vb', found], ['vb', hunted([], [], [{ at: stray.at, what: stray.what, by: away }])]), none, 'closed by who found it');
+  assert.deepEqual(rowsOf(200, ['vb', found], ['va', hunted([], [], [{ at: 'bin/check:3', what: stray.what, by: away }])]), [[], true, 0], "closed by the tree's own reviewer");
+  for (const bad of [{ at: stray.at, fix: 'x' }, { ...stray, what: '' }, { ...stray, at: [stray.at] }]) assert.deepEqual(rowsOf(200, ['vb', hunted([], [bad])]), none, JSON.stringify(bad));
   // a tree since removed, named beside a live one, hears that review
   const gone = path.join(TOOLKIT, '.claude/worktrees', `test-gates-${process.pid}-two-gone`);
   const g = session([user('build it'), work(gone, 'g.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${gone} and ${B}` }), 'vg')]);

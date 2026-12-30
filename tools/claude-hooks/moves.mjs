@@ -215,7 +215,8 @@ const fileOf = (ref) => ref.replace(/:\d+$/, '');
 const huntOf = (hunt) => (Array.isArray(hunt.rows) ? hunt : Object.assign(hunt, { said: false, read: [], rows: [], odd: [] }));
 /* A report's hunt heard into `hunt`: { said: a whole answer came, read: [<file>], rows: [{ at, what, fix, was: <the tree as it was
    heard>, closed }], odd: [{ text, why, by, others, done }] }. `by`: the ids of the reviewer heard; `all`: every reviewer's so far. What was
-   said back is done once its own reviewer, or one launched since, answers whole. `report`: a test's own report store. */
+   said back is done once its own reviewer, or one launched since, answers whole. `report`: a test's own report store.
+   No `by`: the reviewer of another tree, heard for the rows at a whole path in this one alone. */
 export function hearHunt(hunt, text, repo, by, all, report) {
   // (a message delivered twice may come back with its marks written as entities)
   const heard = huntAnswers(String(text || '').replace(/&(lt|gt|amp);/g, (_, k) => ({ lt: '<', gt: '>', amp: '&' })[k]));
@@ -234,33 +235,27 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     if (wrong) return wrong;
     if (keys !== 3 + 3 * (found.length + closed.length)) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
     if (![...read, ...found, ...closed].length) return 'all three lists are empty';
-    const far = read.find((ref) => !word(ref) || !change.has(place(ref)));
+    const own = by.length > 0, here = (r) => own || (path.isAbsolute(r.at) && place(r.at).split(path.sep)[0] !== '..');
+    const far = !own ? undefined : read.find((ref) => !word(ref) || !change.has(place(ref)));
     if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
     const rows = [...hunt.rows], done = [];
     // (a message is delivered twice: the same row is one)
-    for (const f of found) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
-    for (const c of closed) {
+    for (const f of found.filter(here)) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
+    for (const c of closed.filter(here)) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
       if (!there.length) return `"closed" names ${c.at}, "${c.what}", which is no row found`;
       if (!settles(c.by.trim(), there.filter((r) => !r.closed))) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
       done.push(...there);
     }
     for (const r of done) r.closed = true;
-    Object.assign(hunt, { said: true, rows, read: [...new Set([...hunt.read, ...read.map((ref) => fileOf(place(ref)))])] });
+    Object.assign(hunt, { rows }, own && { said: true, read: [...new Set([...hunt.read, ...read.map((ref) => fileOf(place(ref)))])] });
     return '';
   };
   for (const a of heard) a.why ||= take(a);
+  if (!by.length) return;
   const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));
   if (whole) for (const o of hunt.odd) o.done ||= !by.some((id) => o.others.includes(id)) && !odd.some((a) => a.text === o.text);
   for (const a of odd) if (!hunt.odd.some((o) => o.text === a.text && o.by.some((id) => by.includes(id)))) hunt.odd.push({ text: a.text, why: a.why, by, others: all.filter((id) => !by.includes(id)), done: false });
-}
-/* A shortcut the reviewer of another tree found at a whole path in this one: this tree's to close too. */
-export function strayRows(hunt, text, repo) {
-  const { rows } = huntOf(hunt);
-  for (const { json, why } of huntAnswers(String(text || ''))) for (const f of (!why && Array.isArray(json.found) && json.found) || []) {
-    const at = path.isAbsolute(String(f?.at)) ? path.relative(repo, f.at) : '..';
-    if (!at.startsWith('..') && !rows.some((r) => r.at === at && r.what === f.what)) rows.push({ ...f, at, was: touched.now(repo) });
-  }
 }
 /* What the hunt still owes the push, '' for nothing: every changed code file as it is now must have been read. */
 export function huntOwed(hunt, repo) {

@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section, shown as shownText } from './stages.mjs';
-import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, strayRows, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
+import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -979,11 +979,11 @@ const owers = (st, alone) => (alone ? [alone] : Object.keys(st.answers || {})).f
    true, or the answers that do not stand }, hunt: the shortcuts they found (moves.mjs hearHunt) } }. Judged as heard, in the tree as reviewed; one that did not stand is judged
    again at the push, where the plan's stages are known. */
 function heardPrinciples(st, by, text) {
-  const all = Object.entries(st.principles || {}), ours = all.some(([, p]) => p.by.some(by));
-  for (const [repo, p] of all) {
+  for (const [repo, p] of Object.entries(st.principles || {})) {
     const who = p.by.filter(by);
-    if (!who.length) { if (ours && p.hunt) strayRows(p.hunt, text, repo); continue; }
+    if (!who.length && !p.others?.some(by)) continue;
     if (p.hunt) hearHunt(p.hunt, text, repo, who, p.by); // (none on a review launched before the hunt was asked)
+    if (!who.length) continue; // (another tree's reviewer: its rows in this one, no more)
     for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
   }
 }
@@ -1047,7 +1047,7 @@ function record(st, line, repos, sub) {
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
       const agent = backgroundId('Agent', out), self = agent || out.match(/^agentId: ([\w-]+)/m)?.[1]; // (a foreground one is named at its report's end, and asked again by that name)
-      for (const o of [...Object.values(st.answers || {}), ...Object.values(st.principles || {})]) if (self && o.by.includes(r.tool_use_id)) o.by.push(self);
+      for (const o of [...Object.values(st.answers || {}), ...Object.values(st.principles || {})]) for (const ids of [o.by, o.others || []]) if (self && ids.includes(r.tool_use_id)) ids.push(self);
       if (!agent) heard(st, (id) => id === r.tool_use_id, out);
       if (!agent) heardPrinciples(st, (id) => id === r.tool_use_id || id === self, out);
       if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
@@ -1089,7 +1089,7 @@ function record(st, line, repos, sub) {
         const mine = seen.filter((f) => f.startsWith(t + path.sep)).map((f) => path.relative(t, f)), more = trees.includes(t) || mine.length ? holds(t) : [];
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
-      for (const [t, p] of Object.entries(st.principles || {})) if (hears(t)) p.by.push(c.id);
+      for (const [t, p] of Object.entries(st.principles || {})) if (c.id) (hears(t) ? p.by : (p.others ||= [])).push(c.id); // others: the reviews of other trees
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
       settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
