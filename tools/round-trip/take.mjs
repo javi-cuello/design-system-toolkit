@@ -84,16 +84,72 @@ function takeTokens(start) {
   return { tokens, modes, faults };
 }
 
+/* The places of a hand-written contract that hold a fact, each `{ "value": …, "source": "…" }` (the tests' REFERENCE.md,
+   The tool's contract folder). Every other key only addresses or annotates a fact and stays bare: form, id, a part's id,
+   a look's part, when and untokened, kind.confirmed, kind.parts and unstated. A key path, `*` for any key or index. */
+const FACT_AT = [
+  ['name'], ['folder'], ['description'], ['kind', 'is'], ['kind', 'settings', '*'],
+  ['props', '*', '*'],
+  ['parts', '*', 'parent'], ['parts', '*', 'order'], ['parts', '*', 'element'], ['parts', '*', 'text'],
+  ['parts', '*', 'placed', 'component'], ['parts', '*', 'attrs', '*'],
+  ['looks', '*', 'set', '*'],
+  ['states', '*', '*'], ['events', '*', '*'],
+];
+const isFactAt = (at) => FACT_AT.some((p) => p.length === at.length && p.every((k, i) => k === '*' || k === at[i]));
+
+/* A hand-written contract with each fact's value in its place, and the start's own source of each, by its pointer. A fact
+   without its source is a fault by its place and stops the take; a word beside value and source is named and kept. */
+function unwrap(rel, doc) {
+  const sources = new Map(), faults = [], extra = [];
+  const walk = (v, at) => {
+    if (at.length && isFactAt(at)) {
+      const wrapped = v && typeof v === 'object' && !Array.isArray(v) && has(v, 'value');
+      if (!wrapped || typeof v.source !== 'string' || !v.source.trim()) {
+        faults.push(`${rel}: ${pointer(at)}: a fact without its source: nothing stands behind it, and no contract is written`);
+        return wrapped ? v.value : v;
+      }
+      for (const k of Object.keys(v)) if (k !== 'value' && k !== 'source') extra.push({ at: [...at, k], value: v[k] });
+      sources.set(pointer(at), v.source);
+      return v.value;
+    }
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, [...at, i]));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, [...at, k])]));
+    return v;
+  };
+  return { doc: walk(doc, []), sources, faults, extra };
+}
+
 /* The facts of one hand-written contract file, and its faults. `table` maps a CSS name to its word. */
-function takeContract(rel, doc, { tokens, table, ids, icons }) {
-  const facts = [], faults = [], unknown = [];
-  const src = (at) => `${rel}#${pointer(at)}`;
+function takeContract(rel, hand, { tokens, table, ids, icons }) {
+  const facts = [], unknown = [];
+  const u = unwrap(rel, hand);
+  const doc = u.doc, faults = [...u.faults];
+  /* A place written as itself: where an annotation, an unknown word or a declared gap stands in the start. */
+  const place = (at) => `${rel}#${pointer(at)}`;
+  /* The start's own sources of the facts at or under each place, each beside its place. */
+  const src = (...ats) => {
+    const out = [];
+    for (const at of ats) {
+      const p = pointer(at);
+      for (const [q, s] of u.sources) if (q === p || q.startsWith(`${p === '/' ? '' : p}/`)) out.push(`${rel}#${q}: ${s}`);
+    }
+    return [...new Set(out)].join('; ');
+  };
   const bad = (at, why) => faults.push(`${rel}: ${pointer(at)}: ${why}`);
+  /* A fact is written only with its source; a place that has none is a fault, never a fact made up. */
+  const put = (at, fields, value, source) => {
+    if (source) facts.push(fact(fields, value, source));
+    else bad(at, 'a fact without its source: nothing stands behind it');
+  };
+  for (const e of u.extra) {
+    unknown.push(`${rel}: ${pointer(e.at)}: the word ${e.at[e.at.length - 1]} is not one the contract knows; kept, and not carried`);
+    facts.push(fact({ kind: 'unknown', component: doc.id, at: pointer(e.at) }, e.value, place(e.at)));
+  }
   const strange = (obj, known, at) => {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
     for (const k of Object.keys(obj)) if (!known.includes(k)) {
       unknown.push(`${rel}: ${pointer([...at, k])}: the word ${k} is not one the contract knows; kept, and not carried`);
-      facts.push(fact({ kind: 'unknown', component: doc.id, at: pointer([...at, k]) }, obj[k], src([...at, k])));
+      facts.push(fact({ kind: 'unknown', component: doc.id, at: pointer([...at, k]) }, obj[k], place([...at, k])));
     }
   };
   const id = doc.id;
@@ -102,13 +158,13 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
   const comp = { name: doc.name, folder: doc.folder };
   if (has(doc, 'description')) comp.description = doc.description;
   for (const k of ['name', 'folder']) if (typeof doc[k] !== 'string') bad([k], `the contract states no ${k}, and none is made up`);
-  facts.push(fact({ kind: 'component', component: id }, comp, src([])));
+  put([], { kind: 'component', component: id }, comp, src(['name'], ['folder'], ['description']));
 
   const props = doc.props || {};
   const declared = new Set((doc.unstated || []).map((u) => u.at));
-  (doc.unstated || []).forEach((u, i) => {
-    strange(u, KNOWN.unstated, ['unstated', i]);
-    facts.push(fact({ kind: 'unstated', component: id, at: u.at, why: u.why }, { settles: u.settles }, src(['unstated', i])));
+  (doc.unstated || []).forEach((g, i) => {
+    strange(g, KNOWN.unstated, ['unstated', i]);
+    facts.push(fact({ kind: 'unstated', component: id, at: g.at, why: g.why }, { settles: g.settles }, `${place(['unstated', i])}: the hand declares it unstated`));
   });
   for (const [name, p] of Object.entries(props)) {
     const at = ['props', name];
@@ -123,7 +179,7 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
       if (!has(p, 'default') && owesDefault) bad(at, `${name} states no default and none is declared unstated; nothing stands in for it`);
     } else bad([...at, 'type'], `the option type ${JSON.stringify(p.type)} is not string, enum or boolean`);
     const value = Object.fromEntries(KNOWN.prop.filter((k) => has(p, k)).map((k) => [k, p[k]]));
-    facts.push(fact({ kind: 'option', component: id, name }, value, src(at)));
+    put(at, { kind: 'option', component: id, name }, value, src(at));
   }
 
   const parts = doc.parts || [];
@@ -141,7 +197,7 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
   const roleElement = role ? roles.elements.filter(([e, r]) => r.includes(kind.is) && !e.attributes.length).map(([e]) => e.name) : [];
   for (const [rolePart, partId] of Object.entries(kind.parts || {})) if (!partIds.has(partId)) bad(['kind', 'parts', rolePart], `${partId} is not a part`);
   const rolePartId = kind.parts?.[kind.is] ?? root;
-  if (root) facts.push(fact({ kind: 'role', component: id, part: rolePartId }, { is: kind.is, ...(kind.settings || {}) }, src(['kind'])));
+  if (root) put(['kind'], { kind: 'role', component: id, part: rolePartId }, { is: kind.is, ...(kind.settings || {}) }, src(['kind']));
 
   parts.forEach((p, i) => {
     const at = ['parts', i];
@@ -150,25 +206,25 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
     let element = has(p, 'element') ? p.element : null, from = src(at);
     if (!has(p, 'element') && p.id === rolePartId && role) {
       if (roleElement.length !== 1) bad(at, `the role ${kind.is} stands for ${roleElement.length} plain elements in aria-query, so the element is not stated`);
-      else { element = roleElement[0]; from = `${src(['kind', 'is'])}; aria-query elementRoles: ${kind.is} is the element ${element}`; }
+      else { element = roleElement[0]; from = [src(at), `${src(['kind', 'is'])}; aria-query elementRoles: ${kind.is} is the element ${element}`].filter(Boolean).join('; '); }
     } else if (!has(p, 'element') && !has(p, 'placed')) bad(at, `the part ${p.id} states no element, and none is taken`);
-    facts.push(fact({ kind: 'part', component: id, part: p.id }, { parent: p.parent ?? null, order: p.order ?? null, element }, from));
+    put(at, { kind: 'part', component: id, part: p.id }, { parent: p.parent ?? null, order: p.order ?? null, element }, from);
     if (has(p, 'text')) {
       if (!has(props, p.text)) bad([...at, 'text'], `${p.text} is not an option`);
-      facts.push(fact({ kind: 'text', component: id, part: p.id }, { prop: p.text }, src([...at, 'text'])));
+      put([...at, 'text'], { kind: 'text', component: id, part: p.id }, { prop: p.text }, src([...at, 'text']));
     }
     if (has(p, 'placed')) {
       const c = p.placed?.component;
       if (!ids.has(c)) bad([...at, 'placed', 'component'], `${JSON.stringify(c)} is no contract of the start`);
-      facts.push(fact({ kind: 'placed', component: id, part: p.id }, { component: c }, src([...at, 'placed'])));
+      put([...at, 'placed'], { kind: 'placed', component: id, part: p.id }, { component: c }, src([...at, 'placed']));
     }
-    for (const [name, v] of Object.entries(p.attrs || {})) facts.push(fact({ kind: 'attribute', component: id, part: p.id, name }, v, src([...at, 'attrs', name])));
+    for (const [name, v] of Object.entries(p.attrs || {})) put([...at, 'attrs', name], { kind: 'attribute', component: id, part: p.id, name }, v, src([...at, 'attrs', name]));
   });
 
   /* The spoken name, where the role takes its name from its contents (aria-query's nameFrom) and one part shows an option's text. */
   if (role?.nameFrom?.includes('contents')) {
     const texts = parts.filter((p) => has(p, 'text'));
-    if (texts.length === 1) facts.push(fact({ kind: 'spoken', component: id, part: rolePartId }, { prop: texts[0].text }, `${src(['parts', parts.indexOf(texts[0]), 'text'])}; aria-query: ${kind.is} takes its name from its contents`));
+    if (texts.length === 1) put(['parts'], { kind: 'spoken', component: id, part: rolePartId }, { prop: texts[0].text }, `${src(['parts', parts.indexOf(texts[0]), 'text'])}; aria-query: ${kind.is} takes its name from its contents`);
     else bad(['parts'], `the role ${kind.is} takes its name from its contents, and ${texts.length} parts show a text, so the spoken name is not stated`);
   }
 
@@ -179,13 +235,13 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
     if (has(s, 'from') && !has(props, s.from)) bad([...at, 'from'], `${s.from} is not an option`);
     if (typeof s.figma !== 'string') bad([...at, 'figma'], 'the state states no Figma name, and none is made up');
     const value = Object.fromEntries(['figma', 'from', 'by'].filter((k) => has(s, k)).map((k) => [k, s[k]]));
-    facts.push(fact({ kind: 'state', component: id, name, is: s.is ?? null }, value, src(at)));
+    put(at, { kind: 'state', component: id, name, is: s.is ?? null }, value, src(at));
   }
   for (const [name, e] of Object.entries(doc.events || {})) {
     strange(e, KNOWN.event, ['events', name]);
     const [part] = String(e.from || '').split('.');
     if (!partIds.has(part)) bad(['events', name, 'from'], `${JSON.stringify(e.from)} names no part`);
-    facts.push(fact({ kind: 'event', component: id, name }, { from: e.from }, src(['events', name])));
+    put(['events', name], { kind: 'event', component: id, name }, { from: e.from }, src(['events', name]));
   }
 
   (doc.looks || []).forEach((l, i) => {
@@ -205,14 +261,14 @@ function takeContract(rel, doc, { tokens, table, ids, icons }) {
       const word = table.get(css);
       if (!word) {
         unknown.push(`${rel}: ${pointer(vat)}: no row of the table holds ${css}; kept, and not carried`);
-        facts.push(fact({ kind: 'unknown', component: id, at: pointer(vat) }, { [css]: v }, src(vat)));
+        facts.push(fact({ kind: 'unknown', component: id, at: pointer(vat) }, { [css]: v }, place(vat)));
         continue;
       }
       const refs = [...String(v).matchAll(TOKEN_REF)].map((m) => m[1]);
       const gone = refs.filter((r) => !tokens.has(r));
       if (gone.length) { bad(vat, `the token ${gone.join(', ')} is not there`); continue; }
       const whole = refs.length === 1 && v === `{${refs[0]}}`;
-      facts.push(fact({ kind: 'look', component: id, part: l.part, when, word, ...(whole ? { token: refs[0] } : {}) }, v, src(vat)));
+      put(vat, { kind: 'look', component: id, part: l.part, when, word, ...(whole ? { token: refs[0] } : {}) }, v, src(vat));
     }
   });
   return { facts, faults, unknown };
