@@ -636,7 +636,7 @@ function movedBy(beside, text, plan, stage, git, now, red, was, from) {
       no = !id ? 'it is not "<counter>: moved by <sha> — <why it is not this stage\'s>"' : !its ? 'the review has no one line "Its commits: <shas>|none"' : far ? `"Its commits" names ${far}, which is not on main`
         : !red.has(id) ? `${id} is no worse than when ${stage} began` : !within(sha, main) ? `${sha} is not on main` : !first ? `when ${stage} began is not on record: no exit before it, and its plan is in no git` : within(sha, first) || (from && within(sha, from)) ? `${sha} was on main before ${stage} began`
           : signer(sha) !== false ? `${sha} is signed by ${signer(sha) ? 'a session of this plan' : 'no session'}` : its.some((x) => full(x) === full(sha)) ? `${sha} is on its "Its commits" line` : '';
-    } catch (e) { no = e.message; }
+    } catch (e) { if (!(e instanceof UnreadGit)) throw e; no = e.message; }
     if (no) why.push(`"${l}" excuses nothing: ${no}`); else (excused[id] ||= []).push(`${id} is ${now[id].n} of ${now[id].of}, said by the review to be moved by ${sha}, not checked, and not held against ${stage}: ${said}`);
   }
   let touched = [];
@@ -841,25 +841,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     // (toolkit-standard §D 10; the person, 2026-12-15: "implement this on the plan"): its row and its sections
     const unsourced = unresearched(stageText(text, stage));
     if (unsourced.length) { console.error(`status: ${stage}'s exit is refused, nothing logged: ${unsourced.length} line(s) settle a gap with no source cited; research each (the API's docs, the published code, the spec) and cite its URL on the line, or reword it as still open (§D 10)\n${unsourced.slice(0, 20).map((h) => `  line ${h.line} ("${h.phrase}"): ${h.text.slice(0, 120)}`).join('\n')}`); process.exit(2); }
-    // the list a plan leaves for later refuses only the exit of the plan that owns it: another plan's is not this stage's to
-    // take in or put off, and a land only prints it. Ownership: that folder of plans/ holds later.md, and the plan file
-    // stands in it or its head's Source line names it (progress.mjs sourceOf). Nothing is run to read the list (report dc622bcf):
-    // its stored reading is read (state-dir.mjs laterList), and refuses while an item is past its count and not put off,
-    // while a signal went unread, while there is none, or while it predates what it reads, so an old clean
-    // reading cannot pass. A reading is stale only when what it reads changed after it: the toolkit tree's HEAD, and the
-    // last commit touching the plan's later.md (its signals). Nothing else in the plan folder counts, so the commit that
-    // stores a reading, or a state sync, does not stale it. `when` is to the minute, so a commit in the reading's own
-    // minute is not counted after it
+    // a list left for later refuses only its owning plan's exit (a land only prints it): plans/<d>/later.md, the plan file in
+    // <d> or named by its head's Source line (progress.mjs sourceOf). Nothing is run (report dc622bcf): the stored reading
+    // (state-dir.mjs laterList) refuses while one is past its count, a signal went unread, there is none, or it predates
+    // what it reads: the toolkit's HEAD or later.md's last commit, nothing else of the folder, to the minute
     const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
     const owned = [path.relative(real(plansDir()), real(file)), sourceOf(text)].filter((p) => p && p[0] !== '.').map((p) => p.split('/')[0]).find((d) => fs.existsSync(path.join(plansDir(), d, 'later.md')));
     if (owned) {
       const r = laterList(owned), { table } = laterShown(r);
       if (table) console.log(table);
-      // (a time git does not give is 0, not old; a status, unsaved)
+      // (a time git does not give is 0, not old; a status git cannot give, its word)
       const ct = (d, ...only) => Number(gitIn(d)('log', '-1', '--format=%ct', ...only)) * 1000;
-      const at = path.join(plansDir(), owned), head = ct(recordTree(), 'HEAD'), list = (() => { try { return gitIn(at).must('status', '--porcelain', '--', 'later.md') === ''; } catch (e) { if (!(e instanceof UnreadGit)) throw e; return false; } })() && ct(at, 'HEAD', '--', 'later.md'), newest = Math.max(head, list);
+      let unread = '';
+      const at = path.join(plansDir(), owned), head = ct(recordTree(), 'HEAD'), list = (() => { try { return gitIn(at).must('status', '--porcelain', '--', 'later.md') === ''; } catch (e) { if (!(e instanceof UnreadGit)) throw e; unread = e.message.trim().split('\n')[0]; return false; } })() && ct(at, 'HEAD', '--', 'later.md'), newest = Math.max(head, list);
       const local = (ms) => new Date(ms).toLocaleString('sv').slice(0, 16).replace(' ', 'T');
-      const why = r.missing ? 'has no stored reading (later-readings.tsv)' : r.unread ? `was last read with a signal unread (${r.unread})` : r.past ? `has ${r.past} item(s) past its count and not put off at its last reading: take each in, or have the person put it off, under its "Taken in, or put off"` : !list ? 'is not saved in git as it stands, so whether its reading covers it is not known: commit it' : !head ? 'is read against the toolkit\'s HEAD, which git did not give' : !(r.at >= Math.floor(newest / 60000) * 60000) ? `was last read at ${r.when}, before the last change it reads, the toolkit's HEAD or later.md's last commit (${local(newest)}), so that reading does not cover it` : '';
+      const why = r.missing ? 'has no stored reading (later-readings.tsv)' : r.unread ? `was last read with a signal unread (${r.unread})` : r.past ? `has ${r.past} item(s) past its count and not put off at its last reading: take each in, or have the person put it off, under its "Taken in, or put off"` : !list && unread ? `cannot be read by git (${unread}), so whether its reading covers it is not known` : !list ? 'is not saved in git as it stands, so whether its reading covers it is not known: commit it' : !head ? 'is read against the toolkit\'s HEAD, which git did not give' : !(r.at >= Math.floor(newest / 60000) * 60000) ? `was last read at ${r.when}, before the last change it reads, the toolkit's HEAD or later.md's last commit (${local(newest)}), so that reading does not cover it` : '';
       if (why) { console.error(`status: ${stage}'s exit is refused, nothing logged: plans/${owned}/later.md ${why}; then read it again with its later.py, in its owning session`); process.exit(2); }
     }
     // a stage does not close over reports its session left unhandled (reports.mjs due; the maintainer, 2026-12-10): the

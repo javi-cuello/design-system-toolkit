@@ -117,13 +117,13 @@ export const section = (text, h) => {
    waits on something goes to `unread`, never dropped. */
 export const PROGRESS_HEAD = ['Work item', 'Progress', 'Waits on'];
 export const PROGRESS_SHAPE = '"- <work item> | <0–100>% | <waits on, or empty>", with a stage table each item "<stage id>, <n> of <m>: <name>"';
-const SETTLED = /^(done\b.*|(nothing|none)\.?|[—–-])$/i; // what a finished row may say under "Waits on"
+const SETTLED = /^(done(?:\s*[,;:./].*|\s+\d.*)?|(nothing|none)\.?|[—–-])$/i; // what a finished row may say under "Waits on": "done", alone or with a time or a note after a mark, never "done once …"
 export function progressRows(text) {
   const rows = [], unread = [];
   for (const l of shown(section(headText(text), 'Progress[ \\t]*$')).split('\n').filter((x) => /^\s*([-*+]|\d+[.)])\s|\|/.test(x))) {
     const m = l.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*?\S)\s*\|\s*(\d{1,3})\s*%\s*(?:\|(.*))?$/);
     const pct = Number(m?.[2]), waits = (m?.[3] || '').trim();
-    // (a full bar that still waits is not full: what it waits on is work of its own, report d1415d66)
+    // (a full bar that still waits is not full: what it waits on is work of its own, report 2ae7f3b8)
     if (pct === 100 && waits && !SETTLED.test(waits)) unread.push(`${l.trim()} (at 100% and still waiting: count what it waits on, an exit check too, as a row of its own)`);
     else if (m && pct <= 100) rows.push({ item: m[1], pct, waits }); else unread.push(l.trim());
   }

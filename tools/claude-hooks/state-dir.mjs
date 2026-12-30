@@ -38,7 +38,7 @@ export function laterList(plan) {
   const end = lines.findLastIndex((c) => c[0] === 'reading');
   if (end < 0) return { plan, missing: true };
   const start = lines.slice(0, end).findLastIndex((c) => c[0] === 'reading') + 1, [, when = '', , n = '', , by = ''] = lines[end], counted = /^\d+$/.test(n);
-  return { plan, missing: false, when, at: Date.parse(when), by: by || 'hand', rows: lines.slice(start, end).map((c) => [c[0], c[3] || '']), past: counted ? Number(n) : 0, unread: counted ? '' : n || 'not read: no count' };
+  return { plan, missing: false, when, at: Date.parse(when), by: by || 'a reader not recorded', rows: lines.slice(start, end).map((c) => [c[0], c[3] || '']), past: counted ? Number(n) : 0, unread: counted ? '' : n || 'not read: no count' };
 }
 /* A reading (laterList) as it is printed: { table, warning }, `warning` '' for a reading with none past and every signal read. */
 const ago = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };

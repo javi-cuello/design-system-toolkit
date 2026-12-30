@@ -164,6 +164,7 @@ ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { co
   // (the toolkit here is a repo of one file: what comes after the list, its own numbers among it, is not this case's)
   const small = path.join(tmp, 'small'); fs.mkdirSync(small); spawnSync('git', ['init', '-q', small]); commit('a', 'a', new Date('2026-01-02T00:00:00Z'), small);
   fs.writeFileSync(path.join(wow, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
+  spawnSync('python3', ['-I', path.join(wow, 'later.py')]); ok('the plant marks when run', fs.existsSync(marker)); fs.rmSync(marker);
   const owner = path.join(tmp, 'plan-owner.md'); fs.writeFileSync(owner, fs.readFileSync(plan, 'utf8').replace('# Plan\n', '# Plan\nSource: ~/Projects/toolkit-state/plans/wow/plan.md\n')); // machine-path: a plan's text, read by nothing outside the case
   const now = new Date().toLocaleString('sv').slice(0, 16).replace(' ', 'T');
   const stored = (n, when = now) => fs.writeFileSync(path.join(wow, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\nL2\t${when}\tW0.6\t5\t0.1\thand\t\nreading\t${when}\tW0.6\t${n}\t0.2\thand\t\n`);
@@ -198,14 +199,14 @@ ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { co
   // (a list git cannot date is not known to be older than its reading)
   stored(0, new Date(Date.now() + 600000).toLocaleString('sv').slice(0, 16).replace(' ', 'T')); { const r = exit(owner); ok('a clean reading after the last commit to later.md passes', !refused(r), r.stdout + r.stderr); } back();
   fs.appendFileSync(path.join(wow, 'later.md'), 'L8\n'); { const r = exit(owner), o = exit(plan); ok('a later.md changed and not committed refuses its owner\'s exit, and no other plan\'s', r.status === 2 && /later\.md is not saved in git as it stands/.test(r.stderr) && !refused(o), r.stdout + r.stderr + o.stderr); } back();
-  fs.rmSync(path.join(wow, '.git'), { recursive: true }); { const r = exit(owner); ok('…and so does one in no repo', r.status === 2 && /later\.md is not saved in git as it stands/.test(r.stderr), r.stdout + r.stderr); } back();
+  fs.rmSync(path.join(wow, '.git'), { recursive: true }); { const r = exit(owner); ok('…and so does one in no repo, with git\'s own word', r.status === 2 && /later\.md cannot be read by git \(.+\)/.test(r.stderr), r.stdout + r.stderr); } back();
   ok('nothing is run to read a list left for later', !fs.existsSync(marker));
   fs.rmSync(wow, { recursive: true }); fs.rmSync(owner);
   back(); } // (what a passing exit logged, if anything, is not this case's)
 // a stage's work is reviewed against the principles before it exits (§D 0): a small tree with a list of its own
 const kit = path.join(tmp, 'kit'), DAY = (d) => `${d}T12:00:00+00:00`;
 env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; delete env.CLAUDE_CODE_BRIDGE_SESSION_ID;
-const inKit = (f, body) => { fs.mkdirSync(path.dirname(path.join(kit, f)), { recursive: true }); fs.writeFileSync(path.join(kit, f), body); };
+const inKit = putIn(kit);
 const git = (a, on) => { const r = spawnSync('git', ['-C', kit, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, ...(on && { GIT_COMMITTER_DATE: DAY(on), GIT_AUTHOR_DATE: DAY(on) }) } }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
 const commit = (what, on, by = 'one') => { git(['add', '.']); git(['commit', '-q', '--allow-empty', '-m', `${what}\n\nClaude-Session: https://claude.ai/code/session_${by}`], on); return git(['rev-parse', '--short', 'HEAD']); };
 const LISTED = (...more) => ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '- **B · Same.** Twice.', '  - It reads twice. *Checked:* `tools/test-count.mjs` "of".', ...more, '', '### 1 · One', ''].join('\n');

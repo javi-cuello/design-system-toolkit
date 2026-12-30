@@ -859,6 +859,8 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   try {
     plan('a', row('L1', 9, '2026-12-27T16:00') + row('reading', 1, '2026-12-27T16:00') + row('L1', 0) + row('L2', 5) + row('reading', 1));
     plan('b');
+    // (the plant writes its marker when run, so the check at the end can fail)
+    spawnSync('python3', ['-I', path.join(plans, 'a', 'later.py')]); assert.ok(fs.existsSync(marker), 'the planted later.py writes its marker when run'); fs.rmSync(marker, { force: true });
     edit(L, 'c.txt', 'later1\n');
     const r = await quiet(() => land(L));
     assert.equal(r.code, 0, r.out); assert.equal(remoteHas('c.txt'), 'later1', 'an item past its count refuses no land');
