@@ -170,7 +170,7 @@ export function whereOf(where, toolkit = TOOLKIT) {
   const disk = (() => { try { return path.relative(fs.realpathSync.native(toolkit), fs.realpathSync.native(path.join(toolkit, file))); } catch { return file; } })();
   return (disk.startsWith('..') ? file : disk) + w.slice(file.length);
 }
-const under = (s, place) => s === place || s.startsWith(place + '/') || s.startsWith(place + ':'); // a folder, or a file with its line
+const under = (s, place) => s === place || (s.startsWith(place) && /^[/:#\s]/.test(s.slice(place.length))); // a folder, or a file with its line or row
 export function route({ tool, where }) {
   const places = [clean(where), clean(tool), `tools/${clean(tool)}`];
   for (const [session, folders] of ROUTES) if (places.some((p) => folders.some((f) => under(p, f)))) return session;
