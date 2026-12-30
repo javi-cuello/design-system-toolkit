@@ -159,7 +159,8 @@ export function writeFigma(doc, rows) {
         if (w.node === 'TEXT' && type !== 'TEXT') { if (!inherits(l.word)) loseLook(l, `it is a text's field, and ${pid} is no text`); return; }
         const r = w.put(l.value, ctx);
         if (r.why) return loseLook(l, r.why);
-        for (const [k, v] of Object.entries(r.fields)) { if (k === 'visible') node.visible = v; else node.fields[k] = v; }
+        /* a later look writes a field over an earlier one, its tie with it: a plain value leaves the field tied to nothing */
+        for (const [k, v] of Object.entries(r.fields)) { if (k === 'visible') node.visible = v; else { node.fields[k] = v; delete node.bound[k]; } }
         Object.assign(node.bound, r.bound);
       };
       for (const l of own) { if (inherits(l.word) && type !== 'TEXT') down.set(l.word, l); apply(l); }

@@ -1,0 +1,135 @@
+/* The Figma reader (stage-0-m2-button.md step 6): figma.json back into the contract's facts, through the table and
+   figma-words.mjs alone. It reads only figma.json: a fact Figma holds no field for is not carried from the contract, it
+   is listed in `losses` by its kind, in toolkit-standard §D 15's shape ({ at, kind, why }), and so is a value Figma's
+   fields could have come from more than one contract value. Looks are read back from the variants: the default
+   variant's value is a look with no condition, and one that a single option changes is a look under that option. */
+import { WORDS, tokenOf, wholeToken } from '../figma-words.mjs';
+import { fact, pointer } from '../contract.mjs';
+
+const FILE = 'figma.json';
+const here = (...k) => `${FILE}#${pointer(k)}`;
+/* The person's ruling (the round trip's session, 2026-12-30): what a component does towards its page and the files it is
+   made in are named losses on the Figma leg. The stage asks that every loss be named (stage-0.md:7, "with every loss it
+   makes named"; stage-0.md:87, nothing "lost without a word"), and keeping them in the file's shared plugin data is
+   outside this stage (draft-8-part-1.md:987). */
+const RULING = 'the ruling of 2026-12-30 (stage-0.md:7, stage-0.md:87; shared plugin data is outside this stage, draft-8-part-1.md:987)';
+/* Each kind of fact Figma's words hold no field for, and why: said whatever the contract held. */
+export const KIND_LOSSES = [
+  ['file', `the made file's name: Figma names no code file; ${RULING}`],
+  ['event', `what the component hands on when pressed: Figma's layers hold no event; ${RULING}`],
+  ['role', `the element's role and its settings (type): Figma's layers hold no role; ${RULING}`],
+  ['attribute', `an svg's or an element's attributes: Figma's layers hold none; ${RULING}`],
+  ['modes', `the attribute a page sets a mode by, and each mode's media query: a collection holds its modes alone; ${RULING}`],
+  ['spoken', 'the spoken name: no Figma field holds it'],
+  ['unstated', "a fact the hand left for a person to settle: Figma's words hold no such note"],
+  ['component', "the component's folder: a set holds its name and description, and no folder"],
+  ['part', "a part's element (button, span, svg): a layer is a frame, a text or an instance, never an element"],
+  ['state', "a state's own name, its selector and who enters it: the variant property holds only its option's Figma name"],
+  ['icon', "an icon's import path: Figma holds a component's key, never the code's import; an icon placed by key is not drawn (report 029cc500)"],
+  ['token', 'a dimension token: a FLOAT variable holds a number and no unit'],
+  ['option', 'a text option: a TEXT property holds one default, and not whether it is required, a default or a sample'],
+  ['option', 'an option a state follows (disabled): the state property holds it, and no property of its own'],
+  ['look', `show: inline-flex or flex: auto layout holds the row, never whether its box is inline; ${RULING}`],
+  ['look', "a look the root passes down to its text (colour, type): Figma holds it on the text, so it comes back on the text's part"],
+  ['look', 'a look under a state: the state property holds its Figma name, not the name of the state the contract gives'],
+  ['look', 'a look the others already give (the same value again under a narrower condition): the variants hold each value once'],
+  ['look', 'a length written 0 comes back 0px: a Figma field holds the number, not how it was written'],
+];
+
+/* figma.json → { facts, losses }. `rows` the table. */
+export function readFigma(doc, rows) {
+  const facts = [], losses = KIND_LOSSES.map(([kind, why]) => ({ at: `${FILE}: /`, kind, why }));
+  const lose = (k, kind, why) => losses.push({ at: `${FILE}: ${pointer(k)}`, kind, why });
+  for (const [name, v] of Object.entries(doc.variables || {})) {
+    const col = doc.collections?.[v.collection];
+    if (!col) { lose(['variables', name, 'collection'], 'token', `the collection ${v.collection} is not in the file`); continue; }
+    if (v.type !== 'COLOR') { lose(['variables', name], 'token', KIND_LOSSES.find(([k]) => k === 'token')[1]); continue; }
+    const value = { type: 'color' };
+    for (const m of col.modes) value[m] = v.modes[m];
+    facts.push(fact({ kind: 'token', token: tokenOf(name), collection: v.collection }, value, here('variables', name)));
+  }
+  (doc.sets || []).forEach((set, si) => readSet(set, si, rows, facts, lose));
+  return { facts, losses };
+}
+
+/* The rows a layer holds: each row with a Figma side this layer's type takes (a TEXT row on a text alone), whose fields
+   the layer holds, and whose fields no other held row holds wholly (edge-tint inside edge). */
+function heldRows(node, rows) {
+  const keys = new Set(Object.keys(node.fields || {}));
+  const fit = rows.filter((r) => WORDS[r.word] && r.word !== 'show' && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
+    .map((r) => [r, [].concat(r.figma ?? [])]).filter(([, f]) => f.some((x) => keys.has(x)));
+  return fit.filter(([r, f]) => !fit.some(([o, g]) => o !== r && g.length > f.length && f.every((x) => g.includes(x)))).map(([r]) => r);
+}
+
+function readSet(set, si, rows, facts, lose) {
+  const id = set.contract, props = set.properties || {};
+  // (the id the facts are filed under, and each property's contract name, are figma.json's own fields, written beside what
+  // Figma holds: no Figma field holds them, so each is named a loss where it is taken)
+  lose(['sets', si, 'contract'], 'component', `${id}: the component's id: a set holds its name (${set.name}), not the contract's id; the facts are filed under figma.json's contract field, which no Figma field holds`);
+  for (const n of Object.keys(props)) if (props[n].contract !== undefined) lose(['sets', si, 'properties', n, 'contract'], 'option', `${n}: the contract's name for this property (${props[n].contract}) is figma.json's own field, which no Figma field holds`);
+  const stateProp = Object.keys(props).find((n) => props[n].contract === 'state');
+  const optionProps = Object.keys(props).filter((n) => n !== stateProp);
+  const yesNo = (p) => p.type === 'VARIANT' && p.options.length === 2 && p.options.includes('true') && p.options.includes('false');
+  for (const n of optionProps) {
+    const p = props[n], at = here('sets', si, 'properties', n);
+    if (p.type === 'BOOLEAN') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default }, at));
+    else if (yesNo(p)) facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default === 'true' }, at));
+    else if (p.type === 'VARIANT') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'enum', values: p.options, default: p.default }, at));
+  }
+  const variants = set.variants || [];
+  const dflt = Object.fromEntries(Object.entries(props).filter(([, p]) => p.type === 'VARIANT').map(([n, p]) => [n, p.default]));
+  const d = variants.findIndex((v) => Object.entries(dflt).every(([n, x]) => v.variant[n] === x));
+  if (d < 0) { lose(['sets', si, 'variants'], 'look', `${id}: no variant holds every default, so no look is read`); return; }
+  const byPart = (node, k, out = new Map()) => { out.set(node.part, { node, k }); (node.children || []).forEach((c, i) => byPart(c, [...k, 'children', i], out)); return out; };
+  const layers = variants.map((v, vi) => byPart(v.node, ['sets', si, 'variants', vi, 'node']));
+  const base = layers[d];
+  /* the text a part shows, the component it places, and the option that hides it (a BOOLEAN property's layer is shown
+     while it is true, ComponentPropertyReferences.visible) */
+  for (const [part, { node, k }] of base) {
+    if (node.references?.characters) facts.push(fact({ kind: 'text', component: id, part }, { prop: props[node.references.characters]?.contract ?? node.references.characters }, here(...k, 'references', 'characters')));
+    if (node.type === 'INSTANCE' && node.main) facts.push(fact({ kind: 'placed', component: id, part }, { component: node.main }, here(...k, 'main')));
+    const hide = node.references?.visible;
+    if (hide && props[hide]?.type === 'BOOLEAN') facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
+    if (node.fields?.layoutMode) lose([...k, 'fields', 'layoutMode'], 'look', `show on ${part}: ${node.fields.layoutMode} is flex or inline-flex`);
+  }
+  const said = new Set();
+  const valueIn = (vi, part, row) => {
+    const l = layers[vi].get(part);
+    if (!l || !heldRows(l.node, [row]).length) return undefined;
+    const r = WORDS[row.word].get(l.node.fields, l.node.bound || {});
+    if (r.why) { const key = `${part} ${row.word}`; if (!said.has(key)) { said.add(key); lose(l.k, 'look', `${row.word} on ${part}: ${r.why}`); } return undefined; }
+    return r.v;
+  };
+  const words = new Map();
+  for (const l of layers) for (const [part, { node }] of l) for (const r of heldRows(node, rows)) words.set(`${part}\0${r.word}`, [part, r]);
+  const rest = stateProp ? props[stateProp].default : null;
+  const asOption = (n, o) => (yesNo(props[n]) ? o === 'true' : o);
+  for (const [part, row] of words.values()) {
+    const at = (vi) => here(...(layers[vi].get(part)?.k ?? ['sets', si, 'variants', vi]));
+    const put = (when, v, vi) => { if (v === undefined) return; const t = wholeToken(v); facts.push(fact({ kind: 'look', component: id, part, when, word: row.word, ...(t ? { token: t } : {}) }, v, at(vi))); };
+    const b = valueIn(d, part, row);
+    put(null, b, d);
+    /* one option moved from its default, everything else at the default: a look under that option where it differs */
+    const single = new Map();
+    for (const n of optionProps.filter((x) => props[x].type === 'VARIANT')) for (const o of props[n].options) {
+      if (o === props[n].default) continue;
+      const vi = variants.findIndex((v) => Object.entries(dflt).every(([m, x]) => v.variant[m] === (m === n ? o : x)));
+      if (vi < 0) continue;
+      const v = valueIn(vi, part, row);
+      if (v !== b) { single.set(`${n}=${o}`, v); put({ prop: { [props[n].contract]: asOption(n, o) } }, v, vi); }
+    }
+    /* every other variant must be what those looks give; a state's own value, or two options', is named, never guessed */
+    variants.forEach((v, vi) => {
+      const hits = Object.entries(v.variant).filter(([n, o]) => n !== stateProp && single.has(`${n}=${o}`)).map(([n, o]) => single.get(`${n}=${o}`));
+      const got = valueIn(vi, part, row);
+      if (got === (hits.length ? hits[hits.length - 1] : b) || (hits.length > 1 && hits.includes(got))) return;
+      const inState = stateProp && v.variant[stateProp] !== rest;
+      const key = `${part} ${row.word} ${inState ? v.variant[stateProp] : 'options'}`;
+      if (said.has(key)) return;
+      said.add(key);
+      lose(layers[vi].get(part)?.k ?? ['sets', si, 'variants', vi], 'look', inState
+        ? `${row.word} on ${part} under ${stateProp}=${v.variant[stateProp]}: the contract's name for that state is not in Figma's words`
+        : `${row.word} on ${part}: a value two options or more give together is not read yet`);
+    });
+  }
+}

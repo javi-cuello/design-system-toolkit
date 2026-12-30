@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* The round trip's one entry (the interface the builder must meet, in the tests' REFERENCE.md). Exit 0 done, 1 refused, 2 broken.
    A refusal prints each fault on its own line: `<file>: <JSON pointer>: <why>`. Built so far: take, check, facts
-   (stage-0-m2-button.md step 3), table (step 4), write --to css and make (step 6a); the other verbs check the contract,
-   then say what is not built. */
+   (stage-0-m2-button.md step 3), table (step 4), write --to css and make (step 6a), write --to figma, read and draw
+   (step 6b). */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,8 @@ import { take } from './take.mjs';
 import { tableFaults } from './table.mjs';
 import { writeCss } from './write/css.mjs';
 import { writeFigma } from './write/figma.mjs';
+import { readFigma } from './read/figma.mjs';
+import { readCss } from './read/css.mjs';
 import { make } from './write/make.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +65,28 @@ function main(argv) {
     return bad.length ? refuse(bad) : 0;
   }
   if (!pos[0]) return broken(`${verb} <dir>`);
+  /* read takes what write wrote, never a contract: what that side holds comes back as facts, the rest as losses. */
+  if (verb === 'read') {
+    if (!opt.out || !['figma', 'css'].includes(opt.from)) return broken('read <o> --from figma or css --out <dir>');
+    const rows = tableRows(opt);
+    const wrong = tableFaults(rows);
+    if (wrong.length) return refuse(wrong);
+    const from = path.resolve(pos[0]);
+    let r;
+    if (opt.from === 'figma') {
+      const f = path.join(from, 'figma.json');
+      if (!fs.existsSync(f)) return refuse([`figma.json: /: no figma.json in ${pos[0]}`]);
+      r = readFigma(JSON.parse(fs.readFileSync(f, 'utf8')), rows);
+    } else {
+      const sheets = fs.existsSync(from) ? fs.readdirSync(from).filter((n) => n.endsWith('.css')).sort() : [];
+      if (!sheets.length) return refuse([`styles.css: /: no stylesheet in ${pos[0]}`]);
+      r = { facts: [], losses: [] };
+      for (const n of sheets) { const x = readCss(fs.readFileSync(path.join(from, n), 'utf8'), n, rows); r.facts.push(...x.facts); r.losses.push(...x.losses); }
+    }
+    save(path.resolve(opt.out), r.facts);
+    writeFiles(path.resolve(opt.out), { [LOSSES]: json({ unstated: { gaps: r.losses, assisted: {} } }) });
+    return 0;
+  }
   /* make takes a hand-written start too (the tests' m1-button.mjs makes one): taken first, as take would, refused the
      same way, and its unknown and told lines said as take says them. */
   let c, taken = null;
