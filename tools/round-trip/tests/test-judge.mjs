@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
 import { oneSideWords } from './m2-button.mjs';
+import { loadLists, uncovered } from './capabilities.mjs';
 import { reachesAnswers } from '../exit.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
@@ -87,5 +88,26 @@ for (const l of layers) {
   if (!neutral.length && named.length === 1) console.log(`2d value.type "color": passes; a CSS name still named: ${named[0]}`);
   else { bad++; console.log(`2d value.type "color": named ${JSON.stringify(neutral)}; CSS name gave ${JSON.stringify(named)}`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read and 2d's neutral type judged`);
+/* No one library tells what is covered: a fake table and list of losses covering every entry of the three lists pass; one
+   that misses a single entry is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
+   left out with a kind REFERENCE.md does not list are each named. */
+{
+  const lists = await loadLists();
+  if (lists.why) { bad++; console.log(`capabilities: ${lists.why}`); }
+  else {
+    const half = (l) => Math.floor(l.length / 2);
+    const rows = [{ word: 'w1', css: lists.css.slice(0, half(lists.css)), figma: lists.figma.slice(0, half(lists.figma)), html: lists.button.slice(0, half(lists.button)) }];
+    const losses = { losses: lists.figma.slice(half(lists.figma)).map((name) => ({ list: 'figma', name, why: 'no CSS: Figma alone draws it' })), out: [...lists.css.slice(half(lists.css)).map((name) => ({ list: 'css', name, why: 'another kind: no button sets it' })), ...lists.button.slice(half(lists.button)).map((name) => ({ list: 'button', name, why: 'another kind: a link carries it' }))] };
+    const whole = uncovered(lists, { rows }, losses);
+    const gone = lists.css[lists.css.length - 1];
+    const missed = uncovered(lists, { rows }, { ...losses, out: losses.out.filter((e) => !(e.list === 'css' && e.name === gone)) });
+    const bare = uncovered(lists, { rows }, { ...losses, losses: [{ ...losses.losses[0], why: '' }, ...losses.losses.slice(1)] });
+    const withOut = (why) => uncovered(lists, { rows }, { ...losses, out: [{ ...losses.out[0], why }, ...losses.out.slice(1)] });
+    const vague = withOut('another kind: TBD'), unkinded = withOut('not a button'), odd = withOut('nice: it is not needed');
+    const one = (l, w) => l.length === 1 && l[0].includes(w);
+    if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
+    else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
+  }
+}
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;

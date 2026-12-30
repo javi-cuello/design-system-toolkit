@@ -7,11 +7,11 @@
    How each field is read is README.md's (The facts, How a fact is read). */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { NAMES, loadCase, tool, toolThere, scratch, scratchStart, firstLine, onSignal, ROUND_TRIP, ROOT, TOOL } from './case.mjs';
+import { NAMES, loadCase, tool, toolThere, scratch, scratchStart, firstLine, onSignal, ROOT, TOOL } from './case.mjs';
 import { judge, verdict, ALIGN, cssAlign, sameWord } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
+import { PACKAGES, need } from './outside.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
 
 /* One leg's outcome: { name, reading, ties } to judge, or { name, fails } or { name, unchecked } with why. */
@@ -73,7 +73,8 @@ function readParts(wording, keys, ties, icon, ALIGN, points, cssAlignSource) {
     });
     if (b) Object.assign(v, { 'B.words': B.textContent.trim(), 'B.face': b.fontFamily.split(',')[0].replace(/["']/g, '').trim(), 'B.weight': +b.fontWeight, 'B.size': px(b.fontSize), 'B.lineHeight': px(b.lineHeight), 'B.letterSpacing': px(b.letterSpacing), 'B.colour': hex(b.color), 'B.case': b.textTransform, 'B.underline': b.textDecorationLine });
     v['C.placed'] = !!C; v['C.shown'] = !!C && c.display !== 'none' && c.visibility !== 'hidden';
-    if (C) Object.assign(v, { 'C.shape': p && p.getAttribute('d'), 'C.size': C.getBoundingClientRect().width, 'C.fill': hex(getComputedStyle(p || C).fill), 'C.stroke': hex(getComputedStyle(p || C).stroke), 'C.strokeWidth': px(getComputedStyle(p || C).strokeWidth), 'C.side': B && (B.compareDocumentPosition(C) & Node.DOCUMENT_POSITION_FOLLOWING || C.getBoundingClientRect().left >= B.getBoundingClientRect().right) ? 'after' : 'before' });
+    /* A hidden caret has no box: its size is its own computed width, as every other caret value is its computed style. */
+    if (C) Object.assign(v, { 'C.shape': p && p.getAttribute('d'), 'C.size': c.display === 'none' ? px(c.width) : C.getBoundingClientRect().width, 'C.fill': hex(getComputedStyle(p || C).fill), 'C.stroke': hex(getComputedStyle(p || C).stroke), 'C.strokeWidth': px(getComputedStyle(p || C).strokeWidth), 'C.side': B && (B.compareDocumentPosition(C) & Node.DOCUMENT_POSITION_FOLLOWING || C.getBoundingClientRect().left >= B.getBoundingClientRect().right) ? 'after' : 'before' });
     return v;
   };
   const base = read(), res = {};
@@ -191,7 +192,7 @@ async function readPages(kase, page, ties, icon) {
   onSignal(() => { browser.close(); }); /* its kill is sent at once, before close() first waits */
   const reading = {}, access = {};
   try {
-    const tab = await attach(await newPage(browser));
+    const tab = await attach(await newPage(browser.endpoint));
     const keys = [...new Set(kase.expected.cases.flatMap((c) => Object.values(c.values).flatMap((m) => Object.keys(m))))];
     for (const c of kase.expected.cases) {
       reading[c.name] = {};
@@ -206,7 +207,9 @@ async function readPages(kase, page, ties, icon) {
           await media(tab, { 'prefers-color-scheme': system });
           await call(tab, (n, f) => { const form = document.querySelector('form') || document.body; for (const [el, v] of [[form, n], [document.documentElement, f]]) if (v) el.setAttribute('data-mode', v); else el.removeAttribute('data-mode'); }, near, far);
           if (pseudo) await forceState(tab, [{ selector: p.selector, pseudo }]); else await releaseStates(tab);
-          const r = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points, cssAlign.toString());
+          const got = await call(tab, readParts, c.props.wording, keys, ties, icon, ALIGN, points, cssAlign.toString());
+          /* A page with no root reads as each key unread, never as a key of its own. */
+          const r = got.unread ? Object.fromEntries(keys.map((k) => [k, { unread: got.unread }])) : got;
           const run = `system ${system}${near ? `, data-mode="${near}" on the form` : ''}${far ? ` inside data-mode="${far}"` : ''}`;
           if (!reading[c.name][mode]) { reading[c.name][mode] = r; continue; }
           for (const [k, v] of Object.entries(r)) { const was = reading[c.name][mode][k]; if (was && 'value' in was && JSON.stringify(v.value) !== JSON.stringify(was.value)) was.value = `${JSON.stringify(was.value)}, but ${JSON.stringify(v.value)} under ${run}`; }
@@ -223,17 +226,32 @@ const sheets = (made, dir) => (made.css || []).map((f) => `<style>${fs.readFileS
 async function webComponentLeg(kase, made, dir) {
   const wc = made.components?.find((c) => c.contract === kase.expected.component)?.wc;
   if (!wc) return fail('web component', `made.json names no web component for ${kase.expected.component}`);
-  const mod = fs.readFileSync(path.join(dir, wc.file), 'utf8');
+  const mod = inlined(path.join(dir, wc.file));
   const page = (c) => {
     const attrs = Object.entries(c.props).map(([k, v]) => { const p = wc.props?.[k]; if (!p?.attribute) return ''; return v === true ? ` ${p.attribute}` : v === false ? '' : ` ${p.attribute}="${v}"`; }).join('');
     const text = Object.entries(c.props).find(([k]) => wc.props?.[k]?.text)?.[1] ?? '';
     return {
       html: `<!DOCTYPE html><html><head>${sheets(made, dir)}</head><body><form><${wc.tag}${attrs}>${text}</${wc.tag}></form><script type="module">${mod}</script></body></html>`,
-      selector: wc.tag,
+      /* The states are forced on the root, the button inside the tag, and the elements around it (REFERENCE.md, The parts
+         in the browser); forced on the tag alone, the button never matched its own state. A button inside a shadow root
+         is out of the selector's reach. */
+      selector: `${wc.tag} button`,
       after: async (tab) => { for (const [k, v] of Object.entries(c.props)) if (wc.props?.[k]?.property) await call(tab, (tag, p, val) => { document.querySelector(tag)[p] = val; }, wc.tag, wc.props[k].property, v); },
     };
   };
   return leg('web component', await readPages(kase, page, made.tokens || {}, iconImport(path.join(dir, wc.file), dir)), made.tokens || {});
+}
+
+/* A module with each relative import it makes, and theirs, put inline as a data: URL, so the page, which serves only
+   itself, loads the made module whole; the relative import iconImport reads is taken from the file as made. */
+function inlined(file, seen = []) {
+  if (seen.includes(file)) throw new Error(`${path.basename(file)} imports itself in a loop`);
+  return fs.readFileSync(file, 'utf8').replace(/(\bimport\s+(?:[^'"]*?\s+from\s+)?|\bimport\s*\(\s*)(['"])(\.[^'"]+)\2/g, (all, head, q, spec) => {
+    const at = path.resolve(path.dirname(file), spec), ext = ['.js', '.mjs'];
+    const found = [at, ...ext.map((e) => at + e), ...ext.map((e) => path.join(at, 'index' + e))].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    if (!found) throw new Error(`${path.basename(file)} imports ${spec}, which is not there`);
+    return `${head}${q}data:text/javascript;base64,${Buffer.from(inlined(found, [...seen, file])).toString('base64')}${q}`;
+  });
 }
 
 /* The .tsx compiled with TypeScript to CommonJS and run with a require that resolves from tools/round-trip/; a relative
@@ -270,9 +288,8 @@ function iconImport(file, out) {
 async function reactLeg(kase, made, dir) {
   const r = made.components?.find((c) => c.contract === kase.expected.component)?.react;
   if (!r) return fail('react', `made.json names no React component for ${kase.expected.component}`);
-  const need = createRequire(path.join(ROUND_TRIP, 'x.js'));
-  for (const m of ['react', 'react-dom/server', 'typescript']) { try { need.resolve(m); } catch { return unchecked('react', 'React not installed'); } }
-  const ts = need('typescript'), React = need('react'), server = need('react-dom/server');
+  for (const m of Object.values(PACKAGES)) { try { need.resolve(m); } catch { return unchecked('react', 'React not installed'); } }
+  const ts = need(PACKAGES.typescript), React = need(PACKAGES.react), server = need(PACKAGES['react-dom']);
   const file = path.join(dir, r.file), css = [];
   let Comp;
   try { Comp = loadTsx(file, need, ts, css)[r.export]; } catch (e) { return fail('react', `${r.file} did not load: ${e.message}`); }

@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+/* Testing rules.mjs on hand-made fake tools (fixtures-rules.mjs): each run in a fresh git repository in the temp folder, removed
+   after. The sound tool holds every rule; each plant, laid over it and committed, is refused with exit 1, naming only its
+   rule. Exit 0 when every fake is judged as it should be. Written by the test's hand. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { SOUND, PLANTS } from './fixtures-rules.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const RULES = path.join(HERE, 'rules.mjs');
+const git = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`); };
+
+/* A fresh repository holding the sound tool in one commit, the plant (if any) in a second: { root, code, out }. */
+function run(plant, o = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-rules-'));
+  try {
+    const tool = path.join(root, 'tools', 'round-trip');
+    const m2 = () => { fs.mkdirSync(path.join(tool, 'tests'), { recursive: true }); fs.writeFileSync(path.join(tool, 'tests', 'm2-button.mjs'), '// the first test\n'); git(root, 'add', '.'); git(root, 'commit', '-qm', 'the first test'); };
+    /* writes a map of path → text under the tool */
+    const lay = (files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(tool, f)), { recursive: true }); fs.writeFileSync(path.join(tool, f), text); } };
+    git(root, 'init', '-q');
+    if (!o.toolFirst) m2();
+    lay(SOUND);
+    git(root, 'add', '.'); git(root, 'commit', '-qm', 'the sound tool');
+    if (o.toolFirst) m2();
+    if (plant) { lay(PLANTS[plant]); git(root, 'add', '.'); git(root, 'commit', '-qm', `plant ${plant}`); }
+    /* a fake project's label, kept in a temp list passed the way the toolkit's check reads the real one (TOOLKIT_PROJECTS_ROOT), so no
+       run hangs on this machine's list; o.labels: 'empty' leaves the list empty, 'gone' points at no folder */
+    const labels = path.join(root, 'labels');
+    if (o.labels !== 'gone') fs.mkdirSync(labels);
+    if (!o.labels) { const h = path.join(labels, 'zebrafish', 'figma-design-system'); fs.mkdirSync(h, { recursive: true }); fs.writeFileSync(path.join(h, 'design-system-context.md'), '# fake\n'); }
+    const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: labels };
+    /* a tool file that cannot be read (a link to nothing) makes rules.mjs crash */
+    if (o.broken) fs.symlinkSync(path.join(root, 'nowhere.mjs'), path.join(tool, 'write', 'broken.mjs'));
+    /* o.noNames: rules.mjs copied beside no names.json, so its read of the case names fails */
+    let rules = RULES;
+    if (o.noNames) { const t = path.join(root, 'copy', 'tests'); fs.mkdirSync(t, { recursive: true }); for (const f of ['rules.mjs', 'outside.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(t, f)); rules = path.join(t, 'rules.mjs'); }
+    const r = spawnSync(process.execPath, [rules, '--root', root], { encoding: 'utf8', env });
+    return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+}
+
+const WORD = { 1: 'no reader reached (1)', 3: 'no browser asked (3)', 9: 'no name in the tool (9)', 10: 'tests first (10)', 21: 'node and tools only (21)' };
+const plants = [
+  { plant: 'rule-1', rule: 1, said: /the writer write\/css\.mjs imports the reader read\/css\.mjs/ },
+  { plant: 'rule-3-browser', rule: 3, said: /the drawer draw\/figma\.mjs asks a browser: \.\.\/\.\.\/shared\/cdp\.mjs/ },
+  { plant: 'rule-3-exception', rule: 3, said: /write\/css\.mjs:1: a contract value worked with a number, under no exception/ },
+  { plant: 'rule-3-number', rule: 3, said: /write\/css\.mjs:2: exception 4 is not one translate-not-measure\.md §3 numbers/ },
+  { plant: 'rule-9', rule: 9, said: /write\/css\.mjs:2: names a case \(GoButton\)/ },
+  { plant: 'rule-10', rule: 10, said: /touches both the tool \(write\/css\.mjs\) and tests\/m1-fake\.mjs/ },
+  { plant: 'order-10', cases: null, rule: 10, o: { toolFirst: true }, said: /write\/css\.mjs first committed in \w+, not after tests\/m2-button\.mjs/ },
+  { plant: 'label-9', rule: 9, said: /write\/css\.mjs:2: names a project \(its label\)/ },
+  { plant: 'rule-21', rule: 21, said: /shared\/words\.mjs imports lodash/ },
+  { plant: 'rule-21-old', rule: 21, said: /shared\/words\.mjs imports \.\.\/\.\.\/component-contract\/words\.mjs, outside/ },
+  { plant: 'rule-21-require', rule: 21, said: /shared\/words\.mjs imports lodash/ },
+  { plant: 'rule-21-alias', rule: 21, said: /shared\/words\.mjs imports lodash/ },
+  { plant: 'rule-21-alias-passed', rule: 21, said: /shared\/words\.mjs imports a module named at run time: req\)/ },
+  { plant: 'rule-3-string', rule: 3, said: /write\/css\.mjs:1: a contract value worked with a number, under no exception/ },
+  { plant: 'rule-21-dynamic', rule: 21, said: /shared\/words\.mjs imports a module named at run time: import\(name\)/ },
+  { plant: 'rule-21-package', rule: 21, said: /package\.json depends on lodash/ },
+];
+
+let bad = 0;
+const sound = run(null);
+if (sound.code === 0 && !/no tool files yet/.test(sound.out)) console.log('sound tool: holds');
+else { bad++; console.log(`sound tool: exit ${sound.code}\n${sound.out}`); }
+for (const p of plants) {
+  const r = run(p.cases === null ? null : p.plant, p.o);
+  const faults = r.out.split('\n').map((l) => l.trim()).filter((l) => /^(no reader reached|no browser asked|no name in the tool|tests first|node and tools only) \(\d+\):/.test(l) && !/: holds/.test(l));
+  const only = faults.length > 0 && faults.every((l) => l.startsWith(`${WORD[p.rule]}:`));
+  if (r.code === 1 && only && faults.some((l) => p.said.test(l))) console.log(`${p.plant}: refused: ${faults[0]}`);
+  else { bad++; console.log(`${p.plant}: NOT refused alone (exit ${r.code})\n${r.out}`); }
+}
+/* A project list that cannot be read, or reads empty, is not checked, exit 2, never a pass, and prints no label. */
+for (const [how, said] of [['empty', /no name in the tool \(9\): not checked: the project list is empty/], ['gone', /no name in the tool \(9\): not checked: the projects root is not on this machine/]]) {
+  const r = run(null, { labels: how });
+  if (r.code === 2 && said.test(r.out) && !/zebrafish/.test(r.out)) console.log(`project list ${how}: not checked, exit 2`);
+  else { bad++; console.log(`project list ${how}: exit ${r.code}\n${r.out}`); }
+}
+/* A crash is "could not run", exit 2, never read as a breach. */
+{
+  const r = run(null, { broken: true });
+  if (r.code === 2 && /^rules: could not run/m.test(r.out) && /crashed:/.test(r.out)) console.log('a crash: could not run, exit 2');
+  else { bad++; console.log(`a crash: exit ${r.code}\n${r.out}`); }
+}
+/* names.json that cannot be read is "could not run", exit 2, never a crash read as a breach. */
+{
+  const r = run(null, { noNames: true });
+  if (r.code === 2 && /^rules: could not run/m.test(r.out) && /no name in the tool \(9\): not checked: names\.json could not be read/.test(r.out)) console.log('names.json unread: could not run, exit 2');
+  else { bad++; console.log(`names.json unread: exit ${r.code}\n${r.out}`); }
+}
+/* Today's tree: no tool yet, so every rule says so and exits 0. */
+const today = spawnSync(process.execPath, [RULES], { encoding: 'utf8' });
+const tool = fs.readdirSync(path.dirname(HERE)).some((f) => !['tests', 'exit.mjs'].includes(f) && !f.endsWith('.md'));
+if (tool) console.log('today: the tool has files; "no tool files yet" not checked');
+else if (today.status === 0 && (today.stdout.match(/^ +.+ \(\d+\): not checked: no tool files yet$/gm) || []).length === 5 && /^rules: not checked: no tool files yet$/m.test(today.stdout)) console.log('today: no tool files yet, for each of the five rules');
+else { bad++; console.log(`today: exit ${today.status}\n${today.stdout}`); }
+console.log(bad ? `test-rules: ${bad} fake(s) misjudged` : `test-rules: the sound tool holds; ${plants.length} plants each refused, naming their rule`);
+process.exitCode = bad ? 1 : 0;

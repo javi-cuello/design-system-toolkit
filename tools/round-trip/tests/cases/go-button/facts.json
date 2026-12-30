@@ -57,6 +57,7 @@
   {"id":"F054","kind":"state","component":"c_go_button","name":"disabled","value":{"figma":"State=Disabled","from":"disabled","by":"caller"}},
   {"id":"F055","kind":"event","component":"c_go_button","name":"advance","value":{"from":"root.press"}},
   {"id":"F056","kind":"unstated","component":"c_go_button","at":"props.wording.default","value":{"settles":"a person"}},
+  {"id":"F103","kind":"spoken","component":"c_go_button","part":"root","value":{"prop":"wording"}},
   {"id":"F057","kind":"look","component":"c_go_button","part":"root","when":null,"css":"display","value":"inline-flex"},
   {"id":"F058","kind":"look","component":"c_go_button","part":"root","when":null,"css":"align-items","value":"center"},
   {"id":"F059","kind":"look","component":"c_go_button","part":"root","when":null,"css":"justify-content","value":"center"},

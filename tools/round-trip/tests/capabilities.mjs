@@ -1,0 +1,102 @@
+/* What is covered is never told by one library (the round trip's plan): every entry of the lists of what Figma, the browser
+   and the button can do is held by the tool's table, named in its list of losses, or left out by name with a reason. Figma's
+   list is the toolkit's figma-nodes.json, the browser's is read from Chrome each run; the button's is copied from its two specs. Written by the
+   test's hand; the builder never edits it. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { TOOL_DIR, ROOT, readJson, many, NAMES } from './case.mjs';
+import { FIGMA_NODES } from './outside.mjs';
+import { launch, newPage, attach, navigate, call, chromeVersion } from '../../shared/cdp.mjs';
+
+/* Each list, and the field of a table row that holds its entries. */
+const LISTS = { figma: 'figma', css: 'css', button: 'html' };
+
+/* Figma's node types as the toolkit holds them: figma-nodes.json, made from @figma/plugin-typings by offline-figma.mjs --node-sets
+   and held to the installed typings by test-offline-figma.mjs. Each type's props already hold its mixins'. */
+const NODE_SETS = FIGMA_NODES;
+const NODES = NAMES.figmaNodes.names;
+
+/* The button's role, its supported and inherited states and properties (WAI-ARIA 1.2, https://www.w3.org/TR/wai-aria-1.2/#button),
+   and the button element's own content attributes, the global ones left out (HTML, https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element).
+   Copied by hand from the two specs on 2026-12-30; nothing generates it. */
+const BUTTON = ['button', 'aria-disabled', 'aria-haspopup', 'aria-expanded', 'aria-pressed', 'aria-atomic', 'aria-busy', 'aria-controls', 'aria-current', 'aria-describedby', 'aria-details', 'aria-dropeffect', 'aria-errormessage', 'aria-flowto', 'aria-grabbed', 'aria-hidden', 'aria-invalid', 'aria-keyshortcuts', 'aria-label', 'aria-labelledby', 'aria-live', 'aria-owns', 'aria-relevant', 'aria-roledescription', 'command', 'commandfor', 'disabled', 'form', 'formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget', 'name', 'popovertarget', 'popovertargetaction', 'type', 'value'];
+
+/* Every property (methods aside) of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode, mixins included:
+   { names, version } or { why }. */
+function figmaList(file = NODE_SETS) {
+  if (!fs.existsSync(file)) return { why: `no ${path.relative(ROOT, file)}` };
+  const sets = readJson(file);
+  const missing = NODES.filter((t) => !Array.isArray(sets.types?.[t]?.props));
+  if (missing.length) return { why: `${path.basename(file)} holds no props for ${missing.join(', ')}` };
+  return { names: [...new Set(NODES.flatMap((t) => sets.types[t].props))].sort(), version: sets.typings };
+}
+
+/* The property names Chrome computes on a blank page's root: { names, version } or { why }. */
+async function cssList() {
+  const browser = await launch().catch((e) => e);
+  if (browser instanceof Error) return { why: `Chrome did not start: ${browser.message}` };
+  try {
+    const tab = await attach(await newPage(browser.endpoint));
+    await navigate(tab, 'http://round-trip.test/blank.html', { html: '<!doctype html><html><body></body></html>' });
+    const names = await call(tab, () => [...getComputedStyle(document.documentElement)]);
+    if (!Array.isArray(names) || !names.length) return { why: 'Chrome computed no property on a blank page' };
+    return { names: [...new Set(names)].sort(), version: chromeVersion().trim() || 'Chrome of unread version' };
+  } catch (e) { return { why: `Chrome could not be read: ${e.message}` }; } finally { await browser.close(); }
+}
+
+/* The three lists: { figma, css, button, versions }, or { why } where Figma's or the browser's could not be read. */
+export async function loadLists() {
+  const figma = figmaList();
+  if (figma.why) return { why: figma.why };
+  const css = await cssList();
+  if (css.why) return { why: css.why };
+  return { figma: figma.names, css: css.names, button: BUTTON, versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version } };
+}
+
+/* A reason given for an entry: "<kind>: <words>" (REFERENCE.md, losses.json). An entry left out names one of these kinds; a
+   loss may name any. The words are at least three and no placeholder. */
+const OUT_KINDS = ['computed', 'editor', 'placement', 'deprecated', 'another kind'];
+const PLACEHOLDER = /^(?:todo|tbd|fixme|n\/?a|none|why|reason|placeholder|later|x+|[?.\-]+)$/i;
+function reasonFault(why, out) {
+  if (typeof why !== 'string' || !why.trim()) return 'with no reason';
+  const m = /^([^:]+):\s*(.*)$/.exec(why.trim());
+  if (!m) return `with "${why}", not "<kind>: <words>"`;
+  if (out && !OUT_KINDS.includes(m[1].trim())) return `with the kind "${m[1].trim()}", not one of ${OUT_KINDS.join(', ')}`;
+  const words = m[2].trim().split(/\s+/).filter(Boolean);
+  if (PLACEHOLDER.test(m[2].trim()) || words.length < 3) return `with "${m[2].trim()}", under three words or a placeholder`;
+  return null;
+}
+
+/* Every entry neither held nor named, as "<list>: <name>", and each loss or leaving-out with no reason.
+   table: { rows: [{ word, css, figma, html }] }; losses: { losses: [{ list, name, why }], out: [{ list, name, why }] }. */
+export function uncovered(lists, table, losses) {
+  const faults = [];
+  const named = {};
+  for (const kind of ['losses', 'out']) {
+    for (const e of many(losses?.[kind])) {
+      if (!e || !(e.list in LISTS) || typeof e.name !== 'string') { faults.push(`${kind}: an entry names no list and name: ${JSON.stringify(e)}`); continue; }
+      const bad = reasonFault(e.why, kind === 'out');
+      if (bad) faults.push(`${e.list}: ${e.name}: ${kind === 'out' ? 'left out' : 'named as a loss'} ${bad}`);
+      (named[e.list] ||= new Set()).add(e.name);
+    }
+  }
+  for (const [list, field] of Object.entries(LISTS)) {
+    const held = new Set(many(table?.rows).flatMap((r) => many(r?.[field])));
+    for (const n of lists[list] || []) if (!held.has(n) && !named[list]?.has(n)) faults.push(`${list}: ${n}`);
+  }
+  return faults;
+}
+
+/* The line milestone 2 prints beside its marks: "holds: …", "fails: <why>" or "not checked: <why>", with the counts and versions read. */
+export async function capabilitiesLine(few) {
+  const lists = await loadLists();
+  if (lists.why) return `not checked: ${lists.why}`;
+  const size = `figma ${lists.figma.length} (${lists.versions.figma}), css ${lists.css.length} (${lists.versions.css}), button ${lists.button.length}`;
+  const want = [['table', path.join(TOOL_DIR, 'table.json')], ['list of losses', path.join(TOOL_DIR, 'losses.json')]];
+  const absent = want.filter(([, f]) => !fs.existsSync(f)).map(([what, f]) => `no ${what} at ${path.relative(ROOT, f)}`);
+  if (absent.length) return `fails: ${absent.join('; ')}, so none of the lists (${size}) is held`;
+  let table, losses;
+  try { table = readJson(want[0][1]); losses = readJson(want[1][1]); } catch (e) { return `fails: ${e.message}`; }
+  const gaps = uncovered(lists, table, losses);
+  return gaps.length ? `fails: ${gaps.length} entries neither held nor named (${size}): ${few(gaps)}` : `holds: every entry (${size}) is held, named as a loss or left out`;
+}

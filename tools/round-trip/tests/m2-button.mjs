@@ -6,8 +6,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { capabilitiesLine } from './capabilities.mjs';
 import { readings, judged } from './m1-button.mjs';
-import { ROUND_TRIP, TOOL, ROOT, loadCase, hidden, scratch, scratchStart, copyDir, readJson, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES } from './case.mjs';
+import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratchStart, copyDir, readJson, many, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES, runs, overBudget, differ, BUDGET } from './case.mjs';
+import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -37,13 +39,15 @@ const FIGMA_NAMES = new Set(NAMES.figmaNames.names);
 const oneSide = (n) => CSS_NAMES.has(n) !== FIGMA_NAMES.has(n);
 /* A value's type is no side's name (F012-F019 hold value.type "color"): the test's own list, judged only as a type's value. */
 const NEUTRAL_TYPES = new Set(NAMES.neutralTypes.names);
-/* Every key and word of a parsed JSON file that is one side's name only (2d): ["<file>: <pointer>: the key|value <w>"]. */
-export function oneSideWords(doc, file) {
+/* Every key and word of a parsed JSON file that is one side's name only (2d): ["<file>: <pointer>: the key|value <w>"].
+   `markup`: the names of the case's own attributes (facts.json's attribute facts, the caret's fill and stroke among them):
+   the SVG's words, which the contract must keep as the start wrote them, so they are no side's name here. */
+export function oneSideWords(doc, file, markup = new Set()) {
   const one = [];
   const walk = (v, at, key) => {
     if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, key));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, k); }
-    else if (typeof v === 'string' && oneSide(v) && !((key === 'type' || key === '$type') && NEUTRAL_TYPES.has(v))) one.push(`${file}: ${at}: the value ${v}`);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k) && !markup.has(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, k); }
+    else if (typeof v === 'string' && oneSide(v) && !markup.has(v) && !((key === 'type' || key === '$type') && NEUTRAL_TYPES.has(v))) one.push(`${file}: ${at}: the value ${v}`);
   };
   walk(doc, '', null);
   return one;
@@ -52,10 +56,12 @@ export function oneSideWords(doc, file) {
 const FIGMA_MUST = NAMES.figmaMust.names;
 const CSS_MUST = NAMES.cssMust.names;
 
-/* Every key of a parsed JSON value. */
-function keysOf(v, out = new Set()) {
-  if (Array.isArray(v)) v.forEach((x) => keysOf(x, out));
-  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); keysOf(x, out); }
+/* Every key of a parsed JSON value. The keys of a paint or an effect (an item of fills, strokes or effects) are left
+   out: figma.json keeps the Plugin API's own shape there (REFERENCE.md), whose `color` is also a CSS name. */
+const PAINTS = new Set(['fills', 'strokes', 'effects']);
+function keysOf(v, out = new Set(), under = null) {
+  if (Array.isArray(v)) v.forEach((x) => (PAINTS.has(under) && x && typeof x === 'object' && !Array.isArray(x) ? Object.values(x).forEach((y) => keysOf(y, out)) : keysOf(x, out)));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { out.add(k); keysOf(x, out, k); }
   return out;
 }
 /* A small CSS reader: { props } (every property declared), or { why } where it does not parse. Comments and strings
@@ -80,13 +86,12 @@ function parseCss(text) {
 
 /* The tool's table, by word: { word: [css…] } and every CSS and Figma name it holds. */
 function loadTable() {
-  const f = path.join(ROUND_TRIP, 'table.json');
+  const f = path.join(TOOL_DIR, 'table.json');
   if (!fs.existsSync(f)) return { why: `no table at ${path.relative(ROOT, f)}` };
   const t = readJson(f);
   if (!Array.isArray(t.rows)) return { why: 'table.json holds no "rows" list' };
-  const list = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
-  const css = new Map(t.rows.map((r) => [r.word, list(r.css)]));
-  return { file: f, doc: t, css, words: new Set(t.rows.map((r) => r.word)), names: new Set(t.rows.flatMap((r) => [...list(r.css), ...list(r.figma)])), list };
+  const css = new Map(t.rows.map((r) => [r.word, many(r.css)]));
+  return { file: f, doc: t, css, words: new Set(t.rows.map((r) => r.word)), names: new Set(t.rows.flatMap((r) => [...many(r.css), ...many(r.figma)])) };
 }
 
 /* A tool fact made comparable with facts.json: its word read as CSS through the table, its token as `{path}`. */
@@ -126,10 +131,29 @@ function factsOf(dir, table) {
 const names = (out, file, pointer) => out.split('\n').some((l) => l.includes(file) && l.includes(pointer));
 const said = (out, any) => any.some((n) => out.includes(n));
 
+/* What milestone 2 holds beside its marks (REFERENCE.md, Beside the marks), filled by main. */
+const beside = {};
+/* By the plan's rule on what a component does towards its page: the four facts towards the page are in facts.json, so 2a must find each. */
+function towardsPage(c) {
+  const gone = towardsPageMissing(c.facts);
+  return gone.length ? `fails: facts.json lists no ${gone.join(', ')}` : 'holds: the event, the form, the spoken name and the attributes are listed, and 2a looks for each';
+}
+/* By the plan's rule that a limit is a thing to get past: limits.md, read from the plan folder. */
+function limits() {
+  const f = path.join(PLAN, 'limits.md');
+  if (!fs.existsSync(f)) return `not checked: no ${f}`;
+  const o = path.join(PLAN, 'attached/later-owners.md');
+  const red = limitsRed(fs.readFileSync(f, 'utf8'), fs.existsSync(o) ? fs.readFileSync(o, 'utf8') : '');
+  return red.length ? `fails: ${red.length} rows: ${few(red)}` : 'holds';
+}
+
 async function main() {
   const c = loadCase();
+  beside.towards = towardsPage(c);
+  beside.limits = limits();
   if (!toolThere()) {
     const why = `no tool at ${path.relative(ROOT, TOOL)}`;
+    beside.repeat = `fails: ${why}`;
     return MARKS.map(() => fails(why));
   }
   const table = loadTable();
@@ -138,8 +162,15 @@ async function main() {
   const out = path.join(scratch('take'), 'contract');
   const take = tool(['take', scratchStart('go-button'), '--out', out]);
   const took = take.code === 0 ? null : `take of start/ exited ${take.code}: ${firstLine(take.out)}`;
+  /* By the plan's rule of the same bytes and the budgets: the same start taken twice gives the same bytes. */
+  if (!took) {
+    const again = path.join(scratch('take-again'), 'contract');
+    const t2 = tool(['take', scratchStart('go-button'), '--out', again]);
+    const d = t2.code === 0 ? differ(out, again) : [`the second take exited ${t2.code}: ${firstLine(t2.out)}`];
+    beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
+  } else beside.repeat = `fails: ${took}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table) {
@@ -215,7 +246,7 @@ async function mark2b(c, out, mine, took) {
 /* A plant of the open or the hidden list, put in a copy of the table: the word the tool must name, or { why }. */
 function plantRow(table, plant) {
   const doc = JSON.parse(JSON.stringify(table.doc));
-  const find = (any) => doc.rows.find((r) => table.list(r.css).some((c) => any.includes(c)));
+  const find = (any) => doc.rows.find((r) => many(r.css).some((c) => any.includes(c)));
   if (plant.swap) {
     const a = find(plant.swap.a), b = find(plant.swap.b);
     if (!a || !b) return { why: `${plant.id}: the table has no row for ${!a ? plant.swap.a[0] : plant.swap.b[0]}` };
@@ -262,11 +293,12 @@ function mark2c(c, table, hide) {
   return hide ? holds() : notChecked(`the ${c.plants.rows.length} open rows are caught and the sound tables taken; the hidden rows are not on this machine`);
 }
 
-function mark2d(out, took) {
+function mark2d(c, out, took) {
   if (took) return fails(took);
   const json = files(out).filter((f) => f.endsWith('.json'));
   if (!json.length) return fails('the contract folder holds no JSON file');
-  const one = json.flatMap((f) => oneSideWords(readJson(path.join(out, f)), f));
+  const markup = new Set(c.facts.filter((f) => f.kind === 'attribute').map((f) => f.name));
+  const one = json.flatMap((f) => oneSideWords(readJson(path.join(out, f)), f, markup));
   return one.length ? fails(`${one.length} words are a CSS or Figma name only: ${few(one)}`) : holds();
 }
 
@@ -395,9 +427,21 @@ if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(proce
     process.exit(2);
   }
   const held = results.filter((r) => r.say === 'holds').length;
-  console.log(`m2 button: ${held} of ${MARKS.length} marks hold`);
-  MARKS.forEach(([id, words], i) => console.log(`${id} ${words}: ${results[i].say}`));
+  /* Every line printed is also judged: a mark or a line beside the marks that fails or is not checked makes the exit 1 (runtime.mjs, exitOf). */
+  const lines = [];
+  const say = (line) => { lines.push(line); console.log(line); };
+  say(`m2 button: ${held} of ${MARKS.length} marks hold`);
+  MARKS.forEach(([id, words], i) => say(`${id} ${words}: ${results[i].say}`));
+  /* By the plan's rule that no one library tells what is covered: each entry of Figma's, the browser's and the button's lists held, named as a loss or left out (REFERENCE.md). */
+  say(`capabilities: ${await capabilitiesLine(few)}`);
   /* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
-  console.log('pictures: not checked: milestone 3\'s comparer does not exist yet');
-  process.exit(1);
+  say('pictures: not checked: milestone 3\'s comparer does not exist yet');
+  /* Beside the marks: the plan's runtime rules due at milestone 2. Any of them red keeps the milestone from holding. */
+  say(`towards the page: ${beside.towards}`);
+  say(`the same twice: ${beside.repeat}`);
+  const over = overBudget(runs);
+  say(`times: ${runs.length ? runs.map((r) => `${r.verb} ${r.s.toFixed(2)} s`).join(', ') : 'no run of the tool'}; budgets ${BUDGET.other} s, draw ${BUDGET.draw} s${over.length ? `; fails: ${few(over)}` : ''}`);
+  say(questionsLine('m2 button', runs.reduce((n, r) => n + r.asked, 0), { keep: KEEPS_QUESTIONS && toolThere() && !STANDIN && fs.existsSync(PLAN) }).line);
+  say(`limits.md: ${beside.limits}`);
+  process.exit(exitOf(lines));
 }

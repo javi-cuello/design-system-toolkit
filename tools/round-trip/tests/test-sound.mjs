@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/* Testing the tests' reading legs (README.md, Testing the tests): m1-button.mjs and m2-button.mjs run whole, browser and
+   file reading included, against the stand-in tool in fixtures/sound-tool/ (ROUND_TRIP_TOOL, read in case.mjs). On its
+   sound answer every leg and mark that can run without Figma holds; with one fault planted in its output (a wrong
+   padding, a missing fact) the named leg or mark fails. exit.mjs must refuse a stand-in's run. The hidden plants are
+   pointed at a folder that is not there, so 2c and 2f say "not checked" for them. Exit 0 when all is judged as it should
+   be. Written by the test's hand. */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { loadLists } from './capabilities.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const STANDIN = path.join(HERE, 'fixtures', 'sound-tool', 'round-trip.mjs');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-sound-'));
+process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
+const env = (extra = {}) => {
+  const e = { ...process.env, ROUND_TRIP_TOOL: STANDIN, ROUND_TRIP_HIDDEN: path.join(TMP, 'no-hidden-plants'), ...extra };
+  delete e.ROUND_TRIP_PROJECT;
+  return e;
+};
+const run = (test, extra) => new Promise((done) => {
+  const p = spawn(process.execPath, [path.join(HERE, test)], { cwd: path.resolve(HERE, '..', '..', '..'), env: env(extra) });
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+  p.on('close', (code) => done({ code, out, line: (start) => out.split('\n').find((l) => l.trim().startsWith(start))?.trim() ?? `(no "${start}" line)` }));
+});
+
+let bad = 0;
+const want = (ok, said) => { if (!ok) bad++; console.log(`${ok ? 'ok' : 'NOT'}: ${said}`); };
+
+/* exit.mjs refuses a run with the stand-in set, before it writes anything to the plan's runs.tsv. */
+{
+  const plan = path.join(TMP, 'plan');
+  fs.mkdirSync(plan);
+  const r = spawnSync(process.execPath, [path.join(HERE, '..', 'exit.mjs'), '1', 'button'], { env: env({ ROUND_TRIP_PLAN: plan }), encoding: 'utf8' });
+  want(r.status === 2 && /refused: ROUND_TRIP_TOOL is set/.test(r.stdout) && !fs.existsSync(path.join(plan, 'runs.tsv')), `exit.mjs refuses the stand-in (exit ${r.status}: ${r.stdout.trim().split('\n')[0]}), nothing logged`);
+}
+/* exit.mjs refuses a run against another plan folder, the stand-in unset, before it writes anything there. */
+{
+  const plan = path.join(TMP, 'plan-alone');
+  fs.mkdirSync(plan);
+  const alone = env({ ROUND_TRIP_PLAN: plan });
+  delete alone.ROUND_TRIP_TOOL;
+  const r = spawnSync(process.execPath, [path.join(HERE, '..', 'exit.mjs'), '1', 'button'], { env: alone, encoding: 'utf8' });
+  want(r.status === 2 && /refused: ROUND_TRIP_PLAN is set/.test(r.stdout) && !fs.readdirSync(plan).length, `exit.mjs refuses another plan folder (exit ${r.status}: ${r.stdout.trim().split('\n')[0]}), nothing written`);
+}
+/* Each variable that moves what the tests read is refused alone, before anything runs: the hidden plants, a hand-set
+   questions' nonce and the projects root (exit.mjs, tests/outside.mjs MOVERS); the scratch project's name is not. */
+for (const [k, v, refused] of [['ROUND_TRIP_HIDDEN', TMP, true], ['ROUND_TRIP_KEEP_QUESTIONS', '1', true], ['TOOLKIT_PROJECTS_ROOT', TMP, true], ['NODE_OPTIONS', '--no-warnings', true], ['ROUND_TRIP_PROJECT', 'x', false]]) {
+  const e = { ...process.env, [k]: v };
+  for (const n of ['ROUND_TRIP_TOOL', 'ROUND_TRIP_PLAN', 'ROUND_TRIP_HIDDEN', 'ROUND_TRIP_KEEP_QUESTIONS', 'TOOLKIT_PROJECTS_ROOT', 'NODE_OPTIONS']) if (n !== k) delete e[n];
+  const r = spawnSync(process.execPath, [path.join(HERE, '..', 'exit.mjs'), '2', 'button'], { env: e, encoding: 'utf8' });
+  const said = new RegExp(`refused: ${k} is set`).test(r.stdout);
+  want(refused ? r.status === 2 && said : !said, `exit.mjs ${refused ? 'refuses' : 'takes'} ${k} (exit ${r.status}: ${r.stdout.trim().split('\n')[0]})`);
+}
+/* HOME set by the caller moves nothing: the plan folder comes from the user record (tests/plan-folder.mjs). */
+{
+  const e = { ...process.env, HOME: TMP };
+  for (const n of ['ROUND_TRIP_TOOL', 'ROUND_TRIP_PLAN', 'ROUND_TRIP_HIDDEN', 'ROUND_TRIP_KEEP_QUESTIONS', 'TOOLKIT_PROJECTS_ROOT', 'NODE_OPTIONS']) delete e[n];
+  const r = spawnSync(process.execPath, [path.join(HERE, '..', 'exit.mjs'), '2', 'button'], { env: e, encoding: 'utf8' });
+  want(!r.stdout.includes(TMP) && r.stdout.includes(path.join(os.userInfo().homedir, 'Projects')), `exit.mjs keeps its plan folder when HOME is moved (${r.stdout.trim().split('\n')[0]})`);
+}
+
+const [m1, m2, m1Padding, m2Fact] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' })]);
+
+/* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
+want(m1.code === 1 && /^m1 button: [12] of 3 legs hold$/.test(m1.line('m1 button:')), `m1 sound: ${m1.line('m1 button:')} (exit ${m1.code})`);
+want(m1.line('web component:') === 'web component: holds', `m1 sound: ${m1.line('web component:')}`);
+want(m1.line('figma:').startsWith('figma: not checked: ROUND_TRIP_PROJECT'), `m1 sound: ${m1.line('figma:')}`);
+const react = m1.line('react:');
+want(react === 'react: holds' || react === 'react: not checked: React not installed', `m1 sound: ${react}`);
+
+/* m2 on the sound answer: each mark that runs without Figma holds; 2b's values wait on Figma, 2c's rows and 2f's
+   guesses on the hidden plants. */
+const KNOWN = { '2f': 'fails: the start holds no fact with a value and a source to plant in' };
+const marks = {
+  '2a': (s) => s === 'holds',
+  '2b': (s) => s.startsWith('not checked: both sides read back the same; the values: figma: not checked') && !s.includes('web component'),
+  '2c': (s) => s.startsWith('not checked: the 2 open rows are caught and the sound tables taken'),
+  '2d': (s) => s === 'holds',
+  '2e': (s) => s === 'holds',
+  '2f': (s) => s.startsWith('not checked: the open guesses are stopped') || s === KNOWN['2f'],
+};
+for (const [id, ok] of Object.entries(marks)) {
+  const line = m2.line(`${id} `), say = line.slice(line.indexOf(': ') + 2);
+  want(ok(say), `m2 sound: ${line.slice(0, 220)}${say === KNOWN[id] ? ' (a known gap of the test, not of the stand-in)' : ''}`);
+}
+for (const beside of ['towards the page:', 'the same twice:']) want(m2.line(beside).endsWith('holds') || m2.line(beside).includes(': holds'), `m2 sound: ${m2.line(beside).slice(0, 120)}`);
+want(!m2.line('times:').includes('fails'), `m2 sound: ${m2.line('times:').slice(0, 80)}…`);
+/* The capabilities line names exactly what the stand-in's table.json and losses.json leave out of the three lists: counted
+   here by a plain set difference, not by capabilities.mjs's own uncovered(). The stand-in names no loss, so the line fails. */
+{
+  const line = m2.line('capabilities:'), lists = await loadLists();
+  if (lists.why) want(line === `capabilities: not checked: ${lists.why}`, `m2 sound: ${line.slice(0, 160)}`);
+  else {
+    const own = (f) => JSON.parse(fs.readFileSync(path.join(path.dirname(STANDIN), f), 'utf8'));
+    const table = own('table.json'), losses = own('losses.json');
+    const left = Object.entries({ figma: 'figma', css: 'css', button: 'html' }).flatMap(([list, field]) => {
+      const held = new Set([...table.rows.flatMap((r) => [].concat(r[field] ?? [])), ...[...losses.losses, ...losses.out].filter((e) => e.list === list).map((e) => e.name)]);
+      return lists[list].filter((n) => !held.has(n)).map((n) => `${list}: ${n}`);
+    });
+    const shown = `${left.slice(0, 5).join('; ')}${left.length > 5 ? `; and ${left.length - 5} more` : ''}`;
+    const said = left.length ? line.startsWith(`capabilities: fails: ${left.length} entries neither held nor named (`) && line.endsWith(`): ${shown}`) : line.startsWith('capabilities: holds:');
+    want(said, `m2 sound: ${line.slice(0, 100)}… names the ${left.length} entries the stand-in leaves out`);
+  }
+}
+want(m2.code === 1, `m2 sound exits ${m2.code}, never 0 while Figma and the pictures are not checked`);
+
+/* One fault planted in the stand-in's output, and the named leg or mark fails. */
+const padded = m1Padding.line('web component:');
+want(padded.startsWith('web component: fails:') && /A\.pad\.right: wrong value, 17 where the answer is 16/.test(m1Padding.out), `m1, the end padding planted 1px wider: ${padded.slice(0, 160)}`);
+const lost = m2Fact.line('2a ');
+want(/2a every fact has a home: fails: 1 of \d+ facts have no home: F055/.test(lost), `m2, the event fact dropped: ${lost.slice(0, 160)}`);
+want(m2Fact.line('2d ').endsWith('holds'), `m2, the event fact dropped: 2d still holds, so the plant is named where it is`);
+
+console.log(bad ? `test-sound: ${bad} judged wrong` : 'test-sound: the stand-in holds every leg and mark that runs without Figma; both plants named; exit.mjs refuses the stand-in');
+process.exitCode = bad ? 1 : 0;

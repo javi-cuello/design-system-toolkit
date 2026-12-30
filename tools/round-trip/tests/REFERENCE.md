@@ -2,7 +2,7 @@
 
 ## The facts of the known button
 
-102 facts in `facts.json`, and 32 cases in two modes in `expected.json`.
+103 facts in `facts.json`, and 32 cases in two modes in `expected.json`.
 
 | Kind | Count | The facts |
 |---|---|---|
@@ -17,6 +17,7 @@
 | placed | 1 | the icon is a linked copy of the Caret icon: an instance, an import, its own tag |
 | attribute | 8 | the caret's view box, fill, hidden state, path, stroke, width, caps and joins |
 | event | 1 | advance, handed on when the root is pressed |
+| spoken | 1 | the root's spoken name is the wording |
 | unstated | 1 | the wording's default, which a person settles |
 | look | 49 | every look of both contracts, with its part, its condition, its value and its token |
 
@@ -65,7 +66,23 @@ Prints `{"facts": [ ... ]}`: one entry per fact, with the keys of `cases/go-butt
 
 ## `table.json`
 
-`{"rows": [ ... ]}`. Each row has `word`, `css` (a CSS property, or a list of them) and `figma` (a field of a Figma node, or a list of them), and whatever else the builder needs. `table` exits 1 on a wrong row, naming its `word`.
+`{"rows": [ ... ]}`. Each row has `word`, `css` (a CSS property, or a list of them) and `figma` (a field of a Figma node, or a list of them), `html` where it carries the button's role, a state or an attribute (a name, or a list of them), and whatever else the builder needs. `table` exits 1 on a wrong row, naming its `word`.
+
+## `losses.json` and the lists of what each side can do
+
+`tools/round-trip/losses.json`: `{"losses": [{"list", "name", "why"}], "out": [{"list", "name", "why"}]}`. `list` is `figma`, `css` or `button`. A loss is what the round trip cannot carry; `out` is what it leaves out on purpose.
+
+Each `why` reads `<kind>: <words>`: the words are three or more and no placeholder (`TODO`, `TBD`, `n/a`, `none`, `later`, `?`). A loss may name any kind. An entry in `out` names one of these:
+
+| Kind | Left out because |
+|---|---|
+| `computed` | its side derives it from other entries |
+| `editor` | it is the editor's state, not the design's |
+| `placement` | it says where the component sits on a page or canvas |
+| `deprecated` | its source marks it deprecated |
+| `another kind` | it belongs to a component kind other than this one |
+
+Milestone 2 holds the tool to three lists, read when the test runs (`capabilities.mjs`): Figma's, the properties of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode and their mixins, from the toolkit's `tools/component-contract/figma-nodes.json` (made from `@figma/plugin-typings` by `offline-figma.mjs --node-sets`, its version in its `typings` field); the browser's, the property names Chrome computes on a blank page's root; the button's, its role and its states and properties in WAI-ARIA 1.2 and the button element's own attributes in HTML (38), copied by hand from the two specs into `capabilities.mjs`. Milestone 2 prints a `capabilities:` line with each count and the versions read: each name is held by a row of the table (its `figma`, `css` or `html`), named in `losses`, or named in `out`; one that is none of these, or whose `why` breaks the form above, is named and the line fails. When `figma-nodes.json` is missing or Chrome cannot start, the line is "not checked", never a pass.
 
 ## Figma's words: `write --to figma` writes `<o>/figma.json`
 
@@ -122,6 +139,16 @@ The test finds the parts as a person would: the root is the first `button` of th
 - 2b reads `figma.json`'s keys against the test's own Plugin API field names (some must be there, no CSS name may be a key) and parses the CSS, which must declare the button's properties. 2d judges by the test's own CSS and Figma name lists, never the tool's table. 2c also hands the tool two sound tables, its rows reordered and one true row added, which it must take.
 - The hidden plants count only when they are the ones `plants.json` names under `hidden`, each by its hash; otherwise 2c and 2f fail.
 
+## Beside the marks
+
+m2-button.mjs also prints the masterplan's runtime rules that fall due at milestone 2 (`runtime.mjs`). Its exit is judged from every line it prints: one that fails or is not checked, a mark or a line beside the marks, makes it 1.
+
+- **the plan's rule on what a component does towards its page**: `facts.json` lists the event, the form (the submit role), the spoken name and the attributes, so 2a looks for each. Its plants take a fact out of `facts.json`, not out of the tool's output: they prove the list names all four and that 2a would look for each, not that the tool writes them. That waits for the tool, when 2a reads its output.
+- **the plan's rule of the same bytes and the budgets**: the start is taken twice and the two folders compared byte for byte; every run of the tool is timed and printed, and one over its budget (1 s, a draw 10 s) is red.
+- **the plan's rule that a limit is a thing to get past**: the questions a run asks (lines naming a place in a run that exits 0) are counted and printed beside the last count, kept in the plan's `questions.tsv`, and more than the last time is red. The count is kept only when exit.mjs runs the test: it passes a nonce in `ROUND_TRIP_KEEP_QUESTIONS` and writes the same nonce to `keep-questions-<its pid>.nonce` in the plan folder for that run alone, so a value set by hand keeps nothing. Each row of the plan's `limits.md` names its next try, and has an owner in the plan's `attached/later-owners.md`: a row with source `limits` whose row cell is the limit's From cell. The old plan's stage numbers in `limits.md` are not read.
+- **the plan's rule that the original is the judge**: a run with Figma shut is "not checked" and never ready; the picture step is milestone 3's, so m1 and m2 say "pictures: not checked" until it exists.
+- `test-runtime.mjs` plants a case for each of these and must name it.
+
 ## What the tests leave out
 
 - The alert, and milestones 3 to 8.
@@ -132,8 +159,19 @@ The test finds the parts as a person would: the root is the first `button` of th
 - Colour and type the root passes to the label may come back from Figma on either.
 - The React leg of the tests' own cases (`test-judge.mjs`): React is not installed in the toolkit yet.
 - Reading the real Figma file: not written; the Figma reader owns it, starting with the scratch-file probe. Until then the Figma leg says "not checked" and never holds.
+- In rules.mjs: a library's name (no list of them may stand in this public repository) and whether a mend's commit names a second case (enforced.md's row 9 asks both); a tool file's first commit is judged against `tests/m2-button.mjs`'s alone, the first test of stage 0's order, never against the test of the milestone the file serves, which no file says (enforced.md's row 10); a correction kept as a value is seen only on a value read through the name `contract` (enforced.md's row 3).
 - A picture of each mode, the plan's second witness for a second mode: milestone 3's comparer owns it. Until it exists, m1 and m2 print "pictures: not checked" and never hold.
+
+## The tool's files, for rules.mjs
+
+The tool is every file under `tools/round-trip/` save `tests/`, `exit.mjs` and prose (`.md`). Its first folder says its role: `read/` holds the readers, `write/` the writers, `draw/` the drawer; any other file is neither. A writer or the drawer takes the contract alone, so nothing it imports, through the tool's own files, is under `read/` (enforced.md's row 1) or asks a browser (enforced.md's row 3). An exception of translate-not-measure.md §3 is named in the code as `exception <n>`, 1 to 3. The tool imports only node's built-ins, `tools/shared/` and `tools/round-trip/`, never the paused old tool or another of the toolkit's folders, and names every module it imports in a literal, `createRequire(...)(...)` and `import()` included; a require bound by a name (`const req = createRequire(...)`) is only ever called with a literal, and one handed on or kept elsewhere is outside; its `package.json` may hold `react`, `react-dom` and `typescript` as devDependencies, for the tests, and nothing else (enforced.md's row 21). A writer or the drawer keeps no correction as a value: a contract value worked with a number written in the code stands only on a line whose comment, or the comment of the line above, names `exception 1` to `3`. Comments are told from code by a scanner that steps over strings, templates and regular expressions, so a `//` inside a string hides nothing. It names no case of `names.json`'s `caseNames` and no project's label, read at run time from the toolkit's project list (`tools/snapshot/projects.cjs`); a list that cannot be read or reads empty is "not checked", exit 2 (enforced.md's row 9). No commit touches the tool and `tests/` or `exit.mjs` together, and each tool file's first commit comes after `tests/m2-button.mjs`'s, by ancestry (enforced.md's row 10). With no tool file yet, each rule says "not checked: no tool files yet" and rules.mjs exits 0; a crash exits 2. `exit.mjs` runs `tests/rules.mjs` before every milestone; `tests/test-rules.mjs` plants a breach of each in a fake tool (`fixtures-rules.mjs`).
+
+## Testing the tests
+
+`test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a same-named icon with another key and a missing fact are each named.
+
+`test-sound.mjs` runs m1-button.mjs and m2-button.mjs whole, browser and file reading included, on the stand-in in `fixtures/sound-tool/` (`ROUND_TRIP_TOOL`, read in case.mjs; exit.mjs refuses a run with it set, so a stand-in's run never counts). On its sound answer the web component leg and marks 2a, 2d and 2e hold, and 2b and 2c say "not checked" only for Figma and the hidden plants. Its capabilities line must name exactly the entries the stand-in's `table.json` and `losses.json` leave out, counted by test-sound.mjs itself; the stand-in names no loss, so the line fails. A wrong end padding fails the web component leg, a dropped fact fails 2a. 2f stays red on any tool: the hand-written start holds no fact with a source, so its plant in the start has nowhere to go; what a source is in a hand-written start waits on a ruling.
 
 ## Runs and hand-in
 
-exit.mjs writes every run to the plan's `runs.tsv`: time, milestone, kind, commit, "handed in" or "own", exit code. `--handed-in` is the test's hand's alone, on a frozen commit; a dirty tree refuses it. It also writes to the plan's `tests.sha` one hash of `tests/`, `exit.mjs` and the shared modules the tests import (dotfiles aside), with the list of files it covers on the lines below it. Any later run whose files differ is red. A rewrite of `tests.sha` is the test's hand's act alone, committed in the plan repo with a `Hand:` line. A handed-in red with no `## S0-M<n>-<kind>` section in `misses.md` is printed as owed. Milestone 8's marks: at least 6 of 8 go round, 1 of 2 from each start, 3 of 4 alerts with the close button linked; its first line says "8a: N of 4 buttons …; 8b: M of 4 alerts …".
+exit.mjs writes every run to the plan's `runs.tsv`: time, milestone, kind, commit, "handed in" or "own", exit code. `--handed-in` is the test's hand's alone, on a frozen commit; a dirty tree refuses it. It also writes to the plan's `tests.sha` one hash of `tests/`, `exit.mjs` and every module they run through, outside the tool, as `tools/shared/import-closure.mjs` follows them (dotfiles aside), and the toolkit's files the tests read by path, listed once in `tests/outside.mjs` (Figma's node types, the project list's reader), and each package the tests load, its whole folder, or a line that it is absent; with the list of files it covers on the lines below it. A run with a variable set that moves what the tests read is refused, exit 2, and never logged: any `ROUND_TRIP_` one but `ROUND_TRIP_PROJECT`, `NODE_OPTIONS`, `NODE_PATH` and `tests/outside.mjs`'s `MOVERS`. Each test it runs gets an environment built afresh, nothing passed through: a fixed PATH, the home from the user record (never HOME), the temp folder and `ROUND_TRIP_PROJECT`. Any later run whose files differ is red. A rewrite of `tests.sha` is the test's hand's act alone, committed in the plan repo with a `Hand:` line. A handed-in red with no `## S0-M<n>-<kind>` section in `misses.md` is printed as owed. Milestone 8's marks: at least 6 of 8 go round, 1 of 2 from each start, 3 of 4 alerts with the close button linked; its first line says "8a: N of 4 buttons …; 8b: M of 4 alerts …".

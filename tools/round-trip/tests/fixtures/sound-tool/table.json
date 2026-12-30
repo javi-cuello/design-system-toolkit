@@ -1,0 +1,27 @@
+{
+ "rows": [
+  { "word": "show", "css": "display", "figma": "visible" },
+  { "word": "cross", "css": "align-items", "figma": "counterAxisAlignItems" },
+  { "word": "main", "css": "justify-content", "figma": "primaryAxisAlignItems" },
+  { "word": "between", "css": ["gap", "column-gap"], "figma": "itemSpacing" },
+  { "word": "padblock", "css": "padding-block", "figma": ["paddingTop", "paddingBottom"] },
+  { "word": "padstart", "css": ["padding-inline-start", "padding-left"], "figma": "paddingLeft" },
+  { "word": "padend", "css": ["padding-inline-end", "padding-right"], "figma": "paddingRight" },
+  { "word": "edge", "css": "border", "figma": ["strokes", "strokeWeight"] },
+  { "word": "edgeink", "css": "border-color", "figma": "strokes" },
+  { "word": "arc", "css": "border-radius", "figma": "cornerRadius" },
+  { "word": "plate", "css": "background-color", "figma": "fills" },
+  { "word": "shade", "css": "box-shadow", "figma": "effects" },
+  { "word": "ink", "css": "color", "figma": "fills" },
+  { "word": "face", "css": "font-family", "figma": "fontName" },
+  { "word": "textsize", "css": "font-size", "figma": "fontSize" },
+  { "word": "heft", "css": "font-weight", "figma": "fontWeight" },
+  { "word": "leading", "css": "line-height", "figma": "lineHeight" },
+  { "word": "tracking", "css": "letter-spacing", "figma": "letterSpacing" },
+  { "word": "across", "css": "inline-size", "figma": "width" },
+  { "word": "down", "css": "block-size", "figma": "height" },
+  { "word": "give", "css": "flex", "figma": "layoutGrow" },
+  { "word": "ring", "css": "outline", "figma": "effects" },
+  { "word": "ringgap", "css": "outline-offset", "figma": "effects" }
+ ]
+}

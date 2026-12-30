@@ -34,7 +34,7 @@ const OPEN = { 'still open': false, TODO: false, TBD: false, 'NOT SOLVED': false
 const TO_READ = 'to be read by a hand that made none of the proofs: each ran on the cases that failed and as many new ones, no way that broke twice is kept, each number says what its answers do, and nothing is left open in other words';
 
 const ID = /^\w+(?:[.-]\w+)*$/, DRAFT = /^draft-([1-9]\d*)\.md$/, NOTE = /^draft-[1-9]\d*-[\w-]+\.md$/;
-const cellsOf = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
+export const cellsOf = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
 const isRule = (line) => /^[-| :]+$/.test(line || '') && line.includes('|') && line.includes('-');
 const holds = (line, word, flags) => new RegExp(`(?<![\\w-])${word.replace(/\./g, '\\.')}(?![\\w-])`, flags).test(line);
 

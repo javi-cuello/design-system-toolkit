@@ -12,9 +12,18 @@ export const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
 const CASE = path.join(HERE, 'cases', 'go-button');
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
-const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(os.homedir(), 'Projects', 'temp', 'round-trip-new', 's34-hidden');
+const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(HOME, 'Projects', 'temp', 'round-trip-new', 's34-hidden');
+/* ROUND_TRIP_TOOL runs a stand-in in place of the tool, for the tests' own cases (test-sound.mjs): its table.json and
+   losses.json are read beside it. Read here only; exit.mjs refuses a run with it set, so a stand-in's run never counts. */
+export const STANDIN = !!process.env.ROUND_TRIP_TOOL;
 export const TOOL = process.env.ROUND_TRIP_TOOL || path.join(ROUND_TRIP, 'round-trip.mjs');
+import { HOME } from './plan-folder.mjs';
+export { PLAN } from './plan-folder.mjs';
+/* The folder of the tool that runs, where its table.json and losses.json are. */
+export const TOOL_DIR = path.dirname(TOOL);
 
+/* A field that holds one name, a list of them or none, as a list. */
+export const many = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 /* A JSON file read. */
 export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
 /* A value as canonical JSON: object keys in order at every depth, so two values compare by content alone. */
@@ -96,9 +105,27 @@ export function tool(args, { timeout = 300_000 } = {}) {
   const near = given.find(reaches);
   if (near) throw new Error(`the test would hand the tool a path to the answers: ${near}`);
   const env = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !reaches(k) && !reaches(v)));
+  const t0 = process.hrtime.bigint();
   const r = spawnSync(process.execPath, [TOOL, ...given], { cwd: RUN, env, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
-  if (r.error) return { code: -1, out: `the tool did not finish: ${r.error.message}` };
-  return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
+  const s = Number(process.hrtime.bigint() - t0) / 1e9;
+  const out = r.error ? `the tool did not finish: ${r.error.message}` : `${r.stdout || ''}${r.stderr || ''}`;
+  runs.push({ verb: args[0], s, code: r.error ? -1 : r.status, asked: r.status === 0 ? questions(out) : 0 });
+  return { code: r.error ? -1 : r.status, out };
+}
+/* Every run of the tool in this process, for the plan's rules of same bytes, budgets and questions: { verb, s, code, asked }. */
+export const runs = [];
+/* The questions in a done run's output: lines naming a place as a refusal does (REFERENCE.md, Running the tool). */
+const questions = (out) => String(out).split('\n').filter((l) => /^\S[^:]*: \/[^:]*: \S/.test(l.trim())).length;
+/* By the plan's rule of the same bytes and the budgets, the budgets, in seconds: a trip through Figma 10, code to contract and back 1. */
+export const BUDGET = { draw: 10, other: 1 };
+/* Each run over its budget: ["<verb> <s> s, over its <b> s"]. */
+export const overBudget = (list) => list.filter((r) => r.s > (BUDGET[r.verb] ?? BUDGET.other)).map((r) => `${r.verb} ${r.s.toFixed(2)} s, over its ${BUDGET[r.verb] ?? BUDGET.other} s`);
+/* Two folders byte for byte: [] when every file is the same, else each difference by file. */
+export function differ(a, b) {
+  const fa = files(a), fb = files(b);
+  const out = [...fa.filter((f) => !fb.includes(f)).map((f) => `${f}: only in the first run`), ...fb.filter((f) => !fa.includes(f)).map((f) => `${f}: only in the second run`)];
+  for (const f of fa.filter((x) => fb.includes(x))) if (!fs.readFileSync(path.join(a, f)).equals(fs.readFileSync(path.join(b, f)))) out.push(`${f}: bytes differ`);
+  return out;
 }
 export const toolThere = () => fs.existsSync(TOOL);
 /* The facts the tool lists of a contract folder, or { why } where it would not. */

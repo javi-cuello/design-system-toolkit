@@ -1,0 +1,85 @@
+/* The Go button and its tokens, written by hand as a sound tool would make them from the go-button start. */
+:root {
+  --step-tiny: 2px;
+  --step-small: 6px;
+  --step-mid: 10px;
+  --step-wide: 22px;
+  --step-wider: 28px;
+  --arc-full: 999px;
+  --arc-some: 16px;
+  --text-small: 12px;
+  --text-mid: 15px;
+  --text-big: 18px;
+}
+:root, [data-mode="light"] {
+  --plate-dark: #1c1917;
+  --plate-dark-over: #3a3532;
+  --plate-dark-down: #57504b;
+  --plate-pale: #e9e5e0;
+  --plate-pale-over: #ddd7d0;
+  --plate-pale-down: #cfc7be;
+  --plate-off: #f1eeea;
+  --words-on-dark: #fdfcfb;
+  --words-on-pale: #292421;
+  --words-off: #857c75;
+  --ring-main: #b45309;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --plate-dark: #f5f3f0;
+    --plate-dark-over: #dedad5;
+    --plate-dark-down: #c4beb7;
+    --plate-pale: #3a3532;
+    --plate-pale-over: #4a4440;
+    --plate-pale-down: #5c554f;
+    --plate-off: #2b2725;
+    --words-on-dark: #1a1715;
+    --words-on-pale: #f3efeb;
+    --words-off: #918880;
+    --ring-main: #fbbf6b;
+  }
+}
+[data-mode="dark"] {
+  --plate-dark: #f5f3f0;
+  --plate-dark-over: #dedad5;
+  --plate-dark-down: #c4beb7;
+  --plate-pale: #3a3532;
+  --plate-pale-over: #4a4440;
+  --plate-pale-down: #5c554f;
+  --plate-off: #2b2725;
+  --words-on-dark: #1a1715;
+  --words-on-pale: #f3efeb;
+  --words-off: #918880;
+  --ring-main: #fbbf6b;
+}
+.go-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--step-small);
+  padding-block: var(--step-mid);
+  padding-inline-start: var(--step-wide);
+  padding-inline-end: 16px;
+  margin: 0;
+  border: 0 solid transparent;
+  border-radius: var(--arc-full);
+  background-color: var(--plate-dark);
+  box-shadow: rgba(28, 25, 23, 0.2) 0px 2px 5px 0px;
+  color: var(--words-on-dark);
+  font-family: Inter, sans-serif;
+  font-size: var(--text-mid);
+  font-weight: 500;
+  line-height: 22px;
+  letter-spacing: -0.1px;
+}
+.go-button > svg { display: block; inline-size: 20px; block-size: 20px; flex: none; }
+.go-button[data-caret="false"] > svg { display: none; }
+.go-button[data-scale="s"] { gap: var(--step-tiny); padding-block: 4px; padding-inline-start: 14px; padding-inline-end: 9px; font-size: var(--text-small); line-height: 16px; }
+.go-button[data-scale="l"] { gap: var(--step-mid); padding-block: 15px; padding-inline-start: var(--step-wider); padding-inline-end: var(--step-wide); border-radius: var(--arc-some); font-size: var(--text-big); line-height: 26px; }
+.go-button[data-weight="calm"] { background-color: var(--plate-pale); border-color: transparent; color: var(--words-on-pale); }
+.go-button:hover { background-color: var(--plate-dark-over); }
+.go-button[data-weight="calm"]:hover { background-color: var(--plate-pale-over); }
+.go-button:active { background-color: var(--plate-dark-down); box-shadow: none; }
+.go-button[data-weight="calm"]:active { background-color: var(--plate-pale-down); box-shadow: none; }
+.go-button:focus-visible { outline: 2px solid var(--ring-main); outline-offset: 3px; }
+.go-button.go-button:disabled { background-color: var(--plate-off); color: var(--words-off); box-shadow: none; }

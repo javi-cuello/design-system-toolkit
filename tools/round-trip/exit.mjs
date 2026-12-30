@@ -4,7 +4,7 @@
    milestones 1 to 7 hold for the button and the alert and milestone 8's one joint test holds (`exit.mjs 8`, tests/m8.mjs).
    A milestone with no written test does not hold, and says so. Every run is written by this file to <plan>/runs.tsv
    (time, milestone, kind, commit, "handed in" or "own", exit code); `--handed-in`, given by the test's hand on a frozen
-   commit, marks it handed in, and a dirty tree refuses it; it also writes a hash of tests/, this file and the shared modules the tests import to <plan>/tests.sha, and every
+   commit, marks it handed in, and a dirty tree refuses it; it also writes a hash of tests/, this file and every module they run through (import-closure.mjs) to <plan>/tests.sha, and every
    other run is red while tests/ differs from it or it is missing. Each test runs at most 10 minutes, then is red, "timed out".
    Written by the test's hand; the builder never edits it (the round trip's plan: whoever builds does not judge). */
 import fs from 'node:fs';
@@ -13,6 +13,9 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { importClosure } from '../shared/import-closure.mjs';
+import { PLAN, HOME, keepFile } from './tests/plan-folder.mjs';
+import { OUTSIDE, PACKAGES, MOVERS, packageJson } from './tests/outside.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -20,9 +23,8 @@ const KINDS = ['button', 'alert'];
 const MILESTONES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /* The plan's own check runs before each milestone's test (the round trip's masterplan: its looked-before-building rule and the rest it holds):
-   check-rules.py in the plan folder, ROUND_TRIP_PLAN or the default below. It is not in the toolkit, which is public,
+   check-rules.py in the plan folder (tests/plan-folder.mjs). It is not in the toolkit, which is public,
    because what it reads names the trials. */
-const PLAN = process.env.ROUND_TRIP_PLAN || path.join(os.homedir(), 'Projects/toolkit-state/plans/round-trip-new');
 const RULES = path.join(PLAN, 'check-rules.py');
 function lookedFile(n, kind) { return path.join(PLAN, 'looked', `S0-M${n}-${kind}.md`); }
 
@@ -51,7 +53,7 @@ function pastEnd(n, kind) {
 /* check-rules.py, then the lines it leaves unchecked: null when both hold, else { code, out }. */
 function rulesRed(n, kind) {
   if (!fs.existsSync(RULES)) return { code: 2, out: `m${n} ${kind}: could not run: the plan is not on this machine (${RULES})` };
-  const r = spawnSync('python3', [RULES, '--tree', ROOT, String(n), kind], { encoding: 'utf8' });
+  const r = spawnSync('python3', [RULES, '--tree', ROOT, String(n), kind], { env: CLEAN, encoding: 'utf8' });
   const said = `${r.stdout || ''}${r.stderr || ''}`.trim();
   if (r.error || r.status === 2) return { code: 2, out: `m${n} ${kind}: could not run check-rules.py: ${r.error ? r.error.message : said}` };
   const gone = pastEnd(n, kind);
@@ -74,23 +76,37 @@ function lot(n, kind) {
   return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
 }
 
-/* The tests as handed in: a sha256 of every file under tests/, this file, and the shared modules the tests import, by
-   path and bytes (dotfiles such as .DS_Store aside), written with the list of files it covers to <plan>/tests.sha by the
-   test's hand's `--handed-in` run and compared on every other, so a builder's edit to any of them turns every milestone red. */
+/* The tests as handed in: a sha256 of every file under tests/, this file, and every module the tests and this file run
+   through (tools/shared/import-closure.mjs, each relative import followed), and the toolkit's files they read by path
+   (tests/outside.mjs; each alone, since rules.mjs calls only projects.cjs's root() and homes(), which load nothing more), and the
+   package.json of each package the tests load (outside.mjs's PACKAGES), or "<name>: absent" when it is not installed, by path and bytes (dotfiles such
+   as .DS_Store aside), written with the list of files it covers to <plan>/tests.sha by the test's hand's `--handed-in` run
+   and compared on every other, so a builder's edit to any of them turns every milestone red. The tool's own files are left
+   out: the builder edits them. */
 const TESTS = path.join(HERE, 'tests');
+/* What every child of a counted run is given, built here and nothing passed through: a fixed PATH (node's own folder, then
+   the system's), the home from the user record, the system's temp folder, and the scratch project's name. A variable set
+   by the caller (HOME, NODE_OPTIONS, CHROME, any ROUND_TRIP_ or TOOLKIT_ one) never reaches a test. */
+const CLEAN = Object.fromEntries(Object.entries({ PATH: [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
+  HOME, TMPDIR: os.tmpdir(), ROUND_TRIP_PROJECT: process.env.ROUND_TRIP_PROJECT }).filter(([, v]) => v));
 const SHA = path.join(PLAN, 'tests.sha');
-const SHARED = ['cdp.mjs', 'figma-route.mjs'].map((f) => path.join(ROOT, 'tools', 'shared', f));
+/* Every file of a package's folder, its own node_modules included: any module of it a test loads is in the hash. */
+function filesUnder(d) { return fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)); }
 function hashed() {
   const out = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else out.push(f); } };
   walk(TESTS);
-  const imported = SHARED.filter((f) => fs.readdirSync(TESTS).some((t) => t.endsWith('.mjs') && fs.readFileSync(path.join(TESTS, t), 'utf8').includes(`shared/${path.basename(f)}`)));
-  return [...out, path.join(HERE, 'exit.mjs'), ...imported].map((f) => path.relative(ROOT, f)).sort();
+  const entries = [...out.filter((f) => /\.(m?js|cjs)$/.test(f)), path.join(HERE, 'exit.mjs')];
+  const tool = (f) => f.startsWith(HERE + path.sep) && !f.startsWith(TESTS + path.sep) && f !== path.join(HERE, 'exit.mjs');
+  const run = importClosure(entries).filter((f) => !tool(f));
+  /* Each package's whole folder, or a line that it is absent. */
+  const pkgs = Object.keys(PACKAGES).flatMap((p) => { const j = packageJson(p); return j ? filesUnder(path.dirname(j)) : [`${p}: absent`]; });
+  return [...new Set([...out, ...run, ...OUTSIDE, ...pkgs])].map((f) => (path.isAbsolute(f) ? path.relative(ROOT, f) : f)).sort();
 }
 function testsHash() {
   const h = crypto.createHash('sha256');
   const list = hashed();
-  for (const f of list) h.update(`${f}\0`).update(fs.readFileSync(path.join(ROOT, f))).update('\0');
+  for (const f of list) h.update(`${f}\0`).update(f.endsWith(': absent') ? '' : fs.readFileSync(path.join(ROOT, f))).update('\0');
   return { hash: h.digest('hex'), list };
 }
 function testsRed(n, kind) {
@@ -124,6 +140,9 @@ const CEILING = 10 * 60 * 1000;
 function test(n, kind) {
   const reach = reachesAnswers();
   if (reach.length) return { code: 1, out: reach.join('\n'), first: reach[0] };
+  /* tests/rules.mjs: the rules read from the tool's files and history, due from milestone 2, the first of stage 0's order. */
+  const ruled = spawnSync(process.execPath, [path.join(HERE, 'tests', 'rules.mjs')], { cwd: ROOT, env: CLEAN, encoding: 'utf8' });
+  if (ruled.status !== 0) { const out = `m${n} ${kind}: ${`${ruled.stdout || ''}${ruled.stderr || ''}`.trim()}`; return { code: ruled.status === 1 ? 1 : 2, out, first: out.split('\n')[0] }; }
   for (const k of kind === 'joint' ? KINDS : [kind]) {
     const red = rulesRed(n, k);
     if (red) return { ...red, first: red.out.split('\n')[0] };
@@ -135,7 +154,13 @@ function test(n, kind) {
     const first = `m${n} ${kind}: no test written yet`;
     return { code: 1, out: first, first };
   }
-  const r = spawnSync(process.execPath, [test], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: CEILING, killSignal: 'SIGTERM' });
+  /* The questions are kept only on this run: a nonce in the plan folder under this process's id, passed to the test, removed after. */
+  const nonce = crypto.randomBytes(16).toString('hex'), keep = keepFile(process.pid);
+  let r;
+  try {
+    fs.writeFileSync(keep, `${nonce}\n`);
+    r = spawnSync(process.execPath, [test], { cwd: ROOT, env: { ...CLEAN, ROUND_TRIP_KEEP_QUESTIONS: nonce }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: CEILING, killSignal: 'SIGTERM' });
+  } finally { fs.rmSync(keep, { force: true }); }
   if (r.error?.code === 'ETIMEDOUT') { const first = `m${n} ${kind}: timed out after ${CEILING / 60000} minutes`; return { code: 1, out: first, first }; }
   if (r.error) { const first = `m${n} ${kind}: the test did not finish: ${r.error.message}`; return { code: 2, out: first, first }; }
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
@@ -162,6 +187,15 @@ function run(n, kind) {
 const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.first); return r.code === 2 || !m ? 0 : Number(m[1]); };
 
 if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
+  /* Any variable that moves what the tests read makes a run that never counts, nor is logged: every ROUND_TRIP_ one
+     (the stand-in tool, the plan folder, the hidden plants; exit.mjs sets the questions' own for each test it runs), save
+     ROUND_TRIP_PROJECT, which names whose scratch file the Figma leg draws in (m1-button.mjs) and moves no reading,, and the two that move projects.cjs's list of projects, which rules.mjs reads for names (tests/outside.mjs, MOVERS). */
+  const moved = Object.keys(process.env).filter((k) => (k.startsWith('ROUND_TRIP_') && k !== 'ROUND_TRIP_PROJECT') || MOVERS.includes(k) || /^NODE_(OPTIONS|PATH)$/.test(k)).sort();
+  if (moved.length) {
+    const why = { ROUND_TRIP_TOOL: "a stand-in's run never counts for a milestone", ROUND_TRIP_PLAN: 'a run against another plan folder never counts' };
+    for (const k of moved) console.log(`refused: ${k} is set (${process.env[k]}); ${why[k] || 'a run that moves what the tests read never counts'}`);
+    process.exit(2);
+  }
   if (ARGS[0] === '--lot') {
     const [, ln, lk = 'button'] = ARGS;
     if (!MILESTONES.includes(Number(ln)) || !KINDS.includes(lk)) { console.log('usage: exit.mjs --lot <1-8> [button|alert]'); process.exit(2); }

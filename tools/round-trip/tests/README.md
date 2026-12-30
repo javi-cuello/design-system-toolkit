@@ -8,6 +8,10 @@ node tools/round-trip/exit.mjs 8            # milestone 8, one joint test (tests
 node tools/round-trip/exit.mjs 2 button     # milestone 2 on the button, marks 2a to 2f
 node tools/round-trip/exit.mjs 1 button     # milestone 1 on the button
 node tools/round-trip/tests/test-judge.mjs  # the tests' own cases, on hand-made fakes
+node tools/round-trip/tests/test-sound.mjs  # m1 and m2 run whole on a stand-in tool, sound and with a fault planted
+node tools/round-trip/tests/rules.mjs      # enforced.md's rows 1, 3, 9, 10, 21, read from the tool's files and git
+node tools/round-trip/tests/test-rules.mjs # rules.mjs on fake tools, a breach of each planted
+node tools/round-trip/tests/test-runtime.mjs # the rules beside milestone 2's marks, each planted
 ```
 
 The first line says what holds; one line follows per mark or place. Exit 0 means it holds, 1 that it does not, 2 that it could not run. A milestone with no written test does not hold. The alert has no test yet: it follows milestone 1's alert.
@@ -27,7 +31,7 @@ Milestone 8 is one test, since its yes is joint: buttons and alerts are counted 
 
 ## The facts and the interface
 
-The 102 facts, how each is read in both places, and the interface the builder must meet (verbs, exits, file shapes) are in [REFERENCE.md](REFERENCE.md).
+The 103 facts, how each is read in both places, and the interface the builder must meet (verbs, exits, file shapes) are in [REFERENCE.md](REFERENCE.md).
 
 ## The marks of milestone 2
 
@@ -40,7 +44,7 @@ The 102 facts, how each is read in both places, and the interface the builder mu
 - decides: whether the contract holds the button's every fact both ways, so milestone 1 may build on it. A no counts a miss.
 - time: 0.03 s, measured 2026-12-29 with no tool yet (it stops at the plan's rules). The tool's runs are not timed yet.
 - How the tool is kept from the answers, and how 2b, 2c and 2d are held: [REFERENCE.md](REFERENCE.md#how-the-marks-are-held).
-- leaves out: the alert; React's leg of test-judge.mjs; pictures (milestone 3's); the hidden plants (2c and 2f say "not checked" without them)
+- leaves out: the alert; React's leg of test-judge.mjs; pictures (milestone 3's); the hidden plants (2c and 2f say "not checked" without them).
 
 ## Milestone 1
 
@@ -49,7 +53,7 @@ The tool draws the start into the scratch file and makes React and a web compone
 - React: the made `.tsx` is compiled, rendered by `react-dom/server` into a page, and read like the web component's page. Without React installed it says "not checked".
 - decides: whether the button stands right in Figma, React and the web component from its contract alone. A yes lets milestone 3 open; a no counts a miss.
 - time: 0.03 s, measured 2026-12-29 with no tool yet (it stops before drawing). A run with the tool, Figma and a browser is not timed yet.
-- leaves out: behaviour beyond the root's element, type, spoken name and disabled state; a hidden caret's values; Figma's font fallbacks; pictures of each mode
+- leaves out: behaviour beyond the root's element, type, spoken name and disabled state; a hidden caret's values; Figma's font fallbacks; pictures of each mode.
 - Figma: reached by the route `tools/shared/figma-route.mjs` chooses, into the scratch file the project names.
 
 ## What the tests leave out
@@ -64,4 +68,4 @@ Any agent on this machine can read that folder. Only the builder's brief hides i
 
 ## Testing the tests
 
-`test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a same-named icon with another key and a missing fact are each named.
+On hand-made fakes, `test-judge.mjs` runs the comparisons: sound ones pass in silence, and each planted fault is named. In `test-sound.mjs`, m1 and m2 run whole on a stand-in tool, sound and with a fault planted. What each holds is in [REFERENCE.md](REFERENCE.md#testing-the-tests).
