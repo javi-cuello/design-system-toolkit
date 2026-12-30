@@ -26,7 +26,8 @@
  *                          null. Part `none`: the first part with a key or a focus style its Layers name, else the first
  *                          they name, and its `layer`; null where they name none. The markup takes no such fallback
  *                          (component-contract/control-kinds.mjs)
- *   implicitRole(selector) → the role HTML-AAM gives a kb-facts `element` (aria-query's elementRoles), or null
+ *   implicitRole(selector) → the role HTML-AAM gives a kb-facts `element` (aria-query's elementRoles; HTML_ARIA's for an
+ *                                element aria-query lacks), or null
  *   variants(part)       → [{ when, …part }] each of a part's `or` forms merged over it ([] for none)
  *
  * A block:
@@ -249,9 +250,23 @@ export function implicitRole(selector, roles = ariaRoles()) {
   const attrs = Object.fromEntries([...m[2].matchAll(/\[([a-z-]+)(?:=([^\]]+))?\]/g)].map(([, k, v]) => [k, v === undefined ? true : v.replace(/^["']|["']$/g, '')]));
   const meets = (a) => (a.constraints || []).includes('undefined') ? !(a.name in attrs)
     : a.value !== undefined ? attrs[a.name] === a.value : a.name in attrs;
-  const hits = (roles.elements || []).filter(([e]) => e.name === m[1] && e.attributes.every(meets)).sort((a, b) => b[0].attributes.length - a[0].attributes.length);
+  /* aria-query's entries first; an element it holds no entry for is read from HTML_ARIA's. */
+  const of = (list) => list.filter(([e]) => e.name === m[1]);
+  const own = of(roles.elements || []);
+  const hits = (own.length ? own : of(HTML_ARIA.elements)).filter(([e]) => e.attributes.every(meets)).sort((a, b) => b[0].attributes.length - a[0].attributes.length);
   return hits.length ? hits[0][1][0] : null;
 }
+
+/* The implicit roles aria-query 5.3.2's elementRoles lacks, each from ARIA in HTML's document conformance table, in
+   elementRoles' shape: its version and its row's words beside each. Read by implicitRole only for an element aria-query
+   holds no entry for, so its own entries stay the one source where they exist. */
+export const HTML_ARIA = {
+  source: 'ARIA in HTML, W3C Recommendation 11 August 2026, https://www.w3.org/TR/2026/REC-html-aria-20260811/ (section 4, document conformance requirements)',
+  elements: [
+    /* svg: "role=graphics-document as defined by SVG AAM". */
+    [{ name: 'svg', attributes: [] }, ['graphics-document']],
+  ],
+};
 
 function idsOf(text, prefix, rel) {
   const out = [];

@@ -6,6 +6,7 @@
    is that HTML attribute on the root instead. */
 import path from 'node:path';
 import { FILE } from '../contract.mjs';
+import { implicitRole } from '../../shared/kb-facts.mjs';
 import { at, faultList, grouped, partClass, rootsOf, writeCss } from './css.mjs';
 
 /* An attribute name: one or more characters other than controls, space, `"`, `'`, `>`, `/`, `=` and noncharacters
@@ -77,15 +78,15 @@ function shapeOf(id, c, icons, rows, say) {
   if (roleFacts.length !== 1) say(`${FILE}: /facts`, `${id} has ${roleFacts.length} role facts, not one`);
   const role = roleFacts[0];
   /* The role's value is one the table's role row (the row whose word is role, as a look names its row by its word)
-     holds under html, or refused by its place. It is written as the part's role attribute unless the role row's
-     implicit map gives the part's element that role already: ARIA in HTML's document conformance says not to set an
-     element's implicit role (the row's implicitSource). An element the map does not hold has its role written. */
+     holds under html, or refused by its place. It is written as the part's role attribute unless the part's element
+     has that role already, read from its one owner, kb-facts.mjs implicitRole: ARIA in HTML's document conformance
+     says not to set an element's implicit role. An element of no implicit role has its role written. */
   const roleRow = rows.find((r) => r.word === ROLE_WORD);
   const roles = new Set([].concat(roleRow?.html || []));
   if (role && !roleRow) say(at(role.i, 'value', 'is'), `the table has no ${ROLE_WORD} row, so the role is not written`);
   else if (role && !(typeof role.value.is === 'string' && roles.has(role.value.is))) say(at(role.i, 'value', 'is'), `the role ${JSON.stringify(role.value.is)} is not in the table's ${ROLE_WORD} row, and none is made up`);
   const element = role ? parts.get(role.part)?.value.element : undefined;
-  const implicit = roleRow?.implicit && Object.hasOwn(roleRow.implicit, element) ? roleRow.implicit[element] : undefined;
+  const implicit = element ? implicitRole(element) : null;
   const own = role ? Object.entries(role.value).filter(([k]) => k !== 'is') : [];
   const settings = role ? [...(implicit === role.value.is ? [] : [['role', role.value.is]]), ...own] : [];
   for (const [k] of own) if (!htmlRow.has(k)) say(at(role.i, 'value', k), `the role's setting ${k} is no HTML name of a table row`);

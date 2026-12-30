@@ -139,6 +139,8 @@ ok('kindRow: a set is found by its name or its name\'s slug (a parity target\'s 
 ok('implicitRole: HTML-AAM\'s role for a kb-facts element, the most specific entry first (aria-query elementRoles)',
   implicitRole('button') === 'button' && implicitRole('a[href]') === 'link' && implicitRole('a') === 'generic' && implicitRole('input[type=checkbox]') === 'checkbox'
   && implicitRole('input') === 'textbox' && implicitRole('select') === 'combobox' && implicitRole('h2, h3') === 'heading' && implicitRole(':is(input, select)') === null);
+ok('implicitRole: an element aria-query lacks is read from HTML_ARIA (ARIA in HTML\'s svg row), never where aria-query holds one',
+  implicitRole('svg') === 'graphics-document' && !ariaRoles().elements.some(([e]) => e.name === 'svg') && implicitRole('button') === 'button' && implicitRole('div') !== 'graphics-document');
 { // derive.cjs require()s to-code.mjs, whose graph reaches this module through parity's project.mjs: require() refuses
   // an ESM graph holding a top-level await, which turned every project's stored specs red (2026-12-07)
   const { createRequire } = await import('node:module');
