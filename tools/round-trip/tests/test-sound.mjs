@@ -76,7 +76,7 @@ const UNSOURCED = (() => {
   return f;
 })();
 
-const [m1, m2, m1Padding, m2Fact, m2Unsourced] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null]);
+const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' })]);
 
 /* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
 want(m1.code === 1 && /^m1 button: [12] of 3 legs hold$/.test(m1.line('m1 button:')), `m1 sound: ${m1.line('m1 button:')} (exit ${m1.code})`);
@@ -126,11 +126,14 @@ want(padded.startsWith('web component: fails:') && /A\.pad\.right: wrong value, 
 const lost = m2Fact.line('2a ');
 want(/2a every fact has a home: fails: 1 of \d+ facts have no home: F055/.test(lost), `m2, the event fact dropped: ${lost.slice(0, 160)}`);
 want(m2Fact.line('2d ').endsWith('holds'), `m2, the event fact dropped: 2d still holds, so the plant is named where it is`);
+/* React's own warning during render fails the React leg, naming it; with React not installed the leg is not checked. */
+const warned = m1Warn.line('react:');
+want(react === 'react: not checked: React not installed' ? warned === react : /^react: fails: React warned while rendering: .*Invalid DOM property `class`/.test(warned), `m1, the React button's class written as class: ${warned.slice(0, 160)}`);
 if (!UNSOURCED) want(false, 'the stand-in\'s source check is not the one line test-sound turns off: the copy could not be made');
 else {
   const taken = m2Unsourced.line('2f ');
   want(/^2f .*: fails: .*a fact with no source in the start: take exited 0, not a stop/.test(taken), `m2, a stand-in that takes a fact with no source: ${taken.slice(0, 200)}`);
 }
 
-console.log(bad ? `test-sound: ${bad} judged wrong` : 'test-sound: the stand-in holds every leg and mark that runs without Figma; the three plants named; exit.mjs refuses the stand-in');
+console.log(bad ? `test-sound: ${bad} judged wrong` : 'test-sound: the stand-in holds every leg and mark that runs without Figma; the four plants named; exit.mjs refuses the stand-in');
 process.exitCode = bad ? 1 : 0;

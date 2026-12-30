@@ -118,7 +118,7 @@ The same shape the test's own reader gives of the real file, so one comparison s
 }
 ```
 
-Every file is relative to `<o>`. A web component's prop is `{"attribute": "<name>"}` (a boolean by its presence), `{"property": "<name>"}` or `{"text": true}` (its text content). A `.tsx` may import a `.css` beside it, which the page then loads. `react`, `react-dom` and `typescript` resolve from `tools/round-trip/`: the test compiles each `.tsx` with TypeScript and renders it with `react-dom/server`. A web component's module defines its tag when imported.
+Every file is relative to `<o>`. A web component's prop is `{"attribute": "<name>"}` (a boolean by its presence), `{"property": "<name>"}` or `{"text": true}` (its text content). A `.tsx` may import a `.css` beside it, which the page then loads. `react`, `react-dom` and `typescript` resolve from `tools/round-trip/`: the test compiles each `.tsx` with TypeScript and renders it with `react-dom/server`, and a warning React prints (`console.error`) while the file loads or renders fails the React leg, named; under `NODE_ENV=production`, where React prints none, the leg is "not checked". A web component's module defines its tag when imported.
 
 ### `draw <dir> --project <label> --out <o>` writes `<o>/drawn.json`
 
@@ -171,7 +171,7 @@ The tool is every file under `tools/round-trip/` save `tests/`, `exit.mjs` and p
 
 The sound fakes are built from `expected.json`, so `test-judge.mjs` also holds its hand-written answers to the start: every answer tied to a token is that token's value in `start/tokens/` for its mode, read through `tokens.resolver.json`, and so is each token fact of `facts.json` (a colour by its hex, a dimension by its px). A wrong answer planted in a copy is named alone.
 
-`test-sound.mjs` runs m1-button.mjs and m2-button.mjs whole, browser and file reading included, on the stand-in in `fixtures/sound-tool/` (`ROUND_TRIP_TOOL`, read in case.mjs; exit.mjs refuses a run with it set, so a stand-in's run never counts). On its sound answer the web component leg and marks 2a, 2d and 2e hold, and 2b, 2c and 2f say "not checked" only for Figma and the hidden plants. Its capabilities line must name exactly the entries the stand-in's `table.json` and `losses.json` leave out, counted by test-sound.mjs itself; the stand-in names no loss, so the line fails. A wrong end padding fails the web component leg, a dropped fact fails 2a. A stand-in that takes a fact with no source fails 2f.
+`test-sound.mjs` runs m1-button.mjs and m2-button.mjs whole, browser and file reading included, on the stand-in in `fixtures/sound-tool/` (`ROUND_TRIP_TOOL`, read in case.mjs; exit.mjs refuses a run with it set, so a stand-in's run never counts). On its sound answer the web component leg and marks 2a, 2d and 2e hold, and 2b, 2c and 2f say "not checked" only for Figma and the hidden plants. Its capabilities line must name exactly the entries the stand-in's `table.json` and `losses.json` leave out, counted by test-sound.mjs itself; the stand-in names no loss, so the line fails. A wrong end padding fails the web component leg, a dropped fact fails 2a, and a React button that makes React warn while it renders (its class written `class`) fails the React leg, the warning named; with React not installed that leg says "not checked". A stand-in that takes a fact with no source fails 2f.
 
 ## Runs and hand-in
 

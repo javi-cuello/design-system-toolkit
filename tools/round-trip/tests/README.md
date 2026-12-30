@@ -50,7 +50,7 @@ The 103 facts, how each is read in both places, and the interface the builder mu
 
 The tool draws the start into the scratch file and makes React and a web component. Each answer is held exactly against the Figma field and the browser's computed value. What is not compared says "not checked" and keeps the milestone from holding.
 
-- React: the made `.tsx` is compiled, rendered by `react-dom/server` into a page, and read like the web component's page. Without React installed it says "not checked".
+- React: the made `.tsx` is compiled, rendered by `react-dom/server` into a page, and read like the web component's page. A warning React prints while it loads or renders fails the leg, named. Without React installed it says "not checked".
 - decides: whether the button stands right in Figma, React and the web component from its contract alone. A yes lets milestone 3 open; a no counts a miss.
 - time: 0.03 s, measured 2026-12-29 with no tool yet (it stops before drawing). A run with the tool, Figma and a browser is not timed yet.
 - leaves out: behaviour beyond the root's element, type, spoken name and disabled state; a hidden caret's values; Figma's font fallbacks; pictures of each mode.

@@ -3,7 +3,8 @@
    the go-button case's open files say (facts.json, plants.json) and the code written by hand in made/, so m1-button.mjs
    and m2-button.mjs can be run whole, their browser and file reading included. It is no part of the tool and is never
    counted: exit.mjs refuses a run with ROUND_TRIP_TOOL set. ROUND_TRIP_PLANT plants one fault in its output:
-   `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists.
+   `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists, `warn`
+   writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property.
    Written by the test's hand. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -135,6 +136,7 @@ else if (verb === 'facts') {
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(path.join(HERE, 'made'))) fs.copyFileSync(path.join(HERE, 'made', f), path.join(out, f));
   fs.writeFileSync(path.join(out, 'go-button.css'), css());
+  if (PLANT === 'warn') { const f = path.join(out, 'GoButton.tsx'); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('className="go-button"', 'class="go-button"')); }
   write(path.join(out, 'made.json'), {
     tokens: TOKENS, css: ['go-button.css'],
     components: [{ contract: 'c_go_button', react: { file: 'GoButton.tsx', export: 'GoButton', props: { wording: 'children', weight: 'weight', scale: 'scale', caret: 'caret', disabled: 'disabled' } }, wc: { file: 'go-button.js', tag: 'go-button', props: { wording: { text: true }, weight: { attribute: 'weight' }, scale: { attribute: 'scale' }, caret: { attribute: 'caret' }, disabled: { attribute: 'disabled' } } } }],

@@ -289,18 +289,30 @@ async function reactLeg(kase, made, dir) {
   const r = made.components?.find((c) => c.contract === kase.expected.component)?.react;
   if (!r) return fail('react', `made.json names no React component for ${kase.expected.component}`);
   for (const m of Object.values(PACKAGES)) { try { need.resolve(m); } catch { return unchecked('react', 'React not installed'); } }
+  /* React's production build prints no warnings, so a run under it could not hear them. */
+  if (process.env.NODE_ENV === 'production') return unchecked('react', 'NODE_ENV is production, where React prints no warnings');
   const ts = need(PACKAGES.typescript), React = need(PACKAGES.react), server = need(PACKAGES['react-dom']);
   const file = path.join(dir, r.file), css = [];
+  /* React warns through console.error (an invalid DOM property, a missing key): each one while the made code loads or
+     renders is kept, and fails the leg, named. */
+  const warnings = [];
+  const hearing = (f) => {
+    const own = console.error;
+    console.error = (...a) => { warnings.push(a.map((x, i) => (i === 0 ? String(x) : typeof x === 'string' ? x : JSON.stringify(x))).reduce((m, x) => (m.includes('%s') ? m.replace('%s', x) : `${m} ${x}`))); };
+    try { return f(); } finally { console.error = own; }
+  };
   let Comp;
-  try { Comp = loadTsx(file, need, ts, css)[r.export]; } catch (e) { return fail('react', `${r.file} did not load: ${e.message}`); }
+  try { Comp = hearing(() => loadTsx(file, need, ts, css))[r.export]; } catch (e) { return fail('react', `${r.file} did not load: ${e.message}`); }
   if (!Comp) return fail('react', `${r.file} exports no ${r.export}`);
   const page = (c) => {
     const props = {}; let children;
     for (const [k, v] of Object.entries(c.props)) { const p = r.props?.[k]; if (p === 'children') children = v; else if (p) props[p] = v; }
-    const markup = server.renderToString(React.createElement(Comp, props, children));
+    const markup = hearing(() => server.renderToString(React.createElement(Comp, props, children)));
     return { html: `<!DOCTYPE html><html><head>${sheets(made, dir)}${css.map((x) => `<style>${x}</style>`).join('')}</head><body><form>${markup}</form></body></html>`, selector: 'button' };
   };
-  return leg('react', await readPages(kase, page, made.tokens || {}, iconImport(file, dir)), made.tokens || {});
+  const read = await readPages(kase, page, made.tokens || {}, iconImport(file, dir));
+  if (warnings.length) return fail('react', `React warned while rendering: ${[...new Set(warnings)].map((w) => w.split('\n')[0]).join('; ')}`);
+  return leg('react', read, made.tokens || {});
 }
 
 function figmaLeg(kase, dir, out) {
