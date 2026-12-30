@@ -10,7 +10,7 @@ import { capabilitiesLine } from './capabilities.mjs';
 import { readings, judged } from './m1-button.mjs';
 import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratchStart, copyDir, readJson, many, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES, runs, overBudget, differ, BUDGET } from './case.mjs';
 import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
-import { CSS_PROPERTIES } from './outside.mjs';
+import { CSS_PROPERTIES, FIGMA_NODES } from './outside.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -204,49 +204,45 @@ function mark2a(c, mine, table) {
 /* What each side has no field for (report 3a8470b9): the stage asks that every loss be named (stage-0.md:7, "with every
    loss it makes named"; :87, nothing "lost without a word"), so a fact, or a part of one, that a side cannot hold may
    come back missing when the side's read names a loss of its kind; anything a side can hold must come back the same.
-   The test's own ruling, from the sources, never the tool's list. `whole`: kinds a side holds nothing of. `drop`: the
-   fields a side has no place for, taken off both the contract's fact and the read-back before they are compared.
-   Figma, by @figma/plugin-typings (its version in losses.mjs's pin), through figma.json's own fields (REFERENCE.md):
-   - role, spoken: no node field holds an element's role or its accessible name; event: a Reaction's actions move a
-     prototype, never call the code; unstated, file: no field holds a note for a person or a code file's name.
-   - part's element: a layer's `type` is a NodeType (FRAME, TEXT, INSTANCE, VECTOR), never an HTML element.
-   - state: componentPropertyDefinitions give a variant property one name per option (variantOptions), so the contract's
-     own state name, its selector (`is`), who enters it (`by`) and the option it follows (`from`) have no field; its
-     Figma name stays. A look under a state is compared by that state's Figma name.
-   - option of type string: a TEXT property holds one defaultValue, never whether it is required, a default or a sample.
-   - modes: a VariableCollection holds its name, its modes' names and defaultModeId; a page's attribute (`attribute`),
-     the media query (`dark`) and the browser's colour scheme (`colorScheme`) have no field.
-   - attribute: an svg's attribute is held where Figma has a field for it: a presentation attribute, a CSS property
-     (SVG 2, styling.html#PresentationAttributes; fills, strokes, strokeWeight, strokeCap, strokeJoin, vectorPaths),
-     and viewBox (the frame's size); any other (aria-hidden) has none.
-   - look: auto layout's layoutMode is HORIZONTAL, VERTICAL, GRID or NONE, never whether the box is inline, so
-     display's inline-flex is compared as flex; a length is a number in pixels, so 0 comes back 0px.
-   - held, so strict: a dimension token in px (a FLOAT variable whose scopes say a length: VariableScope WIDTH_HEIGHT,
-     GAP, CORNER_RADIUS, STROKE_FLOAT, FONT_SIZE …; Figma's lengths are pixels), one in another unit is not; a component's
-     folder (its name's `/` path, as Figma's assets group them).
-   CSS, the stylesheet `write --to css` writes, by the specs:
-   - component, option, part, text, placed, role, event, spoken, unstated, file: the markup or the code holds them; a
-     rule holds a component's class and the values it selects, never these.
-   - state: a rule holds its selector (`is`, Selectors 4); the state's own name, its Figma name, `by` and `from` have
-     no field. A look under a state is compared by that state's selector.
-   - modes: the attribute, the modes and the media query are held by the rules; the axis's own name (`name`) is not.
-   - token: its collection has no field; its path is held (a custom property's name is any ident, css-variables-1 §2,
-     a `.` escaped, css-syntax-3 §4.3.7) and its type too (`@property`'s syntax, css-properties-values-api-1 §3).
-   - attribute: a presentation attribute is a property (fill, stroke, stroke-width, d), held; viewBox and aria-hidden
-     are not.
-   - look: an attribute selector matches a string (Selectors 4 §6.3), so a yes-or-no option is compared as the word.
-     A look on the root part is held: a class can carry the root's id as it carries any part's. */
-const PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
+   The test's own ruling, never the tool's list: a side lacks a kind, or a field of one (`at`, taken off both the
+   contract's fact and the read-back before they are compared), only where its own primary source has no field for it,
+   and each entry cites that source. Where the source has a versioned owner in the repo (figma-nodes.json, made from
+   @figma/plugin-typings at its `typings` version, the pin losses.mjs reads; css-properties.json, from mdn-data), the
+   entry's `stale` reads it and names what it now holds that the ruling says it lacks, so a new field turns 2b red until
+   the ruling is made again; the typings' lines cited are that version's. Every kind not listed is held, so strict: in
+   Figma a note for a person (`unstated`: an Annotation's label, plugin-api.d.ts:9696, figma-nodes.json objects.Annotation),
+   a code file (`file`: a DevResource's name and url, :3187, every node's addDevResourceAsync), a component's folder (its
+   name's `/` path) and description (PublishableMixin), a dimension token in px; in CSS a token's path (a custom
+   property's name is any ident, css-variables-1 §2, a `.` escaped, css-syntax-3 §4.3.7) and type (`@property`'s syntax,
+   css-properties-values-api-1 §3), a look on the root part (a class carries its id). The field-by-field rulings in
+   heldBy (a string option, a token's unit, an svg's attribute, a look's value) cite theirs there. */
+const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
+const NODE_PROPS = [...Object.values(NODES.types), ...Object.values(NODES.objects)].flatMap((t) => t.props);
+const matching = (list, re) => list.filter((x) => re.test(x));
+const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
 const LACKS = {
-  figma: {
-    whole: ['role', 'spoken', 'event', 'unstated', 'file'],
-    drop: { part: ['value.element'], state: ['name', 'is', 'value.by', 'value.from'], modes: ['value.attribute', 'value.dark', 'value.colorScheme'] },
-  },
-  css: {
-    whole: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file'],
-    drop: { state: ['name', 'value.figma', 'value.by', 'value.from'], modes: ['value.name'], token: ['collection'] },
-  },
+  figma: [
+    { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
+    { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
+    { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5748) move a prototype, play media or set a variable; none calls the code", stale: () => matching(NODES.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
+    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12733, figma-nodes.json types), never an HTML element" },
+    { kind: 'state', at: ['name', 'is', 'value.by', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11366, not in figma-nodes.json), so the state's own name, its selector, who enters it and the option it follows have no field; its Figma name stays, and a look under a state is compared by it" },
+    { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:12194, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: () => matching(NODES.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
+  ],
+  css: [
+    ...['component', 'option', 'part', 'text', 'placed'].map((kind) => ({ kind, why: "a rule is a selector and a declaration block (CSS 2.1 §4.1.7): it holds a component's class and the values it selects; the markup or the code holds the rest" })),
+    ...['role', 'spoken', 'event'].map((kind) => ({ kind, why: 'no CSS property is a role, an accessible name or a handler (css-properties.json)', stale: () => matching([...PROPERTIES], /^(role|aria-|on[a-z])/) })),
+    ...['unstated', 'file'].map((kind) => ({ kind, why: "a comment is consumed and kept by no rule (css-syntax-3 §4.3.2), so no field holds a note or a file's name" })),
+    { kind: 'state', at: ['name', 'value.figma', 'value.by', 'value.from'], why: "a rule holds its selector (`is`, Selectors 4); the state's own name, its Figma name, who enters it and the option it follows have no field; a look under a state is compared by its selector" },
+    { kind: 'modes', at: ['value.name'], why: "the attribute, the modes and the media query are held by the rules; the axis's own name is not" },
+    { kind: 'token', at: ['collection'], why: 'a custom property has a name and a value (css-variables-1 §2), no collection' },
+  ],
 };
+/* The rulings their owners no longer bear out, as lines for 2b to fail on. */
+const STALE = Object.entries(LACKS).flatMap(([side, list]) => list.filter((l) => l.stale).flatMap((l) => {
+  const now = l.stale();
+  return now.length ? [`the test's ruling that ${side} has no field for ${l.kind} is stale: its source now has ${[...new Set(now)].join(', ')}`] : [];
+}));
 const without = (o, at) => {
   const [head, ...rest] = at.split('.');
   if (!o || typeof o !== 'object' || !(head in o)) return o;
@@ -257,14 +253,23 @@ const without = (o, at) => {
 /* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
    side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name. */
 function heldBy(side, f, ctx) {
-  const lack = LACKS[side];
-  if (lack.whole.includes(f.kind)) return { fact: null, lost: f.kind };
+  const lack = LACKS[side].filter((l) => l.kind === f.kind);
+  if (lack.some((l) => !l.at)) return { fact: null, lost: f.kind };
   let g = asListed(f, null), lost = null;
-  for (const at of lack.drop[f.kind] ?? []) { const h = without(g, at); if (canon(h) !== canon(g)) lost = f.kind; g = h; }
+  for (const at of lack.flatMap((l) => l.at)) { const h = without(g, at); if (canon(h) !== canon(g)) lost = f.kind; g = h; }
+  /* A TEXT component property holds one defaultValue (ComponentPropertyDefinitions, plugin-api.d.ts:11366-11369) and
+     nothing that says the caller must give it: the one string is held, a default or else the sample; `required`, and
+     whether the string was a sample, are not, and a sample beside a default has no field. */
   if (f.kind === 'option' && side === 'figma' && g.value?.type === 'string') {
-    for (const at of ['value.required', 'value.sample', 'value.default']) { const h = without(g, at); if (canon(h) !== canon(g)) lost = 'option'; g = h; }
+    const { required, sample, default: dflt, ...v } = g.value, one = dflt !== undefined ? dflt : sample;
+    if (required !== undefined || sample !== undefined) lost = 'option';
+    g = { ...g, value: one === undefined ? v : { ...v, defaultValue: one } };
   }
+  /* A FLOAT variable is a number, read as pixels where its scopes say a length (Variable.scopes: WIDTH_HEIGHT, GAP,
+     CORNER_RADIUS, STROKE_FLOAT, FONT_SIZE …, figma-nodes.json objects.Variable): a dimension in another unit has no field. */
   if (f.kind === 'token' && side === 'figma' && g.value?.type === 'dimension' && Object.entries(g.value).some(([k, v]) => k !== 'type' && !/px$/.test(String(v)))) { g = without(g, 'value'); lost = 'token'; }
+  /* An svg's presentation attribute is a property (SVG 2, styling.html#PresentationAttributes; css-properties.json),
+     held by both sides, and viewBox by Figma as the frame's size; any other (aria-hidden) by neither. */
   if (f.kind === 'attribute') {
     const held = PROPERTIES.has(f.name) || (side === 'figma' && f.name === 'viewBox');
     if (!held) return { fact: null, lost: 'attribute' };
@@ -272,10 +277,13 @@ function heldBy(side, f, ctx) {
   if (f.kind === 'look') {
     const st = g.when?.state, by = side === 'figma' ? ctx.states[st]?.figma : ctx.states[st]?.is;
     if (st && by !== undefined) { g = { ...g, when: { ...g.when, state: by } }; lost = 'look'; }
+    /* Auto layout's layoutMode (figma-nodes.json values.FRAME.layoutMode) never says whether a box is inline, so
+       display's inline- is compared without it; a length is a number in pixels, so 0 comes back 0px. */
     if (side === 'figma') {
       const v = String(g.value), w = v.replace(/^inline-(flex|grid|block)$/, '$1').replace(/(^|[\s(,])0(?=$|[\s),])/g, (_, b) => `${b}0px`);
       if (w !== v) { g = { ...g, value: w }; lost = 'look'; }
     }
+    /* An attribute selector matches a string (Selectors 4 §6.3), so a yes-or-no option is compared as the word. */
     if (side === 'css' && g.when?.prop) {
       const p = Object.fromEntries(Object.entries(g.when.prop).map(([k, v]) => [k, typeof v === 'boolean' ? String(v) : v]));
       if (canon(p) !== canon(g.when.prop)) { g = { ...g, when: { ...g.when, prop: p } }; lost = 'look'; }
@@ -283,6 +291,7 @@ function heldBy(side, f, ctx) {
   }
   return { fact: g, lost };
 }
+
 /* The contract's states, { <name>: { figma, is } }, from its own facts: the test's map of a look's state to each side. */
 function statesOf(raw) {
   return Object.fromEntries(raw.filter((f) => f.kind === 'state').map((f) => [f.name, { figma: f.value?.figma, is: f.is ?? f.value?.is }]));
@@ -300,7 +309,7 @@ function lossKinds(back) {
 async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
-  const why = [];
+  const why = [...STALE];
   for (const side of ['figma', 'css']) {
     const o = scratch(`write-${side}`), back = path.join(scratch(`read-${side}`), 'contract');
     const w = tool(['write', out, '--to', side, '--out', o]);

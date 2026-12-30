@@ -139,7 +139,7 @@ else if (verb === 'facts') {
   if (PLANT === 'role') facts = facts.filter((f) => f.kind !== 'role');
   write(path.join(out, 'contract.json'), { facts });
   const LOST = {
-    figma: ['role', 'spoken', 'event', 'unstated', 'file', 'part', 'state', 'modes', 'option', 'attribute', 'look'],
+    figma: ['role', 'spoken', 'event', 'part', 'state', 'modes', 'option', 'attribute', 'look'],
     css: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file', 'state', 'modes', 'token', 'attribute', 'look'],
   };
   write(path.join(out, 'losses.json'), { unstated: { gaps: PLANT === 'unnamed' ? [] : LOST[side].map((kind) => ({ at: '/', kind, why: `the stand-in's ${side} side holds no field for some ${kind} facts` })), assisted: {} } });
