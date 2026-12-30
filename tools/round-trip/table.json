@@ -124,14 +124,16 @@
    "css": "outline",
    "figma": "strokes",
    "exception": 3,
-   "why": "Figma has no outline: the ring is a layer of its own, sized from Figma's laid-out size"
+   "why": "Figma has no outline: the ring is a layer of its own, sized from Figma's laid-out size",
+   "facts": ["figma-fact:ring-stroke-corner-grows", "browser-fact:outline-zero-radius-stays-square"]
   },
   {
    "word": "ring-offset",
    "css": "outline-offset",
    "figma": "strokes",
    "exception": 3,
-   "why": "Figma has no outline: the ring is a layer of its own, sized from Figma's laid-out size"
+   "why": "Figma has no outline: the ring is a layer of its own, sized from Figma's laid-out size",
+   "facts": ["figma-fact:ring-stroke-corner-grows", "browser-fact:outline-offset-snaps-as-border-width"]
   },
   {
    "word": "across",
