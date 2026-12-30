@@ -216,7 +216,7 @@ const huntOf = (hunt) => (Array.isArray(hunt.rows) ? hunt : Object.assign(hunt, 
 /* A report's hunt heard into `hunt`: { said: a whole answer came, read: [<file>], rows: [{ at, what, fix, was: <the tree as it was
    heard>, closed }], odd: [{ text, why, by, others, done }] }. `by`: the ids of the reviewer heard; `all`: every reviewer's so far. What was
    said back is done once its own reviewer, or one launched since, answers whole. `report`: a test's own report store.
-   No `by`: the reviewer of another tree, heard for the rows at a whole path in this one alone. */
+   No `by`: the reviewer of another tree, heard for the rows it finds or closes by a whole path alone. */
 export function hearHunt(hunt, text, repo, by, all, report) {
   // (a message delivered twice may come back with its marks written as entities)
   const heard = huntAnswers(String(text || '').replace(/&(lt|gt|amp);/g, (_, k) => ({ lt: '<', gt: '>', amp: '&' })[k]));
@@ -235,16 +235,20 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     if (wrong) return wrong;
     if (keys !== 3 + 3 * (found.length + closed.length)) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
     if (![...read, ...found, ...closed].length) return 'all three lists are empty';
-    const own = by.length > 0, here = (r) => own || (path.isAbsolute(r.at) && place(r.at).split(path.sep)[0] !== '..');
+    const own = by.length > 0, out = (r) => place(r.at).split(path.sep)[0] === '..';
     const far = !own ? undefined : read.find((ref) => !word(ref) || !change.has(place(ref)));
     if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
     const rows = [...hunt.rows], done = [];
     // (a message is delivered twice: the same row is one)
-    for (const f of found.filter(here)) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
-    for (const c of closed.filter(here)) {
+    for (const f of found.filter((r) => own || (path.isAbsolute(r.at) && !out(r)))) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
+    // (another tree's reviewer closes a row it names by its whole path; a close that is another tree's, or fails there, is said in that tree)
+    for (const c of closed.filter((r) => own || path.isAbsolute(r.at))) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
+      if (!there.length && (!own || out(c))) continue;
       if (!there.length) return `"closed" names ${c.at}, "${c.what}", which is no row found`;
-      if (!settles(c.by.trim(), there.filter((r) => !r.closed))) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
+      const shut = settles(c.by.trim(), there.filter((r) => !r.closed));
+      if (!shut && !own) continue;
+      if (!shut) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
       done.push(...there);
     }
     for (const r of done) r.closed = true;

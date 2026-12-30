@@ -1829,12 +1829,15 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
+  for (const d of [A, B]) for (const f of ['bin/check', 'tools/claude-hooks/gates.mjs', 'tools/claude-hooks/moves.mjs']) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.copyFileSync(path.join(TOOLKIT, f), path.join(d, f)); } // the places the answers cite
   // what B's reviewer finds at a whole path in A holds A too, B small or not, and a place of B's own holds B alone; read as A's own reviewer's is
   const stray = { at: `${A}/bin/check:3`, what: 'a limit <b> raised', fix: 'its cause' }, near = { at: 'bin/check:4', what: 'a sleep over a race', fix: 'wait for it' }, away = 'withdrawn: the limit is the real one';
+  let ofB; // the rows open in B after the last call
   const rowsOf = (n, ...said) => {
     const f = session([user('build it'), work(A, 'a.mjs'), edit(path.relative(TOOLKIT, path.join(B, 'b.mjs')), n), withId(review({ prompt: `Review ${A}` }), 'va'), withId(review({ prompt: `Review ${B}` }), 'vb'), ...said.map(([id, text]) => checkResult(id, text))]);
     fs.writeFileSync(planPath(f.id), PLAN_TEXT);
     const no = String(planGate(f.id, f.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), { said: heard, rows = [], odd = [] } = JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).principles[A].hunt;
+    ofB = JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).principles[B]?.hunt?.rows?.filter((r) => !r.closed).map((r) => r.what);
     f.clean();
     assert.match(no, /^Not pushed: /);
     return [rows.filter((r) => !r.closed).map((r) => [r.at, r.what]), !!heard, odd.length];
@@ -1844,7 +1847,27 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   assert.deepEqual(rowsOf(200, ['vb', found], ['vb', found.replace('<b>', '&lt;b&gt;')]), held, 'delivered twice, once with its marks as entities');
   assert.deepEqual(rowsOf(200, ['vb', found], ['vb', hunted([], [], [{ at: stray.at, what: stray.what, by: away }])]), none, 'closed by who found it');
   assert.deepEqual(rowsOf(200, ['vb', found], ['va', hunted([], [], [{ at: 'bin/check:3', what: stray.what, by: away }])]), [[], true, 0], "closed by the tree's own reviewer");
+  assert.deepEqual(ofB, [stray.what, near.what], "closed by a place of A's own words, which B cannot know");
+  assert.deepEqual(rowsOf(200, ['vb', found], ['va', hunted(['bin/check:1'], [], [{ at: stray.at, what: stray.what, by: away }])]), [[], true, 0], 'closed at its whole path');
+  assert.deepEqual(ofB, [near.what], 'closed so in both');
+  const own = { ...near, at: 'bin/check:5', what: 'a value dropped' };
+  assert.deepEqual(rowsOf(200, ['va', hunted([], [own])], ['vb', hunted(['bin/check:1'], [stray], [{ at: `${A}/bin/check:5`, what: own.what, by: 'bin/check:9' }])]), [[['bin/check:5', own.what], ['bin/check:3', stray.what]], true, 0], 'a close that fails takes no found row with it');
+  assert.deepEqual(rowsOf(200, ['va', hunted([], [own])], ['vb', hunted(['bin/check:1'], [], [{ at: `${A}/bin/check:5`, what: own.what, by: away }])]), [[], true, 0], "A's own row, closed by B's reviewer");
   for (const bad of [{ at: stray.at, fix: 'x' }, { ...stray, what: '' }, { ...stray, at: [stray.at] }]) assert.deepEqual(rowsOf(200, ['vb', hunted([], [bad])]), none, JSON.stringify(bad));
+  // a tree written in other letters is heard where the disk takes them for the same
+  if (fs.existsSync(A.toUpperCase())) {
+    const f = session([user('build it'), work(A, 'a.mjs'), withId(review({ prompt: `Review ${path.dirname(A)}/${path.basename(A).toUpperCase()}` }), 'vu')]);
+    fs.writeFileSync(planPath(f.id), PLAN_TEXT);
+    planGate(f.id, f.file, REPOS, { id: 'l9', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT);
+    assert.deepEqual(JSON.parse(fs.readFileSync(statePath(f.id), 'utf8')).answers[A].by, ['vu']);
+    f.clean();
+  }
+  // a background reviewer is heard by its agent's id too, in the other tree's list as in its own
+  const h = session([user('build it'), work(A, 'a.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}`, run_in_background: true }), 'vh'), checkResult('vh', 'Async agent launched successfully.\nagentId: abcd1234 (internal ID)')]);
+  fs.writeFileSync(planPath(h.id), PLAN_TEXT);
+  planGate(h.id, h.file, REPOS, { id: 'l10', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT);
+  assert.deepEqual([A, B].map((d) => { const p = JSON.parse(fs.readFileSync(statePath(h.id), 'utf8')).principles[d]; return [p.by, p.others]; }), [[[], ['vh', 'abcd1234']], [['vh', 'abcd1234'], undefined]]);
+  h.clean();
   // a tree since removed, named beside a live one, hears that review
   const gone = path.join(TOOLKIT, '.claude/worktrees', `test-gates-${process.pid}-two-gone`);
   const g = session([user('build it'), work(gone, 'g.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${gone} and ${B}` }), 'vg')]);
@@ -1853,7 +1876,6 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   const kept = JSON.parse(fs.readFileSync(statePath(g.id), 'utf8')).answers;
   assert.deepEqual([gone, B].map((d) => kept[d]?.by), [['vg'], ['vg']]);
   g.clean();
-  for (const f of ['bin/check', 'tools/claude-hooks/gates.mjs', 'tools/claude-hooks/moves.mjs']) { fs.mkdirSync(path.dirname(path.join(A, f)), { recursive: true }); fs.copyFileSync(path.join(TOOLKIT, f), path.join(A, f)); } // the places ANSWERS cites
   // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
   const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
   for (const slices of [[200], [90, 90]]) {

@@ -387,6 +387,7 @@ function changed(c, measured = {}) {
    On-disk spelling: a shell that entered through ~/projects names ~/Projects
    files in lower case, and a new file (or folder) has no spelling yet: its
    nearest existing ancestor does. */
+const asOnDisk = (d) => fs.realpathSync.native(d); // …and in the disk's own letters, where a prompt wrote another case
 function disk(f) {
   let head = path.resolve(f), tail = '';
   while (!fs.existsSync(head) && path.dirname(head) !== head) { tail = path.join(path.basename(head), tail); head = path.dirname(head); }
@@ -1071,7 +1072,7 @@ function record(st, line, repos, sub) {
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
       // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, hears every review
-      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !where(t, repos)?.worktree || !fs.existsSync(t));
+      const its = new Set([...namedTrees(c, repos)].map(asOnDisk)), hears = (t) => !!c.id && (!its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(asOnDisk(t)));
       if (size(sessionsOwn(st, st.since, repos)).full) {
         st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
