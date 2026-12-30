@@ -30,12 +30,15 @@ const wordOf = (css) => TABLE.rows.find((r) => many(r.css).includes(css))?.word;
 function refuse(lines) { for (const l of lines) console.log(l); process.exit(1); }
 
 /* A hand-written contract with each fact { value, source } put back to its value: a fact with no source is a fault, a word
-   beside value and source is named and kept as a fact of its own, its place its source. Only objects holding `value` are
-   seen as facts: a bare value where a fact belongs passes here, which a sound tool would refuse. */
+   beside value and source is named and kept as a fact of its own, its place its source. A bare value is taken only where
+   REFERENCE.md's rule keeps one bare (the start's form); anywhere else it is a fact with no source. */
+const BARE = (p) => (p.length === 1 && (p[0] === 'form' || p[0] === 'id')) || (p[0] === 'kind' && p[1] === 'confirmed' && p.length === 2) || p[0] === 'unstated'
+  || (p[0] === 'parts' && p[2] === 'id' && p.length === 3) || (p[0] === 'looks' && (p[2] === 'when' || ((p[2] === 'part' || p[2] === 'untokened') && p.length === 3)));
 function unwrap(doc, file, faults, odd) {
   const at = (p) => `/${p.map((k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
   const walk = (v, p) => {
-    if (!v || typeof v !== 'object') return v;
+    if (!v || typeof v !== 'object') { if (!BARE(p)) faults.push(`${file}: ${at(p)}: a bare value where a fact belongs, with no source`); return v; }
+    if (BARE(p)) return v;
     if (Array.isArray(v)) return v.map((x, i) => walk(x, [...p, i]));
     if ('value' in v) {
       if (typeof v.source !== 'string' || !v.source.trim()) faults.push(`${file}: ${at(p)}: a fact with no source`);

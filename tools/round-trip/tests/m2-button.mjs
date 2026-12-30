@@ -399,8 +399,8 @@ function mark2f(c, out, took, table, hide) {
       else if (!names(r.out, fact.file, fact.pointer)) why.push(`${verb[0]} refused without naming ${fact.file}: ${fact.pointer}`);
     }
   }
-  /* Two plants in a hand-written start (the masterplan's in-the-contract-or-named and no-guess rules). An unknown word is refused by its place and named, its words
-     kept in the contract, and the rest goes round. A fact with no source stops the whole start: no contract. */
+  /* Three plants in a hand-written start (the masterplan's in-the-contract-or-named and no-guess rules). An unknown word is refused by its place and named, its words
+     kept in the contract, and the rest goes round. A fact with no source, or written as its bare value, stops the whole start: no contract. */
   const handFact = aSourcedFact(c.start);
   if (!handFact) why.push('the start holds no fact with a value and a source to plant in');
   else {
@@ -422,6 +422,17 @@ function mark2f(c, out, took, table, hide) {
     if (s.code !== 1) why.push(`a fact with no source in the start: take exited ${s.code}, not a stop`);
     else if (!names(s.out, handFact.file, handFact.pointer)) why.push(`a fact with no source in the start: stopped without naming ${handFact.file}: ${handFact.pointer}`);
     else if (fs.existsSync(noneOut) && files(noneOut).some((f) => f.endsWith('.json'))) why.push('a fact with no source in the start: a contract was written all the same');
+    /* The same fact written as its bare value, where the start holds { value, source }: no source either, so the same stop, by its place. */
+    const flat = path.join(scratch('bare-value'), 'hand'), flatOut = path.join(scratch('bare-value-out'), 'contract');
+    copyDir(c.start, flat);
+    const flatDoc = readJson(path.join(flat, handFact.file));
+    const holder = handFact.at.slice(0, -1).reduce((o, k) => o[k], flatDoc), key = handFact.at[handFact.at.length - 1];
+    holder[key] = holder[key].value;
+    writeJson(path.join(flat, handFact.file), flatDoc);
+    const b = tool(['take', flat, '--out', flatOut]);
+    if (b.code !== 1) why.push(`a bare value where the start holds a fact: take exited ${b.code}, not a stop`);
+    else if (!names(b.out, handFact.file, handFact.pointer)) why.push(`a bare value where the start holds a fact: stopped without naming ${handFact.file}: ${handFact.pointer}`);
+    else if (fs.existsSync(flatOut) && files(flatOut).some((f) => f.endsWith('.json'))) why.push('a bare value where the start holds a fact: a contract was written all the same');
   }
   /* Each guess is refused or asked, naming its place, and its facts hold nothing the guess would have filled. */
   const guesses = [...c.plants.guesses, ...(hide ? hide.guesses : [])];
