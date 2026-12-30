@@ -112,7 +112,7 @@ export function writeFigma(doc, rows) {
         else properties[o.name] = { type: 'TEXT', default: dflt, contract: o.name };
       } else lose(at(o.i), 'option', `an option of type ${v.type} is not written yet`);
     }
-    if (axis) { properties[axis.name] = { type: 'VARIANT', default: axis.rest, options: axis.options, contract: 'state' }; axes.push([axis.name, axis.options]); }
+    if (axis) { properties[axis.name] = { type: 'VARIANT', default: axis.rest, options: axis.options, contract: 'state', states: Object.fromEntries(states.map((st) => [axis.optionOf.get(st.name), st.name])) }; axes.push([axis.name, axis.options]); }
 
     /* The variants: every combination of the variant properties, the default one first (it stands top left of the set,
        ComponentSetNode.defaultVariant), the rest in the properties' order. */
@@ -169,11 +169,27 @@ export function writeFigma(doc, rows) {
       for (const k of kids(pid)) node.children.push(nodeOf(k, cb, down));
       return node;
     };
-    const variants = combos.map((cb) => ({ variant: cb, node: nodeOf(roots[0], cb, new Map()) }));
+    /* who enters a state, where a Reaction's trigger says so (Trigger, plugin-api.d.ts:5833): a person's pointer over
+       the element (:hover) is ON_HOVER, its activation (:active) ON_PRESS; any other `by` has no trigger */
+    const TRIGGER = { ':hover': 'ON_HOVER', ':active': 'ON_PRESS' };
+    const triggerOf = new Map();
+    for (const s of states) {
+      if (!s.value.by) continue;
+      const t = TRIGGER[s.is ?? s.value.is];
+      if (t && s.value.by === 'person') triggerOf.set(axis.optionOf.get(s.name), t);
+      else lose(at(s.i, 'value', 'by'), 'state', `${s.name}: who enters it (${s.value.by}) is held by no Reaction trigger`);
+    }
+    const variants = combos.map((cb) => {
+      const node = nodeOf(roots[0], cb, new Map()), t = axis && triggerOf.get(cb[axis.name]);
+      if (t) node.reactions = [{ trigger: { type: t } }];
+      return { variant: cb, node };
+    });
     /* an inherited word on a part with no text below it reaches no Figma field */
     const texts = (pid) => kids(pid).some((k) => (c.text || []).some((t) => t.part === k.part) || texts(k.part));
     for (const l of looks) if (inherits(l.word) && WORDS[l.word]?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
-    sets.push({ contract: id, name: comp.value.name, ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), properties, variants });
+    /* a component's folder is the page and the sections it stands in (PageNode, SectionNode), one per step of its path */
+    const folder = typeof comp.value.folder === 'string' && comp.value.folder ? comp.value.folder.split('/') : [];
+    sets.push({ contract: id, name: comp.value.name, ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}), properties, variants });
   }
   if (faults.length) return { faults };
   losses.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));

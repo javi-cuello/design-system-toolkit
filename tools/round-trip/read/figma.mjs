@@ -30,7 +30,7 @@ const KIND_LOSSES = [
   ['option', 'a text option: a TEXT property holds one default, and not whether it is required, a default or a sample'],
   ['option', 'an option a state follows (disabled): the state property holds it, and no property of its own'],
   ['look', `show: inline-flex or flex: auto layout holds the row, never whether its box is inline; ${RULING}`],
-  ['look', "a look the root passes down to its text (colour, type): Figma holds it on the text, so it comes back on the text's part"],
+  ['look', "a look a part passes down to its texts (colour, type): Figma holds it on each text, so it comes back at the highest part whose texts all hold it"],
   ['look', 'a look under a state: the state property holds its Figma name, not the name of the state the contract gives'],
   ['look', 'a look the others already give (the same value again under a narrower condition): the variants hold each value once'],
   ['look', 'a length written 0 comes back 0px: a Figma field holds the number, not how it was written'],
@@ -40,12 +40,18 @@ const KIND_LOSSES = [
 export function readFigma(doc, rows) {
   const facts = [], losses = KIND_LOSSES.map(([kind, why]) => ({ at: `${FILE}: /`, kind, why }));
   const lose = (k, kind, why) => losses.push({ at: `${FILE}: ${pointer(k)}`, kind, why });
+  /* the modes fact: the one collection with modes of its own (not the one `any`), its name, modes and default mode
+     (VariableCollection.modes, defaultModeId, figma-nodes.json objects.VariableCollection) */
+  const own = Object.entries(doc.collections || {}).filter(([, c]) => !(c.modes.length === 1 && c.modes[0] === 'any'));
+  if (own.length === 1) facts.push(fact({ kind: 'modes' }, { name: own[0][0], modes: own[0][1].modes, default: own[0][1].default }, here('collections', own[0][0])));
+  else if (own.length > 1) lose(['collections'], 'modes', `${own.length} collections hold modes, and the contract has one modes fact`);
   for (const [name, v] of Object.entries(doc.variables || {})) {
     const col = doc.collections?.[v.collection];
     if (!col) { lose(['variables', name, 'collection'], 'token', `the collection ${v.collection} is not in the file`); continue; }
-    if (v.type !== 'COLOR') { lose(['variables', name], 'token', KIND_LOSSES.find(([k]) => k === 'token')[1]); continue; }
-    const value = { type: 'color' };
-    for (const m of col.modes) value[m] = v.modes[m];
+    /* a FLOAT variable is a number Figma reads as pixels (Variable.scopes, figma-nodes.json objects.Variable): a dimension in px */
+    if (v.type !== 'COLOR' && v.type !== 'FLOAT') { lose(['variables', name], 'token', `a variable of type ${v.type} is not read yet`); continue; }
+    const value = { type: v.type === 'COLOR' ? 'color' : 'dimension' };
+    for (const m of col.modes) value[m] = v.type === 'FLOAT' ? `${v.modes[m]}px` : v.modes[m];
     facts.push(fact({ kind: 'token', token: tokenOf(name), collection: v.collection }, value, here('variables', name)));
   }
   (doc.sets || []).forEach((set, si) => readSet(set, si, rows, facts, lose));
@@ -66,7 +72,11 @@ function readSet(set, si, rows, facts, lose) {
   // (the id the facts are filed under, and each property's contract name, are figma.json's own fields, written beside what
   // Figma holds: no Figma field holds them, so each is named a loss where it is taken)
   lose(['sets', si, 'contract'], 'component', `${id}: the component's id: a set holds its name (${set.name}), not the contract's id; the facts are filed under figma.json's contract field, which no Figma field holds`);
+  for (const n of Object.keys(props)) if (props[n].states !== undefined) lose(['sets', si, 'properties', n, 'states'], 'state', `${n}: the contract's name for each state is figma.json's own field, which no Figma field holds`);
   for (const n of Object.keys(props)) if (props[n].contract !== undefined) lose(['sets', si, 'properties', n, 'contract'], 'option', `${n}: the contract's name for this property (${props[n].contract}) is figma.json's own field, which no Figma field holds`);
+  /* the component: its set's name and description (PublishableMixin), and its folder from the page and sections it stands in */
+  const folder = set.page ? [set.page, ...(set.sections || [])].join('/') : undefined;
+  facts.push(fact({ kind: 'component', component: id }, { name: set.name, ...(set.description !== undefined ? { description: set.description } : {}), ...(folder ? { folder } : {}) }, here('sets', si)));
   const stateProp = Object.keys(props).find((n) => props[n].contract === 'state');
   const optionProps = Object.keys(props).filter((n) => n !== stateProp);
   const yesNo = (p) => p.type === 'VARIANT' && p.options.length === 2 && p.options.includes('true') && p.options.includes('false');
@@ -79,6 +89,7 @@ function readSet(set, si, rows, facts, lose) {
     if (p.type === 'BOOLEAN') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default }, at));
     else if (yesNo(p)) facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'boolean', default: p.default === 'true' }, at));
     else if (p.type === 'VARIANT') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'enum', values: p.options, default: p.default }, at));
+    else if (p.type === 'TEXT') facts.push(fact({ kind: 'option', component: id, name: p.contract }, { type: 'string', default: p.default }, at));
   }
   const variants = set.variants || [];
   const dflt = Object.fromEntries(Object.entries(props).filter(([, p]) => p.type === 'VARIANT').map(([n, p]) => [n, p.default]));
@@ -87,6 +98,21 @@ function readSet(set, si, rows, facts, lose) {
   const byPart = (node, k, out = new Map()) => { out.set(node.part, { node, k }); (node.children || []).forEach((c, i) => byPart(c, [...k, 'children', i], out)); return out; };
   const layers = variants.map((v, vi) => byPart(v.node, ['sets', si, 'variants', vi, 'node']));
   const base = layers[d];
+  /* each option of the state property is a state, by its Figma name; a person enters it where its variant's Reaction
+     trigger is ON_HOVER or ON_PRESS (Trigger, plugin-api.d.ts:5833) */
+  if (stateProp) for (const o of props[stateProp].options) {
+    const vi = variants.findIndex((v) => Object.entries(dflt).every(([m, x]) => v.variant[m] === (m === stateProp ? o : x)));
+    const by = (variants[vi]?.node.reactions || []).some((r) => ['ON_HOVER', 'ON_PRESS'].includes(r.trigger?.type)) ? 'person' : undefined;
+    const name = props[stateProp].states?.[o];
+    if (name === undefined) lose(['sets', si, 'properties', stateProp, 'states'], 'state', `${o}: figma.json gives no contract name for this state`);
+    facts.push(fact({ kind: 'state', component: id, ...(name !== undefined ? { name } : {}) }, { figma: `${stateProp}=${o}`, ...(by ? { by } : {}) }, here('sets', si, 'properties', stateProp)));
+  }
+  /* each part's place: its parent's part and its index among that parent's children (a node's place in its parent's
+     children, ChildrenMixin.children); the root has neither */
+  (function place(node, k, parent, order) {
+    facts.push(fact({ kind: 'part', component: id, part: node.part }, { order, parent }, here(...k)));
+    (node.children || []).forEach((c, i) => place(c, [...k, 'children', i], node.part, i));
+  })(variants[d].node, ['sets', si, 'variants', d, 'node'], null, null);
   /* the text a part shows, the component it places, and the option that hides it (a BOOLEAN property's layer is shown
      while it is true, ComponentPropertyReferences.visible) */
   for (const [part, { node, k }] of base) {
@@ -98,7 +124,7 @@ function readSet(set, si, rows, facts, lose) {
     if (hide && props[hide]?.type === 'BOOLEAN' && props[hide].contract !== undefined) facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
     if (node.fields?.layoutMode) lose([...k, 'fields', 'layoutMode'], 'look', `show on ${part}: ${node.fields.layoutMode} is flex or inline-flex`);
   }
-  const said = new Set();
+  const said = new Set(), from = facts.length;
   const valueIn = (vi, part, row) => {
     const l = layers[vi].get(part);
     if (!l || !heldRows(l.node, [row]).length) return undefined;
@@ -139,4 +165,33 @@ function readSet(set, si, rows, facts, lose) {
         : `${row.word} on ${part}: a value two options or more give together is not read yet`);
     });
   }
+  liftInherited(facts, from, base, layers[d], id);
+}
+
+/* A text's word (a TEXT row: colour and type, each an inherited property in CSS, mdn-data) is written on every text that
+   takes it, so it is read back once, at the highest part every text below which holds the same value under the same
+   condition: the part that states it for all of them. Texts that differ keep their own. The layer tree gives each
+   part's parent (a node's place in its parent's children). */
+function liftInherited(facts, from, base, tree, id) {
+  const parentOf = new Map(), kidsOf = new Map();
+  for (const [part, { node }] of tree) for (const c of node.children || []) { parentOf.set(c.part, part); kidsOf.set(part, [...(kidsOf.get(part) || []), c.part]); }
+  const isText = (part) => tree.get(part)?.node.type === 'TEXT';
+  const textsUnder = (part) => (isText(part) ? [part] : (kidsOf.get(part) || []).flatMap(textsUnder));
+  const textWord = (f) => f.kind === 'look' && f.component === id && isText(f.part) && WORDS[f.word]?.node === 'TEXT';
+  const keyOf = (f) => JSON.stringify([f.word, f.when]);
+  const mine = facts.slice(from).filter(textWord);
+  const byKey = new Map();
+  for (const f of mine) { const k = keyOf(f); if (!byKey.has(k)) byKey.set(k, new Map()); byKey.get(k).set(f.part, f); }
+  const drop = new Set();
+  for (const held of byKey.values()) for (const [part, f] of held) {
+    let top = part;
+    for (let up = parentOf.get(part); up !== undefined; up = parentOf.get(up)) {
+      const under = textsUnder(up);
+      if (under.every((t) => held.has(t) && JSON.stringify(held.get(t).value) === JSON.stringify(f.value))) top = up; else break;
+    }
+    if (top === part) continue;
+    drop.add(f);
+    if (textsUnder(top)[0] === part) facts.push({ ...f, part: top });
+  }
+  for (let i = facts.length - 1; i >= from; i--) if (drop.has(facts[i])) facts.splice(i, 1);
 }
