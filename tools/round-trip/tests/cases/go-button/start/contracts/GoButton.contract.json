@@ -1,17 +1,29 @@
 {
  "form": 1,
  "id": "c_go_button",
- "name": "Go button",
- "folder": "actions",
- "description": "Sends the form and moves on to the step that comes after.",
- "modes": [
-  "theme"
- ],
+ "name": {
+  "value": "Go button",
+  "source": "the hand's own decision, 2026-12-29"
+ },
+ "folder": {
+  "value": "actions",
+  "source": "the hand's own decision, 2026-12-29"
+ },
+ "description": {
+  "value": "Sends the form and moves on to the step that comes after.",
+  "source": "the hand's own decision, 2026-12-29"
+ },
  "kind": {
-  "is": "button",
+  "is": {
+   "value": "button",
+   "source": "the hand's own decision, 2026-12-29; the word from HTML's button element"
+  },
   "confirmed": "2026-12-29",
   "settings": {
-   "type": "submit"
+   "type": {
+    "value": "submit",
+    "source": "the hand's own decision, 2026-12-29; the word from HTML's button element"
+   }
   },
   "parts": {
    "button": "root"
@@ -19,34 +31,73 @@
  },
  "props": {
   "wording": {
-   "type": "string",
-   "required": true,
-   "sample": "Next step"
+   "type": {
+    "value": "string",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "required": {
+    "value": true,
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "sample": {
+    "value": "Next step",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "weight": {
-   "type": "enum",
-   "values": [
-    "strong",
-    "calm"
-   ],
-   "default": "strong"
+   "type": {
+    "value": "enum",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "values": {
+    "value": [
+     "strong",
+     "calm"
+    ],
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "default": {
+    "value": "strong",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "scale": {
-   "type": "enum",
-   "values": [
-    "s",
-    "m",
-    "l"
-   ],
-   "default": "m"
+   "type": {
+    "value": "enum",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "values": {
+    "value": [
+     "s",
+     "m",
+     "l"
+    ],
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "default": {
+    "value": "m",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "caret": {
-   "type": "boolean",
-   "default": true
+   "type": {
+    "value": "boolean",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "default": {
+    "value": true,
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "disabled": {
-   "type": "boolean",
-   "default": false
+   "type": {
+    "value": "boolean",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "default": {
+    "value": false,
+    "source": "the hand's own decision, 2026-12-29"
+   }
   }
  },
  "parts": [
@@ -55,17 +106,38 @@
   },
   {
    "id": "label",
-   "parent": "root",
-   "order": 0,
-   "text": "wording",
-   "element": "span"
+   "parent": {
+    "value": "root",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "order": {
+    "value": 0,
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "text": {
+    "value": "wording",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "element": {
+    "value": "span",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   {
    "id": "icon",
-   "parent": "root",
-   "order": 1,
+   "parent": {
+    "value": "root",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "order": {
+    "value": 1,
+    "source": "the hand's own decision, 2026-12-29"
+   },
    "placed": {
-    "component": "c_caret_icon"
+    "component": {
+     "value": "c_caret_icon",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   }
  ],
@@ -74,29 +146,83 @@
    "part": "root",
    "untokened": "no token for it in this house",
    "set": {
-    "display": "inline-flex",
-    "align-items": "center",
-    "justify-content": "center",
-    "gap": "{step.small}",
-    "padding-block": "{step.mid}",
-    "padding-inline-start": "{step.wide}",
-    "padding-inline-end": "16px",
-    "border": "0 solid transparent",
-    "border-radius": "{arc.full}",
-    "background-color": "{plate.dark}",
-    "box-shadow": "rgba(28, 25, 23, 0.2) 0px 2px 5px 0px",
-    "color": "{words.on-dark}",
-    "font-family": "Inter, sans-serif",
-    "font-size": "{text.mid}",
-    "font-weight": "500",
-    "line-height": "22px",
-    "letter-spacing": "-0.1px"
+    "display": {
+     "value": "inline-flex",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "align-items": {
+     "value": "center",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "justify-content": {
+     "value": "center",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "gap": {
+     "value": "{step.small}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-block": {
+     "value": "{step.mid}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-inline-start": {
+     "value": "{step.wide}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-inline-end": {
+     "value": "16px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "border": {
+     "value": "0 solid transparent",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "border-radius": {
+     "value": "{arc.full}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "background-color": {
+     "value": "{plate.dark}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "box-shadow": {
+     "value": "rgba(28, 25, 23, 0.2) 0px 2px 5px 0px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "color": {
+     "value": "{words.on-dark}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "font-family": {
+     "value": "Inter, sans-serif",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "font-size": {
+     "value": "{text.mid}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "font-weight": {
+     "value": "500",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "line-height": {
+     "value": "22px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "letter-spacing": {
+     "value": "-0.1px",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
    "part": "icon",
    "set": {
-    "flex": "none"
+    "flex": {
+     "value": "none",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -107,7 +233,10 @@
     }
    },
    "set": {
-    "display": "none"
+    "display": {
+     "value": "none",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -119,12 +248,30 @@
    },
    "untokened": "no token for it in this house",
    "set": {
-    "gap": "{step.tiny}",
-    "padding-block": "4px",
-    "padding-inline-start": "14px",
-    "padding-inline-end": "9px",
-    "font-size": "{text.small}",
-    "line-height": "16px"
+    "gap": {
+     "value": "{step.tiny}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-block": {
+     "value": "4px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "padding-inline-start": {
+     "value": "14px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "padding-inline-end": {
+     "value": "9px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "font-size": {
+     "value": "{text.small}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "line-height": {
+     "value": "16px",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -136,13 +283,34 @@
    },
    "untokened": "no token for it in this house",
    "set": {
-    "gap": "{step.mid}",
-    "padding-block": "15px",
-    "padding-inline-start": "{step.wider}",
-    "padding-inline-end": "{step.wide}",
-    "border-radius": "{arc.some}",
-    "font-size": "{text.big}",
-    "line-height": "26px"
+    "gap": {
+     "value": "{step.mid}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-block": {
+     "value": "15px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "padding-inline-start": {
+     "value": "{step.wider}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "padding-inline-end": {
+     "value": "{step.wide}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "border-radius": {
+     "value": "{arc.some}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "font-size": {
+     "value": "{text.big}",
+     "source": "the hand's own decision, 2026-12-29; the token's value in tokens/base.tokens.json"
+    },
+    "line-height": {
+     "value": "26px",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -153,9 +321,18 @@
     }
    },
    "set": {
-    "background-color": "{plate.pale}",
-    "border-color": "transparent",
-    "color": "{words.on-pale}"
+    "background-color": {
+     "value": "{plate.pale}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "border-color": {
+     "value": "transparent",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "color": {
+     "value": "{words.on-pale}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    }
    }
   },
   {
@@ -164,7 +341,10 @@
     "state": "hover"
    },
    "set": {
-    "background-color": "{plate.dark-over}"
+    "background-color": {
+     "value": "{plate.dark-over}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    }
    }
   },
   {
@@ -176,7 +356,10 @@
     }
    },
    "set": {
-    "background-color": "{plate.pale-over}"
+    "background-color": {
+     "value": "{plate.pale-over}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    }
    }
   },
   {
@@ -185,8 +368,14 @@
     "state": "press"
    },
    "set": {
-    "background-color": "{plate.dark-down}",
-    "box-shadow": "none"
+    "background-color": {
+     "value": "{plate.dark-down}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "box-shadow": {
+     "value": "none",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -198,8 +387,14 @@
     }
    },
    "set": {
-    "background-color": "{plate.pale-down}",
-    "box-shadow": "none"
+    "background-color": {
+     "value": "{plate.pale-down}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "box-shadow": {
+     "value": "none",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -209,8 +404,14 @@
    },
    "untokened": "no token for it in this house",
    "set": {
-    "outline": "2px solid {ring.main}",
-    "outline-offset": "3px"
+    "outline": {
+     "value": "2px solid {ring.main}",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "outline-offset": {
+     "value": "3px",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   },
   {
@@ -219,41 +420,95 @@
     "state": "disabled"
    },
    "set": {
-    "background-color": "{plate.off}",
-    "color": "{words.off}",
-    "box-shadow": "none"
+    "background-color": {
+     "value": "{plate.off}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "color": {
+     "value": "{words.off}",
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
+    },
+    "box-shadow": {
+     "value": "none",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   }
  ],
  "states": {
   "rest": {
-   "figma": "State=Rest"
+   "figma": {
+    "value": "State=Rest",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "hover": {
-   "is": ":hover",
-   "figma": "State=Hover",
-   "by": "person"
+   "is": {
+    "value": ":hover",
+    "source": "the hand's own decision, 2026-12-29; the selector from CSS Selectors Level 4"
+   },
+   "figma": {
+    "value": "State=Hover",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "by": {
+    "value": "person",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "press": {
-   "is": ":active",
-   "figma": "State=Pressed",
-   "by": "person"
+   "is": {
+    "value": ":active",
+    "source": "the hand's own decision, 2026-12-29; the selector from CSS Selectors Level 4"
+   },
+   "figma": {
+    "value": "State=Pressed",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "by": {
+    "value": "person",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "focus": {
-   "is": ":focus-visible",
-   "figma": "State=Focus",
-   "by": "person"
+   "is": {
+    "value": ":focus-visible",
+    "source": "the hand's own decision, 2026-12-29; the selector from CSS Selectors Level 4"
+   },
+   "figma": {
+    "value": "State=Focus",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "by": {
+    "value": "person",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   },
   "disabled": {
-   "is": ":disabled",
-   "from": "disabled",
-   "figma": "State=Disabled",
-   "by": "caller"
+   "is": {
+    "value": ":disabled",
+    "source": "the hand's own decision, 2026-12-29; the selector from CSS Selectors Level 4"
+   },
+   "from": {
+    "value": "disabled",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "figma": {
+    "value": "State=Disabled",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "by": {
+    "value": "caller",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   }
  },
  "events": {
   "advance": {
-   "from": "root.press"
+   "from": {
+    "value": "root.press",
+    "source": "the hand's own decision, 2026-12-29"
+   }
   }
  },
  "unstated": [

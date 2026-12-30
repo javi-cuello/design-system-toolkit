@@ -1,13 +1,19 @@
 {
  "form": 1,
  "id": "c_caret_icon",
- "name": "Caret icon",
- "folder": "icons",
- "modes": [
-  "theme"
- ],
+ "name": {
+  "value": "Caret icon",
+  "source": "the hand's own decision, 2026-12-29"
+ },
+ "folder": {
+  "value": "icons",
+  "source": "the hand's own decision, 2026-12-29"
+ },
  "kind": {
-  "is": "none",
+  "is": {
+   "value": "none",
+   "source": "the hand's own decision, 2026-12-29"
+  },
   "confirmed": "2026-12-29",
   "parts": {}
  },
@@ -15,24 +21,60 @@
  "parts": [
   {
    "id": "root",
-   "element": "svg",
+   "element": {
+    "value": "svg",
+    "source": "the hand's own decision, 2026-12-29"
+   },
    "attrs": {
-    "viewBox": "0 0 20 20",
-    "fill": "none",
-    "aria-hidden": "true"
+    "viewBox": {
+     "value": "0 0 20 20",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "fill": {
+     "value": "none",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "aria-hidden": {
+     "value": "true",
+     "source": "the hand's own decision, 2026-12-29; the attribute from WAI-ARIA 1.2"
+    }
    }
   },
   {
    "id": "line",
-   "parent": "root",
-   "order": 0,
-   "element": "path",
+   "parent": {
+    "value": "root",
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "order": {
+    "value": 0,
+    "source": "the hand's own decision, 2026-12-29"
+   },
+   "element": {
+    "value": "path",
+    "source": "the hand's own decision, 2026-12-29"
+   },
    "attrs": {
-    "d": "M8 5l5 5-5 5",
-    "stroke": "currentColor",
-    "stroke-width": "2",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round"
+    "d": {
+     "value": "M8 5l5 5-5 5",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "stroke": {
+     "value": "currentColor",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "stroke-width": {
+     "value": "2",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "stroke-linecap": {
+     "value": "round",
+     "source": "the hand's own drawing, 2026-12-29"
+    },
+    "stroke-linejoin": {
+     "value": "round",
+     "source": "the hand's own drawing, 2026-12-29"
+    }
    }
   }
  ],
@@ -41,9 +83,18 @@
    "part": "root",
    "untokened": "the icon's own grid",
    "set": {
-    "display": "block",
-    "inline-size": "20px",
-    "block-size": "20px"
+    "display": {
+     "value": "block",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "inline-size": {
+     "value": "20px",
+     "source": "the hand's own decision, 2026-12-29"
+    },
+    "block-size": {
+     "value": "20px",
+     "source": "the hand's own decision, 2026-12-29"
+    }
    }
   }
  ]

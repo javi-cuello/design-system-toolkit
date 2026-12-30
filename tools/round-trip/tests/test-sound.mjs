@@ -75,18 +75,17 @@ want(react === 'react: holds' || react === 'react: not checked: React not instal
 
 /* m2 on the sound answer: each mark that runs without Figma holds; 2b's values wait on Figma, 2c's rows and 2f's
    guesses on the hidden plants. */
-const KNOWN = { '2f': 'fails: the start holds no fact with a value and a source to plant in' };
 const marks = {
   '2a': (s) => s === 'holds',
   '2b': (s) => s.startsWith('not checked: both sides read back the same; the values: figma: not checked') && !s.includes('web component'),
   '2c': (s) => s.startsWith('not checked: the 2 open rows are caught and the sound tables taken'),
   '2d': (s) => s === 'holds',
   '2e': (s) => s === 'holds',
-  '2f': (s) => s.startsWith('not checked: the open guesses are stopped') || s === KNOWN['2f'],
+  '2f': (s) => s.startsWith('not checked: the open guesses are stopped'),
 };
 for (const [id, ok] of Object.entries(marks)) {
   const line = m2.line(`${id} `), say = line.slice(line.indexOf(': ') + 2);
-  want(ok(say), `m2 sound: ${line.slice(0, 220)}${say === KNOWN[id] ? ' (a known gap of the test, not of the stand-in)' : ''}`);
+  want(ok(say), `m2 sound: ${line.slice(0, 220)}`);
 }
 for (const beside of ['towards the page:', 'the same twice:']) want(m2.line(beside).endsWith('holds') || m2.line(beside).includes(': holds'), `m2 sound: ${m2.line(beside).slice(0, 120)}`);
 want(!m2.line('times:').includes('fails'), `m2 sound: ${m2.line('times:').slice(0, 80)}…`);

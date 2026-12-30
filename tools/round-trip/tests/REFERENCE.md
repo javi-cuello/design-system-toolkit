@@ -60,6 +60,8 @@ The tool's entry, `round-trip.mjs` in `tools/round-trip/` once built, with a ver
 
 Its form is the builder's (stage-0-m2-button.md step 3). The tests need two things of it: every fact is a JSON object holding a `value` and a non-empty `source`, and `check`, `write` and `make` refuse a folder where any fact lacks its source, naming the fact's place.
 
+The hand-written start is in the same form: each fact in `start/contracts/` is `{ "value": …, "source": "…" }`, its source the hand's own decision, a token file or a published list. What only addresses or annotates a fact stays bare: `form`, `id`, a part's `id`, a look's `part`, `when` and `untokened`, `kind.confirmed`, `kind.parts` and `unstated`. The tokens keep DTCG's form, their file and place their source. `take` refuses a start where a fact lacks its source, naming its place, and writes no contract; a word beside `value` and `source` is named by its place and kept.
+
 ## `facts <dir>`
 
 Prints `{"facts": [ ... ]}`: one entry per fact, with the keys of `cases/go-button/facts.json`'s entries (`kind`, `component`, `part`, `name`, `when`, `token`, `value`, `at`) and a `source`. A look gives `word`, the contract's own word, in place of `css`; the test translates it through the table. A tokened look gives `token`, the token's path (`step.wide`). `when` is `{"prop": {...}, "state": "..."}`, as the hand-written contract writes it.
@@ -170,7 +172,7 @@ The tool is every file under `tools/round-trip/` save `tests/`, `exit.mjs` and p
 
 `test-judge.mjs` runs the comparisons on hand-made fakes. A sound Figma's words and a sound web component pass in silence. A wrong value, a dropped tie, a stray tie, a same-named icon with another key and a missing fact are each named.
 
-`test-sound.mjs` runs m1-button.mjs and m2-button.mjs whole, browser and file reading included, on the stand-in in `fixtures/sound-tool/` (`ROUND_TRIP_TOOL`, read in case.mjs; exit.mjs refuses a run with it set, so a stand-in's run never counts). On its sound answer the web component leg and marks 2a, 2d and 2e hold, and 2b and 2c say "not checked" only for Figma and the hidden plants. Its capabilities line must name exactly the entries the stand-in's `table.json` and `losses.json` leave out, counted by test-sound.mjs itself; the stand-in names no loss, so the line fails. A wrong end padding fails the web component leg, a dropped fact fails 2a. 2f stays red on any tool: the hand-written start holds no fact with a source, so its plant in the start has nowhere to go; what a source is in a hand-written start waits on a ruling.
+`test-sound.mjs` runs m1-button.mjs and m2-button.mjs whole, browser and file reading included, on the stand-in in `fixtures/sound-tool/` (`ROUND_TRIP_TOOL`, read in case.mjs; exit.mjs refuses a run with it set, so a stand-in's run never counts). On its sound answer the web component leg and marks 2a, 2d and 2e hold, and 2b, 2c and 2f say "not checked" only for Figma and the hidden plants. Its capabilities line must name exactly the entries the stand-in's `table.json` and `losses.json` leave out, counted by test-sound.mjs itself; the stand-in names no loss, so the line fails. A wrong end padding fails the web component leg, a dropped fact fails 2a. A stand-in that takes a fact with no source fails 2f.
 
 ## Runs and hand-in
 

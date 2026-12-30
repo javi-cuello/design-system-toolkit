@@ -10,32 +10,31 @@
    "contract": {
     "form": 1,
     "id": "c_count_badge",
-    "name": "Count badge",
-    "folder": "status",
-    "modes": ["theme"],
-    "kind": {"is": "none", "parts": {}},
+    "name": {"value": "Count badge", "source": "the person's answer in the scripted session"},
+    "folder": {"value": "status", "source": "the person's answer in the scripted session"},
+    "kind": {"is": {"value": "none", "source": "the person's answer in the scripted session"}, "parts": {}},
     "props": {
-     "count": {"type": "string", "required": true, "sample": "3"},
-     "tone": {"type": "enum", "values": ["quiet", "loud"], "default": "medium"}
+     "count": {"type": {"value": "string", "source": "the person's answer in the scripted session"}, "required": {"value": true, "source": "the person's answer in the scripted session"}, "sample": {"value": "3", "source": "the person's answer in the scripted session"}},
+     "tone": {"type": {"value": "enum", "source": "the person's answer in the scripted session"}, "values": {"value": ["quiet", "loud"], "source": "the person's answer in the scripted session"}, "default": {"value": "medium", "source": "the person's answer in the scripted session"}}
     },
     "parts": [
-     {"id": "root", "element": "span"},
-     {"id": "count", "parent": "body", "order": 0, "text": "count", "element": "span"}
+     {"id": "root", "element": {"value": "span", "source": "the person's answer in the scripted session"}},
+     {"id": "count", "parent": {"value": "body", "source": "the person's answer in the scripted session"}, "order": {"value": 0, "source": "the person's answer in the scripted session"}, "text": {"value": "count", "source": "the person's answer in the scripted session"}, "element": {"value": "span", "source": "the person's answer in the scripted session"}}
     ],
     "looks": [
-     {"part": "root", "set": {"display": "inline-flex", "gap": "{step.huge}", "pading-block": "{step.tiny}", "background-color": "{plate.pale}", "color": "{words.on-pale}", "font-size": "{text.small}", "line-height": "16px"}},
-     {"part": "root", "when": {"prop": {"tone": "shy"}}, "set": {"background-color": "{plate.dark}"}}
+     {"part": "root", "set": {"display": {"value": "inline-flex", "source": "the person's answer in the scripted session"}, "gap": {"value": "{step.huge}", "source": "the person's answer in the scripted session"}, "pading-block": {"value": "{step.tiny}", "source": "the person's answer in the scripted session"}, "background-color": {"value": "{plate.pale}", "source": "the person's answer in the scripted session"}, "color": {"value": "{words.on-pale}", "source": "the person's answer in the scripted session"}, "font-size": {"value": "{text.small}", "source": "the person's answer in the scripted session"}, "line-height": {"value": "16px", "source": "the person's answer in the scripted session"}}},
+     {"part": "root", "when": {"prop": {"tone": "shy"}}, "set": {"background-color": {"value": "{plate.dark}", "source": "the person's answer in the scripted session"}}}
     ],
     "states": {
-     "rest": {"figma": "State=Rest"},
-     "disabled": {"from": "off", "figma": "State=Disabled", "by": "caller"}
+     "rest": {"figma": {"value": "State=Rest", "source": "the person's answer in the scripted session"}},
+     "disabled": {"from": {"value": "off", "source": "the person's answer in the scripted session"}, "figma": {"value": "State=Disabled", "source": "the person's answer in the scripted session"}, "by": {"value": "caller", "source": "the person's answer in the scripted session"}}
     },
     "events": {}
    },
    "mistakes": [
-    {"at": "/looks/0/set/gap", "why": "a token that is not there", "mend": {"op": "set", "path": ["looks", 0, "set", "gap"], "value": "{step.tiny}"}},
-    {"at": "/props/tone/default", "why": "a default that is not one of its values", "mend": {"op": "set", "path": ["props", "tone", "default"], "value": "quiet"}},
-    {"at": "/parts/1/parent", "why": "a parent that is not a part", "mend": {"op": "set", "path": ["parts", 1, "parent"], "value": "root"}},
+    {"at": "/looks/0/set/gap", "why": "a token that is not there", "mend": {"op": "set", "path": ["looks", 0, "set", "gap"], "value": {"value": "{step.tiny}", "source": "the person's answer in the scripted session"}}},
+    {"at": "/props/tone/default", "why": "a default that is not one of its values", "mend": {"op": "set", "path": ["props", "tone", "default"], "value": {"value": "quiet", "source": "the person's answer in the scripted session"}}},
+    {"at": "/parts/1/parent", "why": "a parent that is not a part", "mend": {"op": "set", "path": ["parts", 1, "parent"], "value": {"value": "root", "source": "the person's answer in the scripted session"}}},
     {"at": "/looks/0/set/pading-block", "why": "a word that is no word", "mend": {"op": "rename", "path": ["looks", 0, "set", "pading-block"], "to": "padding-block"}},
     {"at": "/states/disabled/from", "why": "a state from an option that is not there", "mend": {"op": "remove", "path": ["states", "disabled"]}},
     {"at": "/looks/1/when/prop/tone", "why": "a condition on a value the option does not have", "mend": {"op": "set", "path": ["looks", 1, "when", "prop", "tone"], "value": "loud"}}
@@ -44,8 +43,8 @@
   "edit": {
    "file": "contracts/GoButton.contract.json",
    "edits": [
-    {"why": "the large one takes the full arc", "op": "set", "path": ["looks", 4, "set", "border-radius"], "value": "{arc.full}"},
-    {"why": "a third weight", "op": "set", "path": ["props", "weight", "values"], "value": ["strong", "calm", "quiet"]},
+    {"why": "the large one takes the full arc", "op": "set", "path": ["looks", 4, "set", "border-radius"], "value": {"value": "{arc.full}", "source": "the person's edit in the scripted session"}},
+    {"why": "a third weight", "op": "set", "path": ["props", "weight", "values"], "value": {"value": ["strong", "calm", "quiet"], "source": "the person's edit in the scripted session"}},
     {"why": "the press state goes, with its looks", "op": "remove", "path": ["states", "press"]},
     {"why": "", "op": "remove", "path": ["looks", 9]},
     {"why": "", "op": "remove", "path": ["looks", 8]}

@@ -29,6 +29,24 @@ const wordOf = (css) => TABLE.rows.find((r) => many(r.css).includes(css))?.word;
 
 function refuse(lines) { for (const l of lines) console.log(l); process.exit(1); }
 
+/* A hand-written contract with each fact { value, source } put back to its value: a fact with no source is a fault, a word
+   beside value and source is named and kept as a fact of its own, its place its source. Only objects holding `value` are
+   seen as facts: a bare value where a fact belongs passes here, which a sound tool would refuse. */
+function unwrap(doc, file, faults, odd) {
+  const at = (p) => `/${p.map((k) => String(k).replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
+  const walk = (v, p) => {
+    if (!v || typeof v !== 'object') return v;
+    if (Array.isArray(v)) return v.map((x, i) => walk(x, [...p, i]));
+    if ('value' in v) {
+      if (typeof v.source !== 'string' || !v.source.trim()) faults.push(`${file}: ${at(p)}: a fact with no source`);
+      for (const [k, x] of Object.entries(v)) if (k !== 'value' && k !== 'source') odd.push({ line: `${file}: ${at([...p, k])}: a word the contract does not know, kept as written`, at: at([...p, k]), value: { [k]: x } });
+      return v.value;
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, [...p, k])]));
+  };
+  return walk(doc, []);
+}
+
 /* The facts of a hand-written start: the case's listed facts, with tokens, options, states and looks read from the start. */
 function take(hand) {
   const faults = [];
@@ -37,15 +55,17 @@ function take(hand) {
   const walk = (o, at, mode) => { for (const [k, v] of Object.entries(o)) { if (k.startsWith('$')) continue; const p = at ? `${at}.${k}` : k; if (v && typeof v === 'object' && '$value' in v) (tokens[p] ||= { type: v.$type })[mode] = v.$value; else if (v && typeof v === 'object') walk(v, p, mode); } };
   for (const [f, mode] of [['base.tokens.json', 'any'], ['theme.light.tokens.json', 'light'], ['theme.dark.tokens.json', 'dark']]) walk(read(path.join(hand, 'tokens', f)), '', mode);
   const plants = read(path.join(CASE, 'plants.json'));
-  const derived = [];
+  const derived = [], asked = [];
   for (const f of files) {
-    const file = `contracts/${f}`, doc = read(path.join(hand, file));
+    const file = `contracts/${f}`, written = read(path.join(hand, file));
     /* The scripted session's mistakes still standing: a mend that would change the file. */
     if (file === plants.session.write.file) for (const m of plants.session.write.mistakes) {
       let changed = false;
-      try { changed = canon(mended(JSON.parse(JSON.stringify(doc)), m.mend)) !== canon(doc); } catch { changed = false; }
+      try { changed = canon(mended(JSON.parse(JSON.stringify(written)), m.mend)) !== canon(written); } catch { changed = false; }
       if (changed) faults.push(`${file}: ${m.at}: ${m.why}`);
     }
+    const odd = [], doc = unwrap(written, file, faults, odd);
+    for (const o of odd) { asked.push(o.line); derived.push({ kind: 'unknown', component: doc.id, at: o.at, value: o.value, source: `${file}#${o.at}` }); }
     const unstated = new Set((doc.unstated || []).map((u) => u.at));
     for (const [name, p] of Object.entries(doc.props || {})) {
       if (p.type === 'enum' && !('default' in p) && !unstated.has(`props.${name}.default`)) faults.push(`${file}: /props/${name}/default: no default, and none is stated as unsettled`);
@@ -64,6 +84,7 @@ function take(hand) {
     });
   }
   if (faults.length) refuse(faults);
+  for (const l of asked) console.log(l);
   const contractTokenLines = Object.entries(tokens).map(([token, t]) => ({ kind: 'token', token, value: t.any ? { type: t.type, any: `${t.any.value}${t.any.unit}` } : { type: t.type, light: t.light.hex, dark: t.dark.hex }, source: `tokens#${token}` }));
   const listed = read(path.join(CASE, 'facts.json')).facts.filter((f) => !['token', 'option', 'state', 'look'].includes(f.kind)).map(({ id, ...f }) => ({ ...f, source: `facts of the start#${id}` }));
   return [...listed, ...contractTokenLines, ...derived];
