@@ -121,8 +121,8 @@ if (verb === 'take') {
   write(path.join(out, 'contract.json'), { facts: take(path.resolve(args[1])) });
 } else if (verb === 'check') contract(path.resolve(args[1]));
 else if (verb === 'facts') {
-  /* Each fact with its home, its place in the contract folder (REFERENCE.md, facts). */
-  const dir = path.resolve(args[1]), facts = contract(dir).map((f, i) => (fs.existsSync(path.join(dir, 'contract.json')) ? { ...f, home: `contract.json#/facts/${i}` } : f));
+  /* Each fact with its home, its place in the contract folder (REFERENCE.md, facts): one a read kept, else its index. */
+  const dir = path.resolve(args[1]), facts = contract(dir).map((f, i) => (fs.existsSync(path.join(dir, 'contract.json')) ? { ...f, home: f.home ?? `contract.json#/facts/${i}` } : f));
   console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : PLANT === 'home' ? facts.map((f) => (f.kind === 'event' ? { ...f, home: `contract.json#/facts/${facts.length}` } : f)) : facts }));
 } else if (verb === 'write') {
   const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out'));
@@ -138,7 +138,8 @@ else if (verb === 'facts') {
      which its trigger holds; `one` drops the roles from Figma and names the loss of the first alone. */
   const side = flag('--from'), out = path.resolve(flag('--out'));
   const carried = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
-  let facts = carried.map(({ home, ...f }) => f);
+  /* Each fact keeps its home from what was carried, stamped before any plant filters, so a dropped fact moves no other. */
+  let facts = carried.map((f, i) => ({ ...f, home: f.home ?? `contract.json#/facts/${i}` }));
   if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
   if (PLANT === 'role' || (PLANT === 'one' && side === 'figma')) facts = facts.filter((f) => f.kind !== 'role');
   if (PLANT === 'trigger' && side === 'figma') facts = facts.map((f) => (f.kind === 'state' && f.name === 'hover' ? { ...f, value: Object.fromEntries(Object.entries(f.value).filter(([k]) => k !== 'by')) } : f));
