@@ -19,6 +19,9 @@ export function fact(fields, value, source) {
 /* A JSON file read whole, its path given in steps. */
 export const readJson = (...steps) => JSON.parse(fs.readFileSync(path.join(...steps), 'utf8'));
 export { pointer };
+/* A fact's home: its file in the contract folder and its JSON pointer there, `contract.json#/facts/<i>`, the place a loss
+   names a lost fact by. */
+export const home = (i) => `${FILE}#${pointer(['facts', i])}`;
 /* A token named in a value: `{a.b}`, the DTCG alias syntax; one regex, read by take and by the CSS writer. */
 export const TOKEN_REF = /\{([^{}]+)\}/g;
 /* The keys no mode may be named: a token's value holds its type and any beside its values by mode, and the modes fact

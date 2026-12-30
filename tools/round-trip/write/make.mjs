@@ -215,7 +215,7 @@ function react(s, shapes, say) {
   const events = eventsOf(s, say);
   const imports = [];
   const node = (p) => {
-    const own = JSON.stringify(partClass(s.id, p.part, s.root.part));
+    const own = JSON.stringify(partClass(s.id, p.part));
     const cls = p === s.root ? `{[${own}, className].filter(Boolean).join(" ")}` : own;
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
@@ -272,7 +272,7 @@ function wc(s, shapes, say) {
   /* A value the contract gives, escaped when render() runs as the page's own are, never written into the markup as it stands. */
   const quoted = (v) => `esc(${JSON.stringify(String(v))})`;
   const node = (p) => {
-    const cls = quoted(partClass(s.id, p.part, s.root.part));
+    const cls = quoted(partClass(s.id, p.part));
     if (s.placed.has(p.part)) {
       const other = shapes.get(s.placed.get(p.part).value.component);
       if (!other) return "''";
@@ -296,7 +296,7 @@ function wc(s, shapes, say) {
     return `${JSON.stringify(`<${p.value.element}`)} + ${a.join(' + ')} + ">" + ${inner} + ${JSON.stringify(`</${p.value.element}>`)}`;
   };
   const html = node(s.root);
-  const listen = events.map((e) => `    this.querySelector(${JSON.stringify(`.${partClass(s.id, e.part, s.root.part)}`)}).addEventListener("click", () => this.dispatchEvent(new CustomEvent(${JSON.stringify(e.name)}, { bubbles: true })));`);
+  const listen = events.map((e) => `    this.querySelector(${JSON.stringify(`.${partClass(s.id, e.part)}`)}).addEventListener("click", () => this.dispatchEvent(new CustomEvent(${JSON.stringify(e.name)}, { bubbles: true })));`);
   const accessors = props.map((o) => `  get ${o.name}() { return this._${o.name} ?? ${JSON.stringify(o.value.default)}; }\n  set ${o.name}(v) { this._${o.name} = v; if (this.isConnected) this.render(); }`);
   return `${imports.join('\n')}${imports.length ? '\n\n' : ''}const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 ${needed ? 'const need = (el, name) => { const v = el.getAttribute(name); if (v === null) throw new Error(`${el.localName}: the attribute ${name} is required`); return v; };\n' : ''}

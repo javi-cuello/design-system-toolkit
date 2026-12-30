@@ -86,8 +86,12 @@ function main(argv) {
       r = { facts: [], losses: [] };
       for (const n of sheets) { const x = readCss(fs.readFileSync(path.join(from, n), 'utf8'), n, rows); r.facts.push(...x.facts); r.losses.push(...x.losses); }
     }
+    /* What the writer could not carry is said beside what it wrote, each gap at the home of the fact it lost: carried
+       into the read's own losses, ahead of what the read could not read. */
+    const written = path.join(from, LOSSES);
+    const carried = fs.existsSync(written) ? JSON.parse(fs.readFileSync(written, 'utf8')).unstated?.gaps ?? [] : [];
     save(path.resolve(opt.out), r.facts);
-    writeFiles(path.resolve(opt.out), { [LOSSES]: json({ unstated: { gaps: r.losses, assisted: {} } }) });
+    writeFiles(path.resolve(opt.out), { [LOSSES]: json({ unstated: { gaps: [...carried, ...r.losses], assisted: {} } }) });
     return 0;
   }
   /* make takes a hand-written start too (the tests' m1-button.mjs makes one): taken first, as take would, refused the
@@ -117,7 +121,7 @@ function main(argv) {
     }
     const w = writeCss(c.doc, rows);
     if (w.faults) return refuse(w.faults);
-    writeFiles(path.resolve(opt.out), { 'styles.css': w.css });
+    writeFiles(path.resolve(opt.out), { 'styles.css': w.css, [LOSSES]: json({ unstated: { gaps: w.losses, assisted: {} } }) });
     return 0;
   }
   if (verb === 'make') {
