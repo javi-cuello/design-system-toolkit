@@ -164,7 +164,7 @@ ok('an exit without the sweep\'s counts is refused, nothing logged', (() => { co
   // (the toolkit here is a repo of one file: what comes after the list, its own numbers among it, is not this case's)
   const small = path.join(tmp, 'small'); fs.mkdirSync(small); spawnSync('git', ['init', '-q', small]); commit('a', 'a', new Date('2026-01-02T00:00:00Z'), small);
   fs.writeFileSync(path.join(wow, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
-  spawnSync('python3', ['-I', path.join(wow, 'later.py')]); ok('the plant marks when run', fs.existsSync(marker)); fs.rmSync(marker);
+  spawnSync('python3', ['-I', path.join(wow, 'later.py')]); ok('the plant marks when run', fs.existsSync(marker)); fs.rmSync(marker, { force: true });
   const owner = path.join(tmp, 'plan-owner.md'); fs.writeFileSync(owner, fs.readFileSync(plan, 'utf8').replace('# Plan\n', '# Plan\nSource: ~/Projects/toolkit-state/plans/wow/plan.md\n')); // machine-path: a plan's text, read by nothing outside the case
   const now = new Date().toLocaleString('sv').slice(0, 16).replace(' ', 'T');
   const stored = (n, when = now) => fs.writeFileSync(path.join(wow, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\nL2\t${when}\tW0.6\t5\t0.1\thand\t\nreading\t${when}\tW0.6\t${n}\t0.2\thand\t\n`);
