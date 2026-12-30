@@ -61,11 +61,12 @@ function alignOf(side, main, cross, vertical) {
 /* Two words the same, without case or outer space. */
 export const sameWord = (a, b) => [a, b].map((s) => String(s).trim().toLowerCase()).reduce((x, y) => x === y);
 /* Exactly: numbers as numbers, words without case or outer space; a hugging box by its px where the answer gives one.
-   A placed icon (name, key, import) holds when the reading gives a key or an import and every field it gives is the
-   answer's: Figma reads the key, code the resolved import; a name alone links nothing. */
+   A placed icon (name, contract, key, import) holds when the reading gives a contract, a key or an import and every
+   field it gives is the answer's: Figma reads the key, code the resolved import, either the contract its icon is made
+   from; a name alone links nothing. */
 function same(want, got) {
   if (want.value && typeof want.value === 'object') {
-    if (!got || typeof got !== 'object' || !(got.key || got.import)) return false;
+    if (!got || typeof got !== 'object' || !(got.contract || got.key || got.import)) return false;
     return Object.entries(got).every(([k, v]) => sameWord(want.value[k], v));
   }
   if (want.value === 'hug' && want.px !== undefined) return Number(got) === want.px;
