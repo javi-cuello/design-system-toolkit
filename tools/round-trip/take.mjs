@@ -89,7 +89,18 @@ function takeTokens(start) {
       else if (!names.includes(k)) faults.push(`${file}: ${pointer([...mat, k])}: ${k} is no context of the modifier ${name}`);
       else media[k] = q;
     }
-    modes.push({ value: { ...own, ...media }, source: `${file}#${pointer(at)}` });
+    /* A mode's colour scheme, the page's own color-scheme in that mode (CSS Color Adjustment 1 §2), sits under
+       colorScheme by the mode's name: a key that names no mode of the modifier, or a scheme that is no string, is
+       refused by its place, never dropped unsaid. */
+    const cat = [...at, '$extensions', 'dev.roundtrip', 'colorScheme'];
+    const schemes = {};
+    if (Object.hasOwn(ext, 'colorScheme') && (!ext.colorScheme || typeof ext.colorScheme !== 'object' || Array.isArray(ext.colorScheme))) faults.push(`${file}: ${pointer(cat)}: the colour schemes are held by mode`);
+    else for (const [k, v] of Object.entries(ext.colorScheme || {})) {
+      if (!names.includes(k)) faults.push(`${file}: ${pointer([...cat, k])}: ${k} is no context of the modifier ${name}`);
+      else if (typeof v !== 'string' || !v.trim()) faults.push(`${file}: ${pointer([...cat, k])}: the colour scheme of ${k} is no word`);
+      else schemes[k] = v;
+    }
+    modes.push({ value: { ...own, ...media, ...(Object.keys(schemes).length ? { colorScheme: schemes } : {}) }, source: `${file}#${pointer(at)}` });
     const per = new Map();
     for (const mode of names) {
       for (const [i, src] of mod.contexts[mode].entries()) {

@@ -126,6 +126,16 @@ export function writeCss(doc, rows) {
       }
     }
   }
+  /* A mode's colour scheme is the page's own color-scheme where that mode holds (CSS Color Adjustment 1 §2): written
+     beside the mode's values, under its attribute, its media query, and on :root for the default mode. */
+  for (const [m, scheme] of Object.entries(modes?.value.colorScheme || {})) {
+    if (!modes.value.modes.includes(m)) { say(at(modes.i, 'value', 'colorScheme', m), `${m} is no mode of the modes fact`); continue; }
+    if (breaksOut(scheme)) { say(at(modes.i, 'value', 'colorScheme', m), `the colour scheme ${JSON.stringify(scheme)} holds ;, { , } or a line break, which would close its rule`); continue; }
+    const line = `  color-scheme: ${scheme};`;
+    if (m === modes.value.default) push(':root', line);
+    push(`[${modes.value.attribute}=${cssString(m)}]`, line);
+    if (typeof modes.value[m] === 'string' && !breaksOut(modes.value[m])) push(`@media ${modes.value[m]}|:root:not([${modes.value.attribute}])`, line);
+  }
   for (const [sel, lines] of blocks) {
     if (!lines.length) continue;
     const [media, inner] = sel.startsWith('@media') ? sel.split('|') : [null, sel];
