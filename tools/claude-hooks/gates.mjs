@@ -601,7 +601,9 @@ function writesIn(bare, base, held, word) {
   return files.filter((f) => f && !/^(\/dev\/|&)|\$/.test(f) && /[\w.-]/.test(f)).map((f) => path.resolve(base, expandHome(f)));
 }
 // git (by any path), its own options (-C dir, -c k=v, --git-dir x, --no-pager, -p), then push; a dry run sends nothing
-const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|]*)/;
+const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|\n]*)/;
+// the first push in the command that sends: a dry run beside it, or a -n in a comment or on the next line, is not its own (report ff47615e)
+const sends = (bare) => [...bare.matchAll(new RegExp(PUSH, 'g'))].find((m) => !/\s(?:--dry-run|-n)(?![\w-])/.test(m[2].replace(/\s#.*$/, '')));
 // bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
 const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+(?!\d*[<>])([^\s;&|()<>-][^\s;&|()<>]*))?/; // (a redirect is no branch: `bin/land 2>&1` was read as the tree "2>")
 // bin/train ready marks a front for the train, and bin/train run lands the batch (tools/shared/train.mjs): the same review holds both
@@ -632,16 +634,16 @@ const landSends = (seg, escaped) => {
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
-export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; const m = b.match(PUSH); return !!m && !/--dry-run|\s-n\b/.test(m[2]); };
+export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; return !!sends(b); };
 /* The repo a push sends: its -C folder, else where the command runs. */
-const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !bare.match(PUSH) && !bare.match(LAND)) return shellDir(bare, cwd, bare.match(TRAIN).index); const l = bare.match(LAND); if (l && !bare.match(PUSH)) { const d = shellDir(bare, cwd, l.index); if (!l[1]) return d;
+const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !sends(bare) && !bare.match(LAND)) return shellDir(bare, cwd, bare.match(TRAIN).index); const l = bare.match(LAND); if (l && !sends(bare)) { const d = shellDir(bare, cwd, l.index); if (!l[1]) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
     if (fs.existsSync(asPath) || /^[/~.]/.test(l[1])) return asPath;
     // a branch name: the worktree git has it checked out in, else its work name's folder under the main checkout
     const wl = spawnSync('git', ['-C', d, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
     let at = null; for (const x of (wl.status === 0 ? wl.stdout : '').split('\n')) { if (x.startsWith('worktree ')) at = x.slice(9); else if (x === `branch refs/heads/${l[1]}`) return at; }
     const home = repos.filter((r) => d === r || d.startsWith(r + path.sep)).sort((a, b) => b.length - a.length)[0] || d.replace(/\/\.claude\/worktrees\/.*$/, '');
-    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = bare.match(PUSH); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
+    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = sends(bare); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
 
 /* The one tree a command ships, or null where it may ship another's work: a closed form, one bare bin/land or one git
    push of the tree's own branch, from the folder it runs in or a plain absolute path; no config that sends more than

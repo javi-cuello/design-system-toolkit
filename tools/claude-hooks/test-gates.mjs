@@ -837,10 +837,12 @@ test('push gate: unreviewed full-size work is not pushed; reviewed or small work
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
   assert.match(planGate(s.id, s.file, REPOS, { id: 'p1', name: 'Bash', input: { command: 'git push' } }, TOOLKIT), /^Not pushed/);
   s.clean();
-  assert.equal(isPush('git push --dry-run'), false);
+  for (const c of ['git push --dry-run', 'git push -n origin main', 'git push -n # then send', 'git push --dry-run; git push -n']) assert.equal(isPush(c), false, `sends nothing: ${c}`);
+  for (const c of ['git push --dry-run && git push', 'git push -n; git -C /x push', 'git push origin main # -n', 'git push\nls -n']) assert.equal(isPush(c), true, `a real push in it: ${c}`);
   const elsewhere = repo();
   const o = session([user('build it'), edit('a.mjs', 200)]);
   assert.equal(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: 'p3', name: 'Bash', input: { command: `git -C ${elsewhere} push` } }, TOOLKIT), null, "another repo's push is not held back");
+  assert.match(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: 'p5', name: 'Bash', input: { command: `git -C ${elsewhere} push -n && git push` } }, TOOLKIT), /^Not pushed/, 'the push that sends is the one judged, not a dry run before it');
   o.clean(); fs.rmSync(elsewhere, { recursive: true, force: true });
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r9', content: 'Async agent launched successfully.' }] } };
   const r = session([user('build it'), edit('a.mjs', 200), withId(review(), 'r9'), launched]);
