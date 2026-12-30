@@ -8,6 +8,7 @@ import path from 'node:path';
 import { loadCase } from './case.mjs';
 import { oneSideWords } from './m2-button.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
+import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers } from '../exit.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
@@ -93,6 +94,16 @@ for (const l of layers) {
    left out with a kind REFERENCE.md does not list are each named. */
 {
   const lists = await loadLists();
+  /* The button's ARIA entries are aria-query's for the button role, no more and no fewer: a list kept by hand drifts from
+     its source (report 1495498f: two states the vendored aria-query does not give the button were listed). */
+  if (!lists.why) {
+    const role = ariaRoles().roles?.button || {};
+    const want = new Set([...(role.requiredProps || []), ...(role.props || [])]);
+    const have = new Set(lists.button.filter((n) => n.startsWith('aria-')));
+    const off = [...[...have].filter((n) => !want.has(n)).map((n) => `+${n}`), ...[...want].filter((n) => !have.has(n)).map((n) => `-${n}`)];
+    if (off.length) { bad++; console.log(`button aria from its source: differs from aria-query: ${off.join(', ')}`); }
+    else console.log(`ok: button aria from its source: ${have.size} entries, aria-query's`);
+  }
   if (lists.why) { bad++; console.log(`capabilities: ${lists.why}`); }
   else {
     const half = (l) => Math.floor(l.length / 2);
