@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const TOOLS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FIGMA_NODES = path.join(TOOLS, 'component-contract', 'figma-nodes.json');
 export const PROJECTS = path.join(TOOLS, 'snapshot', 'projects.cjs');
-export const ARIA_ROLES = path.join(TOOLS, 'ui-check', 'vendor', 'aria-roles.json');
+const ARIA_ROLES = path.join(TOOLS, 'ui-check', 'vendor', 'aria-roles.json');
 export const VENDOR_PACKAGE = path.join(TOOLS, 'ui-check', 'vendor', 'package.json');
 export const OUTSIDE = [FIGMA_NODES, PROJECTS, ARIA_ROLES, VENDOR_PACKAGE];
 
