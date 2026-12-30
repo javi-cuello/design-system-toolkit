@@ -200,6 +200,7 @@ export const ROUNDS = 2;
 const DAY = 24 * 3600 * 1000;
 const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
 const TREE = /\.claude\/worktrees\/([\w.-]*[\w-])(?![\w.-]*\/\.claude\/worktrees\/)|(?<![\w/.-])worktree-([\w.-]*[\w-])/g;
+const TREE_DIR = /\/\.claude\/worktrees\/[^/]+$/;
 const promptOf = (c) => Object.values(c.input || {}).filter((v) => typeof v === 'string').join('\n');
 // the worktrees git lists for a repo, by branch: a branch named in a prompt is a tree only if one is checked out
 function branches(repo) {
@@ -251,7 +252,8 @@ export function diffSig(dir) {
 }
 // a tree changed since its round opened, read from the tree (sigs: what this call has read already)
 const moved = (st, key, sigs) => { const r = st.rounds[key]; if (!r) return true; sigs[key] ??= treeSig(key); return sigs[key] !== r.sig; };
-export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
+// the worktrees a prompt names, by path or branch
+function namedTrees(c, repos) {
   const said = promptOf(c);
   const roots = repos.map(realPath), keys = new Set();
   let listed = null;
@@ -264,6 +266,10 @@ export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
     // git still lists a folder deleted without `git worktree remove` (prunable): only one that is there is a tree
     if (listed[`worktree-${name}`] && fs.existsSync(listed[`worktree-${name}`])) keys.add(listed[`worktree-${name}`]);
   }
+  return keys;
+}
+export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
+  const keys = namedTrees(c, repos);
   // one, or every one named when all (a fix brief: naming a second tree never hides the first, review of 6f9d9e03)
   if (keys.size === 1 || (all && keys.size)) return [...keys];
   // several: those changed; none changed, all of them, each joining its open round
@@ -1063,24 +1069,26 @@ function record(st, line, repos, sub) {
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
+      // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree hears every review
+      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !TREE_DIR.test(t));
       if (size(sessionsOwn(st, st.since, repos)).full) {
         st.owed = true;
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
-      if (c.id) for (const a of Object.values(st.answers || {})) a.by.push(c.id);
+      for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
       const all = plus(st.since, st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
         if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
-        if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: c.id ? [c.id] : [], got: [], files: [] }; // (an agent's full-size tree too)
+        if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: hears(repo) ? [c.id] : [], got: [], files: [] }; // (an agent's full-size tree too)
       }
       // the files each review answers for: those counted, and what git says the tree holds (a debt kept before they were has none, and stays unknown)
       for (const [t, a] of Object.entries(st.answers || {})) {
         const mine = seen.filter((f) => f.startsWith(t + path.sep)).map((f) => path.relative(t, f)), more = trees.includes(t) || mine.length ? holds(t) : [];
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
-      if (c.id) for (const p of Object.values(st.principles || {})) p.by.push(c.id);
+      for (const [t, p] of Object.entries(st.principles || {})) if (hears(t)) p.by.push(c.id);
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
       settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
