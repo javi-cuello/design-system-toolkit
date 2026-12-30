@@ -18,7 +18,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PLAN, HOME, keepFile } from './tests/plan-folder.mjs';
-import { MOVERS, tree } from './tests/outside.mjs';
+import { importClosure } from '../shared/import-closure.mjs';
+import { OUTSIDE, PACKAGES, MOVERS, packageJson, tree } from './tests/outside.mjs';
+import { ownCase } from './tests/case.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -79,12 +81,14 @@ function lot(n, kind) {
   return { code: 0, out: `lot ${date} m${n} ${kind}: ${p.file}${p.lines.length ? `, lines ${p.lines.join(', ')}` : ''}\n  claim: ${p.line}` };
 }
 
-/* The tests as handed in: a sha256 of every file under tests/ (its cases and fixtures with it) and this file, by path and
-   bytes (dotfiles such as .DS_Store aside), written with the list of files it covers to <plan>/tests.sha by the test's
-   hand's `--handed-in` run and compared on every other, so a builder's edit to any of them turns every milestone red. A
-   hand-in that moves the hash needs a written swap in misses.md, "swap: <old> → <new>, cause: <the one cause>" (the
-   first 12 hex of each). Nothing outside is hashed: the toolkit's shared modules, its stores and React's version move no
-   hash (their limit: a change there that moves a verdict is seen only in marks.tsv). */
+/* The tests as handed in: a sha256 of every file under tests/, this file, and every module the tests and this file run
+   through (tools/shared/import-closure.mjs, each relative import followed), and the toolkit's files they read by path
+   (tests/outside.mjs), and the package.json of each package the tests load (outside.mjs's PACKAGES), or "<name>: absent"
+   when it is not installed, by path and bytes (dotfiles such as .DS_Store aside), written with the list of files it
+   covers to <plan>/tests.sha by the test's hand's `--handed-in` run and compared on every other, so a builder's edit to
+   any of them turns every milestone red. The tool's own files are left out: the builder edits them. A hand-in that moves
+   the hash needs a written swap in misses.md, "swap: <old> → <new>, cause: <the one cause>" (the first 12 hex of each;
+   "none" for a hash never written). */
 const TESTS = path.join(HERE, 'tests');
 /* What every child of a counted run is given, built here and nothing passed through: a fixed PATH (node's own folder, then
    the system's), the home from the user record, the system's temp folder, and the scratch project's name. A variable set
@@ -94,8 +98,16 @@ const CLEAN = Object.fromEntries(Object.entries({ PATH: [path.dirname(process.ex
 const SHA = path.join(PLAN, 'tests.sha');
 /* What would hide from the tests' hash under a folder (tests/ by default): a link to a folder or a node_modules folder (outside.mjs, tree). */
 export const testsHidden = (dir = TESTS) => tree(dir).hidden;
+/* Every file of a package's folder, its own node_modules included: any module of it a test loads is in the hash. */
+function filesUnder(d) { return fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)); }
 function hashed() {
-  return [...tree(TESTS).files.map((f) => path.join(TESTS, f)), path.join(HERE, 'exit.mjs')].map((f) => path.relative(ROOT, f)).sort();
+  const out = tree(TESTS).files.map((f) => path.join(TESTS, f));
+  const entries = [...out.filter((f) => /\.(m?js|cjs)$/.test(f)), path.join(HERE, 'exit.mjs')];
+  const tool = (f) => f.startsWith(HERE + path.sep) && !f.startsWith(TESTS + path.sep) && f !== path.join(HERE, 'exit.mjs');
+  const run = importClosure(entries).filter((f) => !tool(f));
+  /* Each package's whole folder, or a line that it is absent. */
+  const pkgs = Object.keys(PACKAGES).flatMap((p) => { const j = packageJson(p); return j ? filesUnder(path.dirname(j)) : [`${p}: absent`]; });
+  return [...new Set([...out, ...run, ...OUTSIDE, ...pkgs])].map((f) => (path.isAbsolute(f) ? path.relative(ROOT, f) : f)).sort();
 }
 function testsHash() {
   const h = crypto.createHash('sha256');
@@ -142,7 +154,7 @@ function test(n, kind, kase = null) {
   /* Red gates keep the milestone from holding; the test's own lines still print, so the whole trip is seen. */
   const code = own.code === 2 || gates.some((g) => g.code === 2) ? 2 : own.code === 1 || gates.length ? 1 : 0;
   const out = [...gates.map((g) => g.out), own.out].join('\n');
-  return { code, out, first: gates.length ? gates[0].out.split('\n')[0] : own.first, own: own.out };
+  return { code, out, first: gates.length ? gates[0].out.split('\n')[0] : own.first, own: own.out, gated: gates.length > 0 };
 }
 function runTest(n, kind, kase) {
   const test = path.join(HERE, 'tests', kind === 'joint' ? `m${n}.mjs` : `m${n}-${kind}.mjs`);
@@ -188,7 +200,7 @@ function lastHanded() {
 }
 function run(n, kind, kase = null) {
   const r = test(n, kind, kase);
-  const name = kase || 'go-button', when = new Date().toISOString(), how = HANDED ? 'handed in' : 'own';
+  const name = kase || ownCase(kind) || kind, when = new Date().toISOString(), how = HANDED ? 'handed in' : 'own';
   /* A known case other than the milestone's own is logged as <kind>@<case>: never a miss of the milestone (check-rules.py reads <kind> alone). */
   fs.appendFileSync(path.join(PLAN, 'runs.tsv'), [when, n, kase ? `${kind}@${kase}` : kind, COMMIT, how, r.code].join('\t') + '\n');
   const before = lastHanded(), v = verdicts(n, r);
@@ -201,16 +213,16 @@ function run(n, kind, kase = null) {
   }
   return r;
 }
-/* The known cases of a kind (tests/cases/*, kind from each expected.json): go-button first, as the milestone's own. */
+/* The known cases of a kind (tests/cases/*, kind from each expected.json): the own case first (role "own", tests/case.mjs). */
 function cases(kind) {
-  const dir = path.join(TESTS, 'cases');
-  return fs.readdirSync(dir).filter((c) => { try { return JSON.parse(fs.readFileSync(path.join(dir, c, 'expected.json'), 'utf8')).kind === kind; } catch { return false; } }).sort((a, b) => (a === 'go-button' ? -1 : b === 'go-button' ? 1 : a < b ? -1 : 1));
+  const dir = path.join(TESTS, 'cases'), own = ownCase(kind);
+  return fs.readdirSync(dir).filter((c) => { try { return JSON.parse(fs.readFileSync(path.join(dir, c, 'expected.json'), 'utf8')).kind === kind; } catch { return false; } }).sort((a, b) => (a === own ? -1 : b === own ? 1 : a.localeCompare(b)));
 }
 /* Milestone n over every known case: each mark as "holds on N of M cases", and every fall since the last hand-in. */
 function acrossCases(n, kind, own = null) {
   const all = cases(kind), tally = new Map(), fell = [], broke = [];
   for (const c of all) {
-    const r = c === 'go-button' && own ? own : run(n, kind, c === 'go-button' ? null : c);
+    const mine = c === ownCase(kind), r = mine && own ? own : run(n, kind, mine ? null : c);
     if (r.code === 2) broke.push(`${c}: could not run: ${r.first}`);
     fell.push(...r.fell);
     for (const [id, v] of verdicts(n, r)) { const t = tally.get(id) || { holds: [], fails: [], 'not checked': [] }; t[v].push(c); tally.set(id, t); }
@@ -243,7 +255,7 @@ function marks() {
 }
 
 /* Milestone 8's first line says both counts ("8a: N of 4 buttons …; 8b: M of 4 alerts …"); read from that one test. */
-const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.out); return r.code === 2 || !m ? 0 : Number(m[1]); };
+const count = (r, what) => { const m = new RegExp(`(\\d+) of 4 ${what}`).exec(r.own || ''); return r.code === 2 || r.gated || !m ? 0 : Number(m[1]); };
 
 if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return null; } })() === import.meta.url) {
   /* Any variable that moves what the tests read makes a run that never counts, nor is logged: every ROUND_TRIP_ one
@@ -269,9 +281,9 @@ if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(proce
   if (hid.length) { for (const h of hid) console.log(`--handed-in refused: the tests hide from their hash: ${h}`); process.exit(2); }
   if (HANDED) {
     const t = testsHash(), was = fs.existsSync(SHA) ? fs.readFileSync(SHA, 'utf8').split('\n')[0].trim() : '';
-    const swap = `swap: ${was.slice(0, 12)} → ${t.hash.slice(0, 12)}, cause: `;
+    const swap = `swap: ${was ? was.slice(0, 12) : 'none'} → ${t.hash.slice(0, 12)}, cause: `;
     const misses = fs.existsSync(path.join(PLAN, 'misses.md')) ? fs.readFileSync(path.join(PLAN, 'misses.md'), 'utf8') : '';
-    if (was && was !== t.hash && !misses.split('\n').some((l) => l.startsWith(swap) && l.length > swap.length + 5)) {
+    if (was !== t.hash && !misses.split('\n').some((l) => l.startsWith(swap) && l.length > swap.length + 5)) {
       console.log(`--handed-in refused: the tests changed since the last hand-in, and misses.md has no line "${swap}<the one cause>"`);
       process.exit(2);
     }

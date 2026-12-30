@@ -12,9 +12,19 @@ export { PLAN } from './plan-folder.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
-/* The case a test runs on: go-button, or the known case exit.mjs names in ROUND_TRIP_CASE (exit.mjs alone sets it, and
-   refuses a caller's). */
-export const CASE_NAME = process.env.ROUND_TRIP_CASE || 'go-button';
+/* A JSON file read. */
+export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
+/* A case's role, from its expected.json: "own" (the milestone's own case, whose hidden plants the test's hand keeps),
+   "practised" (a known case the builder sees) or "held back" (a known case kept from the builder, reported apart). */
+export function caseRole(name) { try { return readJson(path.join(HERE, 'cases', name, 'expected.json')).role || 'practised'; } catch { return null; } }
+/* The milestone's own case of a kind: the one whose expected.json says role "own". */
+export function ownCase(kind) {
+  return fs.readdirSync(path.join(HERE, 'cases')).find((c) => { try { const e = readJson(path.join(HERE, 'cases', c, 'expected.json')); return e.kind === kind && e.role === 'own'; } catch { return false; } }) || null;
+}
+/* The case a test runs on: the own case of the test's kind (from its file name, m<n>-<kind>.mjs), or the known case
+   exit.mjs names in ROUND_TRIP_CASE (exit.mjs alone sets it, and refuses a caller's). */
+const TEST_KIND = (/m\d-([a-z]+)\.mjs$/.exec(process.argv[1] || '') || [])[1] || 'button';
+export const CASE_NAME = process.env.ROUND_TRIP_CASE || ownCase(TEST_KIND);
 const CASE = path.join(HERE, 'cases', CASE_NAME);
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */
 const HIDDEN = process.env.ROUND_TRIP_HIDDEN || path.join(HOME, 'Projects', 'temp', 'round-trip-new', 's34-hidden');
@@ -27,8 +37,6 @@ export const TOOL_DIR = path.dirname(TOOL);
 
 /* A field that holds one name, a list of them or none, as a list. */
 export const many = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
-/* A JSON file read. */
-export const readJson = (file) => JSON.parse(String(fs.readFileSync(file)));
 /* A value as canonical JSON: object keys in order at every depth, so two values compare by content alone. */
 export const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 export const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`); };
@@ -50,7 +58,7 @@ export function hidden(dir = HIDDEN, known = loadCase().plants.hidden) {
   const one = (f) => (fs.existsSync(path.join(dir, f)) ? readJson(path.join(dir, f)) : null);
   const guesses = one('guesses.json'), rows = one('rows.json');
   if (!guesses || !rows) return null;
-  if (!known) return CASE_NAME === 'go-button' ? { why: 'plants.json names no hidden plants' } : null;
+  if (!known) return caseRole(CASE_NAME) === 'own' ? { why: 'plants.json names no hidden plants' } : null;
   for (const [what, list] of [['rows', rows], ['guesses', guesses]]) {
     const want = known[what] || [];
     if (!Array.isArray(list) || list.length !== want.length) return { why: `the hidden ${what} are ${Array.isArray(list) ? list.length : 'not a list'}, plants.json names ${want.length}` };
