@@ -409,7 +409,7 @@
    "set": {
     "outline": {
      "value": "2px solid {ring.main}",
-     "source": "the hand's own decision, 2026-12-29"
+     "source": "the hand's own decision, 2026-12-29; the token's values in tokens/theme.light.tokens.json and tokens/theme.dark.tokens.json"
     },
     "outline-offset": {
      "value": "3px",
