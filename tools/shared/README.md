@@ -94,6 +94,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
 | `import-closure.mjs` | the files a module runs through |
+| `module-names.mjs` | which modules a source file names, its comments aside |
 | `stale-self.mjs` | restarts a service once its files change |
 | `dialect.cjs` | which English spelling a project uses |
 | `names.js` | how a component's Figma name is shown |

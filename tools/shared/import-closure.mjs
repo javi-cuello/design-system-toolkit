@@ -4,8 +4,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { moduleNames } from './module-names.mjs';
 
-/* The files a module runs through: its relative imports, static and literal dynamic, its literal require()s, and each
+/* The files a module runs through: its relative imports, static and literal dynamic, its literal require()s (each as
+   module-names.mjs reads them, comments aside), and each
    data file it names from its own folder (`new URL('./x.json', import.meta.url)`), followed transitively. A path built at run time is not followed: the reader's only ones load a project's own files
    (parity/project.mjs its parity settings, external.mjs a repo's components), which selfInputs hashes as the project's. */
 // (`io` reads the files: the disk's by default; another, a commit's blobs, so a closure is found without taking it out)
@@ -15,12 +17,13 @@ export function importClosure(entries, skip = new Set(), io = disk) {
   const visit = (f) => {
     if (seen.has(f) || skip.has(f) || !io.exists(f)) return;
     seen.add(f);
-    const src = io.read(f);
-    for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\b(?:require|req)\s*\(\s*|\bcreateRequire\([^)]*\)\s*\(\s*)(['"`])(\.{1,2}\/[^'"`$]+)\1/g)) {
-      const to = path.resolve(path.dirname(f), m[2]);
+    const { names, code } = moduleNames(io.read(f));
+    for (const { spec } of names) {
+      if (!/^\.{1,2}\//.test(spec || '')) continue;
+      const to = path.resolve(path.dirname(f), spec);
       visit(['', '.js', '.cjs', '.mjs', '.json'].map((x) => to + x).find((x) => io.isFile(x)) || to);
     }
-    for (const m of src.matchAll(/new URL\((['"])(\.{1,2}\/[^'"]+\.json)\1, import\.meta\.url\)/g)) visit(path.resolve(path.dirname(f), m[2]));
+    for (const m of code.matchAll(/new URL\((['"])(\.{1,2}\/[^'"]+\.json)\1, import\.meta\.url\)/g)) visit(path.resolve(path.dirname(f), m[2]));
   };
   for (const e of entries) visit(e);
   return [...seen].sort();

@@ -37,7 +37,7 @@ function run(plant, o = {}) {
     if (o.broken) fs.symlinkSync(path.join(root, 'nowhere.mjs'), path.join(tool, 'write', 'broken.mjs'));
     /* o.noNames: rules.mjs copied beside no names.json, so its read of the case names fails */
     let rules = RULES;
-    if (o.noNames) { const t = path.join(root, 'copy', 'tests'); fs.mkdirSync(t, { recursive: true }); for (const f of ['rules.mjs', 'outside.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(t, f)); rules = path.join(t, 'rules.mjs'); }
+    if (o.noNames) { const t = path.join(root, 'copy', 'tests'); fs.mkdirSync(t, { recursive: true }); for (const f of ['rules.mjs', 'outside.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(t, f)); rules = path.join(t, 'rules.mjs'); const s = path.join(root, 'shared'); fs.mkdirSync(s); fs.copyFileSync(path.join(HERE, '..', '..', 'shared', 'module-names.mjs'), path.join(s, 'module-names.mjs')); }
     const r = spawnSync(process.execPath, [rules, '--root', root], { encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

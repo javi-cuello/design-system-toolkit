@@ -1,0 +1,27 @@
+// tools/shared/import-closure.mjs: the files a module runs through, its module names read by module-names.mjs.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { importClosure } from './import-closure.mjs';
+import { ok, n } from './cases.mjs';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-closure-'));
+try {
+  const put = (f, text) => fs.writeFileSync(path.join(dir, f), text);
+  put('entry.mjs', [
+    "import { a } from './a.mjs';",
+    "// import { gone } from './in-comment.mjs';",
+    "/* require('./in-block.cjs') */",
+    "import { createRequire } from 'node:module';",
+    'const load = createRequire(import.meta.url);',
+    "const b = load('./b.cjs');",
+    "const data = new URL('./data.json', import.meta.url);",
+  ].join('\n'));
+  for (const f of ['a.mjs', 'in-comment.mjs', 'in-block.cjs', 'b.cjs']) put(f, '');
+  put('data.json', '{}');
+  const got = importClosure([path.join(dir, 'entry.mjs')]).map((f) => path.basename(f));
+  ok('a module named only in a comment is not followed', !got.includes('in-comment.mjs') && !got.includes('in-block.cjs'), got.join(' '));
+  ok('a module loaded through a require bound by any name is followed', got.includes('b.cjs'), got.join(' '));
+  ok('a static import and a data file of its own folder are followed', got.includes('a.mjs') && got.includes('data.json'), got.join(' '));
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
+console.log(`${n} passed`);

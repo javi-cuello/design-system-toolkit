@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripComments } from './strip.mjs';
+import { moduleNames } from '../shared/module-names.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = /\.(?:mjs|cjs|js|sh|py)$/;
@@ -92,10 +93,10 @@ function startedBy(src, file) {
 const direct = new Map();
 function imports(f) {
   if (!direct.has(f)) {
-    const src = fs.readFileSync(f, 'utf8');
     const out = [];
-    for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\b(?:require|req)\s*\(\s*|\bcreateRequire\([^)]*\)\s*\(\s*)(['"`])(\.{1,2}\/[^'"`$]+)\1/g)) {
-      const to = path.resolve(path.dirname(f), m[2]);
+    for (const { spec } of moduleNames(fs.readFileSync(f, 'utf8')).names) {
+      if (!/^\.{1,2}\//.test(spec || '')) continue;
+      const to = path.resolve(path.dirname(f), spec);
       const hit = ['', '.js', '.cjs', '.mjs'].map((x) => to + x).find((x) => fs.existsSync(x) && fs.statSync(x).isFile());
       if (hit && !hit.includes('node_modules')) out.push(hit);
     }
