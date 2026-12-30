@@ -76,7 +76,7 @@ const UNSOURCED = (() => {
   return f;
 })();
 
-const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
+const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
 
 /* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
 want(m1.code === 1 && /^m1 button: [12] of 3 legs hold$/.test(m1.line('m1 button:')), `m1 sound: ${m1.line('m1 button:')} (exit ${m1.code})`);
@@ -127,10 +127,12 @@ const lost = m2Fact.line('2a ');
 want(/2a every fact has a home: fails: 1 of \d+ facts have no home: F055/.test(lost), `m2, the event fact dropped: ${lost.slice(0, 160)}`);
 want(m2Fact.line('2d ').endsWith('holds'), `m2, the event fact dropped: 2d still holds, so the plant is named where it is`);
 /* 2b judges a read-back by what each side can hold (report 3a8470b9): a read that names no loss fails, one that drops a
-   token both sides hold fails, one that drops the role neither side holds still reads back the same. */
+   token both sides hold fails, one that drops the role neither side holds still reads back the same; one that drops, from Figma, who enters
+   the hover state fails, as its trigger holds it. */
 want(/^2b .*: fails: figma cannot hold some .* facts and its read names no loss of those kinds; css cannot hold/.test(m2Unnamed.line('2b ')), `m2, a read that names no loss: ${m2Unnamed.line('2b ').slice(0, 200)}`);
 want(/^2b .*: fails: figma read back 1 facts lost and 0 not in the contract: \{[^}]*"token":"step\.wide".*; css read back 1 facts lost/.test(m2Held.line('2b ')), `m2, a read that drops step.wide: ${m2Held.line('2b ').slice(0, 200)}`);
 want(m2Role.line('2b ') === m2.line('2b '), `m2, a read that drops the role neither side holds: 2b reads as the sound one (${m2Role.line('2b ').slice(0, 120)})`);
+want(/^2b .*: fails: figma read back 1 facts lost and 1 not in the contract: \{[^}]*"kind":"state"[^;]*"by":"person"/.test(m2Trigger.line('2b ')), `m2, a Figma read that drops who enters the hover state, which a Reaction's ON_HOVER trigger holds: ${m2Trigger.line('2b ').slice(0, 200)}`);
 /* React's own warning during render fails the React leg, naming it; with React not installed the leg is not checked. */
 const warned = m1Warn.line('react:');
 want(react === 'react: not checked: React not installed' ? warned === react : /^react: fails: React warned while rendering: .*Invalid DOM property `class`/.test(warned), `m1, the React button's class written as class: ${warned.slice(0, 160)}`);

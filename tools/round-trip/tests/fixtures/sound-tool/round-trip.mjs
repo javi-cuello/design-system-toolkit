@@ -132,11 +132,12 @@ else if (verb === 'facts') {
 } else if (verb === 'read') {
   /* What it carried comes back whole, and the kinds a side cannot hold are named as losses, by the stand-in's own list
      (REFERENCE.md, read). Plants: `unnamed` names none; `held` drops a token, which both sides hold; `role` drops the
-     button's role, which neither holds. */
+     button's role, which neither holds; `trigger` drops, from Figma, who enters the hover state, which its trigger holds. */
   const side = flag('--from'), out = path.resolve(flag('--out'));
   let facts = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
   if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
   if (PLANT === 'role') facts = facts.filter((f) => f.kind !== 'role');
+  if (PLANT === 'trigger' && side === 'figma') facts = facts.map((f) => (f.kind === 'state' && f.name === 'hover' ? { ...f, value: Object.fromEntries(Object.entries(f.value).filter(([k]) => k !== 'by')) } : f));
   write(path.join(out, 'contract.json'), { facts });
   const LOST = {
     figma: ['role', 'spoken', 'event', 'part', 'state', 'modes', 'option', 'attribute', 'look'],

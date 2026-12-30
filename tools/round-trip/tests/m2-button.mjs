@@ -220,13 +220,18 @@ const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIE
 const NODE_PROPS = [...Object.values(NODES.types), ...Object.values(NODES.objects)].flatMap((t) => t.props);
 const matching = (list, re) => list.filter((x) => re.test(x));
 const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
+/* Who enters a state is held in Figma where a Reaction's trigger expresses it (Trigger, plugin-api.d.ts:5825,
+   figma-nodes.json objects.Trigger): a person's pointer over the element (:hover, Selectors 4 §9.1) is ON_HOVER, its
+   activation (:active, §9.2) ON_PRESS. No trigger is a focus (:focus-visible, §9.4) or the caller's choice, so their
+   `by` is a named loss; `stale` names a trigger that would now hold one. */
+const TRIGGERS = { ':hover': 'ON_HOVER', ':active': 'ON_PRESS' };
 const LACKS = {
   figma: [
     { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
     { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
     { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5748) move a prototype, play media or set a variable; none calls the code", stale: () => matching(NODES.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
     { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12733, figma-nodes.json types), never an HTML element" },
-    { kind: 'state', at: ['name', 'is', 'value.by', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11366, not in figma-nodes.json), so the state's own name, its selector, who enters it and the option it follows have no field; its Figma name stays, and a look under a state is compared by it" },
+    { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11366, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: () => [...matching(NODES.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !NODES.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
     { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:12194, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: () => matching(NODES.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
   ],
   css: [
@@ -251,12 +256,14 @@ const without = (o, at) => {
   return c;
 };
 /* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
-   side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name. */
+   side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name; `ctx.selectors`:
+   each state's selector, from the case's start. */
 function heldBy(side, f, ctx) {
   const lack = LACKS[side].filter((l) => l.kind === f.kind);
   if (lack.some((l) => !l.at)) return { fact: null, lost: f.kind };
   let g = asListed(f, null), lost = null;
   for (const at of lack.flatMap((l) => l.at)) { const h = without(g, at); if (canon(h) !== canon(g)) lost = f.kind; g = h; }
+  if (f.kind === 'state' && side === 'figma' && !TRIGGERS[ctx.selectors[f.name]]) { const h = without(g, 'value.by'); if (canon(h) !== canon(g)) lost = 'state'; g = h; }
   /* A TEXT component property holds one defaultValue (ComponentPropertyDefinitions, plugin-api.d.ts:11366-11369) and
      nothing that says the caller must give it: the one string is held, a default or else the sample; `required`, and
      whether the string was a sample, are not, and a sample beside a default has no field. */
@@ -295,6 +302,12 @@ function heldBy(side, f, ctx) {
 /* The contract's states, { <name>: { figma, is } }, from its own facts: the test's map of a look's state to each side. */
 function statesOf(raw) {
   return Object.fromEntries(raw.filter((f) => f.kind === 'state').map((f) => [f.name, { figma: f.value?.figma, is: f.is ?? f.value?.is }]));
+}
+/* Each state's selector, { <name>: <is> }, as the case's hand-written start states it (start/contracts/), so which
+   trigger holds who enters a state never rests on the tool listing the selector. */
+function selectorsOf(start) {
+  const dir = path.join(start, 'contracts');
+  return Object.fromEntries(fs.readdirSync(dir).filter((f) => f.endsWith('.contract.json')).flatMap((f) => Object.entries(readJson(path.join(dir, f)).states ?? {}).map(([name, st]) => [name, st.is?.value])));
 }
 /* The read's named losses: the kinds of `losses.json`'s gaps, beside the contract read back (REFERENCE.md, read). */
 function lossKinds(back) {
@@ -335,7 +348,7 @@ async function mark2b(c, out, mine, took) {
     if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
     const got = factsOf(back, null);
     if (got.why) { why.push(`${side} read back: ${got.why}`); continue; }
-    const ctx = { states: statesOf(mine.raw) };
+    const ctx = { states: statesOf(mine.raw), selectors: selectorsOf(c.start) };
     const held = (list) => list.map((f) => heldBy(side, f, ctx));
     const mineHeld = held(mine.raw), gotHeld = held(got.raw);
     const key = (h) => canon(h.fact);
