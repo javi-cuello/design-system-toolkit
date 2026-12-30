@@ -200,7 +200,6 @@ export const ROUNDS = 2;
 const DAY = 24 * 3600 * 1000;
 const ROOT_CAUSE = /^[ \t>*_#-]*root cause[ \t*_]*:[ \t*_]*\S.{30,}/im;
 const TREE = /\.claude\/worktrees\/([\w.-]*[\w-])(?![\w.-]*\/\.claude\/worktrees\/)|(?<![\w/.-])worktree-([\w.-]*[\w-])/g;
-const TREE_DIR = /\/\.claude\/worktrees\/[^/]+$/;
 const promptOf = (c) => Object.values(c.input || {}).filter((v) => typeof v === 'string').join('\n');
 // the worktrees git lists for a repo, by branch: a branch named in a prompt is a tree only if one is checked out
 function branches(repo) {
@@ -1070,10 +1069,10 @@ function record(st, line, repos, sub) {
       const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
       // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree hears every review
-      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !TREE_DIR.test(t));
+      const its = namedTrees(c, repos), hears = (t) => !!c.id && (!its.size || its.has(realPath(t)) || !where(t, repos)?.worktree);
       if (size(sessionsOwn(st, st.since, repos)).full) {
-        st.owed = true; // (a tree it does not name owes below, where its own lines are full-size)
-        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter((t) => isToolkit(t) && hears(t)))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
+        st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
+        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
@@ -1510,7 +1509,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
       if (list.length && !gaps.length) return `Not pushed: ${hunt}`;
-      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
+      return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
     }
   }
   if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
@@ -1527,7 +1526,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
-      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask the reviewer of ${(alone ? [alone] : Object.keys(st.answers)).join(', ')} again (SendMessage), or a fresh one whose prompt names it, then push:\n${setQuestions(left)}`;
+      return `Not pushed: the review answered no ${left.map((k) => `"${k}:"`).join(' and no ')} line naming a file:line that is a line the change touched (${NOTHING}; toolkit-standard §D 0). Ask the reviewer of ${(alone ? [alone] : Object.keys(st.answers)).filter((t) => unanswered(st, [t]).length).join(', ')} again (SendMessage), or a fresh one whose prompt names it, then push:\n${setQuestions(left)}`;
     }
   }
   if (planned) {

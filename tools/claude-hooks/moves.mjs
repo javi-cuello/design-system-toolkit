@@ -264,7 +264,7 @@ export function huntOwed(hunt, repo) {
     open.length && `left ${open.length} shortcut(s) open; build the proper solution of each, or open a report that owns it (${REPORT_HOW}), and have it closed:${list(open.map((r) => JSON.stringify(r, ['at', 'what', 'fix'])))}`,
     left.length && `named no line read in ${left.length} changed code file(s):${list(left)}`,
   ].filter(Boolean);
-  return owed.length ? `the review of ${repo} ${owed.join('\nand it ')}\nAsk a reviewer of this batch again (SendMessage), or a fresh one, then push (toolkit-standard §D 10):\n${huntAsk()}` : '';
+  return owed.length ? `the review of ${repo} ${owed.join('\nand it ')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, then push (toolkit-standard §D 10):\n${huntAsk()}` : '';
 }
 export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>", the why in three';
 /* What a toolkit push hands its reviewers beside the rules: before, promised and now of each number, and the questions. */

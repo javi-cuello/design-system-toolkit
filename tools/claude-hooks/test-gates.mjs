@@ -1829,14 +1829,17 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
   s.clean();
-  // a tree the review does not name: full-size, it owes its own review's answers, before a Stop and after; small, it owes nothing
-  for (const [n, want] of [[200, /^Not pushed: the review of [^]* answered 0 of the /], [5, /^null$/]]) {
-    const o = session([user('build it'), edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', ANSWERS)]);
+  // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
+  const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
+  for (const slices of [[200], [90, 90]]) {
+    const o = session([user('build it'), a(slices[0]), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('vb', ANSWERS), ...slices.slice(1).map(a)]);
     fs.writeFileSync(planPath(o.id), PLAN_TEXT);
-    const send = (id) => String(planGate(o.id, o.file, REPOS, { id, name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT));
-    assert.match(send('l4'), want, `${n} lines`);
+    const send = (id) => String(planGate(o.id, o.file, REPOS, { id, name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), why = `${slices} lines`;
+    assert.match(send('l4'), /^Not pushed: /, why);
     stopGate(o.id, o.file, REPOS, DONE);
-    assert.match(send('l5'), want, `${n} lines, after a Stop`);
+    const said = send('l5');
+    assert.match(said, /^Not pushed: /, `${why}, after a Stop`);
+    assert.ok(said.includes(A) && !said.includes(`reviewer of ${B}`), said);
     o.clean();
   }
 });
