@@ -26,7 +26,10 @@
    }
   },
   "parts": {
-   "button": "root"
+   "button": {
+    "value": "root",
+    "source": "the hand's own decision, 2026-12-29; the element from HTML's button element"
+   }
   }
  },
  "props": {
