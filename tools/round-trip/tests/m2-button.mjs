@@ -210,7 +210,7 @@ function mark2a(c, mine, table) {
    @figma/plugin-typings at its `typings` version, the pin losses.mjs reads; css-properties.json, from mdn-data), the
    entry's `stale` reads it and names what it now holds that the ruling says it lacks, so a new field turns 2b red until
    the ruling is made again; the typings' lines cited are that version's. Every kind not listed is held, so strict: in
-   Figma a note for a person (`unstated`: an Annotation's label, plugin-api.d.ts:9696, figma-nodes.json objects.Annotation),
+   Figma a note for a person (`unstated`: an Annotation's label, plugin-api.d.ts:9504, figma-nodes.json objects.Annotation),
    a code file (`file`: a DevResource's name and url, :3187, every node's addDevResourceAsync), a component's folder (its
    name's `/` path) and description (PublishableMixin), a dimension token in px; in CSS a token's path (a custom
    property's name is any ident, css-variables-1 §2, a `.` escaped, css-syntax-3 §4.3.7) and type (`@property`'s syntax,
@@ -220,7 +220,7 @@ const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIE
 const NODE_PROPS = [...Object.values(NODES.types), ...Object.values(NODES.objects)].flatMap((t) => t.props);
 const matching = (list, re) => list.filter((x) => re.test(x));
 const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
-/* Who enters a state is held in Figma where a Reaction's trigger expresses it (Trigger, plugin-api.d.ts:5825,
+/* Who enters a state is held in Figma where a Reaction's trigger expresses it (Trigger, plugin-api.d.ts:5833,
    figma-nodes.json objects.Trigger): a person's pointer over the element (:hover, Selectors 4 §9.1) is ON_HOVER, its
    activation (:active, §9.2) ON_PRESS. No trigger is a focus (:focus-visible, §9.4) or the caller's choice, so their
    `by` is a named loss; `stale` names a trigger that would now hold one. */
@@ -229,10 +229,10 @@ const LACKS = {
   figma: [
     { kind: 'role', why: 'no node field or object names a role (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
     { kind: 'spoken', why: 'no node field or object names an accessible name (figma-nodes.json)', stale: () => matching(NODE_PROPS, A11Y) },
-    { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5748) move a prototype, play media or set a variable; none calls the code", stale: () => matching(NODES.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
-    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12733, figma-nodes.json types), never an HTML element" },
-    { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11366, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: () => [...matching(NODES.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !NODES.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
-    { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:12194, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: () => matching(NODES.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
+    { kind: 'event', why: "a Reaction's actions (Action, plugin-api.d.ts:5756) move a prototype, play media or set a variable; none calls the code", stale: () => matching(NODES.objects.Action.values.type, /CODE|EVENT|CALL|SCRIPT|FUNCTION/) },
+    { kind: 'part', at: ['value.element'], why: "a layer's type is a NodeType (plugin-api.d.ts:12522, figma-nodes.json types), never an HTML element" },
+    { kind: 'state', at: ['name', 'is', 'value.from'], why: "a VARIANT component property holds one name per option, variantOptions (ComponentPropertyDefinitions, plugin-api.d.ts:11162, not in figma-nodes.json), so the state's own name, its selector and the option it follows have no field; its Figma name stays, and a look under a state is compared by it. Who enters it is held where a Reaction's trigger says so (TRIGGERS)", stale: () => [...matching(NODES.objects.Trigger.values.type, /FOCUS|DISABLE/), ...Object.values(TRIGGERS).filter((t) => !NODES.objects.Trigger.values.type.includes(t)).map((t) => `no ${t}`)] },
+    { kind: 'modes', at: ['value.attribute', 'value.dark', 'value.colorScheme'], why: "a VariableCollection holds its name, its modes' names and defaultModeId (plugin-api.d.ts:11983, figma-nodes.json objects.VariableCollection); a page's attribute, the media query and the colour scheme have no field", stale: () => matching(NODES.objects.VariableCollection.props, /attribute|media|scheme|dark/i) },
   ],
   css: [
     ...['component', 'option', 'part', 'text', 'placed'].map((kind) => ({ kind, why: "a rule is a selector and a declaration block (CSS 2.1 §4.1.7): it holds a component's class and the values it selects; the markup or the code holds the rest" })),
@@ -264,7 +264,7 @@ function heldBy(side, f, ctx) {
   let g = asListed(f, null), lost = null;
   for (const at of lack.flatMap((l) => l.at)) { const h = without(g, at); if (canon(h) !== canon(g)) lost = f.kind; g = h; }
   if (f.kind === 'state' && side === 'figma' && !TRIGGERS[ctx.selectors[f.name]]) { const h = without(g, 'value.by'); if (canon(h) !== canon(g)) lost = 'state'; g = h; }
-  /* A TEXT component property holds one defaultValue (ComponentPropertyDefinitions, plugin-api.d.ts:11366-11369) and
+  /* A TEXT component property holds one defaultValue (ComponentPropertyDefinitions, plugin-api.d.ts:11162-11165) and
      nothing that says the caller must give it: the one string is held, a default or else the sample; `required`, and
      whether the string was a sample, are not, and a sample beside a default has no field. */
   if (f.kind === 'option' && side === 'figma' && g.value?.type === 'string') {
@@ -290,7 +290,7 @@ function heldBy(side, f, ctx) {
       const v = String(g.value), w = v.replace(/^inline-(flex|grid|block)$/, '$1').replace(/(^|[\s(,])0(?=$|[\s),])/g, (_, b) => `${b}0px`);
       if (w !== v) { g = { ...g, value: w }; lost = 'look'; }
     }
-    /* An attribute selector matches a string (Selectors 4 §6.3), so a yes-or-no option is compared as the word. */
+    /* An attribute selector matches a string (Selectors 4 §6.1), so a yes-or-no option is compared as the word. */
     if (side === 'css' && g.when?.prop) {
       const p = Object.fromEntries(Object.entries(g.when.prop).map(([k, v]) => [k, typeof v === 'boolean' ? String(v) : v]));
       if (canon(p) !== canon(g.when.prop)) { g = { ...g, when: { ...g.when, prop: p } }; lost = 'look'; }
