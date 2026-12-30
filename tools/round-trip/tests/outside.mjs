@@ -1,5 +1,6 @@
 /* The toolkit's files the tests read by path, outside their import graph, each named once here: capabilities.mjs reads
-   Figma's node types, rules.mjs the project list's reader. exit.mjs hashes each into tests.sha,
+   Figma's node types, the button's ARIA role (aria-roles.json, through kb-facts.mjs) and aria-query's version (the vendor's
+   package.json), rules.mjs the project list's reader. exit.mjs hashes each into tests.sha,
    so a change to one turns every milestone red as a change to a test does. No side effects, so exit.mjs may import it.
    Written by the test's hand; the builder never edits it. */
 import fs from 'node:fs';
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 const TOOLS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FIGMA_NODES = path.join(TOOLS, 'component-contract', 'figma-nodes.json');
 export const PROJECTS = path.join(TOOLS, 'snapshot', 'projects.cjs');
-export const OUTSIDE = [FIGMA_NODES, PROJECTS];
+export const ARIA_ROLES = path.join(TOOLS, 'ui-check', 'vendor', 'aria-roles.json');
+export const VENDOR_PACKAGE = path.join(TOOLS, 'ui-check', 'vendor', 'package.json');
+export const OUTSIDE = [FIGMA_NODES, PROJECTS, ARIA_ROLES, VENDOR_PACKAGE];
 
 /* The packages the tests load, resolved from tools/round-trip/ (m1-button.mjs's React leg): each package's name, with the
    module the tests load from it. exit.mjs hashes each one's package.json into tests.sha, or "<name>: absent" when it is not

@@ -1,12 +1,14 @@
 /* What is covered is never told by one library (the round trip's plan): every entry of the lists of what Figma, the browser
    and the button can do is held by the tool's table, named in its list of losses, or left out by name with a reason. Figma's
-   list is the toolkit's figma-nodes.json, the browser's is read from Chrome each run; the button's is copied from its two specs. Written by the
+   list is the toolkit's figma-nodes.json, the browser's is read from Chrome each run; the button's is read from aria-query's roles and
+   from Chrome's HTMLButtonElement. Written by the
    test's hand; the builder never edits it. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { TOOL_DIR, ROOT, readJson, many, NAMES } from './case.mjs';
-import { FIGMA_NODES } from './outside.mjs';
+import { FIGMA_NODES, VENDOR_PACKAGE } from './outside.mjs';
 import { launch, newPage, attach, navigate, call, chromeVersion } from '../../shared/cdp.mjs';
+import { ariaRoles } from '../../shared/kb-facts.mjs';
 
 /* Each list, and the field of a table row that holds its entries. */
 const LISTS = { figma: 'figma', css: 'css', button: 'html' };
@@ -16,10 +18,44 @@ const LISTS = { figma: 'figma', css: 'css', button: 'html' };
 const NODE_SETS = FIGMA_NODES;
 const NODES = NAMES.figmaNodes.names;
 
-/* The button's role, its supported and inherited states and properties (WAI-ARIA 1.2, https://www.w3.org/TR/wai-aria-1.2/#button),
-   and the button element's own content attributes, the global ones left out (HTML, https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element).
-   Copied by hand from the two specs on 2026-12-30; nothing generates it. */
-const BUTTON = ['button', 'aria-disabled', 'aria-haspopup', 'aria-expanded', 'aria-pressed', 'aria-atomic', 'aria-busy', 'aria-controls', 'aria-current', 'aria-describedby', 'aria-details', 'aria-dropeffect', 'aria-errormessage', 'aria-flowto', 'aria-grabbed', 'aria-hidden', 'aria-invalid', 'aria-keyshortcuts', 'aria-label', 'aria-labelledby', 'aria-live', 'aria-owns', 'aria-relevant', 'aria-roledescription', 'command', 'commandfor', 'disabled', 'form', 'formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget', 'name', 'popovertarget', 'popovertargetaction', 'type', 'value'];
+/* The button's role and its states and properties, required and supported, inherited ones included (aria-query flattens
+   them into each role's), as the toolkit vendors them: tools/ui-check/vendor/aria-roles.json, read through kb-facts.mjs, with
+   aria-query's version in vendor/package.json. aria-query 5.3.2 gives the button no aria-errormessage or aria-invalid, which
+   WAI-ARIA 1.2 lists as global; the list follows the source. */
+function ariaList() {
+  const role = ariaRoles().roles?.button;
+  if (!role) return { why: 'aria-roles.json holds no button role' };
+  const version = readJson(VENDOR_PACKAGE).devDependencies?.['aria-query'];
+  return { names: ['button', ...new Set([...(role.requiredProps || []), ...(role.props || [])])], version: `aria-query ${version || 'of unread version'}` };
+}
+
+/* The button element's own content attributes, the global ones left out: HTMLButtonElement.prototype's own accessors in the
+   page's browser, each named by lowercasing and stripping a trailing "element" (popoverTargetElement: popovertarget). An
+   accessor is kept only when setting that attribute on a button in the page moves it, so the ones with no content attribute
+   (willValidate, validity, validationMessage, labels) fall out by observation, never by a list kept here. Runs in the page. */
+function buttonAttributes() {
+  const shape = (v) => (v === null || v === undefined ? null : v instanceof Element ? `#${v.id}` : typeof v === 'object' ? 'object' : v);
+  const own = Object.entries(Object.getOwnPropertyDescriptors(HTMLButtonElement.prototype)).filter(([, d]) => d.get).map(([k]) => k);
+  const tries = ['x', 'reset', 'post', 'text/plain', 'hide', '--x'];
+  const out = [];
+  for (const prop of own) {
+    const attr = prop.toLowerCase().replace(/element$/, '');
+    const fresh = document.createElement('button');
+    document.body.append(fresh);
+    const before = shape(fresh[prop]);
+    fresh.remove();
+    const moves = tries.some((v) => {
+      const b = document.createElement('button');
+      document.body.append(b);
+      b.setAttribute(attr, v);
+      const after = shape(b[prop]);
+      b.remove();
+      return after !== before;
+    });
+    if (moves) out.push(attr);
+  }
+  return out;
+}
 
 /* Every property (methods aside) of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode, mixins included:
    { names, version } or { why }. */
@@ -31,16 +67,19 @@ function figmaList(file = NODE_SETS) {
   return { names: [...new Set(NODES.flatMap((t) => sets.types[t].props))].sort(), version: sets.typings };
 }
 
-/* The property names Chrome computes on a blank page's root: { names, version } or { why }. */
-async function cssList() {
+/* The property names Chrome computes on a blank page's root, and the button element's content attributes (buttonAttributes):
+   { names, button, version } or { why }. The page holds a form that is also a popover, id "x", for the attributes that name one. */
+async function browserLists() {
   const browser = await launch().catch((e) => e);
   if (browser instanceof Error) return { why: `Chrome did not start: ${browser.message}` };
   try {
     const tab = await attach(await newPage(browser.endpoint));
-    await navigate(tab, 'http://round-trip.test/blank.html', { html: '<!doctype html><html><body></body></html>' });
+    await navigate(tab, 'http://round-trip.test/blank.html', { html: '<!doctype html><html><body><form id="x" popover></form></body></html>' });
     const names = await call(tab, () => [...getComputedStyle(document.documentElement)]);
     if (!Array.isArray(names) || !names.length) return { why: 'Chrome computed no property on a blank page' };
-    return { names: [...new Set(names)].sort(), version: chromeVersion().trim() || 'Chrome of unread version' };
+    const button = await call(tab, buttonAttributes);
+    if (!Array.isArray(button) || !button.length) return { why: 'Chrome gave the button element no content attribute' };
+    return { names: [...new Set(names)].sort(), button, version: chromeVersion().trim() || 'Chrome of unread version' };
   } catch (e) { return { why: `Chrome could not be read: ${e.message}` }; } finally { await browser.close(); }
 }
 
@@ -48,9 +87,11 @@ async function cssList() {
 export async function loadLists() {
   const figma = figmaList();
   if (figma.why) return { why: figma.why };
-  const css = await cssList();
+  const aria = ariaList();
+  if (aria.why) return { why: aria.why };
+  const css = await browserLists();
   if (css.why) return { why: css.why };
-  return { figma: figma.names, css: css.names, button: BUTTON, versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version } };
+  return { figma: figma.names, css: css.names, button: [...aria.names, ...css.button], versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version, button: `${aria.version}, ${css.version}` } };
 }
 
 /* A reason given for an entry: "<kind>: <words>" (REFERENCE.md, losses.json). An entry left out names one of these kinds; a
@@ -91,7 +132,7 @@ export function uncovered(lists, table, losses) {
 export async function capabilitiesLine(few) {
   const lists = await loadLists();
   if (lists.why) return `not checked: ${lists.why}`;
-  const size = `figma ${lists.figma.length} (${lists.versions.figma}), css ${lists.css.length} (${lists.versions.css}), button ${lists.button.length}`;
+  const size = `figma ${lists.figma.length} (${lists.versions.figma}), css ${lists.css.length} (${lists.versions.css}), button ${lists.button.length} (${lists.versions.button})`;
   const want = [['table', path.join(TOOL_DIR, 'table.json')], ['list of losses', path.join(TOOL_DIR, 'losses.json')]];
   const absent = want.filter(([, f]) => !fs.existsSync(f)).map(([what, f]) => `no ${what} at ${path.relative(ROOT, f)}`);
   if (absent.length) return `fails: ${absent.join('; ')}, so none of the lists (${size}) is held`;

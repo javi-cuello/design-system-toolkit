@@ -89,7 +89,7 @@ for (const l of layers) {
   else { bad++; console.log(`2d value.type "color": named ${JSON.stringify(neutral)}; CSS name gave ${JSON.stringify(named)}`); }
 }
 /* No one library tells what is covered: a fake table and list of losses covering every entry of the three lists pass; one
-   that misses a single entry is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
+   that misses a single entry, of the browser's list or of the button's, is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
    left out with a kind REFERENCE.md does not list are each named. */
 {
   const lists = await loadLists();
@@ -101,12 +101,14 @@ for (const l of layers) {
     const whole = uncovered(lists, { rows }, losses);
     const gone = lists.css[lists.css.length - 1];
     const missed = uncovered(lists, { rows }, { ...losses, out: losses.out.filter((e) => !(e.list === 'css' && e.name === gone)) });
+    const lost = lists.button[lists.button.length - 1];
+    const missedButton = uncovered(lists, { rows }, { ...losses, out: losses.out.filter((e) => !(e.list === 'button' && e.name === lost)) });
     const bare = uncovered(lists, { rows }, { ...losses, losses: [{ ...losses.losses[0], why: '' }, ...losses.losses.slice(1)] });
     const withOut = (why) => uncovered(lists, { rows }, { ...losses, out: [{ ...losses.out[0], why }, ...losses.out.slice(1)] });
     const vague = withOut('another kind: TBD'), unkinded = withOut('not a button'), odd = withOut('nice: it is not needed');
     const one = (l, w) => l.length === 1 && l[0].includes(w);
-    if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
-    else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
+    if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && missedButton.length === 1 && missedButton[0] === `button: ${lost}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}, ${missedButton[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
+    else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}, ${JSON.stringify(missedButton.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
   }
 }
 console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
