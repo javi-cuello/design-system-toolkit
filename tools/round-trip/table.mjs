@@ -6,11 +6,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ariaRoles } from '../shared/kb-facts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MEANINGS = path.join(HERE, 'meanings.json');
 /* translate-not-measure.md §3 numbers its exceptions 1 to 3; no other is declared. */
 const EXCEPTIONS = new Set([1, 2, 3]);
+/* The row that carries a part's role: its html are roles, every one aria-query lists (a contract may hold any of them),
+   held to that list itself rather than to meanings.json, so no hand pair stands for it. */
+const ROLE_WORD = 'role';
 
 /* Each fault of a table: ["<word>: <why>"]. */
 export function tableFaults(rows) {
@@ -35,6 +39,14 @@ export function tableFaults(rows) {
     for (const h of html) {
       if (htmlAt.has(h)) bad(`${h} is also in the row ${htmlAt.get(h)}`);
       else htmlAt.set(h, word);
+    }
+    if (word === ROLE_WORD) {
+      const roles = Object.keys(ariaRoles().roles);
+      const off = html.filter((h) => !roles.includes(h)), gone = roles.filter((h) => !html.includes(h));
+      if (off.length) bad(`${off.join(', ')} ${off.length > 1 ? 'are' : 'is'} no role aria-query lists`);
+      if (gone.length) bad(`the role row leaves out ${gone.length} of aria-query's roles: ${gone.slice(0, 5).join(', ')}${gone.length > 5 ? ' …' : ''}`);
+      if (css.length || figma.length) bad('the role row holds roles alone: no CSS or Figma field is a role');
+      return;
     }
     for (const h of html) if (!meanings.html?.[h]?.means) bad(`meanings.json says nothing of the HTML name ${h}, so the row cannot be held`);
     /* A row that carries the role, a state or an attribute alone has no CSS or Figma side: Figma's node has no field for it. */

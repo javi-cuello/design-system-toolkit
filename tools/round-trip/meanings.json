@@ -17,7 +17,9 @@
   "html-button": "https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element",
   "wai-aria": "https://www.w3.org/TR/wai-aria-1.2/#button",
   "wai-aria-none": "https://www.w3.org/TR/wai-aria-1.2/#none",
-  "contract-form": "take.mjs: the places of a hand-written contract (KNOWN and FACT_AT)"
+  "contract-form": "take.mjs: the places of a hand-written contract (KNOWN and FACT_AT)",
+  "svg-painting": "https://www.w3.org/TR/SVG2/painting.html",
+  "svg-paths": "https://www.w3.org/TR/SVG2/paths.html#TheDProperty"
  },
  "css": {
   "display": { "means": ["arrangement", "shown"], "source": "css-display" },
@@ -49,7 +51,15 @@
   "opacity": { "means": ["opacity"], "source": "css-color" },
   "min-width": { "means": ["size.inline.least"], "source": "css-sizing" },
   "max-width": { "means": ["size.inline.most"], "source": "css-sizing" },
-  "min-height": { "means": ["size.block.least"], "source": "css-sizing" }
+  "min-height": { "means": ["size.block.least"], "source": "css-sizing" },
+  "fill": { "means": ["paint.shape"], "source": "svg-painting" },
+  "stroke": { "means": ["edge.paint"], "source": "svg-painting" },
+  "stroke-width": { "means": ["edge.width"], "source": "svg-painting" },
+  "stroke-linecap": { "means": ["edge.cap"], "source": "svg-painting" },
+  "stroke-linejoin": { "means": ["edge.join"], "source": "svg-painting" },
+  "stroke-dasharray": { "means": ["edge.dashes"], "source": "svg-painting" },
+  "stroke-miterlimit": { "means": ["edge.miter"], "source": "svg-painting" },
+  "d": { "means": ["shape.path"], "source": "svg-paths" }
  },
  "figma": {
   "layoutMode": { "means": { "*": ["arrangement"] }, "source": "figma-typings" },
@@ -65,7 +75,7 @@
   "strokeWeight": { "means": { "*": ["edge.width"] }, "source": "figma-typings" },
   "strokeAlign": { "means": { "*": ["edge.place"] }, "source": "figma-typings" },
   "cornerRadius": { "means": { "*": ["corner"] }, "source": "figma-typings" },
-  "fills": { "means": { "FRAME": ["paint.background"], "TEXT": ["paint.glyph"] }, "source": "figma-typings" },
+  "fills": { "means": { "FRAME": ["paint.background"], "TEXT": ["paint.glyph"], "VECTOR": ["paint.shape"] }, "source": "figma-typings" },
   "effects": { "means": { "*": ["shadow"] }, "source": "figma-typings" },
   "fontName": { "means": { "TEXT": ["type.family"] }, "source": "figma-typings" },
   "fontSize": { "means": { "TEXT": ["type.size"] }, "source": "figma-typings" },
@@ -80,6 +90,11 @@
   "minWidth": { "means": { "*": ["size.inline.least"] }, "source": "figma-typings" },
   "maxWidth": { "means": { "*": ["size.inline.most"] }, "source": "figma-typings" },
   "minHeight": { "means": { "*": ["size.block.least"] }, "source": "figma-typings" },
+  "strokeCap": { "means": { "*": ["edge.cap"] }, "source": "figma-typings" },
+  "strokeJoin": { "means": { "*": ["edge.join"] }, "source": "figma-typings" },
+  "dashPattern": { "means": { "*": ["edge.dashes"] }, "source": "figma-typings" },
+  "strokeMiterLimit": { "means": { "*": ["edge.miter"] }, "source": "figma-typings" },
+  "vectorPaths": { "means": { "VECTOR": ["shape.path"] }, "source": "figma-typings" },
   "children": { "means": { "*": ["structure.parts"] }, "source": "figma-typings" },
   "type": { "means": { "*": ["part.kind"] }, "source": "figma-typings" },
   "componentPropertyDefinitions": { "means": { "COMPONENT_SET": ["structure.options"], "COMPONENT": ["structure.options"] }, "source": "figma-typings" },
@@ -97,8 +112,6 @@
   "parts.*.placed": { "means": ["placed.component"], "source": "contract-form" }
  },
  "html": {
-  "button": { "means": ["role.button"], "source": "wai-aria" },
-  "none": { "means": ["role.none"], "source": "wai-aria-none" },
   "type": { "means": ["press.does"], "source": "html-button" },
   "disabled": { "means": ["state.disabled"], "source": "html-button" }
  }

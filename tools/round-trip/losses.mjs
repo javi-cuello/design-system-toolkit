@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/* Writes losses.json: every entry of Figma's, the browser's and the button's published lists that table.json does not hold,
+/* Writes losses.json: every entry of Figma's, the browser's and the markup's published lists that table.json does not hold,
    each with its reason (stage-0-m2-button.md step 4; the tests' REFERENCE.md, losses.json). Generated (toolkit-standard §D 23): the
    lists are read from their versioned sources, never typed here: Figma's from figma-nodes.json (made from @figma/plugin-typings)
    and the typings' own doc comments for @deprecated; the browser's from the property names Chrome computes on a blank page's
-   root; the button's from the vendored aria-query (aria-roles.json) and html-names.json. A reason comes from a rule over a source
+   root; the markup's (every role and every element's attributes) from the vendored aria-query (aria-roles.json) and html-names.json. A reason comes from a rule over a source
    (a Figma field named by its own doc comment in the typings, a longhand of a held shorthand in mdn-data, the physical twin of a held logical property in
    css-logical, not in mdn-data's standard set), or from the few groups named below, each a choice among those names with the
    page that settles it (§D 15); what no rule settles is a loss, said as one. The same input gives the same bytes.
@@ -63,11 +63,15 @@ async function cssList() {
   } finally { await browser.close(); }
 }
 
+/* The markup's list, for any component (the list keeps the tests' name, button): every role aria-query holds and every
+   state and property any role takes, and every attribute html-names.json gives any element, its global ones included. */
 function buttonList() {
-  const role = ariaRoles().roles.button;
-  const aria = ['button', ...new Set([...(role.requiredProps || []), ...(role.props || [])])];
+  const roles = ariaRoles().roles;
+  const aria = [...new Set([...Object.keys(roles), ...Object.values(roles).flatMap((r) => [...(r.requiredProps || []), ...(r.props || [])])])].sort();
+  const html = htmlNames();
+  const attrs = [...new Set([...(html.global || []), ...Object.keys(html.elements || {}).flatMap((e) => attributesOf(e))])].filter((a) => !aria.includes(a)).sort();
   const ariaVersion = read(TOOLS, 'ui-check', 'vendor', 'package.json').devDependencies['aria-query'];
-  return { names: [...aria, ...attributesOf('button')], aria: new Set(aria), version: `aria-query ${ariaVersion}, html-names.json of ${htmlNames().date}` };
+  return { names: [...aria, ...attrs], aria: new Set(aria), version: `aria-query ${ariaVersion}, html-names.json of ${html.date}` };
 }
 
 /* ---- the rules ---- */
@@ -100,9 +104,9 @@ const FIGMA_NAMED = {
   gridColumnAnchorIndex: ['out', `placement: the column a child starts in within its parent grid (${TYPINGS}:8645)`],
   gridRowAnchorIndex: ['out', `placement: the row a child starts in within its parent grid (${TYPINGS}:8636)`],
   hasMissingFont: ['out', `editor: whether the text uses a font the document does not have now (${TYPINGS}:9771)`],
-  overlayBackground: ['out', `another kind: how a frame opened as an overlay obscures what is under it (${TYPINGS}:9164), a dialog's or a popover's, never a button's`],
-  overlayBackgroundInteraction: ['out', `another kind: how the content under a frame opened as an overlay can be used (${TYPINGS}:9168), a dialog's or a popover's, never a button's`],
-  overlayPositionType: ['out', `another kind: where a frame opened as an overlay is placed (${TYPINGS}:9160), a dialog's or a popover's, never a button's`],
+  overlayBackground: ['losses', `unsupported: how a frame opened as an overlay obscures what is under it (${TYPINGS}:9164), a dialog's or a popover's; no row of the table carries it yet`],
+  overlayBackgroundInteraction: ['losses', `unsupported: how the content under a frame opened as an overlay can be used (${TYPINGS}:9168), a dialog's or a popover's; no row of the table carries it yet`],
+  overlayPositionType: ['losses', `unsupported: where a frame opened as an overlay is placed (${TYPINGS}:9160), a dialog's or a popover's; no row of the table carries it yet`],
   /* Motion is left out of stage 0, and the stage says so (stage-0.md:20): each Motion field is a loss of kind motion. */
   animationStyles: ['losses', `motion: the Motion animation styles applied to the node (${TYPINGS}:6830); motion is left out of stage 0 (${STAGE0})`],
   manualKeyframeTracks: ['losses', `motion: the manual Motion keyframe tracks bound to the node (${TYPINGS}:6856); motion is left out of stage 0 (${STAGE0})`],
@@ -112,7 +116,7 @@ const FIGMA_NAMED = {
   targetAspectRatio: ['losses', `unsupported: the proportions the node keeps when resized (${TYPINGS}:7584); no row of the table carries them`],
   boundVariables: ['losses', `tie: the variables bound to the node's fields (${TYPINGS}:6702); each tokened look carries its own tie through its row, and no one row holds the field itself`],
   componentPropertyReferences: ['losses', `unmapped: which component property each of a layer's fields follows (${TYPINGS}:6689); the contract says it per part (a text's option, a look's condition), and no row maps it yet`],
-  componentProperties: ['losses', `unmapped: the property values an instance picks (${TYPINGS}:11278); the button's contract places an icon with no properties, and no row maps it yet`],
+  componentProperties: ['losses', `unmapped: the property values an instance picks (${TYPINGS}:11278); no row maps it yet`],
 };
 
 function figmaEntries(list, held) {
@@ -124,7 +128,7 @@ function figmaEntries(list, held) {
     else if (group.has(n)) out.push({ list: 'figma', name: n, why: group.get(n) });
     else if (FIGMA_NAMED[n]) (FIGMA_NAMED[n][0] === 'out' ? out : losses).push({ list: 'figma', name: n, why: FIGMA_NAMED[n][1] });
     else if (list.readonly.has(n)) losses.push({ list: 'figma', name: n, why: 'unnamed: readonly in the plugin typings, and no line of losses.mjs yet says what it is' });
-    else losses.push({ list: 'figma', name: n, why: 'unsupported: no row of the table carries it, so the button\'s contract cannot say it and the round trip drops it' });
+    else losses.push({ list: 'figma', name: n, why: 'unsupported: no row of the table carries it, so no contract can say it and the round trip drops it' });
   }
   return { losses, out };
 }
@@ -170,7 +174,7 @@ function cssEntries(list, table) {
     else if (CSS_PLACEMENT.includes(n)) out.push({ list: 'css', name: n, why: 'placement: it places the box among its page\'s boxes, not the component itself' });
     else if (tc) out.push({ list: 'css', name: n, why: `computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto ${t}, which the row ${tc.word} sets` });
     else if (!standard.has(n)) losses.push({ list: 'css', name: n, why: 'nonstandard: not among mdn-data\'s standard unprefixed properties, so no contract word names it' });
-    else losses.push({ list: 'css', name: n, why: 'unsupported: no row of the table carries it, so the button\'s contract cannot say it and the round trip drops it' });
+    else losses.push({ list: 'css', name: n, why: 'unsupported: no row of the table carries it, so no contract can say it and the round trip drops it' });
   }
   return { losses, out };
 }
@@ -198,7 +202,7 @@ async function build() {
   const c = cssEntries(css, table);
   const b = buttonEntries(button, heldIn('html'));
   return {
-    about: 'Generated by losses.mjs, never edited by hand: every entry of Figma\'s, the browser\'s and the button\'s lists that table.json does not hold, each with its reason, from the sources named in `read`.',
+    about: 'Generated by losses.mjs, never edited by hand: every entry of Figma\'s, the browser\'s and the markup\'s lists that table.json does not hold, each with its reason, from the sources named in `read`.',
     read: { figma: figma.version, css: css.version, button: button.version, mdn: `mdn-data ${read(CC, 'vendor', 'package.json').devDependencies['mdn-data']}` },
     losses: [...f.losses, ...c.losses, ...b.losses],
     out: [...f.out, ...c.out],
