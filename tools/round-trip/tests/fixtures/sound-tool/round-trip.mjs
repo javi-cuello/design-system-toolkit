@@ -4,7 +4,8 @@
    and m2-button.mjs can be run whole, their browser and file reading included. It is no part of the tool and is never
    counted: exit.mjs refuses a run with ROUND_TRIP_TOOL set. ROUND_TRIP_PLANT plants one fault in its output:
    `padding` writes the made CSS's end padding 1px wider, `fact` drops the event fact from what `facts` lists, `warn`
-   writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property.
+   writes the made React button's class as `class`, which React renders and warns of as an invalid DOM property;
+   `unnamed`, `held` and `role` move what `read` gives back (below).
    Written by the test's hand. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,7 +130,19 @@ else if (verb === 'facts') {
     write(path.join(out, 'figma.json'), { variables: {}, sets: [{ contract: 'c_go_button', name: 'Go button', properties: {}, variants: [{ variant: {}, node }] }] });
   } else fs.writeFileSync(path.join(out, 'go-button.css'), css());
 } else if (verb === 'read') {
-  write(path.join(path.resolve(flag('--out')), 'contract.json'), read(path.join(path.resolve(args[1]), 'carried.json')));
+  /* What it carried comes back whole, and the kinds a side cannot hold are named as losses, by the stand-in's own list
+     (REFERENCE.md, read). Plants: `unnamed` names none; `held` drops a token, which both sides hold; `role` drops the
+     button's role, which neither holds. */
+  const side = flag('--from'), out = path.resolve(flag('--out'));
+  let facts = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
+  if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
+  if (PLANT === 'role') facts = facts.filter((f) => f.kind !== 'role');
+  write(path.join(out, 'contract.json'), { facts });
+  const LOST = {
+    figma: ['role', 'spoken', 'event', 'unstated', 'file', 'part', 'state', 'modes', 'option', 'attribute', 'look'],
+    css: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file', 'state', 'modes', 'token', 'attribute', 'look'],
+  };
+  write(path.join(out, 'losses.json'), { unstated: { gaps: PLANT === 'unnamed' ? [] : LOST[side].map((kind) => ({ at: '/', kind, why: `the stand-in's ${side} side holds no field for some ${kind} facts` })), assisted: {} } });
 } else if (verb === 'make') {
   contract(path.resolve(args[1]));
   const out = path.resolve(flag('--out'));

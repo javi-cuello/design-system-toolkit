@@ -36,7 +36,7 @@ The 103 facts, how each is read in both places, and the interface the builder mu
 ## The marks of milestone 2
 
 - **2a every fact has a home**: each fact of `facts.json` is in the tool's contract, as its `facts` verb lists it.
-- **2b written to Figma's words and to CSS, read back the same, values holding**: both sides read back their facts. Every answer of `expected.json` holds on milestone 1's readings of the taken contract.
+- **2b written to Figma's words and to CSS, read back the same, values holding**: both sides read back their facts, each as its side can hold it, and every kind a side cannot hold is named among the read's losses. Every answer of `expected.json` holds on milestone 1's readings of the taken contract.
 - **2c a planted wrong row of the table is caught**: the tool refuses each planted row and names it.
 - **2d no word belongs to one side alone**: no key, word or value of the contract is a CSS or Figma name only.
 - **2e a person writes and edits a contract with the tool and is told what is wrong**: a scripted session.

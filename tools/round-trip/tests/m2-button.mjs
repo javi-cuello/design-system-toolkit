@@ -10,6 +10,7 @@ import { capabilitiesLine } from './capabilities.mjs';
 import { readings, judged } from './m1-button.mjs';
 import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratchStart, copyDir, readJson, many, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES, runs, overBudget, differ, BUDGET } from './case.mjs';
 import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
+import { CSS_PROPERTIES } from './outside.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -200,8 +201,102 @@ function mark2a(c, mine, table) {
   return why.length ? fails(why.join('; ')) : holds();
 }
 
+/* What each side has no field for (report 3a8470b9): the stage asks that every loss be named (stage-0.md:7, "with every
+   loss it makes named"; :87, nothing "lost without a word"), so a fact, or a part of one, that a side cannot hold may
+   come back missing when the side's read names a loss of its kind; anything a side can hold must come back the same.
+   The test's own ruling, from the sources, never the tool's list. `whole`: kinds a side holds nothing of. `drop`: the
+   fields a side has no place for, taken off both the contract's fact and the read-back before they are compared.
+   Figma, by @figma/plugin-typings (its version in losses.mjs's pin), through figma.json's own fields (REFERENCE.md):
+   - role, spoken: no node field holds an element's role or its accessible name; event: a Reaction's actions move a
+     prototype, never call the code; unstated, file: no field holds a note for a person or a code file's name.
+   - part's element: a layer's `type` is a NodeType (FRAME, TEXT, INSTANCE, VECTOR), never an HTML element.
+   - state: componentPropertyDefinitions give a variant property one name per option (variantOptions), so the contract's
+     own state name, its selector (`is`), who enters it (`by`) and the option it follows (`from`) have no field; its
+     Figma name stays. A look under a state is compared by that state's Figma name.
+   - option of type string: a TEXT property holds one defaultValue, never whether it is required, a default or a sample.
+   - modes: a VariableCollection holds its name, its modes' names and defaultModeId; a page's attribute (`attribute`),
+     the media query (`dark`) and the browser's colour scheme (`colorScheme`) have no field.
+   - attribute: an svg's attribute is held where Figma has a field for it: a presentation attribute, a CSS property
+     (SVG 2, styling.html#PresentationAttributes; fills, strokes, strokeWeight, strokeCap, strokeJoin, vectorPaths),
+     and viewBox (the frame's size); any other (aria-hidden) has none.
+   - look: auto layout's layoutMode is HORIZONTAL, VERTICAL, GRID or NONE, never whether the box is inline, so
+     display's inline-flex is compared as flex; a length is a number in pixels, so 0 comes back 0px.
+   - held, so strict: a dimension token in px (a FLOAT variable whose scopes say a length: VariableScope WIDTH_HEIGHT,
+     GAP, CORNER_RADIUS, STROKE_FLOAT, FONT_SIZE …; Figma's lengths are pixels), one in another unit is not; a component's
+     folder (its name's `/` path, as Figma's assets group them).
+   CSS, the stylesheet `write --to css` writes, by the specs:
+   - component, option, part, text, placed, role, event, spoken, unstated, file: the markup or the code holds them; a
+     rule holds a component's class and the values it selects, never these.
+   - state: a rule holds its selector (`is`, Selectors 4); the state's own name, its Figma name, `by` and `from` have
+     no field. A look under a state is compared by that state's selector.
+   - modes: the attribute, the modes and the media query are held by the rules; the axis's own name (`name`) is not.
+   - token: its collection has no field; its path is held (a custom property's name is any ident, css-variables-1 §2,
+     a `.` escaped, css-syntax-3 §4.3.7) and its type too (`@property`'s syntax, css-properties-values-api-1 §3).
+   - attribute: a presentation attribute is a property (fill, stroke, stroke-width, d), held; viewBox and aria-hidden
+     are not.
+   - look: an attribute selector matches a string (Selectors 4 §6.3), so a yes-or-no option is compared as the word.
+     A look on the root part is held: a class can carry the root's id as it carries any part's. */
+const PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
+const LACKS = {
+  figma: {
+    whole: ['role', 'spoken', 'event', 'unstated', 'file'],
+    drop: { part: ['value.element'], state: ['name', 'is', 'value.by', 'value.from'], modes: ['value.attribute', 'value.dark', 'value.colorScheme'] },
+  },
+  css: {
+    whole: ['component', 'option', 'part', 'text', 'placed', 'role', 'event', 'spoken', 'unstated', 'file'],
+    drop: { state: ['name', 'value.figma', 'value.by', 'value.from'], modes: ['value.name'], token: ['collection'] },
+  },
+};
+const without = (o, at) => {
+  const [head, ...rest] = at.split('.');
+  if (!o || typeof o !== 'object' || !(head in o)) return o;
+  const c = { ...o };
+  if (rest.length) c[head] = without(o[head], rest.join('.')); else delete c[head];
+  return c;
+};
+/* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
+   side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name. */
+export function heldBy(side, f, ctx) {
+  const lack = LACKS[side];
+  if (lack.whole.includes(f.kind)) return { fact: null, lost: f.kind };
+  let g = asListed(f, null), lost = null;
+  for (const at of lack.drop[f.kind] ?? []) { const h = without(g, at); if (canon(h) !== canon(g)) lost = f.kind; g = h; }
+  if (f.kind === 'option' && side === 'figma' && g.value?.type === 'string') {
+    for (const at of ['value.required', 'value.sample', 'value.default']) { const h = without(g, at); if (canon(h) !== canon(g)) lost = 'option'; g = h; }
+  }
+  if (f.kind === 'token' && side === 'figma' && g.value?.type === 'dimension' && Object.entries(g.value).some(([k, v]) => k !== 'type' && !/px$/.test(String(v)))) { g = without(g, 'value'); lost = 'token'; }
+  if (f.kind === 'attribute') {
+    const held = PROPERTIES.has(f.name) || (side === 'figma' && f.name === 'viewBox');
+    if (!held) return { fact: null, lost: 'attribute' };
+  }
+  if (f.kind === 'look') {
+    const st = g.when?.state, by = side === 'figma' ? ctx.states[st]?.figma : ctx.states[st]?.is;
+    if (st && by !== undefined) { g = { ...g, when: { ...g.when, state: by } }; lost = 'look'; }
+    if (side === 'figma') {
+      const v = String(g.value), w = v.replace(/^inline-(flex|grid|block)$/, '$1').replace(/(^|[\s(,])0(?=$|[\s),])/g, (_, b) => `${b}0px`);
+      if (w !== v) { g = { ...g, value: w }; lost = 'look'; }
+    }
+    if (side === 'css' && g.when?.prop) {
+      const p = Object.fromEntries(Object.entries(g.when.prop).map(([k, v]) => [k, typeof v === 'boolean' ? String(v) : v]));
+      if (canon(p) !== canon(g.when.prop)) { g = { ...g, when: { ...g.when, prop: p } }; lost = 'look'; }
+    }
+  }
+  return { fact: g, lost };
+}
+/* The contract's states, { <name>: { figma, is } }, from its own facts: the test's map of a look's state to each side. */
+function statesOf(raw) {
+  return Object.fromEntries(raw.filter((f) => f.kind === 'state').map((f) => [f.name, { figma: f.value?.figma, is: f.is ?? f.value?.is }]));
+}
+/* The read's named losses: the kinds of `losses.json`'s gaps, beside the contract read back (REFERENCE.md, read). */
+function lossKinds(back) {
+  const f = path.join(back, 'losses.json');
+  if (!fs.existsSync(f)) return new Set();
+  try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => g.kind)); } catch { return new Set(); }
+}
+
 /* Both parts must hold: the read-back, and the values of expected.json judged on m1-button.mjs's own readings of the
-   taken contract (judge.mjs), so 2b and milestone 1 never read differently. */
+   taken contract (judge.mjs), so 2b and milestone 1 never read differently. The read-back is compared as each side can
+   hold it (heldBy), and each kind it cannot hold must be named among the read's losses. */
 async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
@@ -231,10 +326,15 @@ async function mark2b(c, out, mine, took) {
     if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
     const got = factsOf(back, null);
     if (got.why) { why.push(`${side} read back: ${got.why}`); continue; }
-    const key = (f) => canon(asListed(f, null));
-    const a = new Set(mine.raw.map(key)), b = new Set(got.raw.map(key));
+    const ctx = { states: statesOf(mine.raw) };
+    const held = (list) => list.map((f) => heldBy(side, f, ctx));
+    const mineHeld = held(mine.raw), gotHeld = held(got.raw);
+    const key = (h) => canon(h.fact);
+    const a = new Set(mineHeld.filter((h) => h.fact).map(key)), b = new Set(gotHeld.filter((h) => h.fact).map(key));
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
+    const named = lossKinds(back), unnamed = [...new Set(mineHeld.map((h) => h.lost).filter(Boolean))].filter((k) => !named.has(k)).sort();
+    if (unnamed.length) why.push(`${side} cannot hold some ${unnamed.join(', ')} facts and its read names no loss of ${unnamed.length > 1 ? 'those kinds' : 'that kind'}`);
   }
   const legs = (await readings(c, out, scratch('values'))).map((l) => judged(c, l));
   const bad = legs.filter((l) => !l.holds && l.line.includes(': fails: ')), open = legs.filter((l) => !l.holds && !bad.includes(l));
