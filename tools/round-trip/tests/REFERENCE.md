@@ -48,23 +48,25 @@ The tests run the tool's one entry, `round-trip.mjs` in `tools/round-trip/` (bui
 
 The files each verb writes, and their shapes, are in this page. `ROUND_TRIP_PROJECT` names the project whose settings give the scratch file. React, `react-dom` and `typescript` resolve from `tools/round-trip/`.
 
+## The tool's files
+
 What the tests of [README.md](README.md) ask of the tool, file by file. The tests read nothing else of it.
 
-## The tool's contract folder
+### The tool's contract folder
 
 Its form is the builder's (stage-0-m2-button.md step 3). The tests need two things of it: every fact is a JSON object holding a `value` and a non-empty `source`, and `check`, `write` and `make` refuse a folder where any fact lacks its source, naming the fact's place.
 
 The hand-written start is in the same form: each fact in `start/contracts/` is `{ "value": …, "source": "…" }`, its source the hand's own decision, a token file or a published list. What only addresses or annotates a fact stays bare: `form`, `id`, a part's `id`, a look's `part`, `when` and `untokened`, `kind.confirmed`, `kind.parts` and `unstated`. The tokens keep DTCG's form, their file and place their source. `take` refuses a start where a fact lacks its source, naming its place, and writes no contract; a word beside `value` and `source` is named by its place and kept.
 
-## `facts <dir>`
+### `facts <dir>`
 
 Prints `{"facts": [ ... ]}`: one entry per fact, with the keys of `cases/go-button/facts.json`'s entries (`kind`, `component`, `part`, `name`, `when`, `token`, `value`, `at`) and a `source`. A look gives `word`, the contract's own word, in place of `css`; the test translates it through the table. A tokened look gives `token`, the token's path (`step.wide`). `when` is `{"prop": {...}, "state": "..."}`, as the hand-written contract writes it.
 
-## `table.json`
+### `table.json`
 
 `{"rows": [ ... ]}`. Each row has `word`, `css` (a CSS property, or a list of them) and `figma` (a field of a Figma node, or a list of them), `html` where it carries the button's role, a state or an attribute (a name, or a list of them), and whatever else the builder needs. `table` exits 1 on a wrong row, naming its `word`.
 
-## `losses.json` and the lists of what each side can do
+### `losses.json` and the lists of what each side can do
 
 `tools/round-trip/losses.json`: `{"losses": [{"list", "name", "why"}], "out": [{"list", "name", "why"}]}`. `list` is `figma`, `css` or `button`. A loss is what the round trip cannot carry; `out` is what it leaves out on purpose.
 
@@ -80,7 +82,7 @@ Each `why` reads `<kind>: <words>`: the words are three or more and no placehold
 
 Milestone 2 holds the tool to three lists, read when the test runs (`capabilities.mjs`): Figma's, the properties of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode and their mixins, from the toolkit's `tools/component-contract/figma-nodes.json` (made from `@figma/plugin-typings` by `offline-figma.mjs --node-sets`, its version in its `typings` field); the browser's, the property names Chrome computes on a blank page's root; the button's, its role and its states and properties as the vendored aria-query gives them (`tools/ui-check/vendor/aria-roles.json`, through `kb-facts.mjs`) and the button element's own attributes from the vendored `html-names.json` (through `web-names.mjs`). Milestone 2 prints a `capabilities:` line with each count and the versions read: each name is held by a row of the table (its `figma`, `css` or `html`), named in `losses`, or named in `out`; one that is none of these, or whose `why` breaks the form above, is named and the line fails. When `figma-nodes.json` is missing or Chrome cannot start, the line is "not checked", never a pass.
 
-## Figma's words: `write --to figma` writes `<o>/figma.json`
+### Figma's words: `write --to figma` writes `<o>/figma.json`
 
 The same shape the test's own reader gives of the real file, so one comparison serves both.
 
@@ -101,7 +103,7 @@ The same shape the test's own reader gives of the real file, so one comparison s
 - The states are one VARIANT property whose `contract` is `state`; its options are the states' Figma names after the `=`.
 - A boolean option is a BOOLEAN property, or a VARIANT one whose options are `true` and `false`.
 
-## `make <dir> --out <o>` writes `<o>/made.json`
+### `make <dir> --out <o>` writes `<o>/made.json`
 
 ```json
 {
@@ -117,7 +119,7 @@ The same shape the test's own reader gives of the real file, so one comparison s
 
 Every file is relative to `<o>`. A web component's prop is `{"attribute": "<name>"}` (a boolean by its presence), `{"property": "<name>"}` or `{"text": true}` (its text content). A `.tsx` may import a `.css` beside it, which the page then loads. `react`, `react-dom` and `typescript` resolve from `tools/round-trip/`: the test compiles each `.tsx` with TypeScript and renders it with `react-dom/server`. A web component's module defines its tag when imported.
 
-## `draw <dir> --project <label> --out <o>` writes `<o>/drawn.json`
+### `draw <dir> --project <label> --out <o>` writes `<o>/drawn.json`
 
 `{"file": "<file key>", "sets": [{"contract": "<id>", "node": "<the set's node id>"}]}`. The file must be the scratch file the project's settings name (`draw.scratch`). The test then reads those sets itself, through the route `tools/shared/figma-route.mjs` chooses, writing nothing.
 
