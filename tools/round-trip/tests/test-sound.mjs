@@ -22,7 +22,7 @@ const env = (extra = {}) => {
   return e;
 };
 const run = (test, extra) => new Promise((done) => {
-  const p = spawn(process.execPath, [path.join(HERE, test)], { cwd: path.resolve(HERE, '..', '..', '..'), env: env(extra) });
+  const p = spawn(process.execPath, [path.resolve(HERE, test)], { cwd: path.resolve(HERE, '..', '..', '..'), env: env(extra) });
   let out = '';
   p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
   p.on('close', (code) => done({ code, out, line: (start) => out.split('\n').find((l) => l.trim().startsWith(start))?.trim() ?? `(no "${start}" line)` }));
@@ -75,6 +75,29 @@ const UNSOURCED = (() => {
   fs.writeFileSync(f, src.replace(check, ';'));
   return f;
 })();
+
+/* A copy of the tests where Figma's Variable gains a `unit` field in figma-nodes.json (report 2625e5d7): the ruling that
+   Figma has no field for a token in another unit than px is stale there, so m2-button.mjs's 2b must fail naming it. The
+   tests' own files are copied, as Node runs a linked file from where it lies; their cases, the fixtures and every other
+   folder of tools/ are linked; outside.mjs finds figma-nodes.json two folders above the copy. */
+const UNIT = (() => {
+  const tools = path.resolve(HERE, '..', '..'), copy = path.join(TMP, 'unit', 'tools');
+  const lay = (from, to, own) => {
+    fs.mkdirSync(to, { recursive: true });
+    for (const e of fs.readdirSync(from)) if (!(e in own)) fs.symlinkSync(path.join(from, e), path.join(to, e));
+    for (const [e, put] of Object.entries(own)) put(path.join(from, e), path.join(to, e));
+  };
+  lay(tools, copy, {
+    'component-contract': (from, to) => lay(from, to, { 'figma-nodes.json': (f, t) => {
+      const nodes = JSON.parse(fs.readFileSync(f, 'utf8'));
+      nodes.objects.Variable.props.push('unit');
+      fs.writeFileSync(t, JSON.stringify(nodes));
+    } }),
+    'round-trip': (from, to) => lay(from, to, { tests: (f, t) => lay(f, t, Object.fromEntries(fs.readdirSync(f).filter((e) => /\.(mjs|json)$/.test(e)).map((e) => [e, (a, b) => fs.copyFileSync(a, b)]))) }),
+  });
+  return path.join(copy, 'round-trip', 'tests', 'm2-button.mjs');
+})();
+const m2Unit = run(UNIT);
 
 const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger, m2One, m2Home] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger', 'one', 'home'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
 
@@ -138,6 +161,8 @@ want(/^2b .*: fails: figma read back 1 facts lost and 1 not in the contract: \{[
    drops both roles and names the first alone fails on the second, and its css read, naming both, on nothing. */
 const one = m2One.line('2b ');
 want(/^2b .*: fails: figma's read names no loss at the home of 1 facts it cannot hold: role contract\.json#\/facts\/\d+(;|$)/.test(one) && !one.includes("css's read"), `m2, a Figma read that drops two roles and names one loss: ${one.slice(0, 200)}`);
+const unit = (await m2Unit).line('2b ');
+want(/^2b .*: fails: .*the test's ruling that figma has no field for a token in a unit other than px is stale: its source now has unit(;|$)/.test(unit), `m2, run where Figma's Variable gains a unit field: 2b fails on the stale ruling: ${unit.slice(0, 200)}`);
 /* React's own warning during render fails the React leg, naming it; with React not installed the leg is not checked. */
 const warned = m1Warn.line('react:');
 want(react === 'react: not checked: React not installed' ? warned === react : /^react: fails: React warned while rendering: .*Invalid DOM property `class`/.test(warned), `m1, the React button's class written as class: ${warned.slice(0, 160)}`);
