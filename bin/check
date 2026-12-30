@@ -1003,6 +1003,8 @@ tools/shared/test-colour.mjs                                     -
 tools/shared/test-dep-links.mjs                                  -
 tools/shared/test-dependents.mjs                                 -
 tools/shared/test-dialect.mjs                                    -
+tools/shared/test-door.mjs                                       -
+tools/shared/test-door-time.mjs                                  -
 tools/shared/test-import-closure.mjs                             -
 tools/shared/test-facts.mjs                                      -
 tools/shared/test-figma-rest.mjs                                 -

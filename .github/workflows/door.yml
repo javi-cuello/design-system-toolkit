@@ -1,0 +1,93 @@
+# The door (plan wow, W1.2): a piece reaches main through it, proven by the toolkit's own check in parts on the piece joined
+# onto main, and main moves only to that tested tip. The old land, bin/land, stays beside it as the way back.
+# A piece is a pull request from a branch of this repository onto main. A session asks with the label `ship`, then a
+# `repository_dispatch` of type `ship`: a label alone cannot start a workflow here (GitHub blocks pull_request_target on
+# public repositories by default, door-trial r3), and a dispatch runs main's copy of this file, never a branch's.
+# The reader (door-trial's read.mjs, one look at the fix) is W1.8's and is not in this file.
+name: door
+
+on:
+  repository_dispatch:
+    types: [ship]
+  workflow_dispatch: # the door waking itself while marked requests wait (close.mjs)
+  schedule:
+    - cron: '17 * * * *' # a lost wake; nothing leans on it (door-trial r3: set to 5 minutes, it ran no run in 45)
+
+# One at a time. GitHub keeps one waiting run and cancels the others: nothing is lost, since a run carries no request, it
+# takes the oldest marked one, and `close` wakes the door again while any is left.
+concurrency:
+  group: door
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  MARK: ship
+  WAKE: door.yml
+
+jobs:
+  pick: # no piece code: git and the API. No secret, no write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      n: ${{ steps.p.outputs.n }}
+      main: ${{ steps.p.outputs.main }}
+      head: ${{ steps.p.outputs.head }}
+      at: ${{ steps.p.outputs.at }}
+      sha: ${{ steps.p.outputs.sha }}
+      conflict: ${{ steps.p.outputs.conflict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/workflows/door/pick.mjs
+
+  parts: # RUNS PIECE CODE: the check in parts, on the joined tip; no environment, no secret, read rights only
+    needs: pick
+    if: needs.pick.outputs.sha != ''
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/check-parts.yml
+    with:
+      main: ${{ needs.pick.outputs.main }}
+      head: ${{ needs.pick.outputs.head }}
+      at: ${{ needs.pick.outputs.at }}
+      n: ${{ needs.pick.outputs.n }}
+      sha: ${{ needs.pick.outputs.sha }}
+
+  close: # no piece code: joins again, holds the hash to what was proven, pushes with the door's key
+    name: 'close #${{ needs.pick.outputs.n }}' # the piece's number, read by tools/shared/door-time.mjs for the time it held the door
+    needs: [pick, parts]
+    if: ${{ !cancelled() && needs.pick.outputs.n != '' }}
+    runs-on: ubuntu-latest
+    environment: door
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write # the wake, and the run's failed jobs read
+    env:
+      N: ${{ needs.pick.outputs.n }}
+      MAIN: ${{ needs.pick.outputs.main }}
+      HEAD: ${{ needs.pick.outputs.head }}
+      AT: ${{ needs.pick.outputs.at }}
+      SHA: ${{ needs.pick.outputs.sha }}
+      CONFLICT: ${{ needs.pick.outputs.conflict }}
+      PARTS: ${{ needs.parts.result }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - env:
+          KEY: ${{ secrets.DOOR_KEY }} # a write deploy key; never GITHUB_TOKEN, whose push starts no workflow on main
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/workflows/door/close.mjs

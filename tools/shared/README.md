@@ -37,6 +37,7 @@ node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatem
 node tools/shared/plan-gaps.mjs <plan folder> --final              # before a plan is put to the person: each gap whose way is only an idea, each line still open
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
 node tools/shared/cloud-draw.mjs --broker                         # one cloud session served to the runs a draw starts; ends when its input closes
+node tools/shared/door-time.mjs [<request>]                      # the door's landed pieces recorded; one request beside their median and 90th, exit 1 past it
 ```
 
 `bin/land` runs `land.mjs`; the [bin README](../../bin/README.md) documents `bin/`.
@@ -67,7 +68,8 @@ node tools/shared/cloud-draw.mjs --broker                         # one cloud se
 | `lock.mjs` | the one measuring lock, and a lock per key (a draw's Figma file) |
 | `fs-events.mjs` | macOS file-watch events that say nothing new |
 | `worktree.mjs` | worktrees, and commits main lacks |
-| `land.mjs` | `bin/land`, the one way work reaches main |
+| `land.mjs` | `bin/land`: to main, beside the door |
+| `door-time.mjs` | the door's measure (W1.2) |
 | `land-projects.mjs` | projects' contracts, re-derived after a land |
 | `owed.mjs` | what lands left unjudged |
 | `owned-run.mjs` | what ends with its caller, and what runs under it too |
@@ -104,7 +106,7 @@ node tools/shared/cloud-draw.mjs --broker                         # one cloud se
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens skills read them: pages, walk, placed instances, judge (Figma's reset on a clone) |
 | `screens-session.mjs` | the node side of those skills' sessions: exempt pages, library keys and token, the script's prelude, a run's service |
-| `draw-target.mjs`, `cloud-draw.mjs` | the one door into Figma, refusing a draw outside the scratch file and any call into a production library; the cloud's carrier |
+| `draw-target.mjs`, `cloud-draw.mjs` | the one door into Figma, refusing draws outside the scratch file and calls into a production library; the cloud's carrier |
 | `screens-diff.mjs` | a screen at a saved version against now, by REST: each differing field (`--file --version --screen`), or `--versions` |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
 | `fixtures/slug-corpus.mjs` | every slug copy's test names |
@@ -123,7 +125,7 @@ node tools/shared/cloud-draw.mjs --broker                         # one cloud se
 | `model-routing.json` | the model and effort per task family |
 | `model-routing.mjs` | reads `model-routing.json` |
 
-Each file's full job and users: [What each file gives](REFERENCE.md#what-each-file-gives).
+Full jobs and users: [What each file gives](REFERENCE.md#what-each-file-gives).
 
 ## How it fits
 

@@ -70,5 +70,10 @@ assert.deepEqual(asked, asked.map((_, i) => i), 'the parts asked for are 0 to n-
 assert.equal(+/--workers=(\d+)/.exec(y)[1], WORKERS, 'the machines take as many steps at once as the deal reckons');
 assert.equal(+/^LIMITS="chrome=(\d+)"$/m.exec(fs.readFileSync(path.join(ROOT, 'bin/check'), 'utf8'))[1], CHROMES, 'and as many browsers');
 const setup = (t) => t.slice(t.indexOf('      - uses: actions/checkout'), t.indexOf("      - name: the sample's code, read twice"));
-assert.ok(setup(y).length > 500 && setup(y) === setup(flow('check.yml')), 'a part is set up as the whole run is');
+// the door's join (door.yml calls this workflow) comes right after each job's checkout, before anything is installed from
+// the tree, and is the one step a part's setup has beyond the whole run's
+const JOIN = /\n {6}- name: the piece joined onto main[^\n]*\n(?: {8}[^\n]*\n)+/g;
+assert.equal(y.match(JOIN)?.length, 2, 'both jobs join the piece onto main');
+for (const m of y.matchAll(JOIN)) assert.match(y.slice(0, m.index), /fetch-depth: 0$/, 'the join comes right after the checkout');
+assert.ok(setup(y).length > 500 && setup(y).replace(JOIN, '\n') === setup(flow('check.yml')), 'a part is set up as the whole run is, the join aside');
 console.log('ok the check in parts');

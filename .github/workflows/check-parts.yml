@@ -1,20 +1,29 @@
 # bin/check divided over several machines, the trial of it: the same steps as check.yml, each in one part
 # (tools/toolkit-check/check-part.mjs deals them), and one closing job, `whole`, green only where every step of the list ran
-# in one part and passed. It gates nothing: plan wow's W1.1 times it beside check.yml's one whole run, on main's tip and on
-# demand, and `whole` writes the run's turn, from its start to its own end, in the run's summary.
+# in one part and passed. On main's tip and on demand it gates nothing: plan wow's W1.1 times it beside check.yml's one whole
+# run, and `whole` writes the run's turn, from its start to its own end, in the run's summary. Called by the door (door.yml)
+# with a piece's facts, it runs on that piece joined onto main, and its result is the door's verdict.
 name: check in parts
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs: # the door's pick: main's commit, the piece's tip, when it was taken, its request, and the joined commit's hash
+      main: { type: string, required: true }
+      head: { type: string, required: true }
+      at: { type: string, required: true }
+      n: { type: string, required: true }
+      sha: { type: string, required: true }
 
 permissions:
   contents: read
   actions: read # (the run's own start, read by `whole` for its turn)
 
+# (the workflow's name in the group: called by the door, github.ref is main too, and a run on main's tip must not cancel it)
 concurrency:
-  group: check-parts-${{ github.ref }}
+  group: check-parts-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -36,6 +45,15 @@ jobs:
           persist-credentials: false
           # bin/check clones this repo sparsely to run bin/get: it needs the history, not a shallow tip
           fetch-depth: 0
+      - name: the piece joined onto main, the very commit the door proved (door.yml)
+        if: inputs.sha
+        env:
+          MAIN: ${{ inputs.main }}
+          HEAD: ${{ inputs.head }}
+          AT: ${{ inputs.at }}
+          N: ${{ inputs.n }}
+          SHA: ${{ inputs.sha }}
+        run: node .github/workflows/door/join.mjs
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # exact, as every dependency is: '22' took whatever a runner had cached, and a runner
@@ -86,6 +104,15 @@ jobs:
           persist-credentials: false
           # bin/check clones this repo sparsely to run bin/get: it needs the history, not a shallow tip
           fetch-depth: 0
+      - name: the piece joined onto main, the very commit the door proved (door.yml)
+        if: inputs.sha
+        env:
+          MAIN: ${{ inputs.main }}
+          HEAD: ${{ inputs.head }}
+          AT: ${{ inputs.at }}
+          N: ${{ inputs.n }}
+          SHA: ${{ inputs.sha }}
+        run: node .github/workflows/door/join.mjs
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # exact, as every dependency is: '22' took whatever a runner had cached, and a runner

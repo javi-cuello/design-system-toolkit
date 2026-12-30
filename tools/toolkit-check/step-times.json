@@ -348,6 +348,8 @@
   "s_suite tools/shared/test-dep-links.mjs": 306,
   "s_suite tools/shared/test-dependents.mjs": 1288,
   "s_suite tools/shared/test-dialect.mjs": 207,
+  "s_suite tools/shared/test-door.mjs": 953,
+  "s_suite tools/shared/test-door-time.mjs": 920,
   "s_suite tools/shared/test-facts.mjs": 131,
   "s_suite tools/shared/test-figma-rest.mjs": 131,
   "s_suite tools/shared/test-figma-route.mjs": 209,
