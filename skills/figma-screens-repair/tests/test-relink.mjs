@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { offersOf, variablesOf } from '../scripts/offers.mjs';
 import * as FAKE from '../../../tools/shared/fake-clone.mjs';
 import { relinkBatches, relinkRules, relinkScript, variableIdsOf } from '../scripts/session.mjs';
-import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { sendRefusal } from '../../../tools/shared/draw-target.mjs';
 import { gives } from '../../../tools/shared/fixtures/answers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

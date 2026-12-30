@@ -37,7 +37,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { NS as DRAW_NS, LAPSE } from '../component-contract/cloud-draw.mjs';
+import { NS as DRAW_NS, LAPSE } from '../shared/cloud-draw.mjs';
 
 const require = createRequire(import.meta.url);
 const { limited } = require('../shared/figma-rest.cjs');
@@ -1044,7 +1044,7 @@ async function bridge(name, flag) {
   // else the project's docs service, or one started for the run)
   let run, stopStarted;
   if (process.argv.includes('--cloud')) {
-    const { cloudExec, stream } = await import('../component-contract/cloud-draw.mjs');
+    const { cloudExec, stream } = await import('../shared/cloud-draw.mjs');
     const st = stream(), ex = cloudExec(fileKey, token, { run: st.turn });
     run = (code, timeout) => ex(code, timeout, { does: 'reads', leaves: 'snapshot' });
     // (its parts kept in the file as the calls ran, the code a call needs past one call's cap: cleared as it lets the

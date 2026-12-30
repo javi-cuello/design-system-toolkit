@@ -36,9 +36,10 @@ node tools/shared/kb-restated.mjs --check                         # every [requi
 node tools/shared/kb-restated.mjs --since <rev> [--root <dir>]    # the restatement candidates on knowledge lines changed since <rev> (review.md point 7)
 node tools/shared/plan-gaps.mjs <plan folder> --final              # before a plan is put to the person: each gap whose way is only an idea, each line still open
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
+node tools/shared/cloud-draw.mjs --broker                         # one cloud session served to the runs a draw starts; ends when its input closes
 ```
 
-`bin/land` runs `land.mjs`. The [bin README](../../bin/README.md) documents the `bin/` commands.
+`bin/land` runs `land.mjs`; the [bin README](../../bin/README.md) documents `bin/`.
 
 ## What is in the folder
 
@@ -47,7 +48,7 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `walk.mjs` | one walk of a repo's files |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | reads the `green/` and `project-green/` tags of commits checked green |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, and `runGroup`, which kills a child and all it started |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, and `runGroup`, killing a child and all it started |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
 | `privacy.cjs` | a private project's alias, and the masking of its label in a land's lines |
 | `push-hook.mjs` | whether a repo's pushes run its check |
@@ -75,23 +76,23 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `phases.mjs` | phase targets |
 | `land-counts.mjs` | each gate's number, by land (`bin/status --counts <stage>`) |
 | `phase-checkout.mjs` | `bin/status --checkout`: what a stage left behind |
-| `status.mjs` | `bin/status`: a staged plan's status tables and stage exits. `--progress` draws phases and milestones; `--due` lists reports owed |
+| `status.mjs` | `bin/status`: a staged plan's tables, stage exits, `--progress` (phases, milestones) and `--due` (reports owed) |
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
 | `outline.mjs` | the outline a style paints (an `auto` one at any width), for reader and parity probe |
 | `page-place.mjs` | a rendered box's grid lines, for the same two |
 | `paint-order.mjs` | which of two elements paints on top, for the same two |
-| `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches holding commits its main lacks |
+| `machines.mjs` | `bin/status --machines`: each project origin's `wip/*` branches with commits main lacks |
 | `chromes.mjs` | kills `cdp.mjs`'s orphaned headless Chromes |
-| `figma-route.mjs` | the route a job takes to Figma: bridge, cloud or REST |
+| `figma-route.mjs` | a job's route to Figma: bridge, cloud or REST |
 | `free-port.mjs` | a free port for tests |
 | `busy.mjs` | CPU load for a test, ending with it |
 | `origin.mjs` | whether a request comes from Figma |
 | `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it: `--site` gives it a site built from that copy, `--build-site` builds one |
+| `judged-run.mjs` | a check's command over a project as a land judges it; `--site` a site built from that copy, `--build-site` building one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
 | `import-closure.mjs`, `module-names.mjs`, `strip.mjs` | the files a module runs through; the modules a file names; its code uncommented |
@@ -101,9 +102,10 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `selectors.mjs` | selector specificity |
 | `slug.mjs` | a name as one kebab-case slug, in any script |
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
-| `screens-walk.js` | a product file's screens as the screens skills read them: pages, the walk, placed instances, and the judge (Figma's reset on a clone) |
-| `screens-session.mjs` | the node side of those two skills' sessions: exempt pages, library keys and token, the script's prelude, a service for a run |
-| `screens-diff.mjs` | a screen at a saved version against now, through Figma's REST API. `--file <key> --version <id> --screen <id>` lists each differing field; `--versions`, versions. |
+| `screens-walk.js` | a product file's screens as the screens skills read them: pages, walk, placed instances, judge (Figma's reset on a clone) |
+| `screens-session.mjs` | the node side of those skills' sessions: exempt pages, library keys and token, the script's prelude, a run's service |
+| `draw-target.mjs`, `cloud-draw.mjs` | the one door into Figma, refusing a draw outside the scratch file and any call into a production library; the cloud's carrier |
+| `screens-diff.mjs` | a screen at a saved version against now, by REST: each differing field (`--file --version --screen`), or `--versions` |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
 | `fixtures/slug-corpus.mjs` | names every slug copy is tested on |
 | `built.mjs` | what a test's copy of the tree leaves out |
@@ -120,12 +122,12 @@ node tools/shared/kb-facts.mjs --spec                              # check each 
 | `model-routing.json` | the model and effort per task family |
 | `model-routing.mjs` | reads `model-routing.json` |
 
-Each file's full job, and who uses it, is under [What each file gives](REFERENCE.md#what-each-file-gives).
+Each file's full job and users: [What each file gives](REFERENCE.md#what-each-file-gives).
 
 ## How it fits
 
 - [tools/parity](../parity/README.md), [tools/ui-check](../ui-check/README.md) and the docs checks drive Chrome through `cdp.mjs`.
-- Some files are copied, not imported, into a plugin or skill. A test here holds each copy to its source.
+- Some files are copied, not imported, into a plugin or skill; a test holds each copy to its source.
 
 ## Test
 

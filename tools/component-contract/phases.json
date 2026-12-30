@@ -326,7 +326,7 @@
     "id": "refusals",
     "says": "a draw goes only to the scratch file, nothing unchanged is redrawn, keys are kept at publish",
     "over": "a test per refusal and per key",
-    "read": "node tools/component-contract/test-draw-target.mjs && node tools/component-contract/test-figma-facts.mjs",
+    "read": "node tools/shared/test-draw-target.mjs && node tools/component-contract/test-figma-facts.mjs",
     "start": null,
     "target": {
      "bad": 0

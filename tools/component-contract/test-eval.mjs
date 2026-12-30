@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { unsaidNote, holdsLock, shortRead, routeTaken, cloudFallBack, PROJECTS_USAGE, routeMoved, outputLines, readTimes, scoped, merged, pickPanel, figmaRoundLines, importClosure, fieldOf, counts, worse, diff, causesOf, measure, causes, hashOf, closureHashes, staleContracts, staleTokens, rewriteHint, runAll, projectsOptions, stepRunner, openLog, closureOf, drawingInputs, todayOf, mechanisms, isSame, draw, figmaInputs, isStrict, isSameApartFromForeign, isSameApartFromLibrary, gapOf as gapOf0, GAPS, unboundProps, leftToCode as leftToCode0, unaccepted, identifiedNote, skippedAsInvalid, readSelf, isSameApartFromSkipped, unofferedRows, INPUTS, COMPLEMENT, assistClass, classified, cacheLine, accountSpent, ACCOUNT_RC, failureLine, queueLongestFirst, legQueue, combinationCount } from './eval.mjs';
-import { ACCOUNT_SPENT } from './cloud-draw.mjs';
+import { ACCOUNT_SPENT } from '../shared/cloud-draw.mjs';
 import { drawSettings, ownerSilent, busyRead, UNANSWERED, PAGE_HOLDS, writeKept, writeReading } from './to-figma.mjs';
 import { partsOf, HOUSE as HOUSE_FLAT, settingsOfContract } from './to-code.mjs';
 import { spawnSync } from 'node:child_process';
@@ -2140,7 +2140,7 @@ globalThis.fetch = async (u) => { u = String(u); if (/\\/nodes\\?|plugin_data/.t
 const stands = {
   './eval-draw.mjs': as("export * from '${new URL('./eval-draw.mjs', import.meta.url)}'; export const draw = (w, l, into, only, o) => { said('DRAW ' + JSON.stringify(o.published || null)); said('SCRATCH ' + JSON.stringify(o.scratch) + ' ' + (o.redrawn instanceof Set)); if (++draws === 2) process.exit(0); return 'cloud'; };"),
   '../figma-audit/probe.mjs': as("export const world = () => ({}); export const probe = async () => [{ check: 'library', ok: true, warn: true, said: 'an import never answered' }];"),
-  './cloud-draw.mjs': as("export const startBroker = async () => ({ port: 1, stop() {}, spent: async () => null }); export const brokered = () => null; export const cloudExec = () => async () => 1; export const productionFile = () => false;"),
+  '../shared/cloud-draw.mjs': as("export const startBroker = async () => ({ port: 1, stop() {}, spent: async () => null }); export const brokered = () => null; export const cloudExec = () => async () => 1; export const productionFile = () => false;"),
 };
 registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '') && stands[s] ? { url: stands[s], shortCircuit: true } : next(s, c)) });
 `);
@@ -2629,7 +2629,7 @@ registerHooks({ resolve: (s, c, next) => (/\\/eval\\.mjs$/.test(c.parentURL || '
     said = go({ run: (args) => (args.includes('--run') ? (calls.push(args), costOut) : fake(args)) }); process.exitCode = 0;
     ok('draw: a refusal followed by the cloud\'s cost line is the reason said, never the cost line', said.some((l) => l.endsWith(`not drawn — ${refusal}`)) && !said.some((l) => /not drawn — cloud: /.test(l)), said); }
   { // (2026-12-25, a review's find) the door says which act a write was, on stderr, so it came after a refusal on stdout too
-    const { readNotice } = await import('./draw-target.mjs'), { whyOf } = await import('./eval-draw.mjs'), refusal = 'refused: Tag: no component "Tag" in F', at = (say) => { const told = readNotice(say); return told && whyOf(`${refusal}\nK1: ${told}\n`); };
+    const { readNotice } = await import('../shared/draw-target.mjs'), { whyOf } = await import('./eval-draw.mjs'), refusal = 'refused: Tag: no component "Tag" in F', at = (say) => { const told = readNotice(say); return told && whyOf(`${refusal}\nK1: ${told}\n`); };
     ok("draw: …nor the door's own line of what it sent, a write a person asked for or a read that leaves something", at({ does: 'writes', asked: 'the fix the person ran' }) === refusal
       && at({ does: 'reads', leaves: 'forget', code: "figma.root.setSharedPluginData('n', 'k', '')" }) === refusal && whyOf(`${refusal}\nK1: sent as a surprise`) === 'K1: sent as a surprise'); }
   { // a page holding what the tool did not record is that page's state: every page tried, exit 1, one closing line, never the three-in-a-row stop
@@ -3615,7 +3615,7 @@ if (installedChrome() != null) {
 }
 
 { // what a call into the screens file says it does (draw-target.mjs sendRefusal): a call that says nothing is judged by its code, on either route
-  const { sendRefusal } = await import('./draw-target.mjs'), src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), facts = noFacts;
+  const { sendRefusal } = await import('../shared/draw-target.mjs'), src = fs.readFileSync(new URL('./eval.mjs', import.meta.url), 'utf8'), facts = noFacts;
   const routes = src.split('\n').filter((l) => /^ +exec = \(code, ms/.test(l)), door = (code, says) => sendRefusal('S', { ...says, code, facts });
   const sent = routes.map((l) => new Function('runner', 'figmaExec', 'svc', 'into', `let exec; ${l}; return exec;`)((code, ms, says) => door(code, says), (svc, into, code, ms, says) => door(code, says), {}, 'S'));
   ok('a call into the screens file that says nothing is judged by its code, through the cloud and the bridge: a write is never sent as a read with a notice', sent.length === 2 && sent.every((x) => /its code may write: figma\.createFrame/.test(x('figma.createFrame(); return 1;', 1) || '') && x('return 1', 1) === null && /no statement of that kind's own scripts/.test(x('figma.createFrame(); return 1;', 1, undefined, { does: 'reads', leaves: 'snapshot' }) || '') && /one named kind/.test(x('figma.createFrame(); return 1;', 1, undefined, { does: 'reads', leaves: 'a frame it removes' }) || '')), routes);

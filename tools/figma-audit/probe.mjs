@@ -38,7 +38,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drawServiceFor, running, call, figmaExec, pick, statusOf, connectedService, ensureServiceFor, ours, serviceCommands } from './services.mjs';
 import { samePath } from '../shared/real-path.mjs';
-import { NS } from '../component-contract/cloud-draw.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { lentFile } from '../component-contract/lend.mjs';
 import { hiddenStyleKeys } from '../component-contract/to-figma.mjs';
 
@@ -398,7 +398,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const file = opt('--file') || ((libraryOf(label).lib || {}).draw || {}).scratch;
   if (!file) { console.error(`${label}: no --file and no draw.scratch in its library settings`); process.exit(2); }
   // (the check imports into the file and records there what it imported)
-  { const no = await (await import('../component-contract/draw-target.mjs')).probeRefusal(file, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
+  { const no = await (await import('../shared/draw-target.mjs')).probeRefusal(file, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) { console.error(`refused: ${no}`); process.exit(2); } }
   const out = await probe(label, file, world(where, libraryOf(label).libKey === file));
   for (const o of out) console.log(`${o.skipped ? 'skip' : o.warn ? 'warn' : o.ok ? 'ok  ' : 'FAIL'} ${o.check.padEnd(10)} ${o.said}`);
   process.exit(out.every((o) => o.ok) ? 0 : 1);

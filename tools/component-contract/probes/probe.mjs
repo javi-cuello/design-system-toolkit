@@ -20,7 +20,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { probeRefusal } from '../draw-target.mjs';
+import { probeRefusal } from '../../shared/draw-target.mjs';
 import { answer } from '../../shared/output.mjs';
 const { tokenFor } = createRequire(import.meta.url)('../../snapshot/version.cjs');
 

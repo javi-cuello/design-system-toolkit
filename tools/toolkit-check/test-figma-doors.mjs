@@ -11,8 +11,8 @@ process.on('exit', () => fs.rmSync(at, { recursive: true, force: true }));
 let n = 0;
 const ASKS = "import { keyRefusal } from './draw-target.mjs';\nconst no = keyRefusal(key); if (no) throw new Error(no);\n";
 const BASE = {
-  'tools/component-contract/draw-target.mjs': 'export const keyRefusal = (k) => (k ? "" : "refused");\nexport const other = 1;\n',
-  'tools/component-contract/cloud-draw.mjs': 'export function cloudExec(key) { return TOOL; }\nconst TOOL = "use_figma";\n',
+  'tools/shared/draw-target.mjs': 'export const keyRefusal = (k) => (k ? "" : "refused");\nexport const other = 1;\n',
+  'tools/shared/cloud-draw.mjs': 'export function cloudExec(key) { return TOOL; }\nconst TOOL = "use_figma";\n',
   'tools/figma-audit/services.mjs': "const standIn = (key, code, ms, { does }) => call('/exec', { key, code, does });\nexport { standIn as figmaExec, standIn as figmaBatches };\n",
   'tools/figma-audit/server.mjs': "if (url === '/exec') exec(code);\n",
 };
@@ -23,10 +23,14 @@ function read(files = {}) {
   execFileSync('git', ['init', '-q', root]); execFileSync('git', ['-C', root, 'add', '.']);
   return Object.fromEntries(doors(root).map((i) => [i.file, i.bad]));
 }
-const plain = { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 1, 'tools/figma-audit/services.mjs': 1 };
+const plain = { 'tools/shared/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 1, 'tools/figma-audit/services.mjs': 1 };
 const refuses = (f) => `assert.match(run('${f}', PRODUCTION), /refused/);\n`;
 
 assert.deepEqual(read(), plain, 'three ways in that ask nothing are three open doors');
+// a tree from before the doors moved (main's, counted by this counter): each door found where it stands, by its file name
+{ const old = { 'tools/shared/draw-target.mjs': null, 'tools/shared/cloud-draw.mjs': null, 'tools/component-contract/draw-target.mjs': BASE['tools/shared/draw-target.mjs'], 'tools/component-contract/cloud-draw.mjs': BASE['tools/shared/cloud-draw.mjs'] };
+  assert.deepEqual(read(old), { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 1, 'tools/figma-audit/services.mjs': 1 }, 'a tree holding the doors at their old paths is counted the same');
+  assert.throws(() => read({ ...old, 'tools/x/draw-target.mjs': BASE['tools/shared/draw-target.mjs'] }), /exports no refusal/, '…and one holding two files of that name, neither at its path, finds none'); }
 const D = 'tools/x/draw.mjs', SENDS = "await figmaExec(key, code, 1, { does: 'reads' });\n", SILENT = "await figmaExec(key, code); // does: 'reads'\n";
 assert.equal(read({ [D]: SENDS })[D], 1, 'a new script sending code is one more');
 assert.equal(read({ [D]: ASKS + SENDS, 'tools/x/test-draw.mjs': refuses('draw.mjs') })[D], 0, 'one that asks, its refusal tested, is shut');
@@ -52,7 +56,7 @@ assert.equal(read({ [D]: ASKS + REST(", { method: 'DELETE' }"), 'tools/x/test-dr
 
 // one refusal where the code passes closes its callers, and no other door
 const shut = { 'tools/figma-audit/server.mjs': ASKS + BASE['tools/figma-audit/server.mjs'], 'tools/figma-audit/test-server.mjs': refuses('server.mjs') };
-assert.deepEqual(read({ ...shut, [D]: SENDS }), { 'tools/component-contract/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 0, 'tools/figma-audit/services.mjs': 0, [D]: 0 }, 'the bridge refusing closes the scripts that send through it');
+assert.deepEqual(read({ ...shut, [D]: SENDS }), { 'tools/shared/cloud-draw.mjs': 1, 'tools/figma-audit/server.mjs': 0, 'tools/figma-audit/services.mjs': 0, [D]: 0 }, 'the bridge refusing closes the scripts that send through it');
 assert.equal(read({ ...shut, [D]: SILENT })[D], 1, 'one that never says whether it reads or writes stays open: the bridge is given nothing to refuse it by');
 assert.equal(read({ ...shut, [D]: `${SENDS}await cloudExec(key);\n` })[D], 1, 'one that also sends through an open way stays open');
 assert.equal(read({ ...shut, [D]: SENDS + REST(", { method: 'POST' }") })[D], 1, 'one that also posts to the REST API stays open: the bridge never sees that');
@@ -171,7 +175,7 @@ assert.equal(read({ ...shut, [D]: `const T = 'use_figma';\n${SENDS}`, 'tools/x/t
 assert.equal(leavesDocument("import { x } from './draw.mjs';\nok('a run leaves the document as it found it', true);\n", D), false, 'a test that compares nothing proves nothing');
 
 // what cannot be read fails, never a clean number
-assert.throws(() => read({ 'tools/component-contract/draw-target.mjs': 'export const other = 1;\n' }), /exports no refusal/);
+assert.throws(() => read({ 'tools/shared/draw-target.mjs': 'export const other = 1;\n' }), /exports no refusal/);
 assert.throws(() => read({ 'tools/figma-audit/services.mjs': 'const standIn = 1;\nexport { standIn as figmaExec };\n' }), /no longer exports figmaBatches/);
 
 assert.equal(expectsRefusal("const LOOKS = join(HERE, 'looks.mjs');\nassert.match(run(LOOKS), /refused/);", 'a/looks.mjs'), true, 'a test naming the script by a constant reaches it');

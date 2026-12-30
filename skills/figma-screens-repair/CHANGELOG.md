@@ -1,5 +1,6 @@
 # Changelog — figma-screens-repair
 
+- 1.27.12 (2026-12-30): the scripts and the relink test import the one door into Figma from tools/shared/draw-target.mjs, where it moved; nothing it does changed.
 - 1.27.11 (2026-12-26): each relink step's file has one name in every script, whichever steps run, so any mix of steps is known as the toolkit's own.
 - 1.27.10 (2026-12-25): The offers still read a library's tokens after the router has reloaded them.
 - 1.27.9 (2026-12-25): An offer is made at the value a variable has at rest, every collection in its own default.

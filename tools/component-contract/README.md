@@ -129,7 +129,7 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `placed-parts.mjs` | a placed instance's parts, for the compare |
 | `gap-list.mjs` | a drawing's gaps |
 | `to-figma-tokens.mjs` | draws tokens as variables, in the scratch file |
-| `cloud-draw.mjs`, `lend.mjs` | the cloud route, its `--broker`, and the bridge's imports |
+| `lend.mjs` | the bridge's imports, by the cloud route (`tools/shared/cloud-draw.mjs`, its `--broker`) |
 | `looks.mjs` | compares the drawn set with the library by pixels |
 | `geometry.mjs` | holds the drawn set's layers to the library's |
 | `offline-figma.mjs`, `reading-gate.mjs`, `opened-files.cjs` | run the drawing and self legs on a change and its base, noting files opened |
@@ -137,7 +137,6 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `stored-state.mjs` | rows Figma will not draw again |
 | `mutate.mjs` | proves each compare catches known changes (`eval.mjs --mutate`) |
 | `eval.mjs` | runs the whole round trip and scores it |
-| `draw-target.mjs` | refuses a draw outside the project's scratch file |
 | `kind-scripts.mjs` | each read's scripts, kept by `--write` |
 | `integrate-read.mjs` | refuses a branch that raises a component's count |
 | `oracle-figma.mjs` | holds spec and contract to Figma's REST API |

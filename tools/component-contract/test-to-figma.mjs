@@ -12,7 +12,7 @@ import { writesNoTextFace, lendable, lentSince, hiddenVarKeys, hiddenStyleKeys, 
 import { ownInPlaced } from './placed-parts.mjs';
 import { GAP_KINDS, gapList } from './gap-list.mjs';
 import { holdsAt } from './layers.mjs';
-import { clearsKept } from './draw-target.mjs';
+import { clearsKept } from '../shared/draw-target.mjs';
 import { ok, passed, bare, byTable, drawnOffline, noFacts, patchSource, Guarded, run, saved } from './fixtures/drawn-offline.mjs';
 import { fakeNode, nodeParts, openPage, resized, pluginData as data, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
 import { always, gives, itself, never, refuses } from '../shared/fixtures/answers.mjs';
@@ -20,7 +20,7 @@ import { lendCode, nameCode } from './lend.mjs';
 import { autoLaid } from './oracle-figma.mjs';
 import { colourPart } from '../tokens/fixture-snapshot.mjs';
 import { isDeepStrictEqual } from 'node:util';
-import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
+import { NS as DATA_NS, LAPSE } from '../shared/cloud-draw.mjs';
 // the library lookup as a plugin runs it, its waits with it
 const lookUp = (want) => new (Object.getPrototypeOf(async () => {}).constructor)(lookupSource(want))();
 
@@ -772,7 +772,7 @@ ok('and its drawing, a component of its own name, is held to it', verify(one, { 
       r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { libraryRelease: '0.81.0' }) === '' && r(box(0, 'literal'), box(0.02, 'literal')) === 'rail.height'
       && r(box(0, 'literal'), box(0.01, 'literal 12/0 regular Inter'), { layoutUnit: true, libraryRelease: '0.81.0' }) === 'label.typography'
       && r(box(0, 'Body/01'), box(0, 'literal 12/0 regular Inter')) === 'label.typography' && r(box(0, 'literal 14/20 regular Inter'), box(0, 'literal')) === 'label.typography');
-    { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('./draw-target.mjs'), facts = noFacts;
+    { const F = await import('./to-figma.mjs'), { sendRefusal } = await import('../shared/draw-target.mjs'), facts = noFacts;
       const door = F.readsBy && F.readsBy((code, key, ms, says) => sendRefusal(key, { ...says, code, facts })), put = "figma.createFrame(); return 1;";
       ok('a read of the drawing that says nothing is judged by its code, so a write never passes as one; one that builds as it reads names its kind', !!door && /its code may write: figma\.createFrame/.test(door(put, 'S', 1) || '') && door('return 1', 'S', 1) === null
         && door(F.lookupSource({}), 'S', 1) !== null && door(F.lookupSource({}), 'S', 1, { leaves: F.LEAVES.lookup }) === null); }

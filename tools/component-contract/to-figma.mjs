@@ -49,10 +49,10 @@ import { geometry, TOLERANCE, knownOf, mainsIn, glyphsIn, releaseOf, openedAs, o
 import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { sharedOf } from '../tokens/names.mjs';
-import { NS as DATA_NS, LAPSE } from './cloud-draw.mjs';
+import { NS as DATA_NS, LAPSE } from '../shared/cloud-draw.mjs';
 import { hiddenStyleKeys, hiddenVarKeys, lendable, lentSince, preferredKeys } from './lend.mjs';
 import { foldGlyph, ownInPlaced, ownModes, PATH_CLOSED, placedOwn, wholeHosts } from './placed-parts.mjs';
-import { drawRefusal, keptCleared, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from './draw-target.mjs';
+import { drawRefusal, keptCleared, keyRefusal, patchRefusal, targetFileRefusal, registeredFiles, registeredRefusal } from '../shared/draw-target.mjs';
 import { lookupFigma, unreadVars, lookupOverRest } from './rest-lookup.mjs';
 import { COLOUR_FUNCTION } from '../shared/colour.js';
 import { declarations } from './css.mjs';
@@ -6596,7 +6596,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   // (a run that would keep its parts in a project's own registered file, through the cloud or a lend, runs only under a
   // caller that clears them when it ends: eval.mjs and the contract editor say so, draw-target.mjs clearsKept, §D 29)
   if (into && (cloud || into !== libKey) && !keptCleared(into)) {
-    const { productionFile } = await import('./cloud-draw.mjs');
+    const { productionFile } = await import('../shared/cloud-draw.mjs');
     if (productionFile(into)) { console.error(`refused: ${into} is a project's own registered file, and this run would keep its parts there with nothing to clear them: ${target ? `update it from the contract editor, which clears them when it ends${into === libKey ? ', or on the bridge route (TOOLKIT_DRAW_ROUTE=bridge), which keeps none there' : ''}` : 'run it through eval.mjs or the contract editor, which clear them when they end'}`); process.exit(2); }
   }
   // the house's axis order, as that library's settings derive it (figma-standard rule 1)

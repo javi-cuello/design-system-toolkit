@@ -6,7 +6,7 @@
  * gets one reading, from the walk's code, by one route or the other.
  */
 import { createRequire } from 'node:module';
-import { NS } from './cloud-draw.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { walkRest } from './rest-walk.mjs';
 
 const require = createRequire(import.meta.url);

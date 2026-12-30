@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { PATCH_AFTER, PATCH_BEFORE, PATCH_FAILED, removedSaid, plan, pluginCode, varNamer, writesNoTextFace, needs } from './to-figma.mjs';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS } from '../shared/cloud-draw.mjs';
 import { withUnder } from './offline-figma.mjs';
 import { ok, passed, bare, byTable, drawnOffline, saved } from './fixtures/drawn-offline.mjs';
 

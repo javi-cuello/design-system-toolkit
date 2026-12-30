@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { houseExempt, libraryToken, NO_VERSION, publishedKeys, savesFirst, saveVersion, screensPrelude, tokenOf } from '../../../tools/shared/screens-session.mjs';
-import { screensFileRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { screensFileRefusal } from '../../../tools/shared/draw-target.mjs';
 import { jsonFile, ownTokens, picksOf, unreadValues, variablesOf } from './offers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

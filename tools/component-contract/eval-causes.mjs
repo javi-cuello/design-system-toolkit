@@ -6,7 +6,7 @@ import { isColourFunction } from '../shared/colour.js';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { hashOf } from './official.mjs';
-import { ACCOUNT_SPENT } from './cloud-draw.mjs';
+import { ACCOUNT_SPENT } from '../shared/cloud-draw.mjs';
 import { restKey, restatedBy } from './to-figma.mjs';
 import { parseColour } from '../parity/values.mjs';
 import { partsOf, unexposed, pointerWords, swapKeysOf } from './to-markup.mjs';

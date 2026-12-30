@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.148.1 (2026-12-30): §D 0 I2 names the door at tools/shared/draw-target.mjs, where it moved from component-contract so the round trip draws through it too; no rule changed.
 - 2.148.0 (2026-12-30): §D 28: a staged plan's progress rows are its stages, counted and in the table's order; any other row is named and not drawn (report 5a6fcba7: a list of tasks was shown as the plan's progress).
 - 2.147.1 (2026-12-28): §D 28: a debt an exit leaves may be held for a stage of another shared plan, where that stage's own row names the report and the exiting plan has a stage left to run. A plan's last stage leaves none.
 - 2.147.0 (2026-12-28): §D 10: a plan is put to the person only when each gap it knows has a way to close it that a proof has shown to work, checked by `tools/shared/plan-gaps.mjs`; §D 28 points to it.

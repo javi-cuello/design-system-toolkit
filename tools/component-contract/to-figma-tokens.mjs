@@ -240,14 +240,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const tokenFile = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!run && !compare) { await new Promise((done) => process.stdout.write(`${tokensCode(tokenFile)}\n`, done)); process.exit(0); }
   // the drawing's own gates and routes (to-figma.mjs --run): the project's scratch file alone, asked before anything starts
-  const { drawRefusal, targetFileRefusal } = await import('./draw-target.mjs');
+  const { drawRefusal, targetFileRefusal } = await import('../shared/draw-target.mjs');
   const where = req('../snapshot/projects.cjs').layout(null, label);
   if (where.error) stop(where.error);
   let no = drawRefusal(label, into); if (no) stop(`refused: ${no}`);
   no = await targetFileRefusal(into, { token: req('../snapshot/version.cjs').tokenFor(where.repo, {}) }); if (no) stop(`refused: ${label}: ${no}`);
   try {
     const { libraryOf } = await import('../parity/project.mjs'), to = await figmaSender({ where, label, into, libKey: () => libraryOf(label).libKey, stop });
-    if (to.cloud && (await import('./cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
+    if (to.cloud && (await import('../shared/cloud-draw.mjs')).productionFile(into)) stop(`refused: ${into} is a project's own registered file, and the cloud would keep its parts there with nothing to clear them: use the bridge route`);
     const done = await drawTokens((plugin, does) => to.exec(plugin, into, undefined, does), tokenFile, { run });
     if (done) console.log(`made ${done.made.length} collection(s)${done.made.length ? `: ${done.made.join(', ')}` : ''}`);
     await new Promise((end) => process.stdout.write('', end)); process.exit(0);

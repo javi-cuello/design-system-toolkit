@@ -34,7 +34,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readDrawSet, readHeldOut } from './panel.mjs';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS } from '../shared/cloud-draw.mjs';
 import { isAlias } from './to-figma-tokens.mjs';
 import { isComposed } from '../tokens/from-snapshot.mjs';
 import { familyNamed, typeOfValue } from './rules.mjs';

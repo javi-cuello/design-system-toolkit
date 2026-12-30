@@ -27,7 +27,7 @@ import { counting, countRoot, sayCount } from './count.mjs';
 export const KINDS = {
   figma: {
     trailer: 'Figma-facts', store: 'tools/component-contract/figma-facts.json', cite: 'figma-fact',
-    paths: /^(plugins\/[^/]+\/code\.[jt]s|tools\/snapshot\/spec\.cjs|tools\/component-contract\/((to-figma|(from-code|eval)(-[a-z]+)*|derive|geometry|offline-figma|oracle-figma|rest-[\w-]+|compare-rest-walk|cloud-draw|stored-state|looks|lend|css|rules(-[a-z]+)*)\.(m|c)?js|probes\/.+\.(m|c)?js|figma-facts\.json))$/,
+    paths: /^(plugins\/[^/]+\/code\.[jt]s|tools\/snapshot\/spec\.cjs|tools\/shared\/cloud-draw\.mjs|tools\/component-contract\/((to-figma|(from-code|eval)(-[a-z]+)*|derive|geometry|offline-figma|oracle-figma|rest-[\w-]+|compare-rest-walk|stored-state|looks|lend|css|rules(-[a-z]+)*)\.(m|c)?js|probes\/.+\.(m|c)?js|figma-facts\.json))$/,
     // the Plugin API's root objects, a REST call, a route that runs plugin code (read in code, not comments)
     uses: /\bfigma\.(createFrame|createComponent|getNodeByIdAsync|currentPage|variables\.|root\b|loadAllPagesAsync|importComponent)|api\.figma\.com|\buse_figma\b|\bfigma_execute\b/,
   },

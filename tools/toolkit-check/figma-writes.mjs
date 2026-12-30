@@ -1,6 +1,6 @@
 /*
  * What a script may write in Figma, read from its code and held to Figma's own plugin typings: figma-doors.mjs judges a
- * plugin by it, and component-contract/draw-target.mjs sendRefusal every call sent as a read. A call or a property set
+ * plugin by it, and shared/draw-target.mjs sendRefusal every call sent as a read. A call or a property set
  * passes only where it is shown to be no write: onto a value the script made, by a function of the script, by one the
  * language itself has, or by a listed read of Figma's. Everything else may write. It guards against a write sent by mistake; code
  * written to get past it is out of its reach. Kept in a file of its own so

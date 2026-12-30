@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * node tools/component-contract/test-draw-target.mjs — the round trip draws components only into the project's scratch
+ * node tools/shared/test-draw-target.mjs — the round trip draws components only into the project's scratch
  * file (draw-target.mjs): each refusal, what passes, which files count as registered, and each path of eval.mjs and
  * to-figma.mjs refusing with nothing started; the screens leg, looks.mjs and the two probes
  * are held to the same registered files. All run over made-up projects in the temp folder, under a preload that ends the process, saying STARTED, at the
@@ -15,13 +15,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import * as D from './draw-target.mjs';
-import { screenTargetRefusal } from './to-figma.mjs';
-import { gives, keeps } from '../shared/fixtures/answers.mjs';
+import { screenTargetRefusal } from '../component-contract/to-figma.mjs';
+import { gives, keeps } from './fixtures/answers.mjs';
 
 const { drawTargetRefusal } = D;
 const P = createRequire(import.meta.url)('../snapshot/projects.cjs');
 
-const EVAL = fileURLToPath(new URL('./eval.mjs', import.meta.url)), TO_FIGMA = fileURLToPath(new URL('./to-figma.mjs', import.meta.url));
+const EVAL = fileURLToPath(new URL('../component-contract/eval.mjs', import.meta.url)), TO_FIGMA = fileURLToPath(new URL('../component-contract/to-figma.mjs', import.meta.url));
 let n = 0; const failed = [];
 const ok = (name, fn) => { try { fn(); n++; console.log(`ok ${name}`); } catch (e) { failed.push(name); console.log(`FAIL ${name}\n${e.message}`); } };
 const okLater = async (name, fn) => { let bad = null; try { await fn(); } catch (e) { bad = e; } ok(name, () => { if (bad) throw bad; }); };
@@ -34,7 +34,7 @@ ok('a file that is not the scratch file is refused, a registered one or not', ()
 ok('a scratch file that is the project\'s library is refused', () => assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /LIB is the project's own library/));
 ok('…saying what drawing a published set again would do, as Figma was read to do it: each fact recorded and checked', () => {
   assert.match(why({ into: 'LIB', scratch: 'LIB' }) || '', /a published set drawn again under its name is a new component, and what uses the old one stays on it$/);
-  const store = JSON.parse(fs.readFileSync(new URL('./figma-facts.json', import.meta.url), 'utf8')).facts;
+  const store = JSON.parse(fs.readFileSync(new URL('../component-contract/figma-facts.json', import.meta.url), 'utf8')).facts;
   for (const id of ['publish-keeps-keys', 'edit-in-place-keeps-keys', 'same-name-redraw-is-a-new-component', 'instance-stays-on-deleted-main']) assert.equal((store.find((f) => f.id === id) || {}).status, 'checked', `${id}: checked in figma-facts.json`);
 });
 ok('a scratch file any project registers is refused', () => { for (const k of ['SCREENS', 'OTHERLIB']) assert.match(why({ into: k, scratch: k }) || '', new RegExp(`${k} is a file a project registers`)); });
@@ -67,7 +67,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
   const { unasked, api } = await import('../toolkit-check/figma-writes.mjs');
   // (report c7c17535: a kind lists a call by the name of what it is called on, and whatever node that name held was let by)
   ok('a script of the caller\'s own is refused under every kind, its first statement named, whatever it names its node', () => { for (const leaves of D.KINDS.keys()) assert.match(reads(`${D.KINDS.get(leaves).plans ? 'const write = false; ' : ''}const i = figma.currentPage.children[0]; i.remove()`, { leaves }) || '', /line 1 is no statement of that kind's own scripts: const i = figma\.currentPage\.children\[0\];/, leaves); });
-  const { foreignIn, scripts, staleKept, statementsOf } = await import('./kind-scripts.mjs'); // (after the case above, which asks a guard from before it too)
+  const { foreignIn, scripts, staleKept, statementsOf } = await import('../component-contract/kind-scripts.mjs'); // (after the case above, which asks a guard from before it too)
   await okLater('each kind\'s own scripts pass as it, and its list is what the judge finds in them, no more', async () => {
     const all = await scripts();
     assert.deepEqual(Object.keys(all).sort(), [...D.KINDS.keys()].sort());
@@ -90,7 +90,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
     for (const [name, code] of runs) assert.ok(foreignAt(code.replace('finally {', `finally { ${OTHER}`), 'snapshot') > 1, name);
   });
   await okLater('a real script with its data alone changed passes, a run whose settings cut its code elsewhere too, and one with a member\'s name changed is refused', async () => {
-    const M = await import('../snapshot/mcp.mjs'), { FROM_LIBRARY } = await import('./looks.mjs'), look = FROM_LIBRARY('77:1');
+    const M = await import('../snapshot/mcp.mjs'), { FROM_LIBRARY } = await import('../component-contract/looks.mjs'), look = FROM_LIBRARY('77:1');
     assert.equal(reads(look, { leaves: 'look' }), null);
     assert.equal(reads(`// said\n${look.replace("'not in the library file'", '[1, { a: null }]').replaceAll('; ', ';\n  ')}`, { leaves: 'look' }), null);
     assert.equal(foreignAt(look.replace('v.exportAsync(', 'v.getCSSAsync('), 'look'), 5);
@@ -149,7 +149,7 @@ ok('the toolkit\'s own copy of a public library is drawn in place, and only by t
     assert.match(reads('const = ;', { leaves: 'scan' }) || '', /^refused: .*could not be/);
   });
   ok('a read not shown to write nothing is refused: a node out of a list, a global runner, another name for figma, a node an argument stands for', () => { for (const code of ['const a = Array.from(figma.currentPage.selection); a[0].remove();', 'const n = figma.root, a = []; a.push(n, 1); a[0].remove();', "globalThis.eval('1');", 'const f = figma; f.newThing();', 'const { newThing } = figma; newThing();', 'figma.root?.newThing?.();', "figma.root.children.forEach((n) => { n.name = 'x'; });", "const [n] = [...figma.root.children]; n.name = 'x';", "Object.assign(figma.root, { name: 'x' });"]) assert.match(reads(code) || '', /^refused: .*may write/, code); });
-  await okLater('every read the toolkit sends with no word of what it leaves is shown to write nothing', async () => { const { aliveCode } = await import('./lend.mjs'), { inFile } = await import('../snapshot/unstored.mjs'); for (const code of ['return 1;', aliveCode([['k', { id: '1:2' }], ['s', { id: 'S:1', style: true }]]), inFile(['1:2'])]) assert.equal(reads(code), null, code); });
+  await okLater('every read the toolkit sends with no word of what it leaves is shown to write nothing', async () => { const { aliveCode } = await import('../component-contract/lend.mjs'), { inFile } = await import('../snapshot/unstored.mjs'); for (const code of ['return 1;', aliveCode([['k', { id: '1:2' }], ['s', { id: 'S:1', style: true }]]), inFile(['1:2'])]) assert.equal(reads(code), null, code); });
   ok('a read sent as a kind is told each time beside what its code may write, and one shown to write nothing is not', () => { const say = (code, leaves = 'snapshot') => D.readNotice({ does: 'reads', code, leaves }); for (let i = 0; i < 2; i++) assert.match(say('figma.createPage().remove();') || '', /^sent as a read, may write: figma\.createPage \(line 1\).*; its kind, snapshot, leaves the run's claim/); assert.equal(say('figma.createPage();', 'free words'), null); assert.equal(say('return 1;'), null); assert.equal(D.readNotice({ does: 'writes', code: 'figma.createPage();', leaves: 'snapshot' }), null); });
   ok('a write into a file no project registers passes, and into the toolkit\'s own copy of a public library', () => { for (const key of ['SCRATCH', 'KIT']) assert.equal(send(key, { does: 'writes' }), null); });
   ok('a write naming no file, or by an address, is refused, asked for or not', () => { for (const asked of [null, 'the fix the person ran']) { assert.match(send(null, { does: 'writes', asked }) || '', /^refused: .*names no file/); assert.match(send('LIB/branch/B', { does: 'writes', asked }) || '', /write the file's key alone/); } }); }
@@ -416,7 +416,7 @@ syncBuiltinESMExports();
     ok('control: with no --library a screen is taken from the project\'s own', () => assert.match(onto([]).said, /STARTED a fetch of \S*\/files\/GOODLIB\?/));
     ok('control: a component\'s --library is its official contract, refused where it cannot be read, with nothing started', () => refused(run([report, '--verify', '--project', 'good', '--into', 'GOODSCRATCH', '--library', path.join(R, 'none.json')], projects, TO_FIGMA), /refused: --library \S*none\.json cannot be read/)); }
   // the tools that place temporary nodes, where a file is only looked at or probed
-  { const LOOKS = fileURLToPath(new URL('./looks.mjs', import.meta.url)), BRIDGE = fileURLToPath(new URL('../figma-audit/probe.mjs', import.meta.url)), FACTS = fileURLToPath(new URL('./probes/probe.mjs', import.meta.url));
+  { const LOOKS = fileURLToPath(new URL('../component-contract/looks.mjs', import.meta.url)), BRIDGE = fileURLToPath(new URL('../figma-audit/probe.mjs', import.meta.url)), FACTS = fileURLToPath(new URL('../component-contract/probes/probe.mjs', import.meta.url));
     const looks = (label, root) => run(['--project', label, '--out', path.join(R, 'looks'), 'nosuch'], root, LOOKS);
     const bridge = (label, file, root) => run(['--project', label, ...(file ? ['--file', file] : [])], root, BRIDGE), probes = (file) => run(['--file', file], projects, FACTS);
     ok('looks.mjs and both probes refuse a registered file and a branch, with nothing started', () => {

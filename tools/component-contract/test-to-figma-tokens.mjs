@@ -3,7 +3,7 @@
    stand-in Figma: what a failed run leaves, what is said before a write, a second run, and the command's refusals. What
    each kind of variable is drawn as is test-to-figma.mjs's. The command runs over made-up projects in the temp folder,
    under a preload that ends it, saying STARTED, at the first program, connection or unknown fetch: nothing reaches Figma. */
-import { sendRefusal } from './draw-target.mjs';
+import { sendRefusal } from '../shared/draw-target.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -402,7 +402,7 @@ Not walked: the reply, which no script reads.
 Fixture: a go, and an approved dry run, each naming a file the project registers as its library, then its docs file, then its screens file; and an approval naming no file.
 Assert: the library, the docs file, a branch of a library, a published library no project registers and the approval with no file are refused with exit 2, no service started and no script printed. The screens file goes on, and a dry run on the library still reads.
 Negative: a script or a call is made for the library, or the project's own screens file is refused.
-Runs: node ../../tools/component-contract/test-draw-target.mjs — "the screens repair's write is refused in a library", "…and in a branch of a library and a published library no project registers".
+Runs: node ../../tools/shared/test-draw-target.mjs — "the screens repair's write is refused in a library", "…and in a branch of a library and a published library no project registers".
 
 ## P43 · [M] What can be read is read before it is called a gap — *executed* 2026-12-23
 Fixture: a printed relink write whose approval names its file; a dry run where one step of a screen runs out of time; a collection Figma refuses, and one it never answers for.

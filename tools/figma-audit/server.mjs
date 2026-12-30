@@ -65,7 +65,7 @@ import { askIdle, hold, held, inProgress, restartWhenStale } from "../shared/sta
 import { onDemand, IDLE_CODE, LABEL_HEADER } from "./dashboards.mjs";
 import { boundBy } from "./bound.mjs";
 import { PING_MS } from "./services.mjs";
-import { readNotice, sendRefusal } from "../component-contract/draw-target.mjs";
+import { readNotice, sendRefusal } from "../shared/draw-target.mjs";
 import { decoder, MAX_MESSAGE } from "./frames.mjs";
 // The store's own resolver, so a stored spec becomes a tree here exactly as
 // it does in the docs build. Two resolvers would be two answers.

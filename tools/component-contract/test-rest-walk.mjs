@@ -15,7 +15,7 @@ import { walkRest, restFigma, variablesOf } from './rest-walk.mjs';
 import { readOverRest, readSet, readDrawn, saidOf } from './rest-read.mjs';
 import { differences, oneSided, rowLine } from './compare-rest-walk.mjs';
 import { packWalked } from './to-figma.mjs';
-import { NS } from './cloud-draw.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { same as eq } from './read-cache.mjs';
 
 let n = 0;

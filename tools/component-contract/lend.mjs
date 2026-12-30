@@ -67,7 +67,7 @@ export async function cloudRunner(repo, fileKey, { libKey = null, into = fileKey
   if (!runners.has(at)) {
     const token = req('../snapshot/version.cjs').tokenFor(repo, {});
     if (!token) throw new Error('refused: the cloud reads its answers over REST, and this machine has no Figma token: bin/set-key figma');
-    const { cloudExec, keepsIn } = await import('./cloud-draw.mjs');
+    const { cloudExec, keepsIn } = await import('../shared/cloud-draw.mjs');
     const { stripped } = await import('../snapshot/mcp.mjs');
     // (nothing is kept in the project's library file itself unless the drawing goes there: keepsIn)
     const exec = cloudExec(fileKey, token, { keep: keep === null ? keepsIn(fileKey, { libKey, into }) : keep, say: (x, calls, why) => console.error(why ? `cloud: ${why}` : `cloud: ${x.sent.length} call(s), ${x.ms} ms, $${x.cost.toFixed(4)}, tokens in ${((x.usage || {}).input_tokens || 0) + ((x.usage || {}).cache_creation_input_tokens || 0)}, cached ${(x.usage || {}).cache_read_input_tokens || 0}, out ${(x.usage || {}).output_tokens || 0}`) });

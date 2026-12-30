@@ -6,8 +6,8 @@ import { execFile, execFileSync, spawn as spawnChild, spawnSync } from 'node:chi
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { contracts, hashOf } from './official.mjs';
-import { ACCOUNT_SPENT } from './cloud-draw.mjs';
-import { drawTargetRefusal } from './draw-target.mjs';
+import { ACCOUNT_SPENT } from '../shared/cloud-draw.mjs';
+import { drawTargetRefusal } from '../shared/draw-target.mjs';
 import { ADOPT, chooseRoute } from './to-figma.mjs';
 import { installedChrome } from '../shared/cdp.mjs';
 import { byCodePoint } from '../shared/output.mjs';

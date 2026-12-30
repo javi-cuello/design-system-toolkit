@@ -147,7 +147,7 @@ try {
   mkdirSync(tools);
   writeFileSync(join(tools, 'to-figma.mjs'), `import fs from 'node:fs'; const a = process.argv.slice(2);
 // (the real gate asked of what it was given, as to-figma asks it before it writes: the files are gone once the run ends)
-import { patchRefusal } from ${JSON.stringify(new URL('../component-contract/draw-target.mjs', import.meta.url).href)};
+import { patchRefusal } from ${JSON.stringify(new URL('../shared/draw-target.mjs', import.meta.url).href)};
 const said = (f) => a[a.indexOf(f) + 1], gate = a.includes('--base') && patchRefusal(said('--project'), said('--into'), { base: said('--base'), target: said('--patch'), contract: a[0] });
 fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ tool: 'to-figma', gate, args: a.slice(1), update: process.env.TOOLKIT_LIBRARY_UPDATE, clears: process.env.TOOLKIT_CLEARS_KEPT, contract: JSON.parse(fs.readFileSync(a[0], 'utf8')) }) + '\\n'); console.log('drew ' + a.slice(1).join(' '));
 const fails = ${JSON.stringify(join(dir, 'fails'))}; if (fs.existsSync(fails) && fs.readFileSync(fails, 'utf8') === (a.includes('--verify') ? 'verify' : 'draw')) { console.error('the stand-in failed'); process.exit(1); }

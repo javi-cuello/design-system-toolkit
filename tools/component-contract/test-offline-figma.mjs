@@ -15,7 +15,7 @@ const { aliasKey, aliasOf } = (await import('node:module')).createRequire(import
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
 import * as T from './to-figma.mjs';
-import { NS as DATA_NS_T } from './cloud-draw.mjs';
+import { NS as DATA_NS_T } from '../shared/cloud-draw.mjs';
 import { notBuilt } from '../shared/built.mjs';
 import { heard } from './fixtures/cases.mjs';
 

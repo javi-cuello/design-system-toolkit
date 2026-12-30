@@ -69,7 +69,7 @@ import { warnings } from '../shared/figma-route.mjs';
 import { drawRoute, chooseRoute } from './to-figma.mjs';
 import { takenSaid } from './gap-list.mjs';
 import { libraryOf } from '../parity/project.mjs';
-import { clearsKept, drawFacts, drawRefusal, targetFileRefusal } from './draw-target.mjs';
+import { clearsKept, drawFacts, drawRefusal, targetFileRefusal } from '../shared/draw-target.mjs';
 import { hiddenFromPublishing } from './layers.mjs';
 import { importClosure } from '../shared/import-closure.mjs';
 import { readPanel, panelFile, heldOutFile, readHeldOut } from './panel.mjs';
@@ -338,7 +338,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (taken.said) console.log(taken.said);
       // (refused after the probe's lend kept its parts in a project's own file: cleared first, §D 29)
       if (taken.refuse) {
-        const { productionFile } = await import('./cloud-draw.mjs');
+        const { productionFile } = await import('../shared/cloud-draw.mjs');
         if (productionFile(into)) { const { FORGET } = await import('../snapshot/mcp.mjs'); await (await (await import('./lend.mjs')).cloudRunner(where.repo, into, { into, keep: false }))(FORGET, 60000, { does: 'reads', leaves: 'forget' }).catch((e) => console.error(`what the probe kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); }
         process.exit(1);
       }
@@ -413,7 +413,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const exists = async (ids) => { const got = await exec(`const out = []; for (const id of ${JSON.stringify(ids)}) { try { if (await figma.getNodeByIdAsync(id)) out.push(id); } catch (e) { /* none */ } } return out;`, 60000); if (!Array.isArray(got)) throw new Error(`which screens the file still holds could not be read (${JSON.stringify(got).slice(0, 120)}): refused, never taken as all there`); return got; };
     // (drawn into a project's own file, in place, on either route (the bridge route's lends keep through the cloud too):
     // what the runs kept there is cleared when this run ends, success or failure, §D 29)
-    const clearKept = async () => { const { productionFile } = await import('./cloud-draw.mjs'); if (!productionFile(into)) return; const { FORGET } = await import('../snapshot/mcp.mjs'); await exec(FORGET, 60000, undefined, { does: 'reads', leaves: 'forget' }).catch((e) => console.error(`what the runs kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); };
+    const clearKept = async () => { const { productionFile } = await import('../shared/cloud-draw.mjs'); if (!productionFile(into)) return; const { FORGET } = await import('../snapshot/mcp.mjs'); await exec(FORGET, 60000, undefined, { does: 'reads', leaves: 'forget' }).catch((e) => console.error(`what the runs kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`)); };
     // (this run clears what its screens' drawings keep in a project's file, clearKept: they may keep there, §D 29)
     process.env.TOOLKIT_CLEARS_KEPT = clearsKept(into, 'eval');
     let r;
@@ -539,7 +539,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       // (passed with a warning, an import that never answered: whether the cloud could take the run if a drawing's import
       // goes unanswered on its retry too, asked now, before any drawing (cloudFallBack); its session kept for the switch)
       if (route === 'bridge' && warnings(health).length) {
-        const cd = await import('./cloud-draw.mjs'), token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
+        const cd = await import('../shared/cloud-draw.mjs'), token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
         let b = null;
         fallBack = await cloudFallBack({ token, trial: async () => { b = await cd.startBroker(); await cd.cloudExec(into, token, { run: cd.brokered(b.port), keep: false })('return 1;', 60000, { does: 'reads' }); } });
         if (fallBack.cloud) fallBroker = b; else if (b) b.stop();
@@ -548,7 +548,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (route === 'cloud') {
       // Figma's cloud, asked for or the bridge's backup: one session for the run's drawings (the broker), its sign-in asked once before any
       // is drawn, so a lapsed one stops the run with its reason, nothing drawn
-      const cd = await import('./cloud-draw.mjs');
+      const cd = await import('../shared/cloud-draw.mjs');
       broker = await cd.startBroker();
       process.env.TOOLKIT_CLOUD_BROKER = String(broker.port);
       const token = req('../snapshot/version.cjs').tokenFor(where.repo, {});
@@ -588,7 +588,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (x) console.log(`cloud: ${x.turns} turn(s) in ${Math.round((Date.now() - t0) / 1000)} s, $${x.cost.toFixed(4)}${drawnNow.size ? `, $${(x.cost / drawnNow.size).toFixed(4)} and ${Math.round((Date.now() - t0) / 1000 / drawnNow.size)} s a component` : ''}`);
       // (drawn into a project's own registered file, its library drawn in itself: what the run's drawings kept there, their
       // code's parts and large answers, cleared before the session ends, §D 29; a scratch or a copy keeps them for the next)
-      const cd = await import('./cloud-draw.mjs');
+      const cd = await import('../shared/cloud-draw.mjs');
       if (cd.productionFile(into)) {
         const { FORGET } = await import('../snapshot/mcp.mjs');
         try { await cd.cloudExec(into, req('../snapshot/version.cjs').tokenFor(where.repo, {}), { run: cd.brokered(broker.port), keep: false })(FORGET, 60000, { does: 'reads', leaves: 'forget' }); console.log(`cleared what the drawings kept in ${into}`); } catch (e) { console.log(`what the drawings kept in ${into} was not cleared (${String(e && e.message || e).split('\n')[0]})`); }

@@ -28,7 +28,7 @@ import { tokenLists, usedGroups } from './anatomy.mjs';
 import { parityMode, libraryOf } from '../parity/project.mjs';
 import { codeComponents, compare } from '../shared/code-inventory.mjs';
 import { officials, readings, behind, figmaBrief, same, switchTo, PENDING } from '../component-contract/official.mjs';
-import { drawFacts, drawTargetRefusal, clearsKept, confirmedUpdate } from '../component-contract/draw-target.mjs';
+import { drawFacts, drawTargetRefusal, clearsKept, confirmedUpdate } from '../shared/draw-target.mjs';
 import { takeFrom } from '../component-contract/stated.mjs';
 import { samePath } from '../shared/real-path.mjs';
 import { importClosure } from '../shared/import-closure.mjs';

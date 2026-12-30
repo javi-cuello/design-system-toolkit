@@ -7,7 +7,7 @@ import { ok, passed, patchSource, run } from './fixtures/drawn-offline.mjs';
 import { fakeNode, pluginData, creates, watchTimers } from './fixtures/figma-stand-ins.mjs';
 import { saysNothing } from './fixtures/page-stand-ins.mjs';
 import { always, gives, itself, never } from '../shared/fixtures/answers.mjs';
-import { NS as DATA_NS } from './cloud-draw.mjs';
+import { NS as DATA_NS } from '../shared/cloud-draw.mjs';
 
 { // no call to Figma that waits can hold a drawing (2026-11-30: two components timed out on every redraw, with no hint of
   // where): each is bounded by its kind, its silence said; and the drawing says where it is as it goes

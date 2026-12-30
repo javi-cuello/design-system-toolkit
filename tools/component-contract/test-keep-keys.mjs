@@ -12,7 +12,7 @@ import { draw, placedParts, scratchFor } from './eval-draw.mjs';
 import { publishedMoved, publishedNow } from './eval-today.mjs';
 import { drawSettings, packWalked } from './to-figma.mjs';
 import { nodesStand } from './rest-read.mjs';
-import { NS } from './cloud-draw.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { always, keeps } from '../shared/fixtures/answers.mjs';
 const { publishedOf } = createRequire(import.meta.url)('../snapshot/version.cjs');
 

@@ -10,8 +10,8 @@ import { createRequire } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 import { pairProps, removedSaid, roundTrip, pluginCode, runCode, screenTargetRefusal } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
-import { clearsKept } from './draw-target.mjs';
-import { NS } from './cloud-draw.mjs';
+import { clearsKept } from '../shared/draw-target.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { ok, passed, bare, noFacts, patchSource, saved } from './fixtures/drawn-offline.mjs';
 import { always, never } from '../shared/fixtures/answers.mjs';
 

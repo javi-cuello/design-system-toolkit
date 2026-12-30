@@ -385,7 +385,7 @@ process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n'
   fs.rmSync(dir, { recursive: true, force: true });
 }
 { // a drawing in the cloud whose font the cloud lacks: its reason, from the drawing's own refused loads
-  const { cloudFontsAbsent } = await import('./to-figma.mjs');
+  const { cloudFontsAbsent } = await import('../component-contract/to-figma.mjs');
   const said = cloudFontsAbsent(['font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded. The font family "Brand Sans" does not exist.\n\nSome available fonts:\n- ABeeZee (Italic, Regular))', 'font of Brand Sans Semi Bold (The font "Brand Sans Semi Bold" could not be loaded.)', 'font of Inter Regular (no answer)', 'Label (a font of its words did not load: not set)']);
   ok('a font the cloud lacks is named once, from the drawing\'s refused loads; one left unanswered is not that', JSON.stringify(said) === '["Brand Sans Semi Bold"]', said);
 }

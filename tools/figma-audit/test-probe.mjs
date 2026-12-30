@@ -27,7 +27,7 @@ assert.match(await last({ file: 'G' }), /FAIL connected: mode 1: F is not connec
   sent.length = 0; await probe('lib', 'F', w(true));
   assert.ok(!sent.some((c) => c.includes('const LENT')), 'nothing lent in the library\'s own file'); }
 // each call says what it does in that file, and the door lets it by for that kind alone: a plain read says none
-{ const { sendRefusal } = await import('../component-contract/draw-target.mjs'), said = [], facts = () => ({ registered: new Set(['F', 'G']), unread: [], toolkitLibraries: new Set() });
+{ const { sendRefusal } = await import('../shared/draw-target.mjs'), said = [], facts = () => ({ registered: new Set(['F', 'G']), unread: [], toolkitLibraries: new Set() });
   const w = { ...world(), keys: [['A', true]], fresh: () => ({ styles: [['S', 'style']], components: [] }), status: async () => ({ files: [{ fileKey: 'F' }, { fileKey: 'G' }] }), lend: async (f, list, exec) => { await exec('figma.createPage()', 1000, { does: 'reads' }); return { lent: {} }; },
     exec: async (svc, f, code, ms, says) => { said.push([code, says, sendRefusal(f, { does: 'reads', ...says, code, facts })]); return code === 'return 1' ? 1 : code.includes('let offline = null') ? 'imports' : { instances: 'ok', font: 3, library: { unreachable: 'Unable to establish connection to Figma', keys: [['A', true]] } }; } };
   await probe('lib', 'F', w);

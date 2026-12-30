@@ -153,7 +153,7 @@ function judge(code) {
    beside what the judge found, a kind each. */
 function foreign(code, leaves) {
   const is = judge(code), had = (is.foreign ??= {});
-  if (!(leaves in had)) try { had[leaves] = req('./kind-scripts.mjs').foreignIn(code, leaves); } catch (e) { had[leaves] = { line: e.loc?.line ?? 1, text: String(e.message).split('\n')[0] }; }
+  if (!(leaves in had)) try { had[leaves] = req('../component-contract/kind-scripts.mjs').foreignIn(code, leaves); } catch (e) { had[leaves] = { line: e.loc?.line ?? 1, text: String(e.message).split('\n')[0] }; }
   return had[leaves];
 }
 const told = (all) => `${all.slice(0, 3).map((w) => `${w.what} (line ${w.line})`).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`;
@@ -266,7 +266,7 @@ export const confirmedUpdate = ({ into, target, contract, base }) => createHash(
    (developers.figma.com/docs/rest-api/variables-endpoints/, read 2026-12-24). */
 async function publishedVariables(key, token, { fetch: send = globalThis.fetch, sleep } = {}) {
   try {
-    const r = await req('../shared/figma-rest.cjs').limited(() => send(`https://api.figma.com/v1/files/${key}/variables/published`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${key}'s published variables`, sleep });
+    const r = await req('./figma-rest.cjs').limited(() => send(`https://api.figma.com/v1/files/${key}/variables/published`, { headers: { 'X-Figma-Token': token }, signal: AbortSignal.timeout(30000) }), { what: `${key}'s published variables`, sleep });
     const said = await r.json(), { variables, variableCollections } = said.meta || {};
     if (!r.ok || !variables) return { why: `Figma answered ${r.status}${said.message || said.err ? `: ${String(said.message || said.err).slice(0, 160)}` : ''}` };
     return { are: Object.keys({ ...variables, ...variableCollections }).length > 0 };

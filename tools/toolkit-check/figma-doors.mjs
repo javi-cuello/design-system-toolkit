@@ -10,7 +10,7 @@
  * write in whatever file is open. A door that only reads is one too: what it sends is code, told from a
  * write by the word its caller sends with it and by what it calls (does: 'reads' or 'writes', draw-target.mjs sendRefusal).
  * It is shut where both hold: its own code calls a refusal of the round trip's owner of that question
- * (tools/component-contract/draw-target.mjs, every export of it named …Refusal), and a tracked test reaches that file by
+ * (tools/shared/draw-target.mjs, every export of it named …Refusal), and a tracked test reaches that file by
  * name on a line that expects a refusal. It is covered where all it sends goes through files that are shut (/exec is
  * the bridge's service, SERVES) and its own code says what it does there (`does`), which is what that refusal reads: one
  * refusal where the code passes closes every caller that declares. A file that also names use_figma in words it prints
@@ -34,8 +34,9 @@ import { exportsOf } from './unused-exports.mjs';
 import { api, unasked } from './figma-writes.mjs';
 import { counting, countRoot, sayCount, textIn } from '../shared/count.mjs';
 
-const REFUSALS = 'tools/component-contract/draw-target.mjs';
-const CARRIERS = { 'tools/figma-audit/services.mjs': ['figmaExec', 'figmaBatches'], 'tools/component-contract/cloud-draw.mjs': ['cloudExec'] };
+// counts less (2026-12-30, I2): the refusals and the cloud's carrier moved to tools/shared (draw-target.mjs, cloud-draw.mjs), no logic changed; the counter before it finds no door at the new path, and this one finds each door where a tree holds it (`placed`)
+const REFUSALS = 'tools/shared/draw-target.mjs';
+const CARRIERS = { 'tools/figma-audit/services.mjs': ['figmaExec', 'figmaBatches'], 'tools/shared/cloud-draw.mjs': ['cloudExec'] };
 const SERVES = 'tools/figma-audit/server.mjs';
 const isTest = (f) => /(?:^|\/)(?:tests?|fixtures)\/|(?:^|\/)test-[^/]*$/.test(f);
 const word = (names) => new RegExp(`(?<![\\w$])(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})(?![\\w$])`);
@@ -75,10 +76,14 @@ const posts = (c) => /\/\/api\.figma\.com\b/.test(c) && [...c.matchAll(/\bmethod
 export function doors(root) {
   const read = textIn(root);
   const all = execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => f && fs.existsSync(path.join(root, f)));
-  const refusals = fs.existsSync(path.join(root, REFUSALS)) ? [...exportsOf(read(REFUSALS)).keys()].filter((n) => n.endsWith('Refusal')) : [];
+  // (a door is found by its path, else by its file name alone where a tree holds it elsewhere: the tree before a move counted alike)
+  const placed = (f) => (all.includes(f) ? f : all.filter((x) => path.basename(x) === path.basename(f) && !isTest(x)).length === 1 ? all.find((x) => path.basename(x) === path.basename(f) && !isTest(x)) : f);
+  const refusalsAt = placed(REFUSALS);
+  const refusals = fs.existsSync(path.join(root, refusalsAt)) ? [...exportsOf(read(refusalsAt)).keys()].filter((n) => n.endsWith('Refusal')) : [];
   if (!refusals.length) throw new Error(`figma-doors: ${REFUSALS} exports no refusal`);
   const carriers = [], from = {};
-  for (const [f, names] of Object.entries(CARRIERS)) {
+  for (const [named, names] of Object.entries(CARRIERS)) {
+    const f = placed(named);
     const has = exportsOf(read(f));
     for (const n of names) if (has.has(n)) { carriers.push(n); from[n] = f; } else throw new Error(`figma-doors: ${f} no longer exports ${n}: name what carries code to Figma now`);
   }

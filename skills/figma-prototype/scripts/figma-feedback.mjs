@@ -34,7 +34,7 @@
 // without one, with the token below and `From the agent:` put first. Never a
 // bridge's own comment tool (one held a revoked token, 2026-11-11).
 // Both write into the file, so both ask the toolkit's one refusal first
-// (tools/component-contract/draw-target.mjs sendRefusal): a comment into a file
+// (tools/shared/draw-target.mjs sendRefusal): a comment into a file
 // a project registers needs `--asked`, in words, who asked for it.
 // The token: tools/snapshot/version.cjs `tokenFor` (bin/set-key figma).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -42,7 +42,7 @@ import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { sendRefusal } from '../../../tools/component-contract/draw-target.mjs';
+import { sendRefusal } from '../../../tools/shared/draw-target.mjs';
 import { answer } from '../../../tools/shared/output.mjs';
 
 const { limited } = createRequire(import.meta.url)('../../../tools/shared/figma-rest.cjs');

@@ -29,7 +29,7 @@ const unguarded = servers.filter((f) => !/headers\.host\b/.test(stripComments(f,
 assert.deepEqual(unguarded, [], `${unguarded.join(', ')} serves HTTP without checking the request's Host against this machine's own names`);
 
 // 2. the cloud broker, run: a browser's request or a foreign Host makes no turn
-const { serveBroker } = await import('../component-contract/cloud-draw.mjs');
+const { serveBroker } = await import('../shared/cloud-draw.mjs');
 const turns = [];
 const s = { turn: async (calls) => { turns.push(calls); return { ok: true }; }, close() {} };
 let broker;

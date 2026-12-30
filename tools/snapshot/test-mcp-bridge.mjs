@@ -176,7 +176,7 @@ import { ok, passed } from '../component-contract/fixtures/cases.mjs';
     ok('…a part of the holder beats as it starts, and sets no timer inside the call', +pd['to-figma-beat'] > 1 && timers === 0 && !('__BEAT' in globalThis));
   }
   { // the claim lapses after LAPSE, longer than a cloud call can run (about 200 s): a run silent through one call keeps the file
-    const { LAPSE } = await import('../component-contract/cloud-draw.mjs');
+    const { LAPSE } = await import('../shared/cloud-draw.mjs');
     pd['to-figma-running'] = '111'; pd['to-figma-beat'] = String(Date.now() - 210000);
     let kept = null; try { await claimFile(exec, { token: 333, every: 1e9 }); } catch (e) { kept = e.message; }
     ok('…a run silent through a call of 210 s still holds the file', LAPSE > 200000 && /still running/.test(kept || '') && pd['to-figma-running'] === '111');

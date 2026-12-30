@@ -27,7 +27,7 @@ import { createRequire } from 'node:module';
 import { readNotice, registeredFiles, sendRefusal } from './draw-target.mjs';
 
 const require = createRequire(import.meta.url);
-const { limited } = require('../shared/figma-rest.cjs');
+const { limited } = require('./figma-rest.cjs');
 
 /* The namespace of every shared plugin data entry the round trip keeps in a file (Figma: ≥ 3 characters, letters,
    digits, `_` and `.`): its drawings' records, the run's token, and the parts and answers kept here. */
@@ -41,7 +41,7 @@ export const LAPSE = 240000;
    size of one entry of a kept answer (Figma's cap on an entry is 100 kB). */
 export const CAP = 40000;
 export const INLINE = 8000;
-export const ENTRY = 90000;
+const ENTRY = 90000;
 /* What a tool answer that is not ours says, on one line (a runner logs a failure's last line, and Figma's own error
    ends with a "Figma Debug UUID" footer that hid its cause, 2026-12-06), at most 600 characters. */
 export const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(0, 600);
@@ -61,7 +61,7 @@ export function productionFile(fileKey, registered = null) {
 }
 /* A part ends after a line whose hash ends in this many zero bits, or at PART characters. */
 const BITS = 4;
-export const PART = 12000;
+const PART = 12000;
 /* What a call carries is measured as the request carries it: the code as a JSON string, escaped, in UTF-8 bytes (a
    newline is two, a quote two, a character past ASCII up to four), never in characters. */
 export const wire = (s) => Buffer.byteLength(JSON.stringify(s)) - 2;
@@ -75,8 +75,8 @@ export const rateLimited = (text) => typeof text === 'string' && !/"__cloud"/.te
    resets 7:30pm (Europe/Amsterdam)"): no try can pass while it holds, so the call is refused at once, naming it, and a
    run stops on that refusal (eval's accountSpent) */
 export const ACCOUNT_SPENT = "the Claude account's usage limit is reached";
-export const accountLimited = (text) => typeof text === 'string' && /You've hit your [^\n]*limit/i.test(text);
-export const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /request is too large/i.test(text);
+const accountLimited = (text) => typeof text === 'string' && /You've hit your [^\n]*limit/i.test(text);
+const rejectedTooLarge = (text) => typeof text === 'string' && !/"__cloud"/.test(text) && /request is too large/i.test(text);
 
 /* A 64-bit hash of a string, as hex: run here and, as its own source, in Figma, so both read the same code alike. */
 export const codeHash = (s) => {
@@ -273,12 +273,12 @@ export function figmaServer(home = os.homedir()) {
   delete s._meta;
   return { mcpServers: { 'plugin:figma:figma': s } };
 }
-export const TOOL = 'mcp__plugin_figma_figma__use_figma';
+const TOOL = 'mcp__plugin_figma_figma__use_figma';
 
 /* The Figma server's other tools, refused in every session so their definitions are not read (some 100 000 cached
    tokens a session): learnt from a session's first event and kept on this machine for the server's version, so only
    the first session after the plugin changes reads them. */
-export const toolsFile = () => process.env.TOOLKIT_CLOUD_TOOLS || path.join(os.homedir(), '.toolkit', 'cloud-tools.json');
+const toolsFile = () => process.env.TOOLKIT_CLOUD_TOOLS || path.join(os.homedir(), '.toolkit', 'cloud-tools.json');
 const versionOf = (server) => JSON.stringify(server);
 export function othersFor(server, file = toolsFile()) { try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j.server === versionOf(server) ? j.others : []; } catch { return []; } }
 export function keepOthers(server, tools, file = toolsFile()) {
@@ -292,8 +292,8 @@ export function keepOthers(server, tools, file = toolsFile()) {
    to use_figma, byte for byte, through the session's own Figma sign-in. Proved live 2026-12-06: a 44 000-character call
    arrived whole, its length and hash the same, where a model retyping code mis-copied, joined calls and turned "\\n"
    into a line break. */
-export const SYSTEM = 'You run a design-system round trip on the person\'s own Figma scratch file. Each message names one file: read it once, whole, with the Read tool, then reply DONE. No other tool call, and nothing else read.';
-export const promptOf = (file) => `Read ${file}, then reply DONE.`;
+const SYSTEM = 'You run a design-system round trip on the person\'s own Figma scratch file. Each message names one file: read it once, whole, with the Read tool, then reply DONE. No other tool call, and nothing else read.';
+const promptOf = (file) => `Read ${file}, then reply DONE.`;
 export const hookSettings = (fileKey, calls) => ({ hooks: { PostToolUse: [{ matcher: 'Read', hooks: [{ type: 'mcp_tool', if: `Read(/${calls}/call-*.js)`, server: 'plugin:figma:figma', tool: 'use_figma', timeout: 600, input: { fileKey, description: 'toolkit round trip', code: '${tool_response.file.content}' } }] }] } });
 
 /* What a stream says, in order: the server's sign-in and tools (its first event), each file the model read (and

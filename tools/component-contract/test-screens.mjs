@@ -6,7 +6,7 @@ import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert/strict';
 import { screenContract, pluginCode } from './to-figma.mjs';
 import { fakeFigma, runOffline } from './offline-figma.mjs';
-import { NS } from './cloud-draw.mjs';
+import { NS } from '../shared/cloud-draw.mjs';
 import { gives, keeps } from '../shared/fixtures/answers.mjs';
 import { heard } from './fixtures/cases.mjs';
 
