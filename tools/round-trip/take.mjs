@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { clashOf, clashSaid } from '../shared/web-names.mjs';
-import { fact, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
+import { fact, FORM, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -23,6 +23,8 @@ const KNOWN = {
   event: ['from'],
   unstated: ['at', 'kind', 'why', 'settles'],
 };
+/* The resolver's version, the one form of it take reads (DTCG resolver 2025.10, its `version`). */
+const RESOLVER_VERSION = '2025.10';
 /* A part a caller fills, drawn in Figma as a frame (the plan's reading, row 31). */
 const SLOT = 'slot';
 
@@ -46,13 +48,35 @@ function takeTokens(start) {
   const valueOf = (leaf) => {
     const v = leaf.node.$value, t = leaf.node.$type, where = `${leaf.file}: ${pointer(leaf.at)}`;
     if (t === 'dimension' && v && typeof v === 'object' && Object.hasOwn(v, 'value') && Object.hasOwn(v, 'unit')) return `${v.value}${v.unit}`;
-    if (t === 'color' && v && typeof v.hex === 'string') return v.hex;
+    /* A colour is its colour space and its components (DTCG 2025.10, color: both required, hex an optional fallback):
+       srgb alone is read, its components as bytes; a hex beside them says the same colour, or neither is taken. An
+       alpha below 1 is not read yet, never dropped. */
+    if (t === 'color' && v && typeof v === 'object') {
+      if (v.colorSpace !== 'srgb') { faults.push(`${where}/colorSpace: the colour space ${JSON.stringify(v.colorSpace)} is not read yet: srgb is`); return null; }
+      const c = v.components;
+      if (!Array.isArray(c) || c.length !== 3 || c.some((x) => typeof x !== 'number' || x < 0 || x > 1)) { faults.push(`${where}/components: srgb's components are three numbers from 0 to 1`); return null; }
+      if (Object.hasOwn(v, 'alpha') && v.alpha !== 1) { faults.push(`${where}/alpha: a colour with an alpha of ${JSON.stringify(v.alpha)} is not read yet`); return null; }
+      const hex = `#${c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
+      if (Object.hasOwn(v, 'hex') && String(v.hex).toLowerCase() !== hex) { faults.push(`${where}/hex: the hex ${JSON.stringify(v.hex)} is not the components' ${hex}, and neither is taken`); return null; }
+      return hex;
+    }
     faults.push(`${where}: a token of type ${t} in this shape is not read yet`);
     return null;
   };
   /* A token is defined once: one in two sets, two files of a set, two modifiers or a set and a modifier is refused,
      naming both, never one written over the other. `from` says where each was read. */
   const tokens = new Map(), from = new Map();
+  if (res.version !== RESOLVER_VERSION) faults.push(`${file}: /version: the resolver's version is ${JSON.stringify(res.version)}; take reads ${RESOLVER_VERSION}`);
+  /* A set or a modifier applies only where resolutionOrder names it (DTCG resolver 2025.10): each one the resolver holds
+     is named there, or refused by its place, never applied unasked. */
+  const ordered = new Set();
+  if (!Array.isArray(res.resolutionOrder)) faults.push(`${file}: /resolutionOrder: the resolver states no resolution order, so no set or modifier is applied`);
+  else res.resolutionOrder.forEach((r, i) => {
+    const m = /^#\/(sets|modifiers)\/([^/]+)$/.exec(r?.$ref ?? '');
+    if (!m || !Object.hasOwn(res[m[1]] || {}, m[2])) faults.push(`${file}: ${pointer(['resolutionOrder', i])}: ${JSON.stringify(r?.$ref)} names no set or modifier of the resolver`);
+    else ordered.add(`${m[1]}/${m[2]}`);
+  });
+  for (const kind of ['sets', 'modifiers']) for (const n of Object.keys(res[kind] || {})) if (Array.isArray(res.resolutionOrder) && !ordered.has(`${kind}/${n}`)) faults.push(`${file}: ${pointer([kind, n])}: the resolution order names no ${kind === 'sets' ? 'set' : 'modifier'} ${n}, so it is not applied, and none of it is taken`);
   for (const [setName, set] of Object.entries(res.sets || {})) {
     for (const [i, src] of (set.sources || []).entries()) {
       const at = ['sets', setName, 'sources', i];
@@ -164,7 +188,7 @@ function unwrap(rel, doc) {
 }
 
 /* The facts of one hand-written contract file, and its faults. `table` maps a CSS name to its word. */
-function takeContract(rel, hand, { tokens, table, ids }) {
+function takeContract(rel, hand, { tokens, table, ids, mapped }) {
   const facts = [], unknown = [], told = [], asked = [];
   const u = unwrap(rel, hand);
   const doc = u.doc, faults = [...u.faults];
@@ -199,6 +223,7 @@ function takeContract(rel, hand, { tokens, table, ids }) {
   };
   const id = doc.id;
   strange(doc, KNOWN.top, []);
+  if (doc.form !== FORM) bad(['form'], `the contract's form is ${FORM}, not ${JSON.stringify(doc.form)}, and no form is taken for it`);
   if (typeof id !== 'string' || !id) { bad(['id'], 'a contract names its id'); return { facts, faults, unknown, told, asked }; }
   const comp = { name: doc.name, folder: doc.folder };
   if (Object.hasOwn(doc, 'description')) comp.description = doc.description;
@@ -212,19 +237,32 @@ function takeContract(rel, hand, { tokens, table, ids }) {
   const declared = new Set((doc.unstated || []).map((u) => u.at));
   (doc.unstated || []).forEach((g, i) => {
     strange(g, KNOWN.unstated, ['unstated', i]);
+    /* A declared gap names its place, its kind, why and who settles it (toolkit-standard §D 15's shape), each a word;
+       its place is one the contract leaves empty. */
+    for (const k of KNOWN.unstated) if (typeof g?.[k] !== 'string' || !g[k].trim()) bad(['unstated', i, k], `the declared gap states no ${k}`);
+    if (typeof g?.at === 'string' && g.at.trim()) {
+      const steps = g.at.split('.');
+      const parent = steps.slice(0, -1).reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), doc);
+      if (!parent || typeof parent !== 'object') bad(['unstated', i, 'at'], `${g.at} names no place of the contract`);
+      else if (Object.hasOwn(parent, steps[steps.length - 1])) bad(['unstated', i, 'at'], `${g.at} is declared unstated and the contract states it`);
+    }
     facts.push(fact({ kind: 'unstated', component: id, at: g.at, why: g.why }, { settles: g.settles }, `${place(['unstated', i])}: the hand declares it unstated`));
   });
   for (const [name, p] of Object.entries(props)) {
     const at = ['props', name];
     strange(p, KNOWN.prop, at);
     /* A required option is given by every caller, so it has no default to state. */
-    const owesDefault = p.required !== true && !declared.has(`props.${name}.default`);
+    const owesDefault = p.required !== true;
+    if (Object.hasOwn(p, 'required') && typeof p.required !== 'boolean') bad([...at, 'required'], 'required is true or false');
+    if (p.type === 'boolean' && Object.hasOwn(p, 'default') && typeof p.default !== 'boolean') bad([...at, 'default'], "a yes-or-no option's default is true or false");
+    if (p.type === 'string') for (const k of ['default', 'sample']) if (Object.hasOwn(p, k) && typeof p[k] !== 'string') bad([...at, k], `a text option's ${k} is a string`);
+    const none = `${name} is not required and states no default${declared.has(`props.${name}.default`) ? ' (declared unstated)' : ''}, so nothing stands in for it when no caller gives it`;
     if (p.type === 'enum') {
       if (!Array.isArray(p.values) || !p.values.length) bad([...at, 'values'], 'an enum states its values');
-      else if (!Object.hasOwn(p, 'default') && owesDefault) bad(at, `${name} states no default and none is declared unstated; nothing stands in for it`);
+      else if (!Object.hasOwn(p, 'default') && owesDefault) bad(at, none);
       else if (Object.hasOwn(p, 'default') && !p.values.includes(p.default)) bad([...at, 'default'], `the default ${JSON.stringify(p.default)} is not one of its values`);
     } else if (p.type === 'boolean' || p.type === 'string') {
-      if (!Object.hasOwn(p, 'default') && owesDefault) bad(at, `${name} states no default and none is declared unstated; nothing stands in for it`);
+      if (!Object.hasOwn(p, 'default') && owesDefault) bad(at, none);
     } else if (p.type !== SLOT) bad([...at, 'type'], `the option type ${JSON.stringify(p.type)} is not string, enum, boolean or slot`);
     const value = Object.fromEntries(KNOWN.prop.filter((k) => Object.hasOwn(p, k)).map((k) => [k, p[k]]));
     put(at, { kind: 'option', component: id, name }, value, src(at));
@@ -252,6 +290,19 @@ function takeContract(rel, hand, { tokens, table, ids }) {
   else if (typeof kind.is === 'string') bad(['kind', 'parts'], `kind.parts names no part for the role ${kind.is}, and none is taken`);
   if (rolePartId) put(['kind'], { kind: 'role', component: id, part: rolePartId }, { is: kind.is, ...(kind.settings || {}) }, src(['kind']));
 
+  /* A part names its id, one no other part has; siblings stand in an order each states once, a whole number. */
+  const seenIds = new Set(), seenOrder = new Map();
+  parts.forEach((p, i) => {
+    if (typeof p?.id !== 'string' || !p.id) bad(['parts', i, 'id'], 'a part names its id, and none is made up');
+    else if (seenIds.has(p.id)) bad(['parts', i, 'id'], `the part id ${p.id} is also another part's`);
+    else seenIds.add(p.id);
+    if (Object.hasOwn(p || {}, 'order')) {
+      if (!Number.isInteger(p.order)) bad(['parts', i, 'order'], "a part's order is a whole number");
+      const key = `${p.parent}\0${p.order}`;
+      if (seenOrder.has(key)) bad(['parts', i, 'order'], `the order ${p.order} under ${p.parent} is also the part ${seenOrder.get(key)}'s, and neither is put first`);
+      else seenOrder.set(key, p.id);
+    }
+  });
   parts.forEach((p, i) => {
     const at = ['parts', i];
     strange(p, KNOWN.part, at);
@@ -266,11 +317,15 @@ function takeContract(rel, hand, { tokens, table, ids }) {
     put(at, { kind: 'part', component: id, part: p.id }, { parent: p.parent ?? null, order: p.order ?? null, element }, from);
     if (Object.hasOwn(p, 'text')) {
       if (!Object.hasOwn(props, p.text)) bad([...at, 'text'], `${p.text} is not an option`);
+      /* A shown text stands with a string where no caller gives one yet, as Figma's text property does (its
+         defaultValue): the option's default, else its sample. */
+      else if (props[p.text]?.type === 'string' && !Object.hasOwn(props[p.text], 'default') && !Object.hasOwn(props[p.text], 'sample')) bad(['props', p.text], `the part ${p.id} shows ${p.text}, which states neither a default nor a sample, so nothing stands in its text`);
       put([...at, 'text'], { kind: 'text', component: id, part: p.id }, { prop: p.text }, src([...at, 'text']));
     }
     if (Object.hasOwn(p, 'placed')) {
       const c = p.placed?.component;
       if (!ids.has(c)) bad([...at, 'placed', 'component'], `${JSON.stringify(c)} is no contract of the start`);
+      else if (!mapped.has(c)) bad([...at, 'placed', 'component'], `icons.json ties no entry to ${c}, so no path to take it from is stated, and none is made from a name`);
       put([...at, 'placed'], { kind: 'placed', component: id, part: p.id }, { component: c }, src([...at, 'placed']));
     }
     for (const [name, v] of Object.entries(p.attrs || {})) put([...at, 'attrs', name], { kind: 'attribute', component: id, part: p.id, name }, v, src([...at, 'attrs', name]));
@@ -293,9 +348,16 @@ function takeContract(rel, hand, { tokens, table, ids }) {
        nothing selects it. One without the other is refused by its place, never filled. */
     if (Object.hasOwn(s, 'by') !== Object.hasOwn(s, 'is')) bad([...at, Object.hasOwn(s, 'by') ? 'is' : 'by'], `the state ${name} states ${Object.hasOwn(s, 'by') ? 'who enters it and no selector' : 'a selector and not who enters it'}, and none is made up`);
     else if (Object.hasOwn(s, 'from') && !Object.hasOwn(s, 'is')) bad([...at, 'is'], `the state ${name} follows ${s.from} and states no selector, and none is made up`);
+    /* A state the caller enters is entered through the option it follows: one that names none is tied to no option, and
+       none is found by a shared name. */
+    if (s.by === 'caller' && !Object.hasOwn(s, 'from')) bad([...at, 'from'], `the state ${name} is entered by the caller and follows no option, and none is matched by its name`);
     const value = Object.fromEntries(['figma', 'from', 'by'].filter((k) => Object.hasOwn(s, k)).map((k) => [k, s[k]]));
     put(at, { kind: 'state', component: id, name, ...(Object.hasOwn(s, 'is') ? { is: s.is } : {}) }, value, src(at));
   }
+  /* A component with states rests in one, the one nobody enters and no option follows: none or two leave its resting
+     state unstated, and none is chosen. */
+  const resting = Object.values(states).filter((s) => !Object.hasOwn(s, 'by') && !Object.hasOwn(s, 'from'));
+  if (Object.keys(states).length && resting.length !== 1) bad(['states'], `${resting.length} states are entered by nobody, so the resting state is not stated, and none is chosen`);
   /* A slot is filled as a frame in Figma, and a slot named like a variant property is drawn as a plain box (the plan's
      reading, row 31; X71): refused. The variant properties are the enum and boolean options and the states' property. */
   const variantNames = new Set([
@@ -330,6 +392,8 @@ function takeContract(rel, hand, { tokens, table, ids }) {
     if (!partIds.has(l.part)) bad([...at, 'part'], `${JSON.stringify(l.part)} is not a part`);
     if (!l.set || typeof l.set !== 'object' || !Object.keys(l.set).length) bad([...at, 'set'], 'the look sets nothing');
     const when = l.when ?? null;
+    if (when !== null && (typeof when !== 'object' || Array.isArray(when))) bad([...at, 'when'], 'a condition holds prop and state');
+    else strange(when, ['prop', 'state'], [...at, 'when']);
     for (const [opt, v] of Object.entries(when?.prop || {})) {
       const p = props[opt];
       if (!p) bad([...at, 'when', 'prop', opt], `${opt} is not an option`);
@@ -455,11 +519,9 @@ export function take(start, tableRows) {
     try { docs.push([rel, readJson(dir, n)]); } catch (e) { faults.push(`${rel}: /: does not parse: ${e.message}`); }
   }
   /* A contract's file name, the start's own: its contract file is <name>.contract.json, and make writes the component
-     under that name. A file named otherwise gives none, and none is made up. `byFile` holds each by that name. */
-  const byFile = new Map();
+     under that name. A file named otherwise gives none, and none is made up. */
   for (const [rel, doc] of docs) {
     const m = CONTRACT_FILE.exec(path.basename(rel));
-    if (m) byFile.set(m[1], [rel, doc]);
     if (!m) faults.push(`${rel}: /: the file is not named <name>.contract.json, so the contract states no file name, and none is made up`);
     else if (typeof doc.id === 'string' && doc.id) facts.push(fact({ kind: 'file', component: doc.id }, m[1], `${rel}: the start's file name`));
   }
@@ -479,18 +541,25 @@ export function take(start, tableRows) {
     if (!map.icons || typeof map.icons !== 'object' || Array.isArray(map.icons)) faults.push('icons.json: /icons: the icon map holds no icons, and none is taken');
     else icons = map.icons;
   }
-  /* Each icon is tied to its contract by the map's key, the icon's neutral name, which is that contract's file name in
-     the start (icons.json's about: each placed icon's neutral name); an icon no contract file is named for is refused.
-     The start's contracts hold no field of their own naming an icon, so this key is the start's one tie; take writes it
-     into the contract as the icon fact's component, which make reads. The Figma side is linked by the map's key field,
-     never by a name (the tests' REFERENCE.md, C.icon). */
+  /* Each icon is tied to its contract by the map's contract field (icons.json's about: the id of the contract it is
+     drawn and made from, its tie, never its name), written as the icon fact's component, which make reads. */
   for (const [name, icon] of Object.entries(icons)) {
-    const tied = byFile.get(name);
-    if (!tied || typeof tied[1].id !== 'string' || !tied[1].id) { faults.push(`icons.json: ${pointer(['icons', name])}: the icon ${name} names no contract: the start holds no ${CONTRACTS}/${name}.contract.json with an id, and no tie is made up`); continue; }
-    facts.push(fact({ kind: 'icon', name, component: tied[1].id }, icon, `icons.json#${pointer(['icons', name])}; ${tied[0]}: the contract whose file name is the icon's neutral name`));
+    const iat = ['icons', name];
+    /* The tie is the map's own contract field, an id of a start contract, never the icon's name or a file's; the import
+       is the map's path, stated, never made from a name. */
+    if (!icon || typeof icon !== 'object' || Array.isArray(icon)) { faults.push(`icons.json: ${pointer(iat)}: the icon ${name} is no entry of a contract and an import`); continue; }
+    if (typeof icon.contract !== 'string' || !icon.contract) faults.push(`icons.json: ${pointer([...iat, 'contract'])}: the icon ${name} states no contract, and none is made up`);
+    if (typeof icon.import !== 'string' || !icon.import) faults.push(`icons.json: ${pointer(iat)}/import: the icon ${name} states no path to take it from, and none is made up`);
+    if (typeof icon.contract !== 'string' || !icon.contract) continue;
+    const tied = docs.find(([, d]) => d.id === icon.contract);
+    if (!tied) { faults.push(`icons.json: ${pointer([...iat, 'contract'])}: ${icon.contract} is no contract of the start`); continue; }
+    facts.push(fact({ kind: 'icon', name, component: icon.contract }, icon, `icons.json#${pointer(iat)}; ${tied[0]}: the contract the map ties it to`));
   }
+  /* A placed component is taken into code from the path the map states for it: one the map ties to no entry has no
+     path stated, and none is made from its file's name (the tests' REFERENCE.md, C.icon: a file named alike ties nothing). */
+  const mapped = new Set(Object.values(icons).map((x) => x?.contract));
   for (const [rel, doc] of docs) {
-    const r = takeContract(rel, doc, { tokens: t.tokens, table, ids });
+    const r = takeContract(rel, doc, { tokens: t.tokens, table, ids, mapped });
     facts.push(...r.facts); faults.push(...r.faults); unknown.push(...r.unknown); told.push(...r.told); asked.push(...r.asked);
   }
   return { facts, faults, unknown, told, asked };

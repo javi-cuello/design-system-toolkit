@@ -8,7 +8,7 @@ import { pointer } from '../shared/json-pointer.mjs';
 
 export const FILE = 'contract.json';
 /* The contract form's version, chosen 2026-12-30: 1 is stage 0's first form. */
-const FORM = 1;
+export const FORM = 1;
 
 /* One fact: throws when the source is missing, so no code path can make a fact without one. */
 export function fact(fields, value, source) {
