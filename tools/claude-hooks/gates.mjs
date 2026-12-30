@@ -74,8 +74,9 @@ const subagentTree = (w) => !!w?.worktree && w.worktree.startsWith('agent-');
 // session's, those gates fired on agents mid-work and on shelved branches: six reviews of unfinished diffs, five forced
 // WIP commits in one night; counting it only at landing let a branch land unreviewed, so it is counted as written).
 // (never a tree the session writes in itself: a fork or helper in the session's own worktree leaves it the session's)
-// a review's prompt names a tree by its whole path (never diag-x for diag-x-2): followed by a separator, a quote or its end
-const named = (said, repo) => new RegExp(`${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.-])`).test(said);
+// a review's prompt names a tree by its whole path (never diag-x for diag-x-2): followed by a separator, a quote,
+// a sentence's full stop or its end
+const named = (said, repo) => new RegExp(`${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\.*[\\w-])`).test(said);
 // a worktree a subagent works in that the session does not: where its pre-review work is still judged by its tree
 const agentsDir = (st, f, repos) => { const w = where(f, repos); return !!w?.worktree && !(st.ownTrees || []).includes(w.repo); };
 const agentsTree = (st, f, repos) => { const w = where(f, repos); return !!w?.worktree && (st.agentTrees || []).includes(w.repo) && !(st.ownTrees || []).includes(w.repo); };
