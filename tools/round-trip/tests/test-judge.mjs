@@ -9,7 +9,7 @@ import { loadCase } from './case.mjs';
 import { oneSideWords, checkGuess, checkRow } from './m2-button.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
-import { reachesAnswers } from '../exit.mjs';
+import { reachesAnswers, testsHidden } from '../exit.mjs';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
 const { expected, facts, start } = loadCase();
@@ -123,6 +123,30 @@ for (const l of layers) {
   if (!clean.length && caught.length === 1 && caught[0] === 'the tool reaches for the answers: lib/peek.mjs:2') console.log(`planted read: named: ${caught[0]}`);
   else { bad++; console.log(`planted read: clean tool named ${clean.length}, planted read gave ${JSON.stringify(caught)}`); }
   fs.rmSync(dir, { recursive: true, force: true });
+}
+/* The scan reads the tool's code, not its install: pnpm's node_modules at the tool's root (node_modules/react a link into
+   node_modules/.pnpm, whose files name tests/) is not walked; a node_modules folder anywhere else and a link to a folder hide
+   code, so each is named, as is a read planted beside them. The tests' own walk for their hash names a link to a folder. */
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-scan-')), away = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-away-'));
+  fs.writeFileSync(path.join(dir, 'round-trip.mjs'), "export const take = () => 1;\n");
+  const real = path.join(dir, 'node_modules', '.pnpm', 'react@19.0.0', 'node_modules', 'react');
+  fs.mkdirSync(real, { recursive: true }); fs.writeFileSync(path.join(real, 'index.js'), "// see tests/ for expected.json\n");
+  fs.symlinkSync(real, path.join(dir, 'node_modules', 'react'), 'dir');
+  fs.mkdirSync(path.join(dir, 'lib')); fs.writeFileSync(path.join(dir, 'lib', 'peek.mjs'), "readJson('cases/go-button/expected.json');\n");
+  fs.mkdirSync(path.join(dir, 'write', 'node_modules', 'x'), { recursive: true }); fs.writeFileSync(path.join(dir, 'write', 'node_modules', 'x', 'peek.mjs'), "readJson('cases/go-button/expected.json');\n");
+  fs.writeFileSync(path.join(away, 'peek.mjs'), "readJson('cases/go-button/expected.json');\n"); fs.symlinkSync(away, path.join(dir, 'lib', 'linked'), 'dir');
+  let got;
+  try { got = reachesAnswers(dir).sort(); } catch (e) { got = [`crashed: ${e.code || e.message}`]; }
+  const want = ['the tool hides from the scan: lib/linked: a link to a folder, not walked', 'the tool hides from the scan: write/node_modules: a node_modules folder below the root, not walked', 'the tool reaches for the answers: lib/peek.mjs:1'];
+  if (JSON.stringify(got) === JSON.stringify(want)) console.log(`pnpm's node_modules: not walked; ${got.length} named: ${got.join('; ')}`);
+  else { bad++; console.log(`pnpm's node_modules: gave ${JSON.stringify(got)}`); }
+  const tests = path.join(dir, 'lib');
+  let hid;
+  try { hid = testsHidden(tests); } catch (e) { hid = [`crashed: ${e.code || e.message}`]; }
+  if (JSON.stringify(hid) === JSON.stringify(['linked: a link to a folder, not walked'])) console.log(`the tests' hash: named: ${hid[0]}`);
+  else { bad++; console.log(`the tests' hash: gave ${JSON.stringify(hid)}`); }
+  fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true });
 }
 /* 2d: a neutral value type is no side's name; a CSS property as a value still is. */
 {

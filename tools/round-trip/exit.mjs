@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { importClosure } from '../shared/import-closure.mjs';
 import { PLAN, HOME, keepFile } from './tests/plan-folder.mjs';
-import { OUTSIDE, PACKAGES, MOVERS, packageJson } from './tests/outside.mjs';
+import { OUTSIDE, PACKAGES, MOVERS, packageJson, tree } from './tests/outside.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -92,10 +92,10 @@ const CLEAN = Object.fromEntries(Object.entries({ PATH: [path.dirname(process.ex
 const SHA = path.join(PLAN, 'tests.sha');
 /* Every file of a package's folder, its own node_modules included: any module of it a test loads is in the hash. */
 function filesUnder(d) { return fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)); }
+/* What would hide from the tests' hash under a folder (tests/ by default): a link to a folder or a node_modules folder (outside.mjs, tree). */
+export const testsHidden = (dir = TESTS) => tree(dir).hidden;
 function hashed() {
-  const out = [];
-  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name.startsWith('.')) continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else out.push(f); } };
-  walk(TESTS);
+  const out = tree(TESTS).files.map((f) => path.join(TESTS, f));
   const entries = [...out.filter((f) => /\.(m?js|cjs)$/.test(f)), path.join(HERE, 'exit.mjs')];
   const tool = (f) => f.startsWith(HERE + path.sep) && !f.startsWith(TESTS + path.sep) && f !== path.join(HERE, 'exit.mjs');
   const run = importClosure(entries).filter((f) => !tool(f));
@@ -112,6 +112,8 @@ function testsHash() {
 function testsRed(n, kind) {
   if (HANDED) return null;
   if (!fs.existsSync(SHA)) return `m${n} ${kind}: tests not yet handed in (no ${SHA})`;
+  const hid = testsHidden();
+  if (hid.length) return `m${n} ${kind}: the tests hide from their hash: ${hid.join('; ')}`;
   return fs.readFileSync(SHA, 'utf8').split('\n')[0].trim() === testsHash().hash ? null : `m${n} ${kind}: tests changed since handed in`;
 }
 
@@ -119,17 +121,12 @@ function testsRed(n, kind) {
    save tests/, this file and the prose (.md), that names one of these is red before any milestone runs. */
 const ANSWER_WORDS = ['tests/', 'cases/', 'expected.json', 'facts.json', 'plants.json', 's34-hidden', 'ROUND_TRIP_HIDDEN'];
 export function reachesAnswers(dir = HERE) {
-  const hits = [];
-  const walk = (d) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (e.name.startsWith('.')) continue;
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) { if (!(d === dir && e.name === 'tests')) walk(f); continue; }
-      if ((d === dir && e.name === 'exit.mjs') || e.name.endsWith('.md')) continue;
-      fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (ANSWER_WORDS.some((w) => line.includes(w))) hits.push(`the tool reaches for the answers: ${path.relative(dir, f)}:${i + 1}`); });
-    }
-  };
-  walk(dir);
+  const { files, hidden } = tree(dir, { install: true, leave: ['tests', 'exit.mjs'] });
+  const hits = hidden.map((h) => `the tool hides from the scan: ${h}`);
+  for (const rel of files) {
+    if (rel.endsWith('.md')) continue;
+    fs.readFileSync(path.join(dir, rel), 'utf8').split('\n').forEach((line, i) => { if (ANSWER_WORDS.some((w) => line.includes(w))) hits.push(`the tool reaches for the answers: ${rel}:${i + 1}`); });
+  }
   return hits;
 }
 /* A milestone's test runs at most this long; past it, the run is red. */
@@ -205,6 +202,8 @@ if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(proce
     console.log('--handed-in refused: the tree has changes not committed; hand in a frozen commit');
     process.exit(2);
   }
+  const hid = HANDED ? testsHidden() : [];
+  if (hid.length) { for (const h of hid) console.log(`--handed-in refused: the tests hide from their hash: ${h}`); process.exit(2); }
   if (HANDED) { const t = testsHash(); fs.writeFileSync(SHA, `${t.hash}\n${t.list.join('\n')}\n`); }
   const [n, given = 'button'] = ARGS;
   if (n !== undefined) {

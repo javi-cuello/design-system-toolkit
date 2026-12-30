@@ -35,6 +35,14 @@ function run(plant, o = {}) {
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: labels };
     /* a tool file that cannot be read (a link to nothing) makes rules.mjs crash */
     if (o.broken) fs.symlinkSync(path.join(root, 'nowhere.mjs'), path.join(tool, 'write', 'broken.mjs'));
+    /* o.pnpm: React installed by pnpm at the tool's root, node_modules/react a link into node_modules/.pnpm; o.hide: lodash
+       imported from write/node_modules/x/ and from a folder linked in as write/more/, each code the scan must not pass over */
+    if (o.pnpm) { const real = path.join(tool, 'node_modules', '.pnpm', 'react@19.0.0', 'node_modules', 'react'); fs.mkdirSync(real, { recursive: true }); fs.writeFileSync(path.join(real, 'index.js'), "require('lodash');\n"); fs.symlinkSync(real, path.join(tool, 'node_modules', 'react'), 'dir'); }
+    if (o.hide === 'node_modules') lay({ 'write/node_modules/x/index.mjs': "import _ from 'lodash';\n" });
+    /* o.hide 'root-import' and 'dot-import': a writer imports, by a relative path inside the tool, code the walk leaves unread */
+    if (o.hide === 'root-import') lay({ 'node_modules/x.mjs': "import _ from 'lodash';\n", 'write/peek.mjs': "import x from '../node_modules/x.mjs';\n" });
+    if (o.hide === 'dot-import') lay({ 'write/.x/a.mjs': "import _ from 'lodash';\n", 'write/peek.mjs': "import a from './.x/a.mjs';\n" });
+    if (o.hide === 'link') { const away = path.join(root, 'away'); fs.mkdirSync(away); fs.writeFileSync(path.join(away, 'index.mjs'), "import _ from 'lodash';\n"); fs.symlinkSync(away, path.join(tool, 'write', 'more'), 'dir'); }
     /* o.noNames: rules.mjs copied beside no names.json, so its read of the case names fails */
     let rules = RULES;
     if (o.noNames) { const t = path.join(root, 'copy', 'tests'); fs.mkdirSync(t, { recursive: true }); for (const f of ['rules.mjs', 'outside.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(t, f)); rules = path.join(t, 'rules.mjs'); const s = path.join(root, 'shared'); fs.mkdirSync(s); for (const f of ['module-names.mjs', 'strip.mjs']) fs.copyFileSync(path.join(HERE, '..', '..', 'shared', f), path.join(s, f)); }
@@ -85,6 +93,18 @@ for (const [how, said] of [['empty', /no name in the tool \(9\): not checked: th
   const r = run(null, { broken: true });
   if (r.code === 2 && /^rules: could not run/m.test(r.out) && /crashed:/.test(r.out)) console.log('a crash: could not run, exit 2');
   else { bad++; console.log(`a crash: exit ${r.code}\n${r.out}`); }
+}
+/* An installed package is not the tool's code: pnpm's node_modules at the tool's root is not walked. A node_modules folder
+   anywhere else, or a link to a folder, would hide code from the rules: each is named, exit 1. */
+{
+  const r = run(null, { pnpm: true });
+  if (r.code === 0 && !/no tool files yet/.test(r.out)) console.log("pnpm's node_modules: not walked, the sound tool holds");
+  else { bad++; console.log(`pnpm's node_modules: exit ${r.code}\n${r.out}`); }
+}
+for (const [hide, said] of [['node_modules', /write\/node_modules: a node_modules folder below the root, not walked/], ['link', /write\/more: a link to a folder, not walked/], ['root-import', /write\/peek\.mjs imports \.\.\/node_modules\/x\.mjs, a file inside the tool the rules do not read/], ['dot-import', /write\/peek\.mjs imports \.\/\.x\/a\.mjs, a file inside the tool the rules do not read/]]) {
+  const r = run(null, { pnpm: true, hide });
+  if (r.code === 1 && said.test(r.out)) console.log(`hidden by ${hide}: named: ${r.out.split('\n').find((l) => said.test(l)).trim()}`);
+  else { bad++; console.log(`hidden by ${hide}: exit ${r.code}\n${r.out}`); }
 }
 /* names.json that cannot be read is "could not run", exit 2, never a crash read as a breach. */
 {

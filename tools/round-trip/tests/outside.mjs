@@ -33,3 +33,23 @@ export function packageJson(name) {
 /* The variables that move projects.cjs's list of projects (tools/snapshot/projects.cjs, root() and its worktree line), which
    rules.mjs reads for the names no tool file may hold: exit.mjs refuses a run with one set, as it does every ROUND_TRIP_ one. */
 export const MOVERS = ['TOOLKIT_PROJECTS_ROOT', 'TOOLKIT_WORKTREE'];
+/* Every file under a folder, for a walk of the tool's or the tests' own code: { files, hidden }, each path relative to it with
+   "/" between its parts. Dotfiles are left out. `install`: node_modules at the folder's root is where its packages are installed
+   (pnpm links each into node_modules/.pnpm), not its code, and is not walked. A node_modules folder anywhere else, or a link to a
+   folder, would hide code from the walk: it is not walked, and is named in `hidden` for the caller to say red. A link to a file
+   is a file. `leave`: names at the root not walked, as the tool's walks leave tests/. */
+export function tree(dir, { install = false, leave = [] } = {}) {
+  const files = [], hidden = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.name.startsWith('.') || (d === dir && leave.includes(e.name))) continue;
+      const f = path.join(d, e.name), rel = path.relative(dir, f).split(path.sep).join('/');
+      if (e.isSymbolicLink() && fs.statSync(f, { throwIfNoEntry: false })?.isDirectory()) hidden.push(`${rel}: a link to a folder, not walked`);
+      else if (e.isDirectory() && e.name === 'node_modules') { if (!(install && d === dir)) hidden.push(`${rel}: a node_modules folder below the root, not walked`); }
+      else if (e.isDirectory()) walk(f);
+      else files.push(rel);
+    }
+  };
+  walk(dir);
+  return { files, hidden };
+}

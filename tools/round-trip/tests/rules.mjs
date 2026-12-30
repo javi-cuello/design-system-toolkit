@@ -11,7 +11,7 @@ import path from 'node:path';
 import { builtinModules, createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PROJECTS } from './outside.mjs';
+import { PROJECTS, tree } from './outside.mjs';
 import { moduleNames } from '../../shared/module-names.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -23,18 +23,11 @@ function roleOf(rel) {
   const top = rel.split('/')[0];
   return top === 'read' ? 'reader' : top === 'write' ? 'writer' : top === 'draw' ? 'drawer' : 'other';
 }
+/* The tool's files, and what would hide code from the rules (outside.mjs, tree). */
 function toolFiles(dir) {
-  const out = [];
-  const walk = (d) => {
-    if (!fs.existsSync(d)) return;
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (e.name.startsWith('.') || e.name === 'node_modules') continue;
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) walk(f); else { const rel = path.relative(dir, f).split(path.sep).join('/'); if (isTool(rel)) out.push(rel); }
-    }
-  };
-  walk(dir);
-  return out.sort();
+  if (!fs.existsSync(dir)) return { files: [], hidden: [] };
+  const { files, hidden } = tree(dir, { install: true, leave: ['tests', 'exit.mjs'] });
+  return { files: files.filter(isTool).sort(), hidden };
 }
 
 /* Each rule of the plan's list, named by what it asks; its row number follows in the output line. */
@@ -56,12 +49,14 @@ const NAMED = /\bexception\s+([123])\b/i;
 
 function check(root) {
   const dir = path.join(root, 'tools', 'round-trip');
-  const files = toolFiles(dir);
+  const { files, hidden } = toolFiles(dir);
   const text = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
   const code = files.filter((f) => CODE.test(f));
   const lines = [];
   const say = (rule, faults, holds) => { if (faults.length) faults.forEach((f) => lines.push({ bad: true, line: `${WORD[rule]}: ${f}` })); else lines.push({ bad: false, line: `${WORD[rule]}: ${holds}` }); };
   const none = 'not checked: no tool files yet';
+  /* code the rules cannot see is red before any of them is read */
+  for (const h of hidden) lines.push({ bad: true, line: `the tool's files: ${h}` });
 
   /* A file's imports resolved: { spec, file (relative to the tool, when inside it), abs }. */
   const resolved = (f) => moduleNames(text[f]).names.map(({ spec, at }) => {
@@ -71,6 +66,9 @@ function check(root) {
     const rel = path.relative(dir, abs).split(path.sep).join('/');
     return { spec, abs, file: rel.startsWith('..') ? null : rel };
   });
+  /* An import by path to a file inside the tool that the walk does not read (the root's install, a dot folder, tests/, a file that
+     is not there) would carry code past every rule: named red. A package's bare name stays enforced.md's row 21's to judge. */
+  for (const f of code) for (const r of resolved(f)) if (r.file && text[r.file] === undefined) lines.push({ bad: true, line: `the tool's files: ${f} imports ${r.spec}, a file inside the tool the rules do not read` });
   /* Everything a file reaches through the tool's own files, itself aside: [{ via, spec, file }]. */
   const reach = (start) => {
     const seen = new Set([start]), out = [], queue = [start];
