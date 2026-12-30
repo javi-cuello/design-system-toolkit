@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* rules.mjs: what can be read of the round trip's plan rules from the tool's own files and its history, in a few seconds
-   (the plan's attached/enforced.md, its lines for rules 1, 3, 9, 10, 17 and 21 of the plan's list). The tool, its writers, drawers and readers are
+   (the plan's attached/enforced.md, its lines for the plan's rules numbered there 1, 3, 9, 10, 17 and 21). The tool, its writers, drawers and readers are
    defined once, in REFERENCE.md (The tool's files, for rules.mjs). Exit 0 when every rule holds, or there is nothing yet
    to read (each rule then says "not checked: no tool files yet"); 1 when one is broken, each fault on a line naming its rule;
    2 when it could not run or could not read what a rule needs (the project list), or crashed.

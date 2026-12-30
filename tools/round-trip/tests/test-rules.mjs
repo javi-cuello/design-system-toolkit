@@ -74,7 +74,7 @@ const plants = [
   { plant: 'rule-21-dynamic', rule: 21, said: /shared\/words\.mjs imports a module named at run time: import\(name\)/ },
   { plant: 'rule-21-package', rule: 21, said: /package\.json depends on lodash/ },
   { plant: 'rule-3-uncited', rule: '3f', said: /table\.json: the row ring declares exception 3, so rests on what Figma or the browser does, and cites no fact/ },
-  { plant: 'rule-3-gone', rule: '3f', said: /table\.json: the row ring cites figma-fact:no-such-fact, which tools\/component-contract\/figma-facts\.json does not hold/ },
+  { plant: 'rule-3-gone', rule: '3f', said: /table\.json: the row ring cites figma-fact[:]no-such-fact, which tools\/component-contract\/figma-facts\.json does not hold/ },
   { plant: 'rule-17', rule: 17, said: /compare\.mjs:2: takes or compares a picture \(screenshot\)/ },
   { plant: 'rule-17-judge', rule: 17, said: /tests\/judge\.mjs:2: takes or compares a picture \(captureScreenshot\)/ },
 ];

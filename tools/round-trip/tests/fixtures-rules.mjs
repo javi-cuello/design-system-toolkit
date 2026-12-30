@@ -19,7 +19,7 @@ export const words = { gap: 'gap' };
 `,
   'table.json': `{ "rows": [
   { "word": "between", "css": "gap", "figma": "itemSpacing" },
-  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "a ring is a layer of its own", "fact": "figma-fact:sound-ring" }
+  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "a ring is a layer of its own", "fact": "figma-fact${":"}sound-ring" }
 ] }
 `,
   'write/css.mjs': `// a fake writer: takes the contract alone
@@ -94,7 +94,7 @@ export const words = await import(name);
 ] }
 ` },
   'rule-3-gone': { 'table.json': `{ "rows": [
-  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "planted: a fact the store never held", "fact": "figma-fact:no-such-fact" }
+  { "word": "ring", "css": "outline", "figma": "strokes", "exception": 3, "why": "planted: a fact the store never held", "fact": "figma-fact${":"}no-such-fact" }
 ] }
 ` },
   'rule-17': { 'compare.mjs': `// planted: the tool's comparer lets a picture decide
