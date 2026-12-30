@@ -20,15 +20,22 @@ export function tableFaults(rows) {
   const meanings = JSON.parse(fs.readFileSync(MEANINGS, 'utf8'));
   const out = [];
   if (!Array.isArray(rows)) return ['table: it holds no list of rows'];
-  const words = new Map(), cssAt = new Map();
+  const words = new Map(), cssAt = new Map(), htmlAt = new Map();
   rows.forEach((r, i) => {
     const word = typeof r?.word === 'string' && r.word ? r.word : `row ${i}`;
     const bad = (why) => out.push(`${word}: ${why}`);
     if (word === `row ${i}`) return bad('a row names its word');
     if (words.has(word)) bad(`the word is also row ${words.get(word)}'s`);
     words.set(word, i);
-    const css = many(r.css), figma = many(r.figma), node = r.node ?? FRAME;
-    if (!css.length || !figma.length) return bad('a row holds a CSS name and a Figma field');
+    const css = many(r.css), figma = many(r.figma), html = many(r.html), node = r.node ?? FRAME;
+    for (const h of html) {
+      if (htmlAt.has(h)) bad(`${h} is also in the row ${htmlAt.get(h)}`);
+      else htmlAt.set(h, word);
+    }
+    for (const h of html) if (!meanings.html?.[h]?.means) bad(`meanings.json says nothing of the HTML name ${h}, so the row cannot be held`);
+    /* A row that carries the role, a state or an attribute alone has no CSS or Figma side: Figma's node has no field for it. */
+    if (html.length && !css.length && !figma.length) return;
+    if (!css.length || !figma.length) return bad('a row holds a CSS name and a Figma field, or an HTML name alone');
     for (const c of css) {
       if (cssAt.has(c)) bad(`${c} is also in the row ${cssAt.get(c)}`);
       else cssAt.set(c, word);

@@ -277,7 +277,7 @@ function takeContract(rel, hand, { tokens, table, ids, icons }) {
 /* A start taken: { facts, faults (stop the take), unknown (named, kept, the rest goes on) }. */
 export function take(start, tableRows) {
   const table = new Map();
-  for (const r of tableRows) for (const c of [].concat(r.css)) table.set(c, r.word);
+  for (const r of tableRows) for (const c of [].concat(r.css ?? [])) table.set(c, r.word);
   const t = takeTokens(start);
   const facts = [], faults = [...t.faults], unknown = [];
   for (const m of t.modes) facts.push(fact({ kind: 'modes' }, m.value, m.source));

@@ -1,5 +1,5 @@
 {
- "about": "The one table (stage-0-m2-button.md step 4): each neutral word with its CSS and its Figma field, on the node type `node` names (FRAME when unsaid). `table` holds each row to meanings.json, which says from each side's own source what a name means; a declared exception of translate-not-measure.md \u00a73 says its number and why.",
+ "about": "The one table (stage-0-m2-button.md step 4): each neutral word with its CSS and its Figma field, on the node type `node` names (FRAME when unsaid); a row that carries the button's role, a state or an attribute names it under `html`, and may hold no CSS or Figma side. `table` holds each row to meanings.json, which says from each side's own source what a name means; a declared exception of translate-not-measure.md §3 says its number and why.",
  "rows": [
   {
    "word": "show",
@@ -147,6 +147,18 @@
     "height"
    ],
    "figma": "height"
+  },
+  {
+   "word": "role",
+   "html": "button"
+  },
+  {
+   "word": "press-does",
+   "html": "type"
+  },
+  {
+   "word": "off",
+   "html": "disabled"
   }
  ]
 }

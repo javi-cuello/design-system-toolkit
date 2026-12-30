@@ -75,9 +75,13 @@ function buttonList() {
 /* Choices among Figma's fields, each group by what the plugin typings' doc comment of each field says it is
    (https://www.figma.com/plugin-docs/api/node-properties/). */
 const FIGMA_GROUPS = [
-  ['placement', 'where the node sits on its canvas or in its parent, not what the component is', ['x', 'y', 'rotation', 'relativeTransform', 'absoluteTransform', 'absoluteBoundingBox', 'absoluteRenderBounds', 'constraints']],
+  ['placement', 'where the node sits on its canvas or in its parent, not what the component is', ['x', 'y', 'rotation', 'relativeTransform', 'absoluteTransform', 'absoluteBoundingBox', 'absoluteRenderBounds', 'constraints', 'parent']],
   ['editor', 'the editor\'s own state or handoff notes, not the design', ['locked', 'expanded', 'guides', 'exportSettings', 'devStatus', 'annotations', 'autoRename', 'isAsset', 'attachedConnectors', 'stuckNodes']],
 ];
+/* A choice among Figma's fields (same page): the ones Figma assigns a node when it is made or published, its identity and
+   not derived from any other entry, so `computed` does not name them; none of the five kinds of `out` (the tests'
+   REFERENCE.md) says "assigned", so each is a loss of that kind. */
+const ASSIGNED = ['id', 'type', 'key', 'remote', 'removed'];
 /* A choice among Figma's fields (same page): the ones the contract's parts and options carry through the drawer's structure,
    not through a row of the table. */
 const STRUCTURE = ['children', 'name', 'characters', 'componentPropertyDefinitions', 'componentPropertyReferences', 'componentProperties', 'variantProperties', 'variantGroupProperties', 'defaultVariant', 'mainComponent', 'description'];
@@ -89,6 +93,7 @@ function figmaEntries(list, held) {
     if (held.has(n)) continue;
     if (list.deprecated.has(n)) out.push({ list: 'figma', name: n, why: 'deprecated: every declaration of it in the plugin typings carries @deprecated' });
     else if (group.has(n)) out.push({ list: 'figma', name: n, why: group.get(n) });
+    else if (ASSIGNED.includes(n)) losses.push({ list: 'figma', name: n, why: 'assigned: Figma gives it to the node when it is made or published, so no contract states it' });
     else if (STRUCTURE.includes(n)) losses.push({ list: 'figma', name: n, why: 'structure: the contract\'s parts and options carry it through the drawer, but no row of the table holds it' });
     else if (list.readonly.has(n)) out.push({ list: 'figma', name: n, why: 'computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it' });
     else losses.push({ list: 'figma', name: n, why: 'unsupported: no row of the table carries it, so the button\'s contract cannot say it and the round trip drops it' });

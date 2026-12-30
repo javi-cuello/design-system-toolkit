@@ -204,6 +204,11 @@
   },
   {
    "list": "figma",
+   "name": "id",
+   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
+  },
+  {
+   "list": "figma",
    "name": "inferredAutoLayout",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
   },
@@ -221,6 +226,11 @@
    "list": "figma",
    "name": "itemReverseZIndex",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "key",
+   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -331,6 +341,16 @@
    "list": "figma",
    "name": "reactions",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "remote",
+   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
+  },
+  {
+   "list": "figma",
+   "name": "removed",
+   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -461,6 +481,11 @@
    "list": "figma",
    "name": "topRightRadius",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "type",
+   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -2489,11 +2514,6 @@
   },
   {
    "list": "button",
-   "name": "button",
-   "why": "unsupported: the table has no html row for this role or state yet, so it reaches neither Figma nor CSS"
-  },
-  {
-   "list": "button",
    "name": "aria-atomic",
    "why": "unsupported: the table has no html row for this role or state yet, so it reaches neither Figma nor CSS"
   },
@@ -2609,11 +2629,6 @@
   },
   {
    "list": "button",
-   "name": "disabled",
-   "why": "unsupported: the table has no html row for this attribute yet, so it reaches neither Figma nor CSS"
-  },
-  {
-   "list": "button",
    "name": "form",
    "why": "unsupported: the table has no html row for this attribute yet, so it reaches neither Figma nor CSS"
   },
@@ -2655,11 +2670,6 @@
   {
    "list": "button",
    "name": "popovertargetaction",
-   "why": "unsupported: the table has no html row for this attribute yet, so it reaches neither Figma nor CSS"
-  },
-  {
-   "list": "button",
-   "name": "type",
    "why": "unsupported: the table has no html row for this attribute yet, so it reaches neither Figma nor CSS"
   },
   {
@@ -2786,11 +2796,6 @@
   },
   {
    "list": "figma",
-   "name": "id",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
    "name": "inferredVariables",
    "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
   },
@@ -2803,11 +2808,6 @@
    "list": "figma",
    "name": "isAsset",
    "why": "editor: the editor's own state or handoff notes, not the design"
-  },
-  {
-   "list": "figma",
-   "name": "key",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
   },
   {
    "list": "figma",
@@ -2847,22 +2847,12 @@
   {
    "list": "figma",
    "name": "parent",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "placement: where the node sits on its canvas or in its parent, not what the component is"
   },
   {
    "list": "figma",
    "name": "relativeTransform",
    "why": "placement: where the node sits on its canvas or in its parent, not what the component is"
-  },
-  {
-   "list": "figma",
-   "name": "remote",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
-   "name": "removed",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
   },
   {
    "list": "figma",
@@ -2887,11 +2877,6 @@
   {
    "list": "figma",
    "name": "timelines",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
-   "name": "type",
    "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
   },
   {
