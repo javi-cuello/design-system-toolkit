@@ -546,6 +546,7 @@ if (mine()) {
   fs.writeFileSync(path.join(A, 'x1.txt'), 'x1\n'); git(A, 'commit', '-qam', 'x1 fixed');
   fs.writeFileSync(path.join(B, 'x2.txt'), 'x2\n'); git(B, 'add', '.'); git(B, 'commit', '-qm', 'x2');
   const q = path.join(main, '.git', 'land-queue');
+  fs.mkdirSync(q, { recursive: true }); // (a part may run this case before any land made the queue)
   // (a later group waits behind it: before, the stale member fell out and that group went first)
   fs.writeFileSync(path.join(q, '.split'), JSON.stringify([{ m: [{ branch: 'worktree-x1', sha: old }], open: true }, { m: [{ branch: 'worktree-x3', sha: git(C, 'rev-parse', 'HEAD') }] }]));
   fs.writeFileSync(path.join(q, 'worktree-x3'), JSON.stringify({ branch: 'worktree-x3', sha: git(C, 'rev-parse', 'HEAD'), at: Date.now() - 2000 }));
