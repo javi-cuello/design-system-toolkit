@@ -173,7 +173,7 @@ export function whereOf(where, toolkit = TOOLKIT) {
 const under = (s, place) => s === place || (s.startsWith(place) && /^[/:#\s]/.test(s.slice(place.length))); // a folder, or a file with its line or row
 export function route({ tool, where }) {
   const places = [clean(where), clean(tool), `tools/${clean(tool)}`];
-  for (const [session, folders] of ROUTES) if (places.some((p) => folders.some((f) => under(p, f)))) return session;
+  for (const [session, routed] of ROUTES) if (places.some((p) => routed.some((r) => under(p, r)))) return session;
   return GENERAL;
 }
 
