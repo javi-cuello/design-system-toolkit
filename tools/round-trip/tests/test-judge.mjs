@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { oneSideWords } from './m2-button.mjs';
+import { oneSideWords, checkGuess, checkRow } from './m2-button.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers } from '../exit.mjs';
@@ -121,6 +121,27 @@ for (const l of layers) {
     if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && missedButton.length === 1 && missedButton[0] === `button: ${lost}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}, ${missedButton[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
     else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}, ${JSON.stringify(missedButton.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
   }
+}
+/* A plant from the hidden list is named by its id alone: its why, word, place and path never reach the builder, while an open plant is named in full. */
+{
+  const c = loadCase();
+  const SECRET = 'WHYSECRET', WORD = 'zzword', PLACE = 'zzplace/path', CSS = 'zz-css';
+  const guess = { id: 'H4', why: SECRET, edit: [], names: [PLACE], never: [] };
+  const row = { id: 'H5', why: SECRET, set: { row: [CSS], figma: 'b' } };
+  const table = { doc: { rows: [{ word: WORD, css: CSS, figma: 'a' }] } };
+  const runs = [{ code: 1, out: 'nothing' }, { code: 0, out: 'nothing' }, { code: 2, out: `${PLACE} ${WORD} broke` }];
+  const lines = (hid) => [
+    ...runs.flatMap((r) => checkGuess(c, guess, hid, { why: 'x' }, () => r)),
+    ...runs.flatMap((r) => checkRow(table, row, hid, () => r)),
+    ...checkRow(table, { ...row, set: { row: [WORD], figma: 'b' } }, hid, () => ({ code: 1, out: '' })),
+    ...checkRow(table, { ...row, set: { row: [CSS], figma: 'a' } }, hid, () => ({ code: 1, out: '' })),
+  ];
+  const hid = lines(true), open = lines(false);
+  const leaks = hid.filter((l) => [SECRET, WORD, PLACE, CSS, 'broke'].some((w) => l.includes(w)));
+  const named = hid.every((l) => l.startsWith('hidden guess H4') || l.startsWith('hidden row H5'));
+  const openFull = open.some((l) => l.includes(SECRET)) && open.some((l) => l.includes(PLACE));
+  if (hid.length >= 8 && !leaks.length && named && openFull) console.log(`ok: hidden plants named by id alone: ${hid.length} lines, none holds a why, word, place or path; open plants named in full`);
+  else { bad++; console.log(`hidden plants named by id alone: NOT held (${hid.length} lines; leaking: ${JSON.stringify(leaks.slice(0, 2))}; all by id: ${named}; open in full: ${openFull})`); }
 }
 console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;

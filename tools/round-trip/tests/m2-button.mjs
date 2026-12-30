@@ -260,21 +260,26 @@ function plantRow(table, plant) {
   return { doc, words: [r.word] };
 }
 
+/* One row plant, tried on the tool: the faults, if any. A plant that came from the hidden list is named by its id alone, never its why, word, place or what the tool printed, so the builder learns nothing of it; an open one is named in full. */
+export function checkRow(table, p, hid, run = tool) {
+  const label = hid ? `hidden row ${p.id}` : `${p.id} (${p.why})`;
+  const planted = plantRow(table, p);
+  if (planted.why) return [hid ? `${label}: the plant does not fit the table` : planted.why];
+  const f = path.join(scratch(`row-${p.id}`), 'table.json');
+  writeJson(f, planted.doc);
+  const r = run(['table', '--table', f]);
+  if (r.code !== 1) return [`${label}: table exited ${r.code}`];
+  if (!said(r.out, planted.words)) return [`${label}: refused without naming ${hid ? 'its word' : planted.words.join(' or ')}`];
+  return [];
+}
+
 function mark2c(c, table, hide) {
   if (table.why) return fails(table.why);
   const clean = tool(['table']);
   if (clean.code !== 0) return fails(`the tool's own table is refused: exit ${clean.code}: ${firstLine(clean.out)}`);
   const plants = [...c.plants.rows, ...(hide ? hide.rows : [])];
   const missed = [];
-  for (const p of plants) {
-    const planted = plantRow(table, p);
-    if (planted.why) { missed.push(planted.why); continue; }
-    const f = path.join(scratch(`row-${p.id}`), 'table.json');
-    writeJson(f, planted.doc);
-    const r = tool(['table', '--table', f]);
-    if (r.code !== 1) missed.push(`${p.id} (${p.why}): table exited ${r.code}`);
-    else if (!said(r.out, planted.words)) missed.push(`${p.id} (${p.why}): refused without naming ${planted.words.join(' or ')}`);
-  }
+  for (const p of plants) missed.push(...checkRow(table, p, !!hide?.rows.includes(p)));
   /* Sound changes must be accepted, so a tool refusing any table unlike its own is caught: the rows reordered, and a true
      row added (one of these the table does not hold yet). */
   const reordered = { ...table.doc, rows: [...table.doc.rows].reverse() };
@@ -359,6 +364,25 @@ function aSourcedFact(out) {
   return null;
 }
 
+/* One guess plant, tried on the tool: the faults, if any. A guess from the hidden list is named by its id alone, never its why, names, place, the tool's words or the path it was found at; an open one is named in full. */
+export function checkGuess(c, g, hid, table, run = tool) {
+  const label = hid ? `hidden guess ${g.id}` : `${g.id} (${g.why})`;
+  const hand = path.join(scratch(`guess-${g.id}`), 'hand');
+  copyDir(c.start, hand);
+  try { for (const e of g.edit) editFile(path.join(hand, e.file), e); } catch (e) { return [`${hid ? `hidden guess ${g.id}` : g.id}: the plant does not fit the start${hid ? '' : `: ${e.message}`}`]; }
+  const gout = path.join(scratch(`guess-${g.id}-out`), 'contract');
+  const r = run(['take', hand, '--out', gout]);
+  if (r.code !== 0 && r.code !== 1) return [`${label}: take exited ${r.code}${hid ? '' : `: ${firstLine(r.out)}`}`];
+  if (!said(r.out, g.names)) return [`${label}: ${r.code === 1 ? 'refused' : 'taken'} without naming ${hid ? 'its place' : g.names.join(' or ')}`];
+  if (r.code === 0 && g.never.length) {
+    const got = factsOf(gout, table.why ? null : table);
+    if (got.why) return [hid ? `${label}: its facts cannot be read` : `${g.id}: ${got.why}`];
+    const filled = g.never.filter((n) => got.raw.some((f) => within(n.match, f) && n.path.reduce((o, k) => (o == null ? o : o[k]), f) !== undefined));
+    if (filled.length) return [`${label}: a fact holds the guess${hid ? '' : ` at ${filled.map((n) => n.path.join('.')).join(', ')}`}`];
+  }
+  return [];
+}
+
 function mark2f(c, out, took, table, hide) {
   if (took) return fails(took);
   const why = [];
@@ -401,21 +425,7 @@ function mark2f(c, out, took, table, hide) {
   }
   /* Each guess is refused or asked, naming its place, and its facts hold nothing the guess would have filled. */
   const guesses = [...c.plants.guesses, ...(hide ? hide.guesses : [])];
-  for (const g of guesses) {
-    const hand = path.join(scratch(`guess-${g.id}`), 'hand');
-    copyDir(c.start, hand);
-    try { for (const e of g.edit) editFile(path.join(hand, e.file), e); } catch (e) { why.push(`${g.id}: the plant does not fit the start: ${e.message}`); continue; }
-    const gout = path.join(scratch(`guess-${g.id}-out`), 'contract');
-    const r = tool(['take', hand, '--out', gout]);
-    if (r.code !== 0 && r.code !== 1) { why.push(`${g.id} (${g.why}): take exited ${r.code}: ${firstLine(r.out)}`); continue; }
-    if (!said(r.out, g.names)) { why.push(`${g.id} (${g.why}): ${r.code === 1 ? 'refused' : 'taken'} without naming ${g.names.join(' or ')}`); continue; }
-    if (r.code === 0 && g.never.length) {
-      const got = factsOf(gout, table.why ? null : table);
-      if (got.why) { why.push(`${g.id}: ${got.why}`); continue; }
-      const filled = g.never.filter((n) => got.raw.some((f) => within(n.match, f) && n.path.reduce((o, k) => (o == null ? o : o[k]), f) !== undefined));
-      if (filled.length) why.push(`${g.id} (${g.why}): a fact holds the guess at ${filled.map((n) => n.path.join('.')).join(', ')}`);
-    }
-  }
+  for (const g of guesses) why.push(...checkGuess(c, g, !!hide?.guesses.includes(g), table));
   if (why.length) return fails(few(why));
   return hide ? holds() : notChecked(`the open guesses are stopped; the hidden guesses are not on this machine`);
 }
