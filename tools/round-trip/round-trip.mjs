@@ -38,9 +38,13 @@ function main(argv) {
     const wrong = tableFaults(rows);
     if (wrong.length) return refuse(wrong);
     const r = take(path.resolve(pos[0]), rows);
-    if (r.faults.length) return refuse([...r.faults, ...r.unknown]);
+    /* A told line is said and the take goes on; a question stops it and writes nothing, the verb done (exit 0) until the
+       person answers in the start; a fault refuses. */
+    if (r.faults.length) return refuse([...r.faults, ...r.asked, ...r.unknown, ...r.told]);
+    if (r.asked.length) { console.log([...r.asked, ...r.told].join('\n')); return 0; }
     save(path.resolve(opt.out), r.facts);
-    if (r.unknown.length) return refuse(r.unknown);
+    if (r.unknown.length) return refuse([...r.unknown, ...r.told]);
+    if (r.told.length) console.log(r.told.join('\n'));
     return 0;
   }
   if (verb === 'table') {
