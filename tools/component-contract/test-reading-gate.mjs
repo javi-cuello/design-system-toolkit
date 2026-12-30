@@ -982,7 +982,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));
   // (2026-12-03: the re-derive and the reading shared one budget, so which ran over was a matter of load; the re-derive
   // now has a limit of its own and never spends the reading's: one that takes most of the reading's time leaves it whole)
-  const both = gate({ SPECS_WAIT_MS: '2500', TOOLKIT_READING_GATE_TIMEOUT_S: '3', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '10', TOOLKIT_READING_GATE_GRACE_MS: '300' });
+  // (the re-derive alone waits past the reading's whole limit: shared, one budget runs over on any machine; apart, the
+  // re-derive fits its own 20 s and the reading its 10 s on a slow one, where 3 s was over a GitHub runner's own reading)
+  const both = gate({ SPECS_WAIT_MS: '11000', TOOLKIT_READING_GATE_TIMEOUT_S: '10', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '20', TOOLKIT_READING_GATE_GRACE_MS: '300' });
   fs.writeFileSync(specsFile, specsWas);
   ok('…and a re-derive within its own limit spends none of the reading\'s, which is judged as usual', both.status === 0 && !/took over/.test(both.stdout) && /re-derived on its copy, as the land will: button/.test(both.stdout), said(both));
   ok('…the project\'s own store untouched: the re-derive wrote the copy', untouched() && !fs.readFileSync(path.join(comps, 'button', 'contract.json'), 'utf8').includes('movedByTheChange'));
