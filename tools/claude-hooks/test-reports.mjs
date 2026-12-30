@@ -349,6 +349,8 @@ test('each report is routed to the toolkit session that fixes it, and the start 
   assert.deepEqual([rt, kb, gen].map((id) => all.get(id).session), ['round-trip', 'toolkit-kb', 'toolkit-general']);
   assert.equal(R.route({ tool: 'snapshot', where: 'row 3' }), 'round-trip', 'a bare tool name is read as tools/<name>');
   assert.equal(R.route({ tool: 'x', where: 'tools/parity-extra/a.mjs' }), 'toolkit-general', 'a prefix is a whole folder');
+  assert.equal(R.route({ tool: 'shared', where: 'tools/shared/status.mjs:633' }), 'toolkit-wow', 'a route may name one file');
+  assert.equal(R.route({ tool: 'shared', where: 'tools/shared/status-x.mjs' }), 'toolkit-general', 'a file route is that file alone');
   const tk = repo('kit'); commit(tk, 'x.txt', 'main');
   const kit = R.startLines(tk, tk, { session: 's', nameOf: () => 'toolkit-kb (session s)' });
   assert.match(kit.join('\n'), new RegExp(kb));

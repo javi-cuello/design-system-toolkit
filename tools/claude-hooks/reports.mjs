@@ -70,11 +70,13 @@ export const STALE = 14 * DAY;
 export const CLASSES = ['fact', 'mechanic', 'ruling', 'gap'];
 // how much a report costs, worst first: ranked by it (the user's ruling, relayed by round-trip 2026-12-18)
 export const IMPACTS = ['blocks', 'wrong', 'slow', 'minor'];
-/* Which of the toolkit's standing sessions fixes a report, by the folder its tool or place is in (the user's
-   sessions: round-trip, toolkit-kb, toolkit-general). The first folder that holds it wins; the rest is general's. */
+/* Which of the toolkit's standing sessions fixes a report, by the folder or file its tool or place is in (the user's
+   sessions: round-trip, toolkit-kb, toolkit-wow, toolkit-general). The first place that holds it wins; the rest is general's. */
 export const ROUTES = [
   ['round-trip', ['tools/component-contract', 'tools/parity', 'tools/snapshot', 'tools/tokens', 'plugins/design-system-snapshot']],
   ['toolkit-kb', ['knowledge', 'research']],
+  // the way of work's stage machinery (the user, 2026-12-30: "Add a toolkit-wow route")
+  ['toolkit-wow', ['tools/shared/status.mjs', 'tools/shared/phase-checkout.mjs', 'tools/claude-hooks/stages.mjs']],
 ];
 export const GENERAL = 'toolkit-general';
 
@@ -168,7 +170,7 @@ export function whereOf(where, toolkit = TOOLKIT) {
   const disk = (() => { try { return path.relative(fs.realpathSync.native(toolkit), fs.realpathSync.native(path.join(toolkit, file))); } catch { return file; } })();
   return (disk.startsWith('..') ? file : disk) + w.slice(file.length);
 }
-const under = (s, folder) => s === folder || s.startsWith(folder + '/');
+const under = (s, place) => s === place || s.startsWith(place + '/') || s.startsWith(place + ':'); // a folder, or a file with its line
 export function route({ tool, where }) {
   const places = [clean(where), clean(tool), `tools/${clean(tool)}`];
   for (const [session, folders] of ROUTES) if (places.some((p) => folders.some((f) => under(p, f)))) return session;
