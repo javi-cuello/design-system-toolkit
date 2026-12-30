@@ -8,26 +8,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const MEANINGS = path.join(HERE, 'meanings.json');
+const MEANINGS = path.join(HERE, 'meanings.json');
 /* translate-not-measure.md §3 numbers its exceptions 1 to 3; no other is declared. */
 const EXCEPTIONS = new Set([1, 2, 3]);
 const FRAME = 'FRAME';
 
-const many = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 
 /* Each fault of a table: ["<word>: <why>"]. */
 export function tableFaults(rows) {
   const meanings = JSON.parse(fs.readFileSync(MEANINGS, 'utf8'));
   const out = [];
   if (!Array.isArray(rows)) return ['table: it holds no list of rows'];
-  const words = new Map(), cssAt = new Map(), htmlAt = new Map();
+  const words = new Map(), cssAt = new Map(), htmlAt = new Map(), contractAt = new Map();
   rows.forEach((r, i) => {
     const word = typeof r?.word === 'string' && r.word ? r.word : `row ${i}`;
     const bad = (why) => out.push(`${word}: ${why}`);
     if (word === `row ${i}`) return bad('a row names its word');
     if (words.has(word)) bad(`the word is also row ${words.get(word)}'s`);
     words.set(word, i);
-    const css = many(r.css), figma = many(r.figma), html = many(r.html), node = r.node ?? FRAME;
+    const [css, figma, html] = [r.css, r.figma, r.html].map((x) => [].concat(x ?? [])), node = r.node ?? FRAME;
     for (const h of html) {
       if (htmlAt.has(h)) bad(`${h} is also in the row ${htmlAt.get(h)}`);
       else htmlAt.set(h, word);
@@ -35,7 +34,23 @@ export function tableFaults(rows) {
     for (const h of html) if (!meanings.html?.[h]?.means) bad(`meanings.json says nothing of the HTML name ${h}, so the row cannot be held`);
     /* A row that carries the role, a state or an attribute alone has no CSS or Figma side: Figma's node has no field for it. */
     if (html.length && !css.length && !figma.length) return;
-    if (!css.length || !figma.length) return bad('a row holds a CSS name and a Figma field, or an HTML name alone');
+    /* A row that carries a place of the contract no CSS name holds (its parts, options, name, text, description, placed
+       component) holds that place to its Figma fields by meaning, as a CSS name is held. */
+    if (Object.hasOwn(r, 'contract')) {
+      if (css.length || html.length) return bad('a row holds a contract place and Figma fields alone');
+      const cm = meanings.contract?.[r.contract]?.means;
+      if (!cm) return bad(`meanings.json says nothing of the contract place ${r.contract}, so the row cannot be held`);
+      if (contractAt.has(r.contract)) bad(`${r.contract} is also in the row ${contractAt.get(r.contract)}`);
+      else contractAt.set(r.contract, word);
+      if (!figma.length) return bad('a row holds a contract place and Figma fields alone');
+      const fm = figma.map((f) => [f, meanings.figma[f] ? (meanings.figma[f].means[node] ?? meanings.figma[f].means['*']) : undefined]);
+      for (const [f, m] of fm) {
+        if (!m) bad(`meanings.json says nothing of the Figma field ${f} on a ${node}, so the row cannot be held`);
+        else if (m.some((x) => !cm.includes(x))) bad(`the Figma field ${f} means ${m.filter((x) => !cm.includes(x)).join(', ')}, which the contract's ${r.contract} does not`);
+      }
+      return;
+    }
+    if (!css.length || !figma.length) return bad('a row holds a CSS name and a Figma field, a contract place and Figma fields, or an HTML name alone');
     for (const c of css) {
       if (cssAt.has(c)) bad(`${c} is also in the row ${cssAt.get(c)}`);
       else cssAt.set(c, word);

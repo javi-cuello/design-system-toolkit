@@ -9,6 +9,16 @@
  "losses": [
   {
    "list": "figma",
+   "name": "animationStyles",
+   "why": "motion: the Motion animation styles applied to the node (plugin-api.d.ts:6830); motion is left out of stage 0 (stage-0.md:20)"
+  },
+  {
+   "list": "figma",
+   "name": "animations",
+   "why": "motion: all Motion keyframes on the node, its animation styles' and manual tracks' included (plugin-api.d.ts:6843); motion is left out of stage 0 (stage-0.md:20)"
+  },
+  {
+   "list": "figma",
    "name": "backgrounds",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
   },
@@ -29,13 +39,8 @@
   },
   {
    "list": "figma",
-   "name": "characters",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
-  },
-  {
-   "list": "figma",
-   "name": "children",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
+   "name": "boundVariables",
+   "why": "tie: the variables bound to the node's fields (plugin-api.d.ts:6702); each tokened look carries its own tie through its row, and no one row holds the field itself"
   },
   {
    "list": "figma",
@@ -50,17 +55,12 @@
   {
    "list": "figma",
    "name": "componentProperties",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
-  },
-  {
-   "list": "figma",
-   "name": "componentPropertyDefinitions",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
+   "why": "unmapped: the property values an instance picks (plugin-api.d.ts:11278); the button's contract places an icon with no properties, and no row maps it yet"
   },
   {
    "list": "figma",
    "name": "componentPropertyReferences",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
+   "why": "unmapped: which component property each of a layer's fields follows (plugin-api.d.ts:6689); the contract says it per part (a text's option, a look's condition), and no row maps it yet"
   },
   {
    "list": "figma",
@@ -86,16 +86,6 @@
    "list": "figma",
    "name": "dashPattern",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
-  },
-  {
-   "list": "figma",
-   "name": "defaultVariant",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
-  },
-  {
-   "list": "figma",
-   "name": "description",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
   },
   {
    "list": "figma",
@@ -204,11 +194,6 @@
   },
   {
    "list": "figma",
-   "name": "id",
-   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
-  },
-  {
-   "list": "figma",
    "name": "inferredAutoLayout",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
   },
@@ -226,11 +211,6 @@
    "list": "figma",
    "name": "itemReverseZIndex",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
-  },
-  {
-   "list": "figma",
-   "name": "key",
-   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -269,8 +249,8 @@
   },
   {
    "list": "figma",
-   "name": "mainComponent",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
+   "name": "manualKeyframeTracks",
+   "why": "motion: the manual Motion keyframe tracks bound to the node (plugin-api.d.ts:6856); motion is left out of stage 0 (stage-0.md:20)"
   },
   {
    "list": "figma",
@@ -304,11 +284,6 @@
   },
   {
    "list": "figma",
-   "name": "name",
-   "why": "structure: the contract's parts and options carry it through the drawer, but no row of the table holds it"
-  },
-  {
-   "list": "figma",
    "name": "numberOfFixedChildren",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
   },
@@ -316,6 +291,11 @@
    "list": "figma",
    "name": "opacity",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "openTypeFeatures",
+   "why": "unsupported: the OpenType features explicitly turned on or off (plugin-api.d.ts:9832); no row of the table carries them"
   },
   {
    "list": "figma",
@@ -341,16 +321,6 @@
    "list": "figma",
    "name": "reactions",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
-  },
-  {
-   "list": "figma",
-   "name": "remote",
-   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
-  },
-  {
-   "list": "figma",
-   "name": "removed",
-   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -406,6 +376,11 @@
    "list": "figma",
    "name": "strokesIncludedInLayout",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "targetAspectRatio",
+   "why": "unsupported: the proportions the node keeps when resized (plugin-api.d.ts:7584); no row of the table carries them"
   },
   {
    "list": "figma",
@@ -474,6 +449,11 @@
   },
   {
    "list": "figma",
+   "name": "timelines",
+   "why": "motion: the Motion timeline of the top-level frame that holds the node (plugin-api.d.ts:6870); motion is left out of stage 0 (stage-0.md:20)"
+  },
+  {
+   "list": "figma",
    "name": "topLeftRadius",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
   },
@@ -481,11 +461,6 @@
    "list": "figma",
    "name": "topRightRadius",
    "why": "unsupported: no row of the table carries it, so the button's contract cannot say it and the round trip drops it"
-  },
-  {
-   "list": "figma",
-   "name": "type",
-   "why": "assigned: Figma gives it to the node when it is made or published, so no contract states it"
   },
   {
    "list": "figma",
@@ -2696,16 +2671,6 @@
   },
   {
    "list": "figma",
-   "name": "animationStyles",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
-   "name": "animations",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
    "name": "annotations",
    "why": "editor: the editor's own state or handoff notes, not the design"
   },
@@ -2726,11 +2691,6 @@
   },
   {
    "list": "figma",
-   "name": "boundVariables",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
    "name": "constrainProportions",
    "why": "deprecated: every declaration of it in the plugin typings carries @deprecated"
   },
@@ -2741,8 +2701,13 @@
   },
   {
    "list": "figma",
+   "name": "defaultVariant",
+   "why": "computed: \"the top-left-most variant, spatially\" (plugin-api.d.ts:11187), derived from where the variants are placed; the contract's default is written by placing its variant top left"
+  },
+  {
+   "list": "figma",
    "name": "detachedInfo",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "assigned: Figma's own bookkeeping, the component a node was detached from (plugin-api.d.ts:9454), not a design fact"
   },
   {
    "list": "figma",
@@ -2762,22 +2727,22 @@
   {
    "list": "figma",
    "name": "exposedInstances",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "computed: the nested instances exposed to this instance's level (plugin-api.d.ts:11295), derived from each nested instance's isExposedInstance"
   },
   {
    "list": "figma",
    "name": "fillGeometry",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "computed: the paths of the node's fills relative to the node (plugin-api.d.ts:8966), derived from its size, corners and fills"
   },
   {
    "list": "figma",
    "name": "gridColumnAnchorIndex",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "placement: the column a child starts in within its parent grid (plugin-api.d.ts:8645)"
   },
   {
    "list": "figma",
    "name": "gridRowAnchorIndex",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "placement: the row a child starts in within its parent grid (plugin-api.d.ts:8636)"
   },
   {
    "list": "figma",
@@ -2787,7 +2752,7 @@
   {
    "list": "figma",
    "name": "hasMissingFont",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "editor: whether the text uses a font the document does not have now (plugin-api.d.ts:9771)"
   },
   {
    "list": "figma",
@@ -2796,8 +2761,13 @@
   },
   {
    "list": "figma",
+   "name": "id",
+   "why": "assigned: Figma's own bookkeeping, the id it gives a node when it is made (plugin-api.d.ts:6374), not a design fact"
+  },
+  {
+   "list": "figma",
    "name": "inferredVariables",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "computed: the variables whose value matches a field's raw value (plugin-api.d.ts:6755), derived from the fields and the file's variables"
   },
   {
    "list": "figma",
@@ -2811,38 +2781,33 @@
   },
   {
    "list": "figma",
+   "name": "key",
+   "why": "assigned: Figma's own bookkeeping, the key it gives a published node (plugin-api.d.ts:9408), not a design fact"
+  },
+  {
+   "list": "figma",
    "name": "locked",
    "why": "editor: the editor's own state or handoff notes, not the design"
   },
   {
    "list": "figma",
-   "name": "manualKeyframeTracks",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
-   "name": "openTypeFeatures",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
    "name": "overlayBackground",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "another kind: how a frame opened as an overlay obscures what is under it (plugin-api.d.ts:9164), a dialog's or a popover's, never a button's"
   },
   {
    "list": "figma",
    "name": "overlayBackgroundInteraction",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "another kind: how the content under a frame opened as an overlay can be used (plugin-api.d.ts:9168), a dialog's or a popover's, never a button's"
   },
   {
    "list": "figma",
    "name": "overlayPositionType",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "another kind: where a frame opened as an overlay is placed (plugin-api.d.ts:9160), a dialog's or a popover's, never a button's"
   },
   {
    "list": "figma",
    "name": "overrides",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "computed: the fields directly overridden on an instance (plugin-api.d.ts:11303), derived from its fields against its main component's"
   },
   {
    "list": "figma",
@@ -2856,28 +2821,28 @@
   },
   {
    "list": "figma",
+   "name": "remote",
+   "why": "assigned: Figma's own bookkeeping, whether the node comes from a library (plugin-api.d.ts:9404), not a design fact"
+  },
+  {
+   "list": "figma",
+   "name": "removed",
+   "why": "assigned: Figma's own bookkeeping, whether the node has been removed (plugin-api.d.ts:6407), not a design fact"
+  },
+  {
+   "list": "figma",
    "name": "rotation",
    "why": "placement: where the node sits on its canvas or in its parent, not what the component is"
   },
   {
    "list": "figma",
    "name": "strokeGeometry",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
+   "why": "computed: the paths of the node's strokes relative to the node (plugin-api.d.ts:8766), derived from its size, corners and strokes"
   },
   {
    "list": "figma",
    "name": "stuckNodes",
    "why": "editor: the editor's own state or handoff notes, not the design"
-  },
-  {
-   "list": "figma",
-   "name": "targetAspectRatio",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
-  },
-  {
-   "list": "figma",
-   "name": "timelines",
-   "why": "computed: readonly in the plugin typings, so Figma sets it itself and a plugin never writes it"
   },
   {
    "list": "figma",

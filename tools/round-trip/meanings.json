@@ -1,5 +1,5 @@
 {
- "about": "What each CSS property and each Figma field means, written from its own side's source and never from the table, so a row whose two sides mean different things is caught (stage-0-m2-button.md step 4). A meaning is a neutral name of what the value sets. Figma has no writing direction: its left is the start under left to right, the only direction of stage 0 (stage-0.md: right to left is left out). A Figma field's meaning is given per node type, `*` for any.",
+ "about": "What each CSS property, each Figma field and each place of the contract that no CSS name holds means, written from its own side's source and never from the table, so a row whose two sides mean different things is caught (stage-0-m2-button.md step 4). A meaning is a neutral name of what the value sets. Figma has no writing direction: its left is the start under left to right, the only direction of stage 0 (stage-0.md: right to left is left out). A Figma field's meaning is given per node type, `*` for any.",
  "sources": {
   "css-box": "https://www.w3.org/TR/css-box-4/",
   "css-logical": "https://www.w3.org/TR/css-logical-1/",
@@ -15,7 +15,8 @@
   "css-ui": "https://www.w3.org/TR/css-ui-4/",
   "figma-typings": "@figma/plugin-typings 1.142.0, plugin-api.d.ts: each field's own doc comment",
   "html-button": "https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element",
-  "wai-aria": "https://www.w3.org/TR/wai-aria-1.2/#button"
+  "wai-aria": "https://www.w3.org/TR/wai-aria-1.2/#button",
+  "contract-form": "take.mjs: the places of a hand-written contract (KNOWN and FACT_AT)"
  },
  "css": {
   "display": { "means": ["arrangement", "shown"], "source": "css-display" },
@@ -77,7 +78,22 @@
   "opacity": { "means": { "*": ["opacity"] }, "source": "figma-typings" },
   "minWidth": { "means": { "*": ["size.inline.least"] }, "source": "figma-typings" },
   "maxWidth": { "means": { "*": ["size.inline.most"] }, "source": "figma-typings" },
-  "minHeight": { "means": { "*": ["size.block.least"] }, "source": "figma-typings" }
+  "minHeight": { "means": { "*": ["size.block.least"] }, "source": "figma-typings" },
+  "children": { "means": { "*": ["structure.parts"] }, "source": "figma-typings" },
+  "type": { "means": { "*": ["part.kind"] }, "source": "figma-typings" },
+  "componentPropertyDefinitions": { "means": { "COMPONENT_SET": ["structure.options"], "COMPONENT": ["structure.options"] }, "source": "figma-typings" },
+  "name": { "means": { "COMPONENT_SET": ["component.name"], "COMPONENT": ["component.name"] }, "source": "figma-typings" },
+  "characters": { "means": { "TEXT": ["text.shown"] }, "source": "figma-typings" },
+  "description": { "means": { "COMPONENT_SET": ["component.description"], "COMPONENT": ["component.description"] }, "source": "figma-typings" },
+  "mainComponent": { "means": { "INSTANCE": ["placed.component"] }, "source": "figma-typings" }
+ },
+ "contract": {
+  "parts": { "means": ["structure.parts", "part.kind"], "source": "contract-form" },
+  "props": { "means": ["structure.options"], "source": "contract-form" },
+  "name": { "means": ["component.name"], "source": "contract-form" },
+  "parts.*.text": { "means": ["text.shown"], "source": "contract-form" },
+  "description": { "means": ["component.description"], "source": "contract-form" },
+  "parts.*.placed": { "means": ["placed.component"], "source": "contract-form" }
  },
  "html": {
   "button": { "means": ["role.button"], "source": "wai-aria" },

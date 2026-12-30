@@ -159,6 +159,44 @@
   {
    "word": "off",
    "html": "disabled"
+  },
+  {
+   "word": "parts",
+   "contract": "parts",
+   "figma": [
+    "children",
+    "type"
+   ]
+  },
+  {
+   "word": "options",
+   "contract": "props",
+   "figma": "componentPropertyDefinitions",
+   "node": "COMPONENT_SET"
+  },
+  {
+   "word": "name",
+   "contract": "name",
+   "figma": "name",
+   "node": "COMPONENT_SET"
+  },
+  {
+   "word": "shows",
+   "contract": "parts.*.text",
+   "figma": "characters",
+   "node": "TEXT"
+  },
+  {
+   "word": "about",
+   "contract": "description",
+   "figma": "description",
+   "node": "COMPONENT_SET"
+  },
+  {
+   "word": "placed",
+   "contract": "parts.*.placed",
+   "figma": "mainComponent",
+   "node": "INSTANCE"
   }
  ]
 }
