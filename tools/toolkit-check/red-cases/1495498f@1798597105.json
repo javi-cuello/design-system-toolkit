@@ -1,0 +1,10 @@
+{
+ "report": "1495498f",
+ "at": 1798597105,
+ "test": "tools/round-trip/tests/test-judge.mjs",
+ "case": "button aria from its source",
+ "red": "2026-12-30",
+ "from": {
+  "at": 1798598398
+ }
+}
