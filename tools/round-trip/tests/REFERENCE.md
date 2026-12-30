@@ -79,6 +79,7 @@ Each `why` reads `<kind>: <words>`: the words are three or more and no placehold
 | `placement` | it says where the component sits on a page or canvas |
 | `deprecated` | its source marks it deprecated |
 | `another kind` | it belongs to a component kind other than this one |
+| `assigned` | Figma assigns it as its own bookkeeping, not a design fact (`id`, `type`, `key`, `remote`, `removed`) |
 
 Milestone 2 holds the tool to three lists, read when the test runs (`capabilities.mjs`): Figma's, the properties of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode and their mixins, from the toolkit's `tools/component-contract/figma-nodes.json` (made from `@figma/plugin-typings` by `offline-figma.mjs --node-sets`, its version in its `typings` field); the browser's, the property names Chrome computes on a blank page's root; the button's, its role and its states and properties as the vendored aria-query gives them (`tools/ui-check/vendor/aria-roles.json`, through `kb-facts.mjs`) and the button element's own attributes from the vendored `html-names.json` (through `web-names.mjs`). Milestone 2 prints a `capabilities:` line with each count and the versions read: each name is held by a row of the table (its `figma`, `css` or `html`), named in `losses`, or named in `out`; one that is none of these, or whose `why` breaks the form above, is named and the line fails. When `figma-nodes.json` is missing or Chrome cannot start, the line is "not checked", never a pass.
 

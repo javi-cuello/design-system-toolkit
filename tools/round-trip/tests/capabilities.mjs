@@ -77,7 +77,7 @@ export async function loadLists() {
 
 /* A reason given for an entry: "<kind>: <words>" (REFERENCE.md, losses.json). An entry left out names one of these kinds; a
    loss may name any. The words are at least three and no placeholder. */
-const OUT_KINDS = ['computed', 'editor', 'placement', 'deprecated', 'another kind'];
+const OUT_KINDS = ['computed', 'editor', 'placement', 'deprecated', 'another kind', 'assigned'];
 const PLACEHOLDER = /^(?:todo|tbd|fixme|n\/?a|none|why|reason|placeholder|later|x+|[?.\-]+)$/i;
 function reasonFault(why, out) {
   if (typeof why !== 'string' || !why.trim()) return 'with no reason';
