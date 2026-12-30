@@ -33,7 +33,7 @@ const undeclared = (text) => {
 
 const NODE = Object.getOwnPropertyNames(globalThis), CJS = ['module', 'exports', 'require', '__dirname', '__filename'];
 // what a page or Figma has, for the functions sent into one
-const PAGE = ['figma', 'FontFace', 'Image', 'OffscreenCanvas', 'document', 'window', 'location', 'getComputedStyle', 'matchMedia', 'CSS', 'CSSNumericValue', 'CSSTransition', 'CSSStyleSheet', 'MutationObserver', 'NodeFilter', 'Node', 'DOMParser', 'DOMMatrix', 'XMLHttpRequest', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'innerWidth', 'innerHeight', 'scrollX', 'scrollY', 'devicePixelRatio', 'visualViewport', 'getSelection', 'addEventListener'];
+const PAGE = ['figma', 'Element', 'HTMLButtonElement', 'FontFace', 'Image', 'OffscreenCanvas', 'document', 'window', 'location', 'getComputedStyle', 'matchMedia', 'CSS', 'CSSNumericValue', 'CSSTransition', 'CSSStyleSheet', 'MutationObserver', 'NodeFilter', 'Node', 'DOMParser', 'DOMMatrix', 'XMLHttpRequest', 'KeyboardEvent', 'PointerEvent', 'MouseEvent', 'innerWidth', 'innerHeight', 'scrollX', 'scrollY', 'devicePixelRatio', 'visualViewport', 'getSelection', 'addEventListener'];
 // what a file's own functions are given by the text they are sent to Figma or a page in
 const SENT = {
   'tools/component-contract/to-figma.mjs': ['__bounded', '__asked', '__pages', '__token', '__after', 'layerPaths', 'RUNS', 'TRACKS', 'PLACE', 'FIELDS', 'sameDrawnSmoothing'],

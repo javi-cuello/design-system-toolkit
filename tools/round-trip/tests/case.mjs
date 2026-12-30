@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const ROUND_TRIP = path.dirname(HERE);
+const ROUND_TRIP = path.dirname(HERE);
 export const ROOT = path.resolve(ROUND_TRIP, '..', '..');
 const CASE = path.join(HERE, 'cases', 'go-button');
 /* Kept by the test's hand out of the repository, so the builder never sees them (README.md, Hidden material). */

@@ -14,5 +14,5 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | File | What it is |
 |---|---|
 | `exit.mjs` | the stage's one exit: 0 when milestones 1 to 8 hold; with a number and a kind, one milestone's test |
-| `tests/plan-folder.mjs` | where the plan folder is, for exit.mjs and the tests alike: `ROUND_TRIP_PLAN`, or the one beside the toolkit; exit.mjs refuses a run with it, or any `ROUND_TRIP_` variable but `ROUND_TRIP_PROJECT`, or one of `tests/outside.mjs`'s `MOVERS`, set |
+| `tests/plan-folder.mjs` | where the plan folder is, for exit.mjs and the tests: `ROUND_TRIP_PLAN`, or the one beside the toolkit. exit.mjs refuses a run with a variable set that moves what the tests read (tests/REFERENCE.md) |
 | `tests/` | the milestones' tests, their cases and the interface the tool must meet: [tests/README.md](tests/README.md) |
