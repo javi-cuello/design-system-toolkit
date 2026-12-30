@@ -629,7 +629,8 @@ function movedBy(beside, text, plan, stage, git, now, red, was, from) {
   const excused = {}, why = [], main = git('rev-parse', '--verify', '--quiet', 'origin/main') || 'HEAD', at = lastExit(text, plan, stage) || planFirst(text, plan), first = at && mainHeld(git, at);
   const full = (x) => git('rev-parse', '--verify', '--quiet', `${x}^{commit}`), within = (x, tip) => !!full(x) && git('merge-base', full(x), tip) === full(x);
   const own = beside.filter((l) => l.startsWith('Its commits:')), its = own.length === 1 && /^Its commits: (none|[0-9a-f]{7,40}(,? [0-9a-f]{7,40})*)$/.test(own[0]) ? own[0].slice(13).match(/\b[0-9a-f]{7,40}\b/g) || [] : null;
-  const signer = (sha) => signedOf(sessionsOf(text, plan), linesOf(text).signs)(git('log', '-1', `--format=${TRAILER}`, sha));
+  // (a session of the plan that cannot be told is a reason, as in workers(), never a crash)
+  const signer = (sha) => { let by; try { by = signedOf(sessionsOf(text, plan), linesOf(text).signs); } catch (e) { throw new UnreadGit(e.message); } return by(git('log', '-1', `--format=${TRAILER}`, sha)); };
   for (const l of beside.filter((x) => !own.includes(x))) {
     const [, id, sha, said] = l.match(/^([A-Z]\d+): moved by ([0-9a-f]{7,40}) — (\S.*)$/) || [], far = its?.find((x) => !within(x, main));
     let no; try {

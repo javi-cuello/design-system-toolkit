@@ -217,7 +217,7 @@ git('init', '-q');
   const by = (d, who, what = 'work') => { g(d, 'add', '-A'); g(d, 'commit', '-q', '--allow-empty', '-m', `${what}${who ? `\n\nClaude-Session: https://claude.ai/code/session_${who}` : ''}`); return g(d, 'rev-parse', '--short', 'HEAD'); };
   const LIST = ['### 0 · Before', '', '- **A · Derived.** From the source.', '  - `A1` marks left: `tools/count.mjs --count`', '  - It is read. *Checked:* `tools/test-count.mjs` "of".', '', '### 1 · One', ''].join('\n');
   // each case its own tree: a first commit on the 1st, the stage before this one exited on the 5th, another session's commit that makes a number worse on the 10th
-  const doc = path.join(tmp, 'doc'), judge = ({ then = () => {}, said = (sha) => `A1: moved by ${sha} — it came with the other's work\nIts commits: none`, more = '', exited = '2026-12-05T00:00:00Z', start = '0', now = '1', since = '2026-12-05', a = 'met — tools/test-count.mjs' } = {}) => {
+  const doc = path.join(tmp, 'doc'), judge = ({ then = () => {}, said = (sha) => `A1: moved by ${sha} — it came with the other's work\nIts commits: none`, more = '', exited = '2026-12-05T00:00:00Z', start = '0', now = '1', since = '2026-12-05', a = 'met — tools/test-count.mjs', ghost = false } = {}) => {
     fs.rmSync(tree, { recursive: true, force: true }); fs.rmSync(exits, { force: true }); fs.mkdirSync(tree);
     put('standards/toolkit-standard.md', LIST); put('tools/test-count.mjs', '// a case\n'); put('data/a', '0');
     // (the round trip's statements are another plan's; the smallest tree they read in)
@@ -229,6 +229,7 @@ git('init', '-q');
     fs.mkdirSync(path.dirname(talk), { recursive: true }); fs.writeFileSync(talk, '{"bridgeSessionId":"cse_mine"}\n');
     reader(other, '2099-01-01T00:00:00Z', `sweep of S0 at ${at}: ${AREAS.join(', ')}`, AREAS.map((a) => `${a}: clean`));
     fs.writeFileSync(path.join(state, 'toolkit-stage-current.jsonl'), `${JSON.stringify({ plan, stage: 'S0', since, title: 'Plan', first: !exited })}\n`); if (exited) fs.writeFileSync(exits, `${JSON.stringify({ stage: 'S9', code: 0, at: exited, plan, title: 'Plan', command: 'true' })}\n`);
+    if (ghost) fs.appendFileSync(exits, `${JSON.stringify({ stage: 'S8', code: 0, at: '2026-12-04T00:00:00Z', plan: path.join(state, 'toolkit-plan-ghost000.md'), title: 'Plan', command: 'true' })}\n`);
     fs.writeFileSync(plan, `${PLAN(`Reports of S0 (closed 2026-12-25): none\n${more}`)}# Log\n### Exit sweep of S0 at ${at} (2026-12-25)\n${AREAS.map((a) => `${a}: clean — read by agent ${other}: the whole diff of it`).join('\n')}\n### Principles review of S0 at ${at} (2026-12-25)\nA: ${a}\n${said ? said(moved, { early, own }) : ''}\n`);
     env.TOOLKIT_STATUS_WAIVERS_ROOT = tree; const r = exit(plan); env.TOOLKIT_STATUS_WAIVERS_ROOT = kit; return { ...r, moved }; };
   const LINE = (sha, its = 'none') => `A1: moved by ${sha} — it came with the other's work\nIts commits: ${its}`;
@@ -242,6 +243,7 @@ git('init', '-q');
   holds('…where it is not on main', judge({ then: (t) => t.g('11', 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'aside').slice(0, 9), said: (_, { own }) => LINE(own) }), /excuses nothing: [0-9a-f]+ is not on main/);
   holds('…where main had it before the stage began', judge({ said: (_, { early }) => LINE(early) }), /excuses nothing: [0-9a-f]+ was on main before S0 began/);
   holds('…and where the line gives no reason', judge({ said: (sha) => `A1: moved by ${sha}\nIts commits: none` }), /excuses nothing: it is not "<counter>: moved by <sha> — <why/);
+  holds('…where a session the plan was in has no transcript, said, never a crash', judge({ ghost: true, then: (t) => t.by('11', 'theirs'), said: (_, { own }) => LINE(own) }), /excuses nothing: no transcript of session ghost000/);
   holds('…where nobody signed it', judge({ then: (t) => t.by('11', ''), said: (_, { own }) => LINE(own) }), /excuses nothing: [0-9a-f]+ is signed by no session/);
   { const r = judge({ start: '1' }); ok('…where the number is no worse than when the stage began', r.status === 2 && /says met, and A1 is 1 of 2/.test(r.stderr) && /excuses nothing: A1 is no worse than when S0 began/.test(r.stderr), r.all); }
   { const id = 'd0e0d0e3', at = Date.now(), store = path.join(state, 'reports.jsonl'), kept = fs.existsSync(store) ? fs.readFileSync(store, 'utf8') : null;

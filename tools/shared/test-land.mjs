@@ -854,11 +854,11 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
   const plan = (name, tsv) => { const d = path.join(plans, name); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'later.md'), '# Later\n');
     fs.writeFileSync(path.join(d, 'later.py'), `open(${JSON.stringify(marker)}, 'a').write('ran\\n')\n`);
     if (tsv) fs.writeFileSync(path.join(d, 'later-readings.tsv'), `item\twhen\tlast milestone Done\tnumber\tseconds\tby\tsha\n${tsv}`); };
-  const row = (item, n, when = '2026-12-27T17:56') => `${item}\t${when}\tW0.6\t${n}\t0.1\thand\t\n`;
+  const row = (item, n, when = '2026-12-27T17:56', by = 'hand') => `${item}\t${when}\tW0.6\t${n}\t0.1\t${by}\t\n`;
   process.env.TOOLKIT_PLANS_DIR = plans;
   try {
     plan('a', row('L1', 9, '2026-12-27T16:00') + row('reading', 1, '2026-12-27T16:00') + row('L1', 0) + row('L2', 5) + row('reading', 1));
-    plan('b');
+    plan('b'); plan('c', row('L1', 0) + row('reading', 0, undefined, ''));
     // (the plant writes its marker when run, so the check at the end can fail)
     spawnSync('python3', ['-I', path.join(plans, 'a', 'later.py')]); assert.ok(fs.existsSync(marker), 'the planted later.py writes its marker when run'); fs.rmSync(marker, { force: true });
     edit(L, 'c.txt', 'later1\n');
@@ -868,6 +868,7 @@ assert.equal(queued(main).find((q) => q.branch === 'worktree-h')?.sha, git(H, 'r
     assert.ok(!/L1 {4}9/.test(r.out), 'an earlier reading is not shown');
     assert.match(r.out, /warning: plans\/a\/later\.md: 1 item\(s\) past its count/, 'a plan past its count is warned of');
     assert.match(r.out, /warning: plans\/b\/later\.md has no stored reading/, 'a plan with no reading is warned of');
+    assert.match(r.out, /the list plans\/c leaves for later, as read 2026-12-27T17:56 by a reader not recorded,/, 'a reading with no reader is never said to be by hand');
     assert.ok(!fs.existsSync(marker), 'nothing in a plan folder is run');
   } finally { process.env.TOOLKIT_PLANS_DIR = was; } }
 
