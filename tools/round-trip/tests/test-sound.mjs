@@ -64,7 +64,19 @@ for (const [k, v, refused] of [['ROUND_TRIP_HIDDEN', TMP, true], ['ROUND_TRIP_KE
   want(!r.stdout.includes(TMP) && r.stdout.includes(path.join(os.userInfo().homedir, 'Projects')), `exit.mjs keeps its plan folder when HOME is moved (${r.stdout.trim().split('\n')[0]})`);
 }
 
-const [m1, m2, m1Padding, m2Fact] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' })]);
+/* A copy of the stand-in with take's source check off (REFERENCE.md, Testing the tests): it takes a fact with no source,
+   so 2f must fail. The copy stands where the stand-in finds the case, two folders up (its CASE). */
+const UNSOURCED = (() => {
+  const dir = path.join(TMP, 'unsourced', 'fixtures', 'sound-tool'), check = "faults.push(`${file}: ${at(p)}: a fact with no source`);";
+  fs.cpSync(path.dirname(STANDIN), dir, { recursive: true });
+  fs.symlinkSync(path.join(HERE, 'cases'), path.join(TMP, 'unsourced', 'cases'));
+  const f = path.join(dir, 'round-trip.mjs'), src = fs.readFileSync(f, 'utf8');
+  if (src.split(check).length !== 2) return null;
+  fs.writeFileSync(f, src.replace(check, ';'));
+  return f;
+})();
+
+const [m1, m2, m1Padding, m2Fact, m2Unsourced] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null]);
 
 /* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
 want(m1.code === 1 && /^m1 button: [12] of 3 legs hold$/.test(m1.line('m1 button:')), `m1 sound: ${m1.line('m1 button:')} (exit ${m1.code})`);
@@ -114,6 +126,11 @@ want(padded.startsWith('web component: fails:') && /A\.pad\.right: wrong value, 
 const lost = m2Fact.line('2a ');
 want(/2a every fact has a home: fails: 1 of \d+ facts have no home: F055/.test(lost), `m2, the event fact dropped: ${lost.slice(0, 160)}`);
 want(m2Fact.line('2d ').endsWith('holds'), `m2, the event fact dropped: 2d still holds, so the plant is named where it is`);
+if (!UNSOURCED) want(false, 'the stand-in\'s source check is not the one line test-sound turns off: the copy could not be made');
+else {
+  const taken = m2Unsourced.line('2f ');
+  want(/^2f .*: fails: .*a fact with no source in the start: take exited 0, not a stop/.test(taken), `m2, a stand-in that takes a fact with no source: ${taken.slice(0, 200)}`);
+}
 
-console.log(bad ? `test-sound: ${bad} judged wrong` : 'test-sound: the stand-in holds every leg and mark that runs without Figma; both plants named; exit.mjs refuses the stand-in');
+console.log(bad ? `test-sound: ${bad} judged wrong` : 'test-sound: the stand-in holds every leg and mark that runs without Figma; the three plants named; exit.mjs refuses the stand-in');
 process.exitCode = bad ? 1 : 0;
