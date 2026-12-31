@@ -1,12 +1,12 @@
 # Component contract
 
-This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist. Code, agents and docs read it.
+This folder turns a component's Figma drawing into a contract: what the drawing means, in words no platform owns. The stored spec, `figma.json`, measures the drawing. The contract, `contract.json` beside it, says the props, their defaults, the parts, what each prop changes and which combinations do not exist.
 
 ## Status
 
-Paused since 29 December 2026, while a new round trip is built. Until it takes this folder's parts over, change the code here only to mend what breaks a project or a landing, or to hand a part over. A commit that changes a `.mjs` or `.cjs` file here says which, in ten letters or more: `Old-tool: <why>`.
+Paused since 29 December 2026: a new round trip replaces it. Change code here only to mend what breaks a project or a landing, or to hand a part over. The commit says which: `Old-tool: <why>`.
 
-Each library snapshot writes a contract beside every stored spec. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it.
+Each library snapshot writes its contracts, and `check-rebuild.mjs` rebuilds every stored variant from them.
 
 ## What it needs
 
@@ -105,7 +105,7 @@ Each script's header gives its usage; [modules](REFERENCE.md#modules) says what 
 
 ## What it reads and writes
 
-It reads a project's stored specs and, for the code commands, its rendered code, and writes `contract.json` beside each spec. The code commands write generated, never hand-edited stylesheets and markup into the project's repo. A project may instead make its own contract files official.
+It reads stored specs and, for the code commands, rendered code. It writes `contract.json` beside each spec. The code commands write generated, never hand-edited stylesheets and markup into the project's repo. A project may instead make its own contract files official.
 
 ## What is in the folder
 
@@ -157,8 +157,6 @@ It reads a project's stored specs and, for the code commands, its rendered code,
 | `coverage.mjs` | counts what the tests cover |
 | `contract-fields.mjs` | remakes `contract-fields.json` in Chrome |
 | `probe-dash.mjs` | measures Chrome's dashes |
-
-See [modules](REFERENCE.md#modules) and [data files](REFERENCE.md#data-files).
 
 ```
 split by job: import the first name only
