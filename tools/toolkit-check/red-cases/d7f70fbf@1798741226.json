@@ -1,0 +1,7 @@
+{
+ "report": "d7f70fbf",
+ "at": 1798741226,
+ "test": "tools/toolkit-check/test-step-times.mjs",
+ "case": "…and where nothing is timed, only one the record lacks is bad",
+ "red": "2026-12-31"
+}

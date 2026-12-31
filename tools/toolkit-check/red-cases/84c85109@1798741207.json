@@ -1,0 +1,7 @@
+{
+ "report": "84c85109",
+ "at": 1798741207,
+ "test": "tools/toolkit-check/test-red-first.mjs",
+ "case": "--code: a fix in a judge that lies among the tests is run as it was before, where the case is red (report 84c85109)",
+ "red": "2026-12-31"
+}

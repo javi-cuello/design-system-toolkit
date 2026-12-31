@@ -1,0 +1,7 @@
+{
+ "report": "7b3f1ea1",
+ "at": 1798741216,
+ "test": "tools/snapshot/test-router.mjs",
+ "case": "a step is tied to its runner before it starts, so a stop between the two leaves none running",
+ "red": "2026-12-31"
+}
