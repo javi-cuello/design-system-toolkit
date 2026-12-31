@@ -1,0 +1,7 @@
+{
+ "report": "5400c934",
+ "at": 1798688138,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "push gate: a review that names a worktree answers for that tree alone, one that names none for every tree (report c6b754f7)",
+ "red": "2026-12-31"
+}

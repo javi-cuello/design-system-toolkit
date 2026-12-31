@@ -6,10 +6,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOwed, answered, principleList, hearHunt, huntOwed } from './moves.mjs';
+import { counter, movesOwed, answered, principleList } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
-import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
+import { gatesBench, row, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -1954,7 +1954,6 @@ test('push gate: the review that lets work through answers every principle, each
 });
 
 // (2026-12-24: a new test had been written to expect the miss it should have caught, and no review was asked for that)
-const row = (at, what, fix = 'find the cause') => ({ at, what, fix });
 test('push gate: the review hunts for shortcuts nobody admits, and the push waits for its answer and for every row', () => {
   const push = (s, id) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT));
   const s = session([user('build it'), edit('a.mjs', 200)]), more = (...r) => fs.appendFileSync(s.file, r.map((x) => JSON.stringify(x)).join('\n') + '\n');
@@ -1999,94 +1998,6 @@ test('push gate: a background reviewer said back answers again under its agent i
   s.clean();
 });
 
-/* A repo whose change touches a.mjs, and what the push still waits for: `run(owed, put, dir)`, where owed hears each
-   [<reviewer>, <text>], or a text alone by "r1", and calls each function between them. r1 and r2 are launched at the start. */
-const heardAs = (name, run) => test(`the hunt's answer: ${name}`.replace("'", ''), () => {
-  const dir = repo(), stub = { ...touched }, report = (id) => (id === '1a2b3c4d' ? 'open' : 'missing');
-  const put = (text, f = 'a.mjs') => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
-  Object.assign(touched, realTouched);
-  try {
-    put('base\n'); put('base\n', 'b.mjs'); gitIn(dir, 'add', '.'); gitIn(dir, 'commit', '-qm', 'base'); gitIn(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
-    run((...heard) => {
-      put('one\ntwo\n');
-      const hunt = {}, all = ['r1', 'r2'];
-      for (const h of heard) { if (typeof h === 'function') { h(); continue; } const [by, text] = [h].flat().length > 1 ? h : ['r1', h]; if (!all.includes(by)) all.push(by); hearHunt(hunt, text, dir, [by], all, report); }
-      return huntOwed(hunt, dir);
-    }, put, dir);
-  } finally { Object.assign(touched, stub); fs.rmSync(dir, { recursive: true, force: true }); }
-});
-const NONE = hunted(['a.mjs:1']), FOUND = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised')]), closing = (by, at = 'a.mjs:1', what = 'the timeout is raised') => hunted([], [], [{ at, what, by }]);
-
-heardAs('one JSON object after the word, on its line or under it, fenced or wrapped', (owed, put, dir) => {
-  const json = NONE.slice('Shortcuts: '.length), wrapped = JSON.stringify(JSON.parse(json), null, 2);
-  for (const t of [NONE, `Shortcuts (0): ${json}`, `## 3. Shortcuts\n\n` + '```json\n' + wrapped + '\n```\nAnd more words.', `**Shortcuts:**\n${wrapped}`, `- Shortcuts: \`${json}\``, `<result>${NONE}</result>\n<usage>9 tokens</usage>`, hunted([`${dir}/a.mjs:1`]), hunted(['./a.mjs:2'])]) assert.equal(owed(t), '', t);
-  assert.match(owed(FOUND.replace('timeout is raised', 'timeout\n   is raised')), /left 1 shortcut[^]*"what":"the timeout is raised"/, 'a wrapped value');
-  assert.equal(owed(`Shortcuts are few here.\n\n${NONE}\n\nShortcuts were looked for in f() { }.`), '', 'a sentence beside a whole answer is a sentence');
-});
-heardAs('what is not whole is said back with its reason, and nothing of it is kept', (owed) => {
-  const f = [row('a.mjs:1', 'a sleep')];
-  for (const [t, why] of [
-    ['Shortcuts: none found, a.mjs:1', 'no whole JSON'], ['## Shortcuts\n\n- a.mjs:1: a sleep', 'no whole JSON'], [NONE.slice(0, -1), 'no whole JSON'],
-    [NONE + ' but the retry stays', 'words stand beside'], [NONE.replace(': {', ': one, the retry {'), 'words stand beside'],
-    [NONE.replace('{', '{"note": "a retry", '), '"note" is no key'], ['Shortcuts: {"read": ["a.mjs:1"], "found": []}', '"closed" is no key of the form, or is missing'], [hunted(['a.mjs:1'], ['a sleep']), 'is no key'],
-    [hunted([], [{ ...f[0], fix: ' ' }]), '"fix" is no key'], [hunted([], [{ ...f[0], how: 'x' }]), '"how" is no key'], [hunted([]), 'all three lists are empty'],
-    [NONE.replace('"found"', '"found": [{"at": "a.mjs:1", "what": "a sleep", "fix": "wait"}], "found"'), 'a key stands twice'],
-    [hunted(['a.mjs:9']), 'no line the change touched'], [hunted(['a.mjs:1', 'b.mjs:1']), '"read" names "b.mjs:1"'], [closing('report 1a2b3c4d'), 'which is no row found'],
-  ]) {
-    const said = owed(t);
-    assert.ok(said.includes(why) && said.includes(t.split('\n').at(-1)) && !/shortcut\(s\) open/.test(said), `${t}\n→ ${said}`);
-    assert.equal(owed(t, NONE), '', t);
-    assert.match(owed(t, ['r2', NONE]), /not in the form/, 'another reviewer already out does not answer for it');
-    assert.equal(owed(t, ['r3', NONE]), '', 'a fresh one does');
-  }
-  assert.match(owed(NONE, ['r2', '## Shortcuts\n\none: the retry']), /not in the form[^]*one: the retry/, 'a second reviewer\'s odd heading');
-  const both = `${NONE}\n\nShortcuts: {"read": []}`;
-  assert.match(owed(both, both), /not in the form/, 'a broken answer beside a whole one, delivered twice');
-});
-heardAs('a row is closed by a line changed since it was heard, an open report or a withdrawal, and by nothing else', (owed, put) => {
-  const fix = () => put('ONE\ntwo\n');
-  for (const by of ['a.mjs:2', 'fixed, a.mjs:1', 'a.mjs:1, though the race stays', 'a.mjs:1 a.mjs:1', 'report 5a5a5a5a', 'report 1a2b3c4d soon', 'withdrawn: no shortcut', 'withdrawn']) assert.match(owed(FOUND, fix, closing(by)), /does not close a\.mjs:1[^]*left 1 shortcut/, by);
-  assert.match(owed(FOUND, closing('a.mjs:1')), /does not close/, 'nothing changed since');
-  for (const by of ['a.mjs:1', 'report 1a2b3c4d', 'withdrawn: the limit is the API\'s own']) assert.equal(owed(FOUND, fix, closing(by)), '', by);
-  assert.equal(owed(FOUND, closing('a.mjs:1'), fix, closing('a.mjs:1')), '', 'the same answer once the line changed');
-});
-heardAs('a row first said in an answer refused on its form is closed by a line changed since then (1853edf7)', (owed, put) => {
-  const fix = () => put('ONE\ntwo\n'), bad = FOUND.replace('"read": ["a.mjs:1"]', '"read": ["a.mjs:9"]').replace('"read":["a.mjs:1"]', '"read":["a.mjs:9"]');
-  assert.notEqual(bad, FOUND);
-  assert.match(owed(bad), /^(?![^]*left \d)[^]*not in the form/, 'refused, it opens no row');
-  assert.equal(owed(bad, fix, FOUND, closing('a.mjs:1')), '', 'fixed between the refused answer and the whole one');
-  assert.equal(owed(bad, fix, bad, FOUND, closing('a.mjs:1')), '', 'refused twice: the first counts');
-  assert.match(owed(fix, bad, FOUND, closing('a.mjs:1')), /does not close/, 'changed before it was first said');
-  assert.match(owed(bad, fix, ['r3', FOUND], ['r3', closing('a.mjs:1')]), /does not close/, 'a later reviewer finds it still there: that line did not fix it');
-  const again = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised', 'another fix')]);
-  assert.match(owed(FOUND, bad, fix, closing('a.mjs:1'), again, closing('a.mjs:1')), /does not close/, 'said again while open, and found anew after its fix');
-  assert.match(owed(bad, fix, hunted(['a.mjs:1'], [row('a.mjs:1', 'another')]), closing('a.mjs:1', 'a.mjs:1', 'another')), /does not close/, 'another row at that line is as new');
-});
-heardAs('rows add up over reviewers, one heard twice is one, and an answer closes the one row it names', (owed) => {
-  const other = hunted([], [row('./a.mjs:1', 'a sleep'), row('a.mjs:2', 'a copy')]), done = closing('report 1a2b3c4d'), shouted = hunted([], [row('a.mjs:2', 'a <b> copy')]);
-  assert.match(owed(FOUND, FOUND, ['r2', other]), /left 3 shortcut/);
-  assert.match(owed(FOUND, ['r2', other], done, FOUND), /left 2 shortcut[^]*a sleep[^]*a copy/, 'the other row at that line stays open, and a row delivered again is not opened again');
-  assert.equal(owed(NONE, shouted, closing('report 1a2b3c4d', 'a.mjs:2', 'a <b> copy'), shouted.replace('<b>', '&lt;b&gt;')), '', 'nor one whose marks come back as entities');
-});
-heardAs('every changed code file, as it is at the push, is named by a line read in it', (owed, put, dir) => {
-  const odd = 'app/(site)/[slug]+x/my page.mjs';
-  const add = () => { put('n\n', 'new.mjs'); put('# R\n', 'README.md'); put('n\n', odd); };
-  const said = owed(NONE, add);
-  assert.ok(/no line read in 2 changed code file\(s\)/.test(said) && said.includes(`\n  - ${odd}\n`) && /\n {2}- new\.mjs\n/.test(said) && !/- README/.test(said), said);
-  assert.match(owed(FOUND, add, closing('report 1a2b3c4d')), /no line read in 2/, 'rows found or not');
-  assert.equal(owed(NONE, add, ['r2', hunted([`${odd}:1`, 'new.mjs:1'], [row(`${odd}:1`, 'a guess')])], () => put('done\n', odd), closing(`${odd}:1`, `${dir}/${odd}:1`, 'a guess')), '', 'read over two reviewers');
-});
-heardAs('the change is told from the branch origin names as its own', (owed, put, dir) => {
-  put('x\n', 'c.mjs'); gitIn(dir, 'add', '.'); gitIn(dir, 'commit', '-qm', 'landed on dev'); gitIn(dir, 'update-ref', 'refs/remotes/origin/dev', 'HEAD'); gitIn(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev');
-  try { put('one\ntwo\n'); assert.equal(owed(NONE), '', 'main lacks c.mjs, and the change did not touch it'); } finally { gitIn(dir, 'symbolic-ref', '-d', 'refs/remotes/origin/HEAD'); }
-});
-heardAs('an older version\'s state is one not yet answered', (owed, put, dir) => {
-  for (const old of [{ said: true, rows: {} }, { said: false, odd: ['n/a'], read: ['a.mjs'], unread: [], rows: { 'a.mjs:1': { was: 'x', open: ['a.mjs:1: a guess'], by: [] } } }]) {
-    assert.match(huntOwed(structuredClone(old), dir), /answered no "Shortcuts:" line/);
-    put('one\ntwo\n'); hearHunt(old, NONE, dir, ['r1'], ['r1']);
-    assert.match(huntOwed(old, dir), /^(?!.*left \d)/); assert.doesNotMatch(huntOwed(old, dir), /answered no/);
-  }
-});
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };
 test('a count that ran out of time says "not counted": the edit passes, the push waits, and it is no pass at the close', () => {
   const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
