@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, READ_RUN, READ_LINES, LONG_CONTEXT, saveAsk, SAVE_AT, PLAN_LINES } from './economy.mjs';
+import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, ROW, READ_RUN, READ_LINES, LONG_CONTEXT, saveAsk, SAVE_AT, PLAN_LINES } from './economy.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -33,6 +33,13 @@ test('a report of 15 lines passes; 16 is refused, blank lines not counted, a lon
   for (const o of [{ found: [{ at: 'a.mjs:1', what: prose, fix: 'x' }] }, { closed: [{ at: 'a.mjs:1', what: prose, by: 'a.mjs:2' }] }, { read: [prose] }, { note: prose }]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${told(o)}`), /at most 15/, 'words put in it are counted');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${read}\n${read}`), /at most 15/, 'a second one is');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\nShortcuts: ${'z'.repeat(20)}`), /fills 16 lines/, 'and one that is no JSON');
+});
+
+test('a review keeps its fifteen lines beside the ten principles the push gate asks for', () => {
+  const form = [...'ABCDEFGHIK'].map((x) => `${x} · its name: met — src/a.mjs:1 says so`).join('\n');
+  assert.equal(reportRefusal(`${lines(REPORT_LINES)}\n${form}`), '');
+  assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${form}\nA: met — src/b.mjs:2`), /fills 16 lines/, 'a letter once');
+  for (const l of ['G: not met — src/a.mjs:1 loses a row', 'A: met — trust me', `A: met — src/a.mjs:1 ${'z'.repeat(ROW)}`]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${l}`), /at most 15/, l.slice(0, 30));
 });
 
 test('a hand-back over the cap is denied through the hook, so the agent hands back again', () => {

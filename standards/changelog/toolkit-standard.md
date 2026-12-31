@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.149.0 (2026-12-31): §D 28: a review's one-row line per principle that says met and names its file is not counted in an agent's fifteen lines; one that says not met is (report 57b2184c: the form the push gate asks for left no room for the findings, and a land waited).
 - 2.148.1 (2026-12-30): §D 0 I2 names the door at tools/shared/draw-target.mjs, where it moved from component-contract so the round trip draws through it too; no rule changed.
 - 2.148.0 (2026-12-30): §D 28: a staged plan's progress rows are its stages, counted and in the table's order; any other row is named and not drawn (report 5a6fcba7: a list of tasks was shown as the plan's progress).
 - 2.147.1 (2026-12-28): §D 28: a debt an exit leaves may be held for a stage of another shared plan, where that stage's own row names the report and the exiting plan has a stage left to run. A plan's last stage leaves none.

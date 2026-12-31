@@ -44,11 +44,15 @@ export const MECHANICAL = /\b(?:rebase (?:onto|on|it|the|your|this)|re-?queue|(?
 /* The rows a report fills: each non-blank line, a long one counted by the rows it wraps to. A review's one "Shortcuts:" line,
    the JSON the push gate reads (moves.mjs), is not prose and not counted: it names a line in every file read, so a cap on it
    cut the files a review could say it read. Its list of places read alone is free: what it says it found or settled is prose and
-   counted, as is all of a line that is no JSON, and a second one. */
+   counted, as is all of a line that is no JSON, and a second one. Nor is a principle's line that says met and names its file,
+   the first of each letter, one row long: the push gate asks for all ten, and with them no room was left for a finding
+   (report 57b2184c). One that says "not met" is a finding, and counted. */
 const PLACE = /^[\w@./[\]()+-]+:\d+$/;
 const forGate = (l) => { try { const o = JSON.parse(l.match(/^Shortcuts: (\{.*\})$/)[1]); return { ...o, read: (Array.isArray(o.read) ? o.read : [o.read]).filter((x) => !PLACE.test(x)) }; } catch { return null; } };
+const met = (l) => (l.length <= ROW && l.match(/^\s*([A-Z])(?: · [^:]*)?: met\b.*\w\.\w/)?.[1]) || null;
 export function reportLines(text) {
-  const all = String(text || '').split('\n').filter((l) => l.trim()), gate = all.findIndex((l) => forGate(l.trim())), bare = JSON.stringify({ read: [], found: [], closed: [] });
+  const letters = new Set();
+  const all = String(text || '').split('\n').filter((l) => l.trim() && !(met(l) && !letters.has(met(l)) && letters.add(met(l)))), gate = all.findIndex((l) => forGate(l.trim())), bare = JSON.stringify({ read: [], found: [], closed: [] });
   const rest = gate < 0 ? '' : JSON.stringify(forGate(all[gate].trim()));
   return all.filter((_, i) => i !== gate).reduce((n, l) => n + Math.ceil(l.length / ROW), rest && rest !== bare ? Math.ceil(rest.length / ROW) : 0);
 }
