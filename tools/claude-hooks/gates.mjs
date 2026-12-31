@@ -1583,8 +1583,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
 
 /* A closed piece of work: its window empties; its plan is kept for the next piece, which reviews it first, and put
    aside only once it says Status: done. */
-function close(session, st, keepSince = () => false) {
-  st.since = sift(st.since, keepSince);
+function close(session, st, since = empty()) {
+  st.since = since;
   st.total = empty(); st.docs = []; st.settled = {};
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
   st.closedAt = new Date().toISOString();
@@ -1771,11 +1771,11 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
     if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
     // the work is closed: the next full-size piece reviews the kept plan before it starts
-    st.owed = false; close(session, st, (f) => { const w = where(f, repos); return !!w?.worktree && fs.existsSync(w.repo) && (st.waiting.includes(w.repo) || !['', w.repo].some((t) => st.covered.includes(t))); }); st.covered = []; // (a tree the last review left waiting, or none was about, keeps its lines)
+    st.owed = false; close(session, st, sift(st.since, (f) => { const w = where(f, repos); return !!w?.worktree && fs.existsSync(w.repo) && (st.waiting.includes(w.repo) || !['', w.repo].some((t) => st.covered.includes(t))); })); st.covered = []; // (a tree the last review left waiting, or none was about, keeps its lines)
   }
   // small work that is committed closes its piece, so a day of small fixes never adds up to a plan; its lines stay in the
   // review window, since committed is not shipped: they leave it on a review or a push that went through (record)
-  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, () => true);
+  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, st.since);
   // after any close, so closed work is not handed on as unreviewed
   carry(session, st);
   save(session, st);
