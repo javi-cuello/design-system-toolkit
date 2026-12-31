@@ -9,6 +9,7 @@
  *       --report <id>                                    that report's record alone, where a commit settles several
  *       --report <id> --from <later commit>              the case is that commit's, for a fix whose own tests cannot show it
  *       --reversed <later commit> --own "<its case>"     the fix's case was turned round there, in the same test
+ *       --code <file>                                    the fix is in this file, which lies among the tests: a judge they judge
  *
  * --prove puts the commit's tests and fixtures on the code before it, in a copy, where the test must fail naming the
  * case (one that dies before the case proves nothing), then runs the test at the commit, where it must pass. The record
@@ -20,6 +21,8 @@
  * asks through what the old code had. The record says which commit the case came from.
  * --reversed runs both sides of the later commit: the fix's case passed before it and is red at it, and its own case was red
  * before it and passes at it. The record keeps that own case, and it is the one a test must hold today.
+ * --code leaves that one file, changed by the commit, as it was before the fix, where a file among the tests is otherwise the
+ * commit's own on both sides (report 84c85109). It is never the test that holds the case, nor a fixture; the record names it.
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
@@ -119,7 +122,8 @@ function inCopy(root, test, work) {
 }
 
 /* Runs `test` with the commit's tests (or --from's one) on the code before it, then at the commit → the records, or throws saying why not. */
-function prove(root, commit, { test, name, report, from, reversed, own }) {
+function prove(root, commit, { test, name, report, from, reversed, own, code }) {
+  if (code && (from || reversed)) throw new Error('--code goes with neither --from nor --reversed');
   const shaOf = (c) => git(root, 'rev-parse', '--verify', `${c}^{commit}`).trim();
   const sha = shaOf(commit);
   const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
@@ -148,11 +152,13 @@ function prove(root, commit, { test, name, report, from, reversed, own }) {
   const changed = changedBy(sha);
   if (!changed.includes(test)) throw new Error(`${test} is no test this commit changed: ${changed.join(', ') || 'it changed none'}`);
   if (!holds(root, sha, test, name)) throw new Error(`${test} holds no case named "${name}" at ${commit}`);
+  if (code && (code === test || FIXTURE.test(code) || !changed.includes(code))) throw new Error(`--code ${code} is ${code === test ? 'the test that holds the case' : FIXTURE.test(code) ? 'a fixture' : 'no file among the tests that this commit changed'}, so it is not the code under test`);
   const l = reversed && later(reversed), theirs = l ? changedBy(l) : [];
   if (l && !holds(root, l, test, own)) throw new Error(`${test} holds no case named "${own}" at ${reversed}: name its own case with --own`);
   if (l && holds(root, l, test, name)) throw new Error(`${test} still holds "${name}" at ${reversed}: it is not reversed`);
   inCopy(root, test, (run) => {
-    const before = run(`${sha}^`, sha, changed);
+    const before = run(`${sha}^`, sha, changed.filter((f) => f !== code)), lacks = code && before.out.split('\n').find((x) => LACKS.test(x));
+    if (lacks) throw new Error(`${test} dies on what ${code} before ${commit} has not, so it shows no behaviour: ${lacks.trim()}`);
     if (before.status === 0) throw new Error(`${test} passes on the code before ${commit}: the case was never red`);
     if (saidOf(before.out, name) !== 'red') throw new Error(`${test} fails on the code before ${commit}, and not at "${name}":\n${tail(before.out)}`);
     const after = run(sha, sha, []);
@@ -164,7 +170,7 @@ function prove(root, commit, { test, name, report, from, reversed, own }) {
       if (got !== want) throw new Error(`${reversed} does not reverse it: "${which}" is ${got || 'not reached'} ${where} ${reversed}, not ${want}:\n${tail(r.out)}`);
     }
   });
-  return ids.map((id) => ({ report: id, at: fix.authored, test, case: name, red: day(), ...(l && { reversed: { ...cameFrom(l), case: own } }) }));
+  return ids.map((id) => ({ report: id, at: fix.authored, test, case: name, red: day(), ...(code && { code }), ...(l && { reversed: { ...cameFrom(l), case: own } }) }));
 }
 function record(root, records) {
   fs.mkdirSync(path.join(root, RECORDS), { recursive: true });
@@ -175,7 +181,7 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const root = countRoot(ROOT), flag = (n) => { const i = process.argv.indexOf(n); return i < 0 ? '' : process.argv[i + 1] || ''; };
   if (process.argv.includes('--prove')) {
-    try { console.log(`red before, green after: ${record(root, prove(root, flag('--prove'), { test: flag('--test'), name: flag('--case'), report: flag('--report'), from: flag('--from'), reversed: flag('--reversed'), own: flag('--own') })).join(', ')}`); } catch (e) { console.error(e.message); process.exit(1); }
+    try { console.log(`red before, green after: ${record(root, prove(root, flag('--prove'), { test: flag('--test'), name: flag('--case'), report: flag('--report'), from: flag('--from'), reversed: flag('--reversed'), own: flag('--own'), code: flag('--code') })).join(', ')}`); } catch (e) { console.error(e.message); process.exit(1); }
   } else {
     const { items, why } = read(root);
     if (counting()) sayCount(items);

@@ -186,6 +186,22 @@ test('a red run is found after its fix is squashed or picked under another date,
     assert.ok(left().includes('dddddddd'), 'and it falls with the case that turned it round');
     it.git('checkout', '-q', '--', 'test-rim.mjs');
   });
+  test('--code: a fix in a judge that lies among the tests is run as it was before, where the case is red (report 84c85109)', () => {
+    const J = (n, more = '') => `export const judge = (v) => v > ${n};\n${more}`, T = (cond) => `import * as j from './judge.mjs';\nlet good = false, why = ''; try { good = ${cond}; } catch (e) { why = e.message; }\nconsole.log((good ? 'ok ' : 'not ok ') + 'a two is caught ' + why);\nprocess.exit(good ? 0 : 1);\n`;
+    add('a judge', { 'tests/judge.mjs': J(2), 'tests/fixtures/two.txt': '1' });
+    const fix = add('it catches two\n\nReport: abababab', { 'tests/judge.mjs': J(1), 'tests/test-judge.mjs': T('j.judge(2)'), 'tests/fixtures/two.txt': '2' });
+    const by = (c, ...more) => go('--prove', c, '--test', 'tests/test-judge.mjs', '--case', 'a two is caught', ...more);
+    assert.match(by(fix).out, /the case was never red/, 'the commit\'s judge on both sides');
+    for (const [f, why] of [['tests/test-judge.mjs', /the test that holds the case/], ['tests/fixtures/two.txt', /is a fixture/], ['kit.mjs', /no file among the tests/]]) assert.match(by(fix, '--code', f).out, why);
+    assert.match(by(fix, '--code', 'tests/judge.mjs', '--reversed', fix, '--own', 'x').out, /goes with neither/);
+    assert.ok(left().includes('abababab'), 'and none of them writes');
+    const r = by(fix, '--code', 'tests/judge.mjs');
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(kept().filter((k) => k.report === 'abababab').map((k) => [k.case, k.code]), [['a two is caught', 'tests/judge.mjs']]);
+    assert.ok(!left().includes('abababab'));
+    const named = add('it has a name\n\nReport: cdcdcdcd', { 'tests/judge.mjs': J(1, 'export const named = () => true;\n'), 'tests/test-judge.mjs': T('j.named()') });
+    assert.match(by(named, '--code', 'tests/judge.mjs').out, /shows no behaviour: .*named is not a function/);
+  });
   test('--reversed: a commit that only renames what the case calls, and the case with it, reverses nothing', () => {
     const T = (name, call) => `import * as edge from './edge.mjs';\nlet good = false, why = ''; try { good = edge.${call}() === 1; } catch (e) { why = e.message; }\nconsole.log((good ? 'ok ' : 'not ok ') + ${JSON.stringify(name)} + ' ' + why);\nprocess.exit(good ? 0 : 1);\n`;
     add('an edge', { 'edge.mjs': 'export const edge = () => 0;\n' });
