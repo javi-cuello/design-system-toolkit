@@ -246,7 +246,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     if (![read, found, closed].every(Array.isArray)) return shape.join('; ');
     const wrong = [...shape, ...Object.keys(ROW).flatMap((list) => json[list].flatMap((r, i) => misfits(r, ROW[list], word, ` in "${list}" row ${i + 1}`)))];
     // (JSON.parse keeps the last alone. An answer with no other fault has the form's own count; beside one, those written against those kept)
-    if (keys !== (wrong.length ? JSON.stringify(json).match(KEY).length : 3 + 3 * (found.length + closed.length))) wrong.push('a key stands twice in one object');
+    if (keys !== (wrong.length ? JSON.stringify(json).match(KEY).length : 3 + 3 * (found.length + closed.length))) wrong.push('a key stands twice in one object, or one stands where the form has none');
     if (![...read, ...found, ...closed].length) wrong.push('all three lists are empty');
     if (own) wrong.push(...read.filter((ref) => !word(ref) || !change.has(place(ref))).map((ref) => `"read" names ${JSON.stringify(ref)}, which is no line the change touched${word(ref) && goneFrom(repo, change, fileOf(place(ref))) ? `: ${GONE}` : ''}`));
     const rows = [...hunt.rows], done = [], taken = [];
