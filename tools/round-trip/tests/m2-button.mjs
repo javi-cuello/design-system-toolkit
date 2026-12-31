@@ -10,7 +10,7 @@ import { capabilitiesLine } from './capabilities.mjs';
 import { readings, judged } from './m1-button.mjs';
 import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratchStart, copyDir, readJson, many, canon, writeJson, edit, editFile, tool, toolThere, listFacts, firstLine, files, NAMES, runs, overBudget, differ, BUDGET } from './case.mjs';
 import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
-import { CSS_PROPERTIES, FIGMA_NODES } from './outside.mjs';
+import { CSS_PROPERTIES, CSS_SYNTAX, FIGMA_NODES } from './outside.mjs';
 import { htmlNames, cssWide } from '../../shared/web-names.mjs';
 
 const MARKS = [
@@ -173,7 +173,7 @@ async function main() {
     beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
   } else beside.repeat = `fails: ${took}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took, table), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table, out) {
@@ -222,6 +222,9 @@ function mark2a(c, mine, table, out) {
    css-properties-values-api-1 §3), a look on the root part (a class carries its id). The field-by-field rulings in
    heldBy (a string option, a token's unit, an svg's attribute, a look's value) cite theirs there. */
 const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
+/* The properties whose value is a colour or a paint, by mdn-data's syntax (`<color>`, `<paint>`, `<color>{1,4}`, or a keyword
+   beside one): the values a Figma paint holds (objects.SolidPaint's color). */
+const SYNTAX = readJson(CSS_SYNTAX), isPaint = (p) => /^(?:[a-z-]+ \| )*<(?:color|paint)>(?:\{1,4\})?$/.test(SYNTAX[p]?.syntax ?? '');
 const matching = (list, re) => list.filter((x) => re.test(x));
 const A11Y = /^(role|aria|accessib)|(Role|Aria|Accessib)/;
 /* The NodeTypes whose name HTML also keeps as an element's (web-names.mjs's htmlNames, its sourced list), each read and
@@ -255,23 +258,26 @@ const LACKS = {
    (misses.md, S0-M2-test, swap 3): a field of the fact's name is not enough. Each returns true where no field takes the fact,
    which is then a loss its read must name at the fact's home; `stale` probes the owner as RULED's do.
    - A code file is held as a DevResource, which a node takes only by its url, the name being optional (addDevResourceAsync,
-     plugin-api.d.ts:6597, every type's methods in figma-nodes.json; DevResource's url, :3194): a file named with no url has no field.
-   - A field holds the node's own value, a paint's colour an RGB of its own (objects.SolidPaint's color, objects.RGB's r, g
-     and b): a value that names another's (currentColor) or a CSS-wide keyword (web-names.mjs's cssWide, read from mdn-data) has no field.
+     plugin-api.d.ts:6597, every type's methods in figma-nodes.json; DevResource's url, :3194, not in figma-nodes.json): a file
+     named with no url has no field; the probe is a node field for it.
+   - A paint's colour is an RGB of its own (objects.SolidPaint's color, objects.RGB's r, g and b): where the property is a paint
+     (isPaint) and neither object has a field that inherits, a value that names another's (currentColor) or a CSS-wide keyword
+     (web-names.mjs's cssWide, read from mdn-data) has no field. On any other property the keyword is held as written.
    - A stroke sits on the box's edge, inside, outside or across it (values.FRAME.strokeAlign), and no field sets a line apart
      from the edge: an outline and its offset have no field (the ring is a layer of its own, a later milestone's). */
 const URL_FORM = /^[a-z][a-z\d+.-]*:\/\//i, namesAnother = cssWide(['currentcolor']);
+const paintInherits = (nodes) => matching([...nodes.objects.SolidPaint.props, ...nodes.objects.RGB.props], /inherit|current|keyword|parent/i);
 const TAKES = [
-  { ruling: 'a code file named without its url', none: (f) => f.kind === 'file' && !URL_FORM.test(String(f.value?.url ?? f.value ?? '')), stale: (s) => [...matching(s.nodeProps, /devResource|codeFile/i), ...(s.nodes.objects.DevResource && !s.nodes.objects.DevResource.props?.includes('url') ? ['DevResource without url'] : [])] },
-  { ruling: 'a value named by another', none: (f, css) => (f.kind === 'attribute' || f.kind === 'look') && css.length > 0 && namesAnother(f.value), stale: (s) => matching([...s.nodes.objects.SolidPaint.props, ...s.nodes.objects.RGB.props], /inherit|current|keyword|parent/i) },
-  { ruling: 'an outline or its offset', none: (f, css) => f.kind === 'look' && css.some((p) => /^outline(-|$)/.test(p)), stale: (s) => [...matching(s.nodeProps, /^outline|strokeOffset/i), ...s.nodes.values.FRAME.strokeAlign.filter((v) => !['INSIDE', 'OUTSIDE', 'CENTER'].includes(v))] },
+  { ruling: 'a code file named without its url', none: (f) => f.kind === 'file' && !URL_FORM.test(String(f.value?.url ?? f.value ?? '')), stale: (s) => matching(s.nodeProps, /devResource|codeFile/i) },
+  { ruling: 'a value named by another', none: (f, css) => (f.kind === 'attribute' || f.kind === 'look') && css.length > 0 && css.every(isPaint) && !paintInherits(NODES).length && namesAnother(f.value), stale: (s) => paintInherits(s.nodes) },
+  { ruling: 'an outline or its offset', none: (f, css) => f.kind === 'look' && css.some((p) => /^outline(-|$)/.test(p)), stale: (s) => [...matching(s.nodeProps, /^outline|strokeOffset/i), ...matching(s.nodes.values.FRAME.strokeAlign, /OFFSET|APART|GAP/i)] },
 ];
 /* What the tests leave out in Figma (REFERENCE.md, What the tests leave out): font fallbacks, the style and colour of a line 0
    wide, a part's shrink and basis. Taken off both sides before they are compared, so neither is judged and no loss is asked. */
-const FLEX_GROW = { none: '0', auto: '1', initial: '0' };
+const FLEX_GROW = { none: '0', auto: '1' };
 const sub = (a, b) => (!a?.state || a.state === b?.state) && Object.entries(a?.prop ?? {}).every(([k, v]) => canon(b?.prop?.[k]) === canon(v));
 const subWhen = (a, b) => sub(a, b) && !sub(b, a);
-const zeroWide = (v) => typeof v === 'string' && /^0(px)?$/.test(v.trim().split(/\s+/)[0]);
+const zeroWide = (v) => typeof v === 'string' && v.trim() !== '' && v.trim().split(/\s+/).every((w) => /^0(px)?$/.test(w));
 /* The field-by-field rulings in heldBy whose owner is figma-nodes.json, each with its probe as LACKS's (report 2625e5d7): a
    FLOAT variable is a number, read as pixels, so a dimension in another unit has no field (Variable, its props and resolvedType);
    layoutMode never says whether a box is inline (values.FRAME.layoutMode, FRAME's props). */
@@ -341,19 +347,24 @@ function pathShape(d) {
 const cssOf = (f, ctx) => (f.kind === 'look' ? many(ctx.css?.(f.word)) : f.kind === 'attribute' && PROPERTIES.has(f.name) ? [f.name] : []);
 /* A look or an attribute as the leave-outs have it in Figma: undefined where none touches it, null where it is left out
    whole, else the value that is compared. A font list by its first family; flex by its grow (css-flexbox-1 §7.1.1: none is
-   0 0 auto, auto 1 1 auto, initial 0 1 auto, a number n 1 0); a line 0 wide by its width, its style and colour left out,
-   whether written in its shorthand or apart where a 0 width of the same part applies (its `when` within the fact's). */
+   0 0 auto, auto 1 1 auto, a number n 1 0); a line 0 wide by its width, its style and colour left out, whether written in
+   its shorthand or apart where the width that applies is 0: of the same part's widths whose `when` is within the fact's,
+   the nearest ones (none under another's options within the fact's), each 0 on every side. */
 function leftOut(f, css, ctx) {
   if (typeof f.value !== 'string' || /^\{.*\}$/.test(f.value.trim())) return undefined;
   const v = f.value.trim(), words = v.split(/\s+/);
   if (css.includes('font-family') && v.includes(',')) return v.split(',')[0].trim();
   if (css.includes('flex')) return FLEX_GROW[v] ?? (/^\d*\.?\d+$/.test(words[0]) ? String(Number(words[0])) : undefined);
-  if (css.includes('border') && zeroWide(words.find((w) => /^\d*\.?\d+(px)?$/.test(w)) ?? '')) return '0px';
+  const lineWidth = (w) => (w.split(/\s+/).find((x) => /^\d*\.?\d+(px)?$/.test(x)) ?? '');
+  if (css.includes('border') && zeroWide(lineWidth(v))) return '0px';
   const style = f.kind === 'look' ? css.some((p) => /^border(-[a-z]+)*-(color|style)$/.test(p)) : ['stroke', 'stroke-dasharray'].includes(f.name);
-  if (style && ctx.all?.some((o) => o !== f && o.component === f.component && o.part === f.part && sub(o.when, f.when) && (f.kind === 'look'
-    ? o.kind === 'look' && cssOf(o, ctx).some((p) => p === 'border' || p === 'border-width') && zeroWide(String(o.value).split(/\s+/).find((w) => /^\d*\.?\d+(px)?$/.test(w)) ?? '')
-    : o.kind === 'attribute' && o.name === 'stroke-width' && zeroWide(String(o.value))))) return null;
-  return undefined;
+  if (!style || !ctx.all) return undefined;
+  const widthOf = (o) => (o === f || o.component !== f.component || o.part !== f.part || !sub(o.when, f.when) ? undefined
+    : f.kind === 'look' ? (o.kind !== 'look' ? undefined : cssOf(o, ctx).includes('border') ? lineWidth(String(o.value)) : cssOf(o, ctx).some((p) => /^border(-[a-z]+)*-width$/.test(p)) ? String(o.value) : undefined)
+    : o.kind === 'attribute' && o.name === 'stroke-width' ? String(o.value) : undefined);
+  const widths = ctx.all.filter((o) => widthOf(o) !== undefined);
+  const nearest = widths.filter((o) => !widths.some((p) => p !== o && subWhen(o.when, p.when)));
+  return nearest.length > 0 && nearest.every((o) => zeroWide(widthOf(o))) ? null : undefined;
 }
 /* A look that says again, under more of a variant's options, what the looks under fewer already give: Figma's variants
    each hold the value that applies (a COMPONENT_SET's children), so no variant tells it apart from the one it repeats. */
@@ -365,8 +376,8 @@ function repeats(f, ctx) {
 }
 /* A fact as `side` can hold it: { fact } (null when the side holds nothing of it) and `lost`, the kind of loss the
    side must name for it, or null when it holds it all. `ctx.states`: the contract's states by name; `ctx.selectors`:
-   each state's selector, from the case's start; `ctx.css`, when given, a look's word as its CSS properties (the table's,
-   which 2a holds to facts.json); `ctx.all`, when given, every fact of the same read, for what one fact says of another. */
+   each state's selector, from the case's start; `ctx.css`, when given, a look's word as its CSS properties (cssByWord,
+   from facts.json); `ctx.all`, when given, every fact of the same read, for what one fact says of another. */
 export function heldBy(side, f, ctx) {
   const lack = LACKS[side].filter((l) => l.kind === f.kind);
   if (lack.some((l) => !l.at)) return { fact: null, lost: f.kind };
@@ -439,10 +450,22 @@ function lossesNamed(back) {
   try { return new Set((readJson(f).unstated?.gaps ?? []).map((g) => lossOf(g.at, g.kind)).filter(Boolean)); } catch { return new Set(); }
 }
 
+/* A look's word as its CSS properties, from the case's own facts.json and never the tool's table: each look of the
+   contract is matched to facts.json's looks of its component, part, options and value, and where they name one property
+   it is the word's. A word no look of facts.json settles has none, so no ruling that asks its property touches it. */
+function cssByWord(listed, raw) {
+  const by = new Map();
+  for (const f of raw.filter((x) => x.kind === 'look' && 'word' in x)) {
+    const g = asListed(f, null);
+    const css = new Set(listed.filter((l) => l.kind === 'look' && l.component === g.component && l.part === g.part && same(emptyWhen(l.when), emptyWhen(g.when)) && same(l.value, g.value)).flatMap((l) => many(l.css)));
+    if (css.size === 1) by.set(f.word, new Set([...(by.get(f.word) ?? []), ...css]));
+  }
+  return (w) => [...(by.get(w) ?? [])];
+}
 /* Both parts must hold: the read-back, and the values of expected.json judged on m1-button.mjs's own readings of the
    taken contract (judge.mjs), so 2b and milestone 1 never read differently. The read-back is compared as each side can
    hold it (heldBy), and each fact it cannot hold, whole or in part, must be named among the read's losses by its home. */
-async function mark2b(c, out, mine, took, table) {
+async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
   const why = [...STALE];
@@ -471,7 +494,7 @@ async function mark2b(c, out, mine, took, table) {
     if (r.code !== 0) { why.push(`read --from ${side} exited ${r.code}: ${firstLine(r.out)}`); continue; }
     const got = factsOf(back, null);
     if (got.why) { why.push(`${side} read back: ${got.why}`); continue; }
-    const ctx = { states: statesOf(mine.raw), selectors: selectorsOf(c.start), css: table.css ? (w) => table.css.get(w) : null };
+    const ctx = { states: statesOf(mine.raw), selectors: selectorsOf(c.start), css: cssByWord(c.facts, mine.raw) };
     const held = (list) => list.map((f) => heldBy(side, f, { ...ctx, all: list }));
     const mineHeld = held(mine.raw), gotHeld = held(got.raw);
     const key = (h) => canon(h.fact);

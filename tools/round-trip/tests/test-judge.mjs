@@ -59,7 +59,7 @@ for (const side of ['figma', 'css']) {
    value. A fact no field takes is a loss to name at its home, never held; the leave-outs are compared without what they leave
    out, with no loss asked; and the CSS side is untouched. Made-up words and values, none of a case's. */
 {
-  const css = { tint: ['border-color'], line: ['border'], ring: ['outline'], gap: ['outline-offset'], face: ['font-family'], grow: ['flex'], fill: ['background-color'], shade: ['box-shadow'] };
+  const css = { tint: ['border-color'], line: ['border'], ring: ['outline'], gap: ['outline-offset'], face: ['font-family'], grow: ['flex'], fill: ['background-color'], shade: ['box-shadow'], fade: ['opacity'], wide: ['border-width'] };
   const look = (word, value, when = null) => ({ kind: 'look', component: 'c_plant', part: 'p_box', word, value, when });
   const all = [look('line', '0 solid red'), look('tint', 'blue', { prop: { tone: 'soft' } }), look('shade', 'none', { state: 'over' }), look('shade', 'none', { state: 'over', prop: { tone: 'soft' } }), look('fill', 'blue', { prop: { tone: 'soft' } }), look('fill', 'red', { state: 'down', prop: { tone: 'soft' } }), look('fill', 'red', { state: 'down' })];
   const held = (side, f, list = all) => heldBy(side, f, { states: {}, selectors: {}, css: (w) => css[w], all: list });
@@ -75,6 +75,11 @@ for (const side of ['figma', 'css']) {
     ['flex none, by its grow', held('figma', look('grow', 'none')).fact?.value, '0'],
     ['a line 0 wide, by its width', held('figma', all[0]), { fact: { ...look('line', '0px') }, lost: null }],
     ['the colour of a line 0 wide', held('figma', all[1]), { fact: null, lost: null }],
+    ['a keyword on a look that is no paint, held as written', held('figma', look('fade', 'initial')), { fact: look('fade', 'initial'), lost: null }],
+    ['the colour of a line its own options widen, though 0 wide under fewer', held('figma', look('tint', 'blue', { prop: { tone: 'soft' } }), [all[0], look('wide', '2px', { prop: { tone: 'soft' } })]).fact?.value, 'blue'],
+    ['the colour of a line 0 wide on one side only', held('figma', look('tint', 'blue'), [look('wide', '0 2px')]).fact?.value, 'blue'],
+    ['the colour of a stroke beside a width 0 its own options widen', held('figma', { kind: 'attribute', component: 'c_plant', part: 'p_box', name: 'stroke', value: 'red', when: { prop: { tone: 'soft' } } }, [{ kind: 'attribute', component: 'c_plant', part: 'p_box', name: 'stroke-width', value: '0' }, { kind: 'attribute', component: 'c_plant', part: 'p_box', name: 'stroke-width', value: '2', when: { prop: { tone: 'soft' } } }]).fact?.value, 'red'],
+    ['a flex number read back as another', canon(held('figma', look('grow', '2')).fact) === canon(held('figma', look('grow', '1')).fact), false],
     ['CSS keeps an outline', held('css', look('ring', '1px solid blue')).fact?.value, '1px solid blue'],
   ];
   for (const [name, got, want] of cases) {
