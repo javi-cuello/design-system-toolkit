@@ -91,8 +91,13 @@ export function findChrome() {
 }
 
 /* The Chrome findChrome finds, as it says its version ('' where there is none), and its major (null where none): what a
-   reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). */
-export function chromeVersion(chrome = findChrome(), timeout = 10_000) { try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch { return ''; } }
+   reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). One
+   too slow for the first of `waits` is asked again for the next: a loaded machine is not another Chrome, and a reading kept
+   under '' was made twice. */
+export function chromeVersion(chrome = findChrome(), ...waits) {
+  for (const timeout of waits.length ? waits : [10_000, 60_000]) try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch (e) { if (e.code !== 'ETIMEDOUT') break; }
+  return '';
+}
 /* What a reader throws where no Chrome gave its version, too slow, broken or not there: the machine's to answer for, never
    the project's data. */
 export const chromeUnread = () => chromeFault(CHROME_FAULTS.unread, 'the installed Chrome\'s version could not be read');
@@ -118,16 +123,17 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
   const dir = profile || mkdtempSync(join(tmpdir(), 'parity-chrome-'));
   const file = join(dir, 'DevToolsActivePort');
   rmSync(file, { force: true });
-  const child = spawn(chrome, [...FLAGS, `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...args, 'about:blank'], { stdio: 'ignore' });
-  let failed = null;
-  child.once('error', (e) => { failed = e.message; });
-  const gone = new Promise((r) => child.once('exit', () => { failed ||= 'it exited before it opened DevTools'; r(); }));
+  let child;
   // what ends with the process must be synchronous, so the kill and the removal are too
   const letGo = endsWithMe(() => {
-    try { child.kill('SIGKILL'); } catch { /* already gone */ }
+    try { child?.kill('SIGKILL'); } catch { /* already gone */ }
     // at exit nothing can wait for Chrome's helpers, so a temp folder they still write is left for the OS
     if (!profile) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the OS clears tmp */ }
   });
+  child = spawn(chrome, [...FLAGS, `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...args, 'about:blank'], { stdio: 'ignore' });
+  let failed = null;
+  child.once('error', (e) => { failed = e.message; });
+  const gone = new Promise((r) => child.once('exit', () => { failed ||= 'it exited before it opened DevTools'; r(); }));
   // (it lets go only once done: a caller that exits without awaiting it, or a signal meanwhile, left the profile whole, and
   // no process named it for the reaper: with a signal's own, some 750 folders a day, report d5cee41a)
   const close = async () => {

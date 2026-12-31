@@ -105,8 +105,9 @@ ok('the message is the one its own here-doc or its -F file holds, a variable in 
   head(`${URL}session_you`); ok('…and one signed, where this session has no id to compare', /made by round-trip/.test(amendsAnother(AMEND, repo, '', 'me', () => 'round-trip')));
   const ids = (...x) => () => new Set(x);
   ok('an amend of a commit this session signed with an earlier id of its own passes, and one none of its ids signed does not', amendsAnother(AMEND, repo, 'session_me', 'me', () => '', ids('me', 'you')) === null && /another session/.test(amendsAnother(AMEND, repo, '', 'me', () => '', ids('me', 'old'))));
-  const shut = path.join(dir, 'logs'), log = path.join(shut, 'other.jsonl'); fs.mkdirSync(shut); fs.writeFileSync(log, '{"type":"user"}\n'); fs.chmodSync(log, 0);
-  head('no trailer'); let told = ''; try { amendsAnother(AMEND, repo, 'session_me'); } catch (e) { told = e.message; } fs.rmSync(shut, { recursive: true });
+  // (the commit first: a log last written in the second before it cannot hold it and is not opened, so the other order failed when the clock turned between the two)
+  head('no trailer'); const shut = path.join(dir, 'logs'), log = path.join(shut, 'other.jsonl'); fs.mkdirSync(shut); fs.writeFileSync(log, '{"type":"user"}\n'); fs.chmodSync(log, 0);
+  let told = ''; try { amendsAnother(AMEND, repo, 'session_me'); } catch (e) { told = e.message; } fs.rmSync(shut, { recursive: true });
   ok('a log that does not open is said, never that nobody made the commit', /could not be read/.test(told));
   head(`${URL}session_you`); ok('…a --git-dir apart from its folder, and a redirect against --amend, are read', [`git --git-dir ${repo}/.git commit --amend`, `git --git-dir=${repo}/.git commit --amend`, `cd ${repo} && git commit --amend>/dev/null`].every((c) => /made by another session/.test(amendsAnother(c, '/tmp', 'session_me')))); }
 fs.rmSync(dir, { recursive: true, force: true });

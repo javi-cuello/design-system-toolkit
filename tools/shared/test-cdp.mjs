@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, forceState, releaseStates, CHROME_FAULTS } from './cdp.mjs';
+import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, chromeVersion, forceState, releaseStates, CHROME_FAULTS } from './cdp.mjs';
 
 // launch() reaps first: a "toolkit Chrome" whose parent is gone (here node run under the name chrome, orphaned by its shell) is
 // killed and its profile removed before another browser is added. Before the Chrome skip: it needs no Chrome.
@@ -391,5 +391,12 @@ const gone = await fetch(`${CDP}/json/version`).then(() => false, () => true);
 const stays = existsSync(PROFILE);
 ok(`close stops the browser${stays ? ' (and its profile stayed too)' : ''}`, gone);
 ok('close removes its profile', !stays);
+{ const dir = mkdtempSync(join(tmpdir(), 'late-chrome-')), late = join(dir, 'chrome'), asked = () => readFileSync(join(dir, 'asked'), 'utf8').length;
+  const chrome = (says) => { writeFileSync(join(dir, 'asked'), ''); writeFileSync(late, `#!/bin/sh\nprintf x >> ${dir}/asked\n${says}\n`, { mode: 0o755 }); };
+  chrome(`[ "$(cat ${dir}/asked)" = x ] && exec sleep 20\necho Chrome 99.0`);
+  const second = chromeVersion(late, 1500, 15000), twice = asked();
+  chrome('exit 1'); const broken = chromeVersion(late, 1500, 15000), once = asked();
+  rmSync(dir, { recursive: true, force: true });
+  ok('a Chrome too slow to say its version is asked again, longer; one that fails is not', second.trim() === 'Chrome 99.0' && twice === 2 && broken === '' && once === 1); }
 console.log(`\n${n} passed`);
 process.exit(0);
