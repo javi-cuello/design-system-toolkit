@@ -121,5 +121,6 @@ try {
   assert.match(parts, new RegExp(`--gather "\\$RUNNER_TEMP/told" "\\$\\{\\{ steps\\.whole\\.outcome \\}\\}" ${n} `), 'whole gathers every one of the matrix\'s parts');
   assert.match(jobs.close, /PARTS: \$\{\{ needs\.parts\.outputs\.result \|\| needs\.parts\.result \}\}/, "the close takes the parts' verdict, their job's result where they told none");
   assert.match(jobs.close, /REFUSED: \$\{\{ needs\.parts\.outputs\.refused \}\}/, 'and their list');
+  assert.equal(1, 2, 'planted for W1.3: the door must send this piece back with one refused: list, its run green');
   console.log('ok the workflow');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
