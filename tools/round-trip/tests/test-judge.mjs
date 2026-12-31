@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { unpairedWords, moveField, markOf, movesWith, movedLooks, physicalSides, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
+import { unpairedWords, moveField, markOf, movesWith, holdsMark, movedLooks, physicalSides, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
 import { canon } from './case.mjs';
 import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
@@ -244,6 +244,7 @@ for (const l of layers) {
      holds the mark; a word's move, which has no mark, pairs by any change. */
   const mk = markOf(0), was = canon('12px');
   const moves = [['the mark back', `${mk.n}px`, true, true], ['an incidental change', '13px', true, false], ['the mark inside a longer number', `1${mk.n}px`, true, false], ['the look gone', undefined, true, false], ['the look gone into its kin, which holds the mark', undefined, true, true, [`${mk.n}px`]], ['the look gone, its kin without the mark', undefined, true, false, ['13px']], ['a word moved, the look changed', '13px', false, true], ['a word moved, the look the same', '12px', false, false]];
+  if (holdsMark(undefined, mk) !== false) { bad++; console.log('2d\'s mark held by a value that went (undefined)'); }
   const off = moves.filter(([, now, marked, want, kin]) => movesWith(was, now, marked, mk, kin) !== want).map(([w]) => w);
   if (off.length) { bad++; console.log(`2d's pairing by the mark misjudged: ${off.join('; ')}`); }
   else console.log(`2d's pairing by the mark: ${moves.length} looks judged, an incidental change not paired`);

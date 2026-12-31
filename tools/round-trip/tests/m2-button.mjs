@@ -111,8 +111,8 @@ export async function physicalSides(props) {
 }
 /* The value moveField gives the field it moves (2d): a number 7001 + i, a paint's colour its own hex. */
 export const markOf = (i) => ({ n: 7001 + i, hex: `#${((0x135791 + i * 0x0f0d0b) & 0xffffff).toString(16).padStart(6, '0')}` });
-/* Does a read-back value hold the mark exactly: the number as a whole number (with or without px), or the hex in any case? */
-export const holdsMark = (value, { n, hex }) => new RegExp(`(^|[^\\d.])${n}(px)?($|[^\\d.])`).test(canon(value)) || canon(value).toLowerCase().includes(hex);
+/* Does a read-back value hold the mark exactly: the number as a whole number (with or without px), or the hex in any case? A value that went (undefined) never does. */
+export const holdsMark = (value, { n, hex }) => { const c = canon(value); return c !== undefined && (new RegExp(`(^|[^\\d.])${n}(px)?($|[^\\d.])`).test(c) || c.toLowerCase().includes(hex)); };
 /* Does a look move with a field (movedLooks): `was`, its read-back before as canon; `now`, its value after the move, undefined
    where it went; `marked`, whether the field was moved to a mark, which must then come back exactly; else any change counts.
    `kin`: the values after the move of the looks of its component, part and word: a look that went because the move made it
