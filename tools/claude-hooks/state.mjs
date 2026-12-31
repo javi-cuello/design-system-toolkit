@@ -22,6 +22,9 @@
  * forward by a fast-forward, which git refuses, losing nothing, where a file changed since the commit (the review of
  * 2026-12-08: a rebase's abort dropped a line appended while it waited). That file catches up at the next sync.
  *
+ * A file whose last commit names its author in a `Hand: <who>` line is that author's to commit: a sync leaves its change
+ * where it is, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under the machine's name).
+ *
  * The session hooks sync in the background (hooks.mjs): at start, and at a stop that changed something or left
  * something unpushed. A sync that could not finish leaves its reason in state-sync.json beside the plans, and the next
  * start says it. TOOLKIT_SHARED_REPO moves the repo, TOOLKIT_PROJECTS_ROOT the projects and TOOLKIT_TRANSCRIPTS Claude
@@ -154,15 +157,19 @@ const branch = () => git(['rev-parse', '--abbrev-ref', 'HEAD']).out || 'main';
 /* Commits here the remote lacks, as the last fetch saw it; any doubt (no remote branch yet) counts as some. */
 const unpushed = () => { const r = git(['rev-list', '--count', `origin/${branch()}..HEAD`]); return r.ok ? Number(r.out) : (git(['rev-parse', '-q', '--verify', 'HEAD']).ok ? 1 : 0); };
 
+/* The changed files a sync leaves to the hand their last commit names. */
+const handKept = () => git(['diff', '--name-only', '-z', 'HEAD']).out.split('\0').filter((f) => f && git(['log', '-1', '--format=%(trailers:key=Hand,valueonly)', '--', `:(top,literal)${f}`]).out);
+
 export function sync({ ifChanged = false } = {}) {
   if (!isRepo()) return { ok: true, said: 'no shared state repo: nothing to sync' };
   // at a stop: nothing changed here and nothing unpushed, so no network
-  if (ifChanged && !git(['status', '--porcelain']).out && !unpushed()) return { ok: true, said: 'nothing to sync' };
+  const left = git(['rev-parse', '-q', '--verify', 'HEAD']).ok ? handKept() : [], rest = ['--', ':(top)', ...left.map((f) => `:(top,exclude,literal)${f}`)];
+  if (ifChanged && !git(['status', '--porcelain', ...rest]).out && !unpushed()) return { ok: true, said: 'nothing to sync' };
   const r = locked(() => {
     const repo = repoDir(), gitDir = path.join(repo, '.git');
     if (['rebase-merge', 'rebase-apply', 'MERGE_HEAD'].some((f) => fs.existsSync(path.join(gitDir, f)))) return { ok: false, said: `a rebase or merge is in progress in ${repo}: settle it by hand (git status there)` };
-    git(['add', '-A']);
-    if (!git(['diff', '--cached', '--quiet']).ok) { const c = git(['commit', '-q', '-m', `state: ${os.hostname()}`]); if (!c.ok) return { ok: false, said: `commit failed: ${last(c.out)}` }; }
+    git(['add', '-A', ...rest]);
+    if (!git(['diff', '--cached', '--quiet', ...rest]).ok) { const c = git(['commit', '-q', '-m', `state: ${os.hostname()}`, ...rest]); if (!c.ok) return { ok: false, said: `commit failed: ${last(c.out)}` }; }
     if (!git(['remote']).out) return { ok: true, said: 'no remote: kept here' };
     const b = branch();
     const f = git(['fetch', '-q', 'origin']);
@@ -205,13 +212,14 @@ export function sync({ ifChanged = false } = {}) {
     return { ok: true, said: 'synced' };
   });
   if (!r) return { ok: true, said: 'another sync is running on this machine' };   // its result is the one kept
+  if (left.length) { r.left = `left for the hand its last commit names, to commit with its "Hand:" line: ${left.join(', ')}`; r.said += `; ${r.left}`; }
   try { fs.writeFileSync(lastFile(), JSON.stringify({ at: Date.now(), host: os.hostname(), ...r })); } catch { /* the result is still printed */ }
   return r;
 }
 
-/* What the last sync said, when it could not finish: the start hook hands it to the session. */
+/* What the last sync said, when it could not finish or left a change to its hand: the start hook hands it to the session. */
 export function lastProblem() {
-  try { const l = JSON.parse(fs.readFileSync(lastFile(), 'utf8')); return l.ok ? null : l.said; } catch { return null; }
+  try { const l = JSON.parse(fs.readFileSync(lastFile(), 'utf8')); return l.ok ? l.left || null : l.said; } catch { return null; }
 }
 
 export function clone() {

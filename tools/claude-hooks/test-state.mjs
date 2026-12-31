@@ -103,6 +103,17 @@ ok('a sync held by a live process is not run twice, and the last result stays', 
 fs.writeFileSync(path.join(lock, 'pid'), '999999');
 ok('a lock whose process is gone is taken over', A.run('sync').stdout.trim() === 'synced' && !fs.existsSync(lock));
 
+// a file whose last commit names its hand is that hand's to commit (report 1f0ab622)
+{ const SA = A.env.TOOLKIT_SHARED_REPO, plan = path.join(SA, 'plans', 'a [b].md'), free = path.join(SA, 'plans', 'free.md'), subject = (f) => sh(SA, 'log', '-1', '--format=%s', '--', `:(literal)${f}`);
+  fs.mkdirSync(path.dirname(plan), { recursive: true }); fs.writeFileSync(plan, 'one\n'); fs.writeFileSync(free, 'one\n');
+  sh(SA, 'add', '-A'); sh(SA, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the plan\n\nHand: the lead', '--', ':(literal)plans/a [b].md'); A.run('sync');
+  fs.writeFileSync(plan, 'two\n'); fs.writeFileSync(free, 'two\n'); sh(SA, 'add', '-A'); r = A.run('sync');
+  ok('a change to a file whose last commit names its hand is left, staged or not, and said; the rest is synced', r.status === 0 && subject('plans/a [b].md') === 'the plan' && /^state: /.test(subject('plans/free.md')) && sh(SA, 'status', '--porcelain') === 'M  "plans/a [b].md"' && /^synced; left for the hand .*plans\/a \[b\]\.md$/m.test(r.stdout), `${r.stdout}${r.stderr}\n${sh(SA, 'status', '--porcelain')}`);
+  ok('…and it is kept for the next session start to say', /a \[b\]\.md/.test(JSON.parse(fs.readFileSync(path.join(A.state, 'state-sync.json'), 'utf8')).left));
+  ok('…and with that alone changed there is nothing to sync', A.run('sync', '--if-changed').stdout.trim() === 'nothing to sync');
+  sh(SA, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the plan again\n\nHand: the lead', '--', ':(literal)plans/a [b].md'); r = A.run('sync', '--if-changed');
+  ok('…and once its hand commits it, it goes out', r.stdout.trim() === 'synced' && !sh(SA, 'status', '--porcelain') && sh(SA, 'rev-list', '--count', '@{u}..HEAD') === '0', r.stdout + r.stderr); }
+
 // a memory link someone pointed elsewhere is said, never replaced; a project's row is never rewritten
 const D = machine('fourth'); fs.mkdirSync(path.join(D.projects, 'alpha')); sh(path.join(D.projects, 'alpha'), 'init', '-q'); sh(path.join(D.projects, 'alpha'), 'remote', 'add', 'origin', 'git@elsewhere:alpha.git');
 fs.mkdirSync(path.dirname(D.mem('alpha')), { recursive: true }); fs.mkdirSync(path.join(TMP, 'mine')); fs.symlinkSync(path.join(TMP, 'mine'), D.mem('alpha'));

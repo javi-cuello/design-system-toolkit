@@ -113,7 +113,7 @@ if ((mode === 'start' || mode === 'stop') && process.env.TOOLKIT_STATE_SYNC !== 
       const { spawn } = await import('node:child_process');
       spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'state.mjs'), 'sync', ...(mode === 'stop' ? ['--if-changed'] : [])], { detached: true, stdio: 'ignore' }).unref();
       const problem = mode === 'start' && st.lastProblem();
-      if (problem) console.log(`The shared state (bin/state) did not sync last time: ${problem}`);
+      if (problem) console.log(`The shared state (bin/state) at its last sync: ${problem}`);
     }
   } catch { /* the sync is the next stop's */ }
 }
