@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { predates } from '../shared/gate-base.mjs';
 import { principleList } from './moves.mjs';
+import { briefHookGap, reviewHookGap } from './gates.mjs';
 import { blocked } from './hook-answers.mjs';
 // the hooks' shared-state sync (state.mjs) never runs from a test: it would reach this machine's repo
 process.env.TOOLKIT_STATE_SYNC = 'off';
@@ -1051,4 +1052,25 @@ test('a recursive delete of the scratch folder, or of all in it, is refused ever
   for (const c of wipes) { const out = go(c); assert.equal(out.permissionDecision, 'deny', c); assert.match(out.permissionDecisionReason, /by name/, c); }
   assert.equal(go('rm -rf *', root).permissionDecision, 'deny', 'run in it');
   for (const c of [`rm -rf ${root}/mine`, `rm -rf ${root}/mine/*`, `rm -rf ${root}/mine-*`, `rm ${root}/*`, `cd ${root} && rm -rf mine`, `echo "rm -rf ${root}/*"`, `echo \\; rm -rf ${root}/*`, `cd ${root}/mine && rm -rf *`, `(cd ${root} && ls); rm -rf *`, `rm -rf ${root}/mine/scratchpad`, `rm -rf "$UNSET_HERE"/*`]) assert.notEqual(go(c).permissionDecision, 'deny', c);
+});
+
+test('the start hook says when the edit hook does not see Agent calls, so the review-round gate cannot refuse', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  const put = (name, matcher) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node /opt/toolkit/tools/claude-hooks/hooks.mjs edit' }] }] } })); return f; };
+  assert.match(reviewHookGap([put('a.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash')]), /leaves out Agent/);
+  assert.equal(reviewHookGap([put('b.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow')]), '');
+  assert.equal(reviewHookGap([put('c.json', 'Bash'), put('d.json', 'Agent')]), '', 'one settings file that matches is enough');
+  assert.equal(reviewHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
+  fs.rmSync(d, { recursive: true, force: true });
+});
+
+test("the start hook says when the plan's brief has no UserPromptSubmit entry of its own beside the prompt entry", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
+  const put = (name, ...modes) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: modes.map((m) => ({ type: 'command', command: `node /toolkit/tools/claude-hooks/hooks.mjs ${m}` })) }] } })); return f; };
+  try {
+    assert.match(briefHookGap([put('a.json', 'prompt')]), /hooks\.mjs brief/);
+    assert.equal(briefHookGap([put('b.json', 'prompt', 'brief')]), '');
+    assert.equal(briefHookGap([put('c.json', 'prompt'), put('d.json', 'brief')]), '', 'one settings file that has it is enough');
+    assert.equal(briefHookGap([path.join(d, 'none.json')]), '', 'no prompt hook installed: nothing to say');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

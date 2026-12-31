@@ -1,7 +1,8 @@
-// The suite of how a reviewer's answers and a plan's moves line are read, and its numbers counted (moves.mjs principleAnswers, judged, answered, movesOf, counter).
+// The suite of what a review is, how a reviewer's answers and a plan's moves line are read, and its numbers counted (gates.mjs isReview; moves.mjs principleAnswers, judged, answered, movesOf, counter).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { answered, counter, judged, movesOf, principleAnswers, principleList } from './moves.mjs';
+import { isReview, reviewLaunch } from './gates.mjs';
 import { TOOLKIT, hunted, realCount } from './gates-bench.mjs';
 
 test('an answer on a principle or a class ends where the hunt\'s begins', () => {
@@ -43,4 +44,25 @@ test('counter: the counts of one hook share one limit, and each tree is counted 
     assert.equal(realCount(TOOLKIT, false, ['A1']), got, 'counted once');
     assert.ok(realCount(TOOLKIT, true, ['A1'])['*'].late, 'the time is spent');
   } finally { counter.ms = ms; }
+});
+
+test('a review is a read-only reviewer: an implementer applying review fixes, or a fork, is not one', () => {
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Review gate logic', subagent_type: 'Explore' } }), true);
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Apply review fixes', subagent_type: 'general-purpose' } }), false);
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'fork' } }), false);
+  // report 7afa35a0: a review the gate would not count is refused at launch; an Explore review and an implementer pass
+  assert.match(String(reviewLaunch({ description: 'review front-size commit', subagent_type: 'general-purpose' })), /counts only .*Explore/);
+  assert.match(String(reviewLaunch({ description: 'Review it', subagent_type: 'fork' })), /\(fork\) would not count/);
+  assert.match(String(reviewLaunch({ description: 'review the diff' })), /\(general-purpose\)/);
+  assert.equal(reviewLaunch({ description: 'review waits ledger fix', subagent_type: 'Explore' }), null);
+  assert.equal(reviewLaunch({ description: 'Fix front-size review findings', subagent_type: 'general-purpose' }), null);
+  assert.equal(reviewLaunch({ description: 'Apply review fixes', subagent_type: 'general-purpose' }), null);
+  assert.equal(reviewLaunch({ description: 'Build the pnpm guard', subagent_type: 'general-purpose' }), null);
+  for (const d of ['Preview the docs site', 'Reviewer setup', 'Write review gate tests', 'Implement review feedback', 'Addressing review notes', 'Updated after review', 'Rework per review', 'Applying the review'])
+    assert.equal(reviewLaunch({ description: d, subagent_type: 'general-purpose' }), null, d);
+  assert.equal(reviewLaunch({ description: 'Plan the review gate', subagent_type: 'Plan' }), null, 'a typed agent is its own work');
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Build it', prompt: 'then review', subagent_type: 'Explore' } }), false);
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Review the plan', subagent_type: 'Plan' } }), false, 'only Explore, as the push gate says');
+  assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'code-reviewer' } }), false, 'a custom type may write');
+  assert.equal(isReview({ name: 'Skill', input: { skill: 'code-review' } }), true);
 });

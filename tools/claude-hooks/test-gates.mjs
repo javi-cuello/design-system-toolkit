@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
+import { rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOwed, answered, principleList, hearHunt, huntOwed, judged } from './moves.mjs';
+import { counter, movesOwed, answered, principleList, hearHunt, huntOwed } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
@@ -591,27 +591,6 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   for (const r of RS) fs.rmSync(r, { recursive: true, force: true });
 });
 
-test('the start hook says when the edit hook does not see Agent calls, so the review-round gate cannot refuse', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
-  const put = (name, matcher) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: 'command', command: 'node /opt/toolkit/tools/claude-hooks/hooks.mjs edit' }] }] } })); return f; };
-  assert.match(reviewHookGap([put('a.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash')]), /leaves out Agent/);
-  assert.equal(reviewHookGap([put('b.json', 'Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow')]), '');
-  assert.equal(reviewHookGap([put('c.json', 'Bash'), put('d.json', 'Agent')]), '', 'one settings file that matches is enough');
-  assert.equal(reviewHookGap([path.join(d, 'none.json')]), '', 'no edit hook installed: nothing to say');
-  fs.rmSync(d, { recursive: true, force: true });
-});
-
-test("the start hook says when the plan's brief has no UserPromptSubmit entry of its own beside the prompt entry", () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-'));
-  const put = (name, ...modes) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: modes.map((m) => ({ type: 'command', command: `node /toolkit/tools/claude-hooks/hooks.mjs ${m}` })) }] } })); return f; };
-  try {
-    assert.match(briefHookGap([put('a.json', 'prompt')]), /hooks\.mjs brief/);
-    assert.equal(briefHookGap([put('b.json', 'prompt', 'brief')]), '');
-    assert.equal(briefHookGap([put('c.json', 'prompt'), put('d.json', 'brief')]), '', 'one settings file that has it is enough');
-    assert.equal(briefHookGap([path.join(d, 'none.json')]), '', 'no prompt hook installed: nothing to say');
-  } finally { fs.rmSync(d, { recursive: true, force: true }); }
-});
-
 test('feedback gate: a turn that ran a review ends with the toolkit question answered', () => {
   const s = session([user('build it'), edit('a.mjs', 200), review()]);
   assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /"Toolkit:" and a line starting "Open:"/);
@@ -917,27 +896,6 @@ test("the harness's own records are not a person speaking: only its notification
   fs.appendFileSync(s.file, JSON.stringify({ type: 'user', message: { content: note } }) + '\n');
   assert.equal(push('h3'), null, "the harness's notification closes it");
   s.clean();
-});
-
-test('a review is a read-only reviewer: an implementer applying review fixes, or a fork, is not one', () => {
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Review gate logic', subagent_type: 'Explore' } }), true);
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Apply review fixes', subagent_type: 'general-purpose' } }), false);
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'fork' } }), false);
-  // report 7afa35a0: a review the gate would not count is refused at launch; an Explore review and an implementer pass
-  assert.match(String(reviewLaunch({ description: 'review front-size commit', subagent_type: 'general-purpose' })), /counts only .*Explore/);
-  assert.match(String(reviewLaunch({ description: 'Review it', subagent_type: 'fork' })), /\(fork\) would not count/);
-  assert.match(String(reviewLaunch({ description: 'review the diff' })), /\(general-purpose\)/);
-  assert.equal(reviewLaunch({ description: 'review waits ledger fix', subagent_type: 'Explore' }), null);
-  assert.equal(reviewLaunch({ description: 'Fix front-size review findings', subagent_type: 'general-purpose' }), null);
-  assert.equal(reviewLaunch({ description: 'Apply review fixes', subagent_type: 'general-purpose' }), null);
-  assert.equal(reviewLaunch({ description: 'Build the pnpm guard', subagent_type: 'general-purpose' }), null);
-  for (const d of ['Preview the docs site', 'Reviewer setup', 'Write review gate tests', 'Implement review feedback', 'Addressing review notes', 'Updated after review', 'Rework per review', 'Applying the review'])
-    assert.equal(reviewLaunch({ description: d, subagent_type: 'general-purpose' }), null, d);
-  assert.equal(reviewLaunch({ description: 'Plan the review gate', subagent_type: 'Plan' }), null, 'a typed agent is its own work');
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Build it', prompt: 'then review', subagent_type: 'Explore' } }), false);
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Review the plan', subagent_type: 'Plan' } }), false, 'only Explore, as the push gate says');
-  assert.equal(isReview({ name: 'Agent', input: { description: 'Review it', subagent_type: 'code-reviewer' } }), false, 'a custom type may write');
-  assert.equal(isReview({ name: 'Skill', input: { skill: 'code-review' } }), true);
 });
 
 test("a subagent's edits are the session's work; its own reviews are not", () => {
@@ -1905,6 +1863,28 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   }
   assert.match(String(planGate(q.id, q.file, REPOS, { id: 'l12', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), /b\.mjs \(200\)/);
   q.clean();
+  // whatever takes lines from the piece's count takes them from the unread one too, and nothing else reads it
+  const at = (sec, rec) => ({ ...rec, timestamp: new Date(Date.now() + sec * 1000).toISOString() }), file = path.join(B, 'w.mjs');
+  const inB = (...a) => assert.equal(spawnSync('git', ['-C', B, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() - 30000).toISOString() } }).status, 0, a.join(' '));
+  const flow = (after, first = at(-60, withId(lined(B, 'w.mjs', 200), 'ww')), agent) => {
+    fs.writeFileSync(file, Array(200).fill('new').join('\n'));
+    const u = session([at(-70, user('build it')), first, at(-50, withId(review({ prompt: `Review ${A}` }), 'vw')), at(-40, checkResult('vw', ANSWERS))]), subs = path.join(u.file.replace(/\.jsonl$/, ''), 'subagents');
+    if (agent) { fs.mkdirSync(subs, { recursive: true }); fs.writeFileSync(path.join(subs, 'agent-1.jsonl'), agent.map((x) => JSON.stringify(x)).join('\n') + '\n'); }
+    fs.writeFileSync(planPath(u.id), REMEASURED);
+    after(u, (rec) => fs.appendFileSync(u.file, JSON.stringify(rec) + '\n'), () => stopGate(u.id, u.file, REPOS, `${DONE}\nDocs: right.`));
+    const no = String(planGate(u.id, u.file, REPOS, { id: 'l14', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), { since, unread } = JSON.parse(fs.readFileSync(statePath(u.id), 'utf8'));
+    if (agent) fs.rmSync(path.dirname(subs), { recursive: true, force: true });
+    u.clean();
+    return [no.match(/w\.mjs \(\d+\)/)?.[0], since.files[file], unread.files[file]];
+  };
+  const waiting = ['w.mjs (200)', undefined, 200], none200 = [undefined, undefined, undefined];
+  assert.deepEqual(flow((u, more, stop) => { stop(); assert.ok(!fs.existsSync(carryPath()) || !JSON.parse(fs.readFileSync(carryPath(), 'utf8'))[u.id], 'never handed to another session'); }), waiting);
+  assert.deepEqual(flow((u, more) => { advance(u.id, u.file, REPOS); more(result('ww', true)); }), none200, 'its write failed');
+  assert.deepEqual(flow(() => {}, at(-60, lined(B, 'x.mjs', 1)), [at(-55, lined(B, 'w.mjs', 200))]), waiting, "a subagent's, read after the review it came before");
+  assert.deepEqual(flow(() => fs.utimesSync(file, new Date(Date.now() - 55000), new Date(Date.now() - 55000)), at(-60, lined(B, 'x.mjs', 1)), [at(-56, withId(call('Bash', { command: `cd ${B} && python3 make.py` }), 'ws')), at(-54, result('ws', false))]), waiting, "a subagent's script, the same");
+  inB('add', 'w.mjs');
+  assert.deepEqual(flow((u, more, stop) => { inB('commit', '-qm', 'w'); stop(); more(lined(B, 'x.mjs', 1)); }), waiting, 'committed, and another edit in its tree after the Stop');
+  assert.deepEqual(flow((u, more, stop) => { fs.appendFileSync(file, 'more\n'); stop(); inB('checkout', '--', 'w.mjs'); }, at(-20, withId(lined(B, 'w.mjs', 200), 'ww'))), none200, 'put back after the Stop');
   // a state main's code saved is read: its one time is every tree's
   const o = session([user('build it'), lined(A, 'a.mjs', 200)]);
   advance(o.id, o.file, REPOS);

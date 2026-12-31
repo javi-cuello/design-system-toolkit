@@ -127,7 +127,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewed: {}, unread: empty(), wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewed: {}, unread: empty(), unreadFrom: {}, wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -820,9 +820,17 @@ function theirs(st, session) {
   return by.length ? ` Part of this is another session's uncommitted work, counted here; message it (SendMessage to its name) to review or commit its own — ${by.join('; ')}.` : '';
 }
 const sift = (a, keep) => ({ files: Object.fromEntries(Object.entries(a.files).filter(([f]) => keep(f))), wide: a.wide.filter(keep) });
-/* `since` is what this piece changed since its last review: it sizes the piece, and empties at a review or a close. What
-   leaves it with no review about its tree waits in `unread`, which the push gate alone adds, until one reads it or its push goes through. */
-const unread = (st, lines) => { st.unread = plus(st.unread, lines); };
+/* `since` is what this piece changed since its last review: it sizes the piece, and empties at a review or a close, with
+   its first edits (st.firstEdit). What leaves it with no review about its tree waits in `unread`, its repos' first edits
+   in `unreadFrom`, until a review about its tree or its push: only the push gate counts it. Whatever takes lines from
+   `since` (a push, a file put back, a failed call) takes them there too. */
+const unread = (st, lines) => {
+  const has = (a, r) => Object.keys(a.files).some((f) => f.startsWith(r + path.sep));
+  for (const [r, t] of Object.entries(st.firstEdit)) if (has(lines, r) && !(has(st.unread, r) && st.unreadFrom[r] <= t)) st.unreadFrom[r] = t;
+  st.unread = plus(st.unread, lines);
+};
+// a state whose writes are counted in `unread` alone: a subagent's, read after a review they came before that was not about their tree
+const aside = (st) => ({ ...st, total: empty(), since: st.unread, firstEdit: st.unreadFrom, docs: [], wrote: {}, agentTrees: [...(st.agentTrees || [])] });
 const plus = (a, b) => {
   const files = { ...a.files };
   for (const [f, n] of Object.entries(b.files)) files[f] = (files[f] || 0) + n;
@@ -837,11 +845,10 @@ function carry(session, st) {
   for (const c of Object.values(all)) for (const f of st.cleared) delete c.files[f];
   st.cleared = [];
   // committed work leaves every entry
-  const mine = plus(st.since, st.unread);
-  const open = dirty([...new Set([...Object.keys(mine.files), ...Object.values(all).flatMap((c) => Object.keys(c.files))])]);
+  const open = dirty([...new Set([...Object.keys(st.since.files), ...Object.values(all).flatMap((c) => Object.keys(c.files))])]);
   for (const c of Object.values(all)) for (const f of Object.keys(c.files)) if (!open[f]) delete c.files[f];
-  const files = Object.fromEntries(Object.entries(mine.files).filter(([f, n]) => open[f] && n > 0));
-  if (Object.keys(files).length) all[session] = { at: Date.now(), files, wide: mine.wide.filter((f) => files[f] !== undefined) };
+  const files = Object.fromEntries(Object.entries(st.since.files).filter(([f, n]) => open[f] && n > 0));
+  if (Object.keys(files).length) all[session] = { at: Date.now(), files, wide: st.since.wide.filter((f) => files[f] !== undefined) };
   else delete all[session];
   for (const [id, c] of Object.entries(all)) if (!Object.keys(c.files).length) delete all[id];
   if (JSON.stringify(all) !== before) writeCarry(all);
@@ -940,10 +947,18 @@ export function citing(st, root) {
 }
 
 function uncount(st, id) {
-  for (const [f, n] of st.counted[id]) for (const a of [st.total, st.since]) {
-    if (a.files[f] === undefined) continue;
+  // what is left to take back, null when nothing is
+  const take = (a, f, n) => {
+    const had = a.files[f];
+    if (had === undefined) return n;
     a.files[f] -= n;
     if (a.files[f] <= 0) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
+    return had < n ? n - had : null;
+  };
+  for (const [f, n, late] of st.counted[id]) {
+    if (!late) take(st.total, f, n);
+    const left = late ? n : take(st.since, f, n);
+    if (left !== null) take(st.unread, f, left);
   }
   delete st.counted[id];
 }
@@ -1034,7 +1049,8 @@ function record(st, line, repos, sub) {
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
-      if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(sub && rec.timestamp < lastReview(st) && rec.timestamp < reviewedAt(st, sh.dir, repos) && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
+      const late = sh && sub && rec.timestamp < lastReview(st) && !agentsDir(st, sh.dir, repos);
+      if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(late && rec.timestamp < reviewedAt(st, sh.dir, repos))) scriptWrites(late ? aside(st) : st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
       if (sh) { delete st.shell[r.tool_use_id]; delete st.pre[r.tool_use_id]; }
       // a push or land that went through shipped its repo's committed work: it leaves the review window (a failed one shipped nothing)
       const sent = st.pushes?.[r.tool_use_id], { repo: pushed, alone } = typeof sent === 'string' ? { repo: sent } : sent || {}; // (a string: a state of before)
@@ -1118,11 +1134,12 @@ function record(st, line, repos, sub) {
 
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
-    if (sub && rec.timestamp < lastReview(st) && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos) || !(rec.timestamp < reviewedAt(st, f, repos)))) continue;
-    const got = add(st, c, rec.cwd || process.cwd(), repos, sub);
+    const its = writes(c, rec.cwd || process.cwd()), late = sub && rec.timestamp < lastReview(st) && !its.some((f) => agentsDir(st, f, repos));
+    if (late && its.every((f) => rec.timestamp < reviewedAt(st, f, repos))) continue;
+    const to = late ? aside(st) : st, got = add(to, c, rec.cwd || process.cwd(), repos, sub);
     // a subagent's file is read after the session's, so an edit it made before the person spoke is not this turn's
-    for (const [f] of got) { const r = where(f, repos)?.repo; const at = rec.timestamp || new Date().toISOString(); if (r && !(st.firstEdit[r] <= at)) st.firstEdit[r] = at; }
-    if (got.length && c.id) st.counted[c.id] = got;
+    for (const [f] of got) { const r = where(f, repos)?.repo; const at = rec.timestamp || new Date().toISOString(); if (r && !(to.firstEdit[r] <= at)) to.firstEdit[r] = at; }
+    if (got.length && c.id) st.counted[c.id] = late ? got.map((g) => [...g, true]) : got;
   }
 }
 
@@ -1162,26 +1179,29 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
    first edit in their repo. They are not work: counting them held a one-line fix for a review of a 198-line report a
    check had rewritten and the session had restored (20 Nov 2026). */
 function restored(st, repos) {
-  const files = Object.keys({ ...st.since.files, ...st.unread.files });
+  putBack([st.since, st.total], st.firstEdit, repos); putBack([st.unread], st.unreadFrom, repos);
+}
+function putBack(counts, from, repos) {
+  const files = Object.keys(counts[0].files);
   if (!files.length) return;
   const open = dirty(files);
   const byRepo = {};
   for (const f of files) {
     if (open[f] || !fs.existsSync(f)) continue; // a file gone or never written is not one put back
     const w = where(f, repos);
-    if (w && st.firstEdit?.[w.repo]) (byRepo[w.repo] ||= []).push([f, w.rel]);
+    if (w && from?.[w.repo]) (byRepo[w.repo] ||= []).push([f, w.rel]);
   }
   // two git calls a repo, not one a file: this runs at every hook call
   for (const [repo, list] of Object.entries(byRepo)) {
     const g = (...a) => { const r = spawnSync('git', ['-C', repo, '--literal-pathspecs', ...a], { encoding: 'utf8', maxBuffer: 64 << 20 }); return r.status === 0 ? r.stdout : null; };
     const tracked = g('ls-files', '-z', '--', ...list.map(([, r]) => r));
     // git dates are whole seconds: a commit in the second of the first edit counts as after it
-    const since = g('log', '-z', `--since=${new Date(Date.parse(st.firstEdit[repo]) - 2000).toISOString()}`, '--name-only', '--format=', '--', ...list.map(([, r]) => r));
+    const since = g('log', '-z', `--since=${new Date(Date.parse(from[repo]) - 2000).toISOString()}`, '--name-only', '--format=', '--', ...list.map(([, r]) => r));
     if (tracked === null || since === null) continue;
     const isTracked = new Set(tracked.split('\0')), committed = new Set(since.split(/[\0\n]/));
     for (const [f, rel] of list) {
       if (!isTracked.has(rel) || committed.has(rel)) continue; // untracked: not known to be put back; committed since: work
-      for (const a of [st.since, st.unread, st.total]) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
+      for (const a of counts) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
     }
   }
 }
