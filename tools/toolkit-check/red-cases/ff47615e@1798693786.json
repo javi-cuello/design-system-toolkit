@@ -1,0 +1,7 @@
+{
+ "report": "ff47615e",
+ "at": 1798693786,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "push gate: unreviewed full-size work is not pushed; reviewed or small work is",
+ "red": "2026-12-31"
+}

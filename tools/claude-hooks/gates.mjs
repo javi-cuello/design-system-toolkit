@@ -406,9 +406,18 @@ function where(raw, repos) {
   return { repo, rel: path.relative(repo, file), file, worktree: m[1] };
 }
 
-/* A command with each here-doc's body taken out, kept in `docs` when one is given, its number marked where it was fed. It ends at a line that is its
-   word alone: one that only begins with it (python's `E = 1` under <<E) ended it early, and the rest was read as shell. */
-const undoc = (cmd, docs) => String(cmd || '').replace(/(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:([\s\S]*?)\n)??\t*\2(?=\r?\n|$)/g, (_, q, w, rest, body = '') => (docs ? ` \0${docs.push(body) - 1}\0 ` : '') + rest);
+/* A command with each here-doc's body taken out, kept in `docs` when one is given, its number marked where it was fed. It
+   ends at a line that is its word alone, or its word and a `)`, tabs before it only under <<-: one that only begins with
+   the word (python's `E = 1` under <<E) ended it early, and the rest was read as shell. One that never ends is left. */
+const undoc = (cmd, docs) => {
+  let out = '', left = String(cmd || '');
+  for (let m; (m = left.match(/(?<!<)<<(-?)[ \t]*(['"]?)([\w-]+)\2([^\n]*)\n/)); ) {
+    const body = left.slice(m.index + m[0].length), end = body.match(new RegExp(`(?:^|\\n)${m[1] && '\\t*'}${m[3]}(?=[ \\t]*\\)|\\r?\\n|$)`));
+    out += left.slice(0, end ? m.index : m.index + m[0].length);
+    left = end ? `${docs ? ` \0${docs.push(body.slice(0, end.index)) - 1}\0 ` : ''}${m[4]}${body.slice(end.index + end[0].length)}` : body;
+  }
+  return out + left;
+};
 // a bare command with its comments blanked, every offset kept
 const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
 /* What a shell command writes, read strictly: quoted text and heredoc bodies
@@ -429,7 +438,7 @@ const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|l
    took 453 ms, each one more doubling it), and every Bash, Edit and Stop hook waited on it. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
-   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( and ) a part of its own and a comment left out. Null where a
+   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( ) and ` a part of its own and a comment left out. Null where a
    quote is left open. */
 function shellParts(cmd, { brackets = false } = {}) {
   const parts = [[]];
@@ -439,14 +448,14 @@ function shellParts(cmd, { brackets = false } = {}) {
     const ch = cmd[i];
     // ($'…': a backslash is read in it, so \' does not close it)
     if (ansi) { word.raw += ch; if (ch === "'") ansi = false; else if (ch === '\\' && i + 1 < cmd.length) { const c = cmd[++i]; word.raw += c; word.text += { n: '\n', t: '\t' }[c] ?? (/[\\'"?]/.test(c) ? c : `\\${c}`); } else word.text += ch; continue; }
-    if (!q && ch === "'" && /(?:^|[^\\])\$$/.test(word?.raw || '')) { word.raw += ch; word.text = word.text.slice(0, -1); ansi = true; continue; }
+    if (!q && ch === "'" && /(?:^|[^\\$])(?:\$\$)*\$$/.test(word?.raw || '')) { word.raw += ch; word.text = word.text.slice(0, -1); ansi = true; continue; }
     // (a backslash takes the next character as it is; in double quotes only one of these)
     if (ch === '\\' && q !== "'" && (q ? /["\\$`]/ : /[^\n]/).test(cmd[i + 1] || '')) { word ||= { raw: '', text: '' }; word.raw += ch + cmd[i + 1]; word.text += cmd[++i]; continue; }
     if (q) { if (ch === q) q = null; else word.text += ch; word.raw += ch; continue; }
     if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
     if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
     if (brackets && /#/.test(ch) && !word) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++; continue; } // a comment, to its line's end
-    if (brackets && /[()]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
+    if (brackets && /[()`]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
     if (/\s/.test(ch)) { end(); continue; }
     word ||= { raw: '', text: '' }; word.raw += ch; word.text += ch;
   }
@@ -469,31 +478,43 @@ function wiped(args, dir, at) {
    under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
    shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
    splits them, each cd and VAR=value before the rm followed, a subshell's ending with it. Not read: a folder only the shell knows,
-   a script's, `bash -c`'s or find's own delete, one behind pushd, a glob that spells its letters. */
+   a script's or find's own delete, a glob that spells its letters. */
 const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|(?:\/(?!scratchpad\/)[^/]+)+\/scratchpad)$/;
 export function scratchWipe(cmd, cwd) {
   for (const { words: [c, ...args], dir, at } of shellCommands(cmd, cwd)) if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
   return null;
 }
 /* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
-   folder it runs in, null where only the shell knows it; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
-export function* shellCommands(cmd, cwd) {
+   folder it runs in, null where only the shell knows it, what a "$( )", a backtick, `sh -c`, an eval or a shell's here-doc runs too; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
+const SHELL = /^(?:\S*\/)?(?:ba|z|da)?sh$/;
+/* The git call that starts at word `g`: its subcommand, the words after it, and the folder its own options move it to. */
+export const gitCall = (words, from, at, g = 0) => {
+  if (!/^(?:\S*\/)?git$/.test(words[g] || '')) return null;
+  let k = g + 1, dir = from;
+  for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k])) { if (/^(?:-C|--git-dir)$/.test(words[k++])) dir = at(dir, words[k] || ''); } else if (words[k].startsWith('--git-dir=')) dir = at(dir, words[k].slice(10));
+  return { sub: words[k], args: words.slice(k + 1), dir };
+};
+export function* shellCommands(cmd, cwd, env = process.env) {
   // (each here-doc's body is held aside, its place in the words marked)
   const docs = [], mark = /\0(\d+)\0/g;
   const text = undoc(String(cmd || '').replace(/\0/g, ''), docs).replace(/\\\r?\n/g, ' ');
-  let vars = { ...process.env };
+  let vars = { ...env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
-  let dir = cwd; const outer = [];
+  let dir = cwd, tick = false; const outer = [];
   for (const q of shellParts(text, { brackets: true }) || []) {
     const fed = q.flatMap((w) => [...w.text.matchAll(mark)].map((m) => docs[m[1]])), p = q.map((w) => ({ raw: w.raw.replace(mark, ''), text: w.text.replace(mark, '') })).filter((w) => w.raw);
     if (!p.length) continue;
-    if (p[0].raw === '(') { outer.push([dir, { ...vars }]); continue; }
-    if (p[0].raw === ')') { if (outer.length) [dir, vars] = outer.pop(); continue; }
+    if (/^`$/.test(p[0].raw)) tick = !tick;
+    if (p[0].raw === '(' || (tick && /^`$/.test(p[0].raw))) { outer.push([dir, { ...vars }]); continue; }
+    if (/^[)`]$/.test(p[0].raw)) { if (outer.length) [dir, vars] = outer.pop(); continue; }
     const words = (p[0].raw === '{' ? p.slice(1) : p).map((w) => full(w.text));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
     const first = words.findIndex((w) => !LAND_LEAD.test(w) && !/^(?:sudo|command)$/.test(w)), its = words.slice(Math.max(0, first));
-    if (its[0] === 'cd') { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
+    // (a single-quoted word runs nothing by itself; after a shell or an eval it is a script)
+    const inner = p.filter((w) => !w.raw.startsWith("'")).flatMap((w) => [w.raw.match(/\$\(([\s\S]*)\)/)?.[1], w.raw.match(/`([^`]*)`/)?.[1]]);
+    for (const x of [...inner, words.slice(0, first).some((w) => SHELL.test(w)) && /\s/.test(its[0]) && its[0], its[0] === 'eval' && its.slice(1).join(' '), SHELL.test(its[0] || '') && fed.at(-1)]) if (x) yield* shellCommands(x, dir, vars);
+    if (/^(?:cd|pushd|popd)$/.test(its[0])) { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' || (!to && its[0] !== 'cd') ? null : at(dir, to ?? os.homedir()); }
     else yield { words: its, dir, at, heredoc: fed.at(-1) ?? null };
   }
 }
@@ -624,11 +645,11 @@ function writesIn(bare, base, held, word) {
 // git (by any path), its own options (-C dir, -c k=v, --git-dir x, --no-pager, -p), then push; a dry run sends nothing
 const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|(\n]*)/;
 /* Every push in the command that sends: a dry run beside it, or a -n in a comment or on the next line, is not its own,
-   and one a comment, an echo or a search only mentions is none (report ff47615e). A command with a backslash, whose
-   quotes bareShell may misread, is read whole: a mention held is better than a push missed. */
+   and one a comment, an echo or a search only mentions is none (report ff47615e). A command with a backslash or a quote
+   in a comment, whose quotes bareShell may misread, is read whole: a mention held is better than a push missed. */
 export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg)\s/;
 const sends = (cmd, bare) => {
-  const whole = /\\/.test(cmd), text = whole ? bare : uncomment(bare);
+  const whole = /\\|(?:^|\s)#[^\n]*['"`]/.test(cmd), text = whole ? bare : uncomment(bare);
   return [...text.matchAll(new RegExp(PUSH, 'g'))].filter((m) => !/\s(?:--dry-run|-n)(?![\w-])/.test(m[2].replace(/\s#.*$/, ''))
     && (whole || !MENTIONS.test(text.slice(0, m.index + m[0].indexOf('git')).split(/[;&|(`\n]/).at(-1))));
 };
@@ -662,11 +683,21 @@ const landSends = (seg, escaped) => {
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
-export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; return sends(cmd, b).length > 0; };
-/* The folder of each push in the command, a git push first, then a land, then a train: its -C folder, else where it runs. */
+/* The folder of each push the shell reader sees, null where only the shell knows it, and with `lands` of each land (landsIn
+   says whether there is one): the second reading, joined with the pattern's and never in its place, so a push one of
+   them misses is still held. */
+const shellPushes = (cmd, cwd, repos, lands) => [...shellCommands(cmd, cwd)].flatMap(({ words, dir, at }) => {
+  if (MENTIONS.test(`${words[0]} `)) return [];
+  const l = lands ? words.findIndex((w) => /bin\/land$|land\.mjs$/.test(w)) : -1, to = words[l + 1];
+  if (l >= 0) return [dir && landDir([words[l], /^[^-<>\d]/.test(to || '') ? to : undefined], dir, repos)];
+  return words.flatMap((_, g) => { const c = gitCall(words, dir, at, g); return c?.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a)) ? [c.dir] : []; });
+});
+export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0 || shellPushes(cmd, process.cwd()).length > 0; };
+/* The folder of each push in the command, a git push first, then a land, then a train, then what the shell reader alone
+   sees: its -C folder, else where it runs. */
 const pushDirs = (cmd, cwd, repos = []) => {
   const bare = bareShell(cmd), all = (re) => [...bare.matchAll(new RegExp(re, 'g'))], of = (m) => { const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
-  const dirs = [...sends(cmd, bare).map(of), ...(landsIn(cmd, bare) ? all(LAND).map((l) => landDir(l, shellDir(bare, cwd, l.index), repos)) : []), ...all(TRAIN).map((t) => shellDir(bare, cwd, t.index))];
+  const dirs = [...sends(cmd, bare).map(of), ...(landsIn(cmd, bare) ? all(LAND).map((l) => landDir(l, shellDir(bare, cwd, l.index), repos)) : []), ...all(TRAIN).map((t) => shellDir(bare, cwd, t.index)), ...shellPushes(cmd, cwd, repos, landsIn(cmd, bare)).map((d) => d || cwd)];
   return dirs.length ? dirs : [of()];
 };
 const pushDir = (...a) => pushDirs(...a)[0];

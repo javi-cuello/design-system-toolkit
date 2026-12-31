@@ -23,7 +23,7 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, MENTIONS } from './gates.mjs';
+import { shellCommands, gitCall, MENTIONS } from './gates.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { predates } from '../shared/gate-base.mjs';
 
@@ -33,12 +33,7 @@ import { predates } from '../shared/gate-base.mjs';
 export function commitOf(command, cwd) {
   for (const { words, dir: from, at, heredoc } of shellCommands(command, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
-    for (let g = 0; g < words.length; g++) {
-      if (!/^(?:\S*\/)?git$/.test(words[g])) continue;
-      let k = g + 1, dir = from || cwd;
-      for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k]) && words[k++] === '-C') dir = at(dir, words[k] || '') || dir;
-      if (words[k] === 'commit') return { words: words.slice(k + 1), dir, heredoc };
-    }
+    for (let g = 0; g < words.length; g++) { const c = gitCall(words, from, at, g); if (c?.sub === 'commit') return { words: c.args, dir: c.dir || cwd, heredoc }; }
   }
   return null;
 }
@@ -51,11 +46,10 @@ const MOVES = /^(?:commit|checkout|switch|reset|merge|pull|rebase|cherry-pick|re
 export function amendsAnother(command, cwd, own = process.env.CLAUDE_CODE_BRIDGE_SESSION_ID, id = process.env.CLAUDE_CODE_SESSION_ID || '', owner = commitOwner, signs = signsWith) {
   let moved = false;
   for (const { words, dir: from, at } of shellCommands(command, cwd)) {
-    if (!/^(?:\S*\/)?git$/.test(words[0] || '')) continue;
-    let k = 1, dir = from;
-    for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k])) { if (/^(?:-C|--git-dir)$/.test(words[k++])) dir = at(dir, words[k] || ''); } else if (words[k].startsWith('--git-dir=')) dir = at(dir, words[k].slice(10));
-    const all = words.slice(k + 1), end = all.indexOf('--'), args = end < 0 ? all : all.slice(0, end);
-    if (words[k] !== 'commit' || !args.some((x, i) => /^--amend(?:\d?>.*)?$/.test(x) && !/^(?:-\w*[mF]|--message|--file)$/.test(args[i - 1] || ''))) { if (MOVES.test(words[k] || '') && (end < 0 || words[k] === 'commit')) moved = true; continue; }
+    const git = gitCall(words, from, at);
+    if (!git) continue;
+    const { sub, args: all, dir } = git, end = all.indexOf('--'), args = end < 0 ? all : all.slice(0, end);
+    if (sub !== 'commit' || !args.some((x, i) => /^--amend(?:\d?>.*)?$/.test(x) && !/^(?:-\w*[mF]|--message|--file)$/.test(args[i - 1] || ''))) { if (MOVES.test(sub || '') && (end < 0 || sub === 'commit')) moved = true; continue; }
     if (!dir) return 'This amends a commit in a folder only the shell knows, so whose commit it is cannot be read: write the folder out, then retry.';
     if (moved) return 'This amends after moving HEAD in the same command, so whose commit it will be cannot be read yet: run the amend as a command of its own.';
     const r = spawnSync('git', ['-C', dir, 'log', '-1', '--format=%h %s%x00%ct%x00%(trailers:key=Claude-Session,valueonly,separator=%x20)'], { encoding: 'utf8' });

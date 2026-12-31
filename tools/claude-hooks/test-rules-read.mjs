@@ -58,10 +58,10 @@ ok('a branch begun before the gate landed is told warn-only, as gate-base.mjs re
 // report ff47615e, 2026-12-30: a here-doc whose text named a commit was refused for a missing Rules: trailer
 const missing = (c, cwd = TK) => rulesUnread(c, readD0(), TK, cwd)?.join() === 'it has no Rules: trailer', unjudged = (c, cwd = TK) => rulesUnread(c, transcript(), TK, cwd) === null;
 ok('a commit only mentioned is none: in an echo, a search, a comment, a here-doc body, one whose line begins with its closing word',
-  ['echo "git commit -m x"', 'echo git commit -m x', 'grep -n git commit -m x a.mjs', 'ls # git commit -m x', "node - <<'E'\n// git commit -m x\nE", "python3 - <<'E'\nE = 1\n# git commit -m x\nE"].every((c) => unjudged(c)));
+  ['echo "git commit -m x"', 'echo git commit -m x', 'grep -n git commit -m x a.mjs', 'ls # git commit -m x', "node - <<'E'\n// git commit -m x\nE", "python3 - <<'E'\nx\nE = 1\n# git commit -m x\nE"].every((c) => unjudged(c)));
 ok('…and one beside a mention is judged, its own message read',
-  ['echo git commit && git commit -m x', "node - <<'E'\nE = \"it's\ngit commit\nE\ngit commit -m x", "T=$'a judge\\'s'\ngit commit -m x", 'if true; then git commit -m x; fi'].every((c) => missing(c)));
-ok('a cd in a subshell ends with it', missing(`cd ${TK} && (cd /tmp && ls); git commit -m x`, '/tmp') && unjudged(`cd /tmp && (cd ${TK} && ls); git commit -m x`));
+  ['echo git commit && git commit -m x', "node - <<'E'\nx\nE = \"it's\ngit commit\nE\ngit commit -m x", 'x="$(git commit -m x)"', 'x=`git commit -m x`', "sh -c 'git commit -m x'", "bash <<'E'\ngit commit -m x\nE", "T=$'a judge\\'s'\ngit commit -m x", 'if true; then git commit -m x; fi'].every((c) => missing(c)));
+ok('a cd in a subshell ends with it, and a pushd is one', missing(`pushd ${TK} && git commit -m x`, '/tmp') && missing(`cd ${TK} && (cd /tmp && ls); git commit -m x`, '/tmp') && unjudged(`cd /tmp && (cd ${TK} && ls); git commit -m x`));
 fs.writeFileSync(path.join(dir, 'msg'), 'x\n\nRules: toolkit-standard §D 0\n');
 ok('the message is the one its own here-doc or its -F file holds, a variable in the path read',
   rulesUnread("cat <<'A' > n.txt\nx\nA\ngit commit -F - <<'B'\nx\n\nRules: toolkit-standard §D 0\nB", readD0(), TK, TK).length === 0
