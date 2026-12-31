@@ -64,7 +64,7 @@
  *                                            (stages.mjs logCheckout), and the stages that need them may open. Exit 0
  *                                            clean, 1 something left or an exit not logged, 2 a line not read
  *
- *   bin/status --progress [--plan <file>]    the plan's phases or work items (its "## Progress" lines), and under them the milestones
+ *   bin/status --progress [--plan <file>]    every phase of the plan (its "## Progress" lines and each its milestones' document heads), and the milestones
  *                                            of the phase in work, where it has any (claude-hooks/progress.mjs progressOf): what the hooks ask a session to show the person (claude-hooks/progress.mjs);
  *                                            exit 2 with no rows, or with a line there it could not read
  *

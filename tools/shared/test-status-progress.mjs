@@ -75,5 +75,27 @@ for (const at of ['**Source:** ', '- Source: ', '**Source**: ']) { const r = sho
   tried('a tab or another control character in a cell is drawn as a space', r, () => !/[^\P{Cc}\n]/u.test(r.stdout) && even(tablesIn(r).flat()) && /x y z/.test(r.stdout));
   tried('a markdown table is still read by its own border', r, () => tableIn('| Phase | Done | Progress | Waits on |\n|---|---|---|---|\n| W1 a \\| b | 1/2 | 50% | |')[0].item === 'W1 a | b'); }
 
+// the person, 2026-12-31: the whole master plan's progress, and every milestone of the phase in work, its sub-items only under one in progress
+{ fs.mkdirSync(path.join(tmp, 'whole')); fs.writeFileSync(path.join(tmp, 'whole', 'plan.md'), '# Master\n\n### R0 Small and real\n\n| No. | Milestone | Done |\n|---|---|---|\n| R0.1 | First | done |\n| R0.2 | Second | |\n| R0.2.1 | its half | done |\n| R0.2.2 | its other half | |\n| R0.3 | Third | |\n| R0.3.1 | not begun | |\n\n### R1 The mechanics\n\n### R2 Everyday components\n\n| No. | Milestone | Done |\n|---|---|---|\n| R2.1 | Later | |\n');
+  const r = show('# Plan\nSource: ~/x/plans/whole/plan.md\n\n## Progress\n- R0, 1 of 3: Small and real | 33% | milestone 2\n'), [phases, its] = tablesIn(r);
+  tried('every phase of the master plan is a row, in its order, one the plan does not list counted from its milestones', r, () => r.status === 0 && cellsIn(phases).map((c) => c.slice(0, 3).join('|')).join('\n') === 'R0 Small and real|1/3|███░░░░░░░ 33%\nR1 The mechanics||░░░░░░░░░░ 0%\nR2 Everyday components|0/1|░░░░░░░░░░ 0%');
+  tried('every milestone of the phase in work is a row, and sub-items stand only under one begun and not finished', r, () => cellsIn(its).map((c) => c.slice(0, 2).join('|')).join('\n') === 'R0.1 First|1/1\nR0.2 Second|1/2\n└ R0.2.1 its half|1/1\n└ R0.2.2 its other half|0/1\nR0.3 Third|0/1'); }
+
+// the review of 2026-12-31: what heads a phase, and what is drawn once
+{ fs.writeFileSync(path.join(tmp, 'whole', 'odd.md'), '# Master\n\n## Q4 review\n\n### R0 Small\n\n| No. | Milestone | Done |\n|---|---|---|\n| R0.1 | First | done |\n\n## R0.1 notes\n\n### R0 Small again\n\n### R1a Split\n');
+  const r = show('# Plan\nSource: ~/x/plans/whole/odd.md\n\n| Stage | Goal | Measure | Exit |\n|---|---|---|---|\n| S34 R0 Small | a | m | `true` |\n\nCurrent stage: S34\n\n## Progress\n- S34, 1 of 1: Small | 100% |\n'), [phases] = tablesIn(r);
+  tried('a heading is a phase only by its milestones\' letters and an id standing alone, each once, and a stage row naming it counts as it', r, () => cellsIn(phases).map((c) => c[0]).join('|') === 'S34 Small|R1a Split');
+  const k = show('# Plan\nSource: ~/x/plans/whole/plan.md\n\n## Progress\n- R2, 0 of 1: Later | 0% |\n- Wrap-up | 0% |\n');
+  tried('a row the document does not head keeps to the one it followed', k, () => cellsIn(tablesIn(k)[0]).map((c) => c[0].split(' ')[0]).join('|') === 'R0|R1|R2|Wrap-up'); }
+{ const r = show(`# Plan\n\n${ROWS}\n### W1\n\n| No. | Milestone |\n|---|---|\n| W1.1 | A step |\n| W1.1.1 | A part |\n`);
+  tried('a table with no Done column still shows a milestone\'s sub-items', r, () => cellsIn(tablesIn(r)[1]).map((c) => c[0]).join('|') === 'W1.1 A step|└ W1.1.1 A part'); }
+
+// the one look of 2026-12-31: headings as plans write them, a version table, the plan's milestones beside the Source's phases, a lost Source
+{ fs.writeFileSync(path.join(tmp, 'whole', 'forms.md'), '# Master\n\n| Version | Date |\n|---|---|\n| V1.2 | old |\n\n## V2 Release\n\n### P0: Setup\n\n| No. | Milestone | Done |\n|---|---|---|\n| P0.1 | First | done |\n\n## P1. The mechanics\n\n### **P2** Next\n');
+  const r = show('# Plan\nSource: ~/x/plans/whole/forms.md\n\n## Progress\n- P1, 0 of 1: The mechanics | 0% |\n\n## Milestones\n\n### P1\n\n| No. | Milestone | Done |\n|---|---|---|\n| P1.1 | Own | |\n');
+  tried('headings written with a colon, a stop or in bold are phases, a version table makes none, and the plan\'s own milestones stand beside its Source\'s phases', r, () => cellsIn(tablesIn(r)[0]).map((c) => c[0].split(' ')[0]).join('|') === 'P0|P1|P2' && cellsIn(tablesIn(r)[1]).map((c) => c[0]).join('|') === 'P1.1 Own');
+  const gone = show('# Plan\nSource: ~/x/plans/nope/x.md\n\n## Progress\n- P0, 1 of 1: Done | 100% |\n');
+  tried('a Source that does not open is said even with no phase in work', gone, () => gone.status === 2 && /the phases in plans\/nope\/x\.md: ENOENT/.test(gone.stderr)); }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 passed();
