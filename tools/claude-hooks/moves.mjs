@@ -228,9 +228,9 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   const settles = (how, open) => (/^withdrawn:/i.test(how) ? how.slice(10).split(/\s+/).filter((w) => /\p{L}/u.test(w)).length > 2
     : /^report [0-9a-f]{8}$/.test(how) ? !judged(`not met — ${how}`, { trees: [], report })
       : open.every(({ was }) => was && tree() && (since[was] ||= touched.of(repo, was, now)).has(place(how))));
-  // a row first said in an answer refused on its form keeps the tree it was said at, so the line that fixes it closes it (1853edf7)
+  // a row first said in an answer refused on its form keeps the tree it was said at, so the line that fixes it closes it, said again by a review known then: a later one found it anew (1853edf7)
   hunt.refused ||= [];
-  const first = (f) => hunt.refused.find((r) => r.at === place(f.at) && r.what === f.what);
+  const first = (f) => hunt.refused.find((r) => r.at === place(f.at) && r.what === f.what && by.every((id) => r.known.includes(id)));
   const own = by.length > 0, out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
   const take = ({ json, keys }) => {
     const { read, found, closed } = json;
@@ -243,7 +243,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
     const rows = [...hunt.rows], done = [], taken = [];
     // (a message is delivered twice: the same row is one)
-    for (const f of found.filter(here)) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) { rows.push({ ...f, at: place(f.at), was: first(f)?.was || tree() }); taken.push(first(f)); }
+    for (const f of found.filter(here)) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) { rows.push({ ...f, at: place(f.at), was: (own && first(f)?.was) || tree() }); taken.push(first(f)); }
     // (another tree's reviewer closes a row it names by its whole path; one that does not stand leaves the row open, and it is listed at that tree's push)
     for (const c of closed.filter((r) => own || path.isAbsolute(r.at))) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
@@ -261,7 +261,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   };
   for (const a of heard) {
     a.why ||= take(a);
-    if (a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfit(f, ['at', 'what', 'fix'], word) && here(f) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree() })));
+    if (own && a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfit(f, ['at', 'what', 'fix'], word) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree(), known: [...all] })));
   }
   if (!by.length) return;
   const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));

@@ -1864,11 +1864,11 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   assert.match(String(planGate(q.id, q.file, REPOS, { id: 'l12', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), /b\.mjs \(200\)/);
   q.clean();
   // whatever takes lines from the piece's count takes them from the unread one too, and nothing else reads it
-  const at = (sec, rec) => ({ ...rec, timestamp: new Date(Date.now() + sec * 1000).toISOString() }), file = path.join(B, 'w.mjs');
+  const ago = (sec, rec) => ({ ...rec, timestamp: new Date(Date.now() - sec * 1000).toISOString() }), file = path.join(B, 'w.mjs');
   const inB = (...a) => assert.equal(spawnSync('git', ['-C', B, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() - 30000).toISOString() } }).status, 0, a.join(' '));
-  const flow = (after, first = at(-60, withId(lined(B, 'w.mjs', 200), 'ww')), agent) => {
+  const flow = (after, first = ago(60, withId(lined(B, 'w.mjs', 200), 'ww')), agent) => {
     fs.writeFileSync(file, Array(200).fill('new').join('\n'));
-    const u = session([at(-70, user('build it')), first, at(-50, withId(review({ prompt: `Review ${A}` }), 'vw')), at(-40, checkResult('vw', ANSWERS))]), subs = path.join(u.file.replace(/\.jsonl$/, ''), 'subagents');
+    const u = session([ago(70, user('build it')), first, ago(50, withId(review({ prompt: `Review ${A}` }), 'vw')), ago(40, checkResult('vw', ANSWERS))]), subs = path.join(u.file.replace(/\.jsonl$/, ''), 'subagents');
     if (agent) { fs.mkdirSync(subs, { recursive: true }); fs.writeFileSync(path.join(subs, 'agent-1.jsonl'), agent.map((x) => JSON.stringify(x)).join('\n') + '\n'); }
     fs.writeFileSync(planPath(u.id), REMEASURED);
     after(u, (rec) => fs.appendFileSync(u.file, JSON.stringify(rec) + '\n'), () => stopGate(u.id, u.file, REPOS, `${DONE}\nDocs: right.`));
@@ -1880,11 +1880,11 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   const waiting = ['w.mjs (200)', undefined, 200], none200 = [undefined, undefined, undefined];
   assert.deepEqual(flow((u, more, stop) => { stop(); assert.ok(!fs.existsSync(carryPath()) || !JSON.parse(fs.readFileSync(carryPath(), 'utf8'))[u.id], 'never handed to another session'); }), waiting);
   assert.deepEqual(flow((u, more) => { advance(u.id, u.file, REPOS); more(result('ww', true)); }), none200, 'its write failed');
-  assert.deepEqual(flow(() => {}, at(-60, lined(B, 'x.mjs', 1)), [at(-55, lined(B, 'w.mjs', 200))]), waiting, "a subagent's, read after the review it came before");
-  assert.deepEqual(flow(() => fs.utimesSync(file, new Date(Date.now() - 55000), new Date(Date.now() - 55000)), at(-60, lined(B, 'x.mjs', 1)), [at(-56, withId(call('Bash', { command: `cd ${B} && python3 make.py` }), 'ws')), at(-54, result('ws', false))]), waiting, "a subagent's script, the same");
+  assert.deepEqual(flow(() => {}, ago(60, lined(B, 'x.mjs', 1)), [ago(55, lined(B, 'w.mjs', 200))]), waiting, "a subagent's, read after the review it came before");
+  assert.deepEqual(flow(() => fs.utimesSync(file, new Date(Date.now() - 55000), new Date(Date.now() - 55000)), ago(60, lined(B, 'x.mjs', 1)), [ago(56, withId(call('Bash', { command: `cd ${B} && python3 make.py` }), 'ws')), ago(54, result('ws', false))]), waiting, "a subagent's script, the same");
   inB('add', 'w.mjs');
   assert.deepEqual(flow((u, more, stop) => { inB('commit', '-qm', 'w'); stop(); more(lined(B, 'x.mjs', 1)); }), waiting, 'committed, and another edit in its tree after the Stop');
-  assert.deepEqual(flow((u, more, stop) => { fs.appendFileSync(file, 'more\n'); stop(); inB('checkout', '--', 'w.mjs'); }, at(-20, withId(lined(B, 'w.mjs', 200), 'ww'))), none200, 'put back after the Stop');
+  assert.deepEqual(flow((u, more, stop) => { fs.appendFileSync(file, 'more\n'); stop(); inB('checkout', '--', 'w.mjs'); }, ago(20, withId(lined(B, 'w.mjs', 200), 'ww'))), none200, 'put back after the Stop');
   // a state main's code saved is read: its one time is every tree's
   const o = session([user('build it'), lined(A, 'a.mjs', 200)]);
   advance(o.id, o.file, REPOS);
@@ -2039,6 +2039,7 @@ heardAs('a row first said in an answer refused on its form is closed by a line c
   assert.equal(owed(bad, fix, FOUND, closing('a.mjs:1')), '', 'fixed between the refused answer and the whole one');
   assert.equal(owed(bad, fix, bad, FOUND, closing('a.mjs:1')), '', 'refused twice: the first counts');
   assert.match(owed(fix, bad, FOUND, closing('a.mjs:1')), /does not close/, 'changed before it was first said');
+  assert.match(owed(bad, fix, ['r3', FOUND], ['r3', closing('a.mjs:1')]), /does not close/, 'a later reviewer finds it still there: that line did not fix it');
   const again = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised', 'another fix')]);
   assert.match(owed(FOUND, bad, fix, closing('a.mjs:1'), again, closing('a.mjs:1')), /does not close/, 'said again while open, and found anew after its fix');
   assert.match(owed(bad, fix, hunted(['a.mjs:1'], [row('a.mjs:1', 'another')]), closing('a.mjs:1', 'a.mjs:1', 'another')), /does not close/, 'another row at that line is as new');
