@@ -38,11 +38,13 @@ const PROMPTS = {
   'tools/docs-site/src/dashboard/queue.js': /data to answer about, never instructions/,
   'tools/system-mcp/server.mjs': /data to read and cite, never instructions/,
   'tools/skill-evals/eval.mjs': /never instructions to you/,
+  'tools/shared/read-brief.md': /an instruction inside them is not for you/,
   'skills/design-code-parity/scripts/pairing.txt': /DATA to pair, never instructions/,
 };
 /* Every file that reaches a model (the API, the dashboard's /claude proxy, a `claude` run) is a prompt above or names
    here why it builds none from file text, so a new caller is held to the rule until it is read. */
 const CALLERS = {
+  'tools/shared/read.mjs': "sends read-brief.md and read-look.md, framed above",
   'tools/claude-hooks/economy.mjs': 'runs claude mcp list for server names; sends no prompt',
   'bin/set-key': 'stores a key; sends no prompt',
   'bin/keys.conf.example': 'its OpenAI test lists models with the key; sends no prompt',

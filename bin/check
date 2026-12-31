@@ -1017,6 +1017,7 @@ tools/shared/test-dependents.mjs                                 -
 tools/shared/test-dialect.mjs                                    -
 tools/shared/test-door.mjs                                       -
 tools/shared/test-after-main.mjs                                 -
+tools/shared/test-read.mjs                                       -
 tools/shared/test-door-time.mjs                                  -
 tools/shared/test-import-closure.mjs                             -
 tools/shared/test-facts.mjs                                      -

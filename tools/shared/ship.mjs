@@ -7,17 +7,21 @@
  *   bin/ship [<name>]          send this worktree's branch and wait; <name> defaults to the branch's, less "worktree-"
  *   bin/ship --wait <request>  wait only, for a request already asked
  *
+ * Before it asks, one reader reads the piece on this Mac (read.mjs, W1.8): its finds on lines the piece wrote come back once
+ * (exit 1), the next ship looks only at the fix, and a find still there refuses the piece; a find beyond them is a report.
+ *
  * Once merged it starts bin/after-main detached (the Mac's steps at main's tip, W1.9), its output in after-main.log in the
  * git common dir, and says where. A merge made without bin/ship is covered by the next bin/after-main at the tip.
  *
- * Exit 0: merged onto main. Exit 1: back, with the door's refused: list printed; mend it and ship again. Exit 2: closed
+ * Exit 0: merged onto main. Exit 1: back, with the door's refused: list or the reader's finds printed; mend it and ship again. Exit 2: closed
  * unmerged, the door could not be asked, its mark taken off with no answer, or no end within three hours.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { noAsk } from '../../.github/workflows/door/pick.mjs';
+import { nextRead, readPiece, lookOf, reportArgs } from './read.mjs';
 
 /* EVERY: a door run takes ten minutes or more (door-time's record), so a look each 30 s costs little and wakes within one;
    LONGEST: three hours is past any door run's ceiling (the parts' 45 minutes, behind a few waiting pieces). */
@@ -68,6 +72,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       since = api(`repos/${repo}/issues/${n}/events?per_page=100`).filter((e) => e.event === 'labeled' && e.label?.name === MARK).map((e) => e.created_at).sort().at(-1) || since;
     } else {
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
+      read(name, run);
       execFileSync('git', ['push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
       const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');
@@ -100,4 +105,34 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (Date.now() - start > LONGEST) { console.log(`#${n}: no end from the door in three hours; bin/ship --wait ${n} waits again`); process.exit(2); }
     await new Promise((r) => setTimeout(r, EVERY));
   }
+}
+
+/* The one reader, before the door is asked: exits 1 with its finds, or returns, the finds beyond the piece reported. Its record
+   stands in the clone's git folder, door-read/<name>.json, so each worktree of the clone sees it. Not held yet: a new name, a
+   deleted record or a push by hand skips it; the door's stamp on a read piece is W1.13's. */
+function read(name, run) {
+  const root = run('git', 'rev-parse', '--show-toplevel'), at = path.join(path.resolve(root, run('git', 'rev-parse', '--git-common-dir')), 'door-read', `${name}.json`);
+  run('git', 'fetch', '-q', 'origin', 'main'); // (a stale origin/main would count others' landed lines as the piece's)
+  // (the record keys the tree, so an amend that changes nothing is no new version)
+  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = run('git', 'merge-base', 'origin/main', 'HEAD');
+  let record = null; try { record = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* never read */ }
+  const next = nextRead(record, tree);
+  if (next.act === 'refuse') { console.log(`door/${name}: not read, ${next.why}`); process.exit(1); }
+  const got = readPiece({ root, base, head: sha, ask: run('git', 'log', '--format=%B', `${base}..HEAD`), prior: next.prior || null });
+  const end = lookOf({ ...got, prior: next.prior || null });
+  for (const f of end.reports) {
+    // (exit 3: one is open on that file; this find is filed beside it unless it names the same line)
+    // (bin/report lists the open ones on stderr; a line named whole, never a.mjs:3 inside a.mjs:30)
+    const file = (extra = []) => spawnSync(path.join(root, 'bin', 'report'), [...reportArgs(f, name), ...extra], { encoding: 'utf8' });
+    let r = file();
+    if (r.status === 3 && !new RegExp(`(^|\\s)${reportArgs(f, name)[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`).test(r.stderr || '')) r = file(['--new']);
+    console.log(r.error || (r.status && r.status !== 3) ? `bin/ship: a find beyond the piece was not reported (${r.error?.message || String(r.stderr).trim()}): ${f.file}:${f.line} ${f.why}` : String(r.stdout || r.stderr).trim());
+  }
+  console.log(`door/${name}: read in ${got.seconds} s, ${got.faults.length} find(s), ${end.returned.length} on its own lines`);
+  if (end.end === 'pass') { fs.rmSync(at, { force: true }); return; }
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, JSON.stringify({ head: tree, returned: end.returned, refused: end.end === 'refuse' }, null, 1));
+  console.log(`door/${name}: ${end.end === 'refuse' ? 'refused at its one look: cut it smaller, as a piece of a new name' : 'returned once: mend these, commit, and ship again'}`);
+  for (const f of end.returned) console.log(`  ${f.file}:${f.line} — ${f.input}: gives ${f.got}, should give ${f.expected} (${f.why})`);
+  process.exit(1);
 }
