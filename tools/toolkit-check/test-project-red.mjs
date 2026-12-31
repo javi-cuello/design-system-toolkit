@@ -178,6 +178,16 @@ const sm = step(same);
 assert.equal(sm.code, 0, `main's own tree: a warning\n${sm.out}`);
 assert.match(sm.out, /this tree is main's toolkit at [0-9a-f]{8} itself/);
 
+// At main's own tip the base is given: a red since it blocks, and one that was there too is the project's.
+const tip = fixture('tip', { head: { 'extra.txt': 'a check this merge broke\n' } }), green = git(tip.repo, 'rev-parse', 'HEAD^');
+git(tip.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+assert.equal(step(tip).code, 0, 'with no base given the tip is compared with itself');
+const since = step(tip, { TOOLKIT_CHECK_BASE: green });
+assert.equal(since.code, 1, `red since the base given: a block\n${since.out}`);
+assert.match(since.out, new RegExp(`green on main's toolkit at ${green.slice(0, 8)}`));
+assert.equal(step(tip, { TOOLKIT_CHECK_BASE: 'no-such-commit' }).code, 1, 'a base that is no commit excuses nothing');
+assert.equal(step(only, { TOOLKIT_CHECK_BASE: 'HEAD' }).code, 1, 'a branch that names its own tip is judged from main all the same');
+
 // What is taken out of a line is a build log's own noise, never a value a step finds.
 const { lines } = await import(pathToFileURL(JUDGE).href);
 assert.deepEqual([...lines('motion: duration 150ms, expected 200ms\nat Button/primary: no label\n    at run (file:///x/y.mjs:1:2)\n[vite] built in 348ms (4s)').keys()],

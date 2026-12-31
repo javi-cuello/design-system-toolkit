@@ -55,7 +55,13 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const RECORDS = () => process.env.TOOLKIT_PROJECT_RED_RECORDS || path.join(os.homedir(), '.toolkit', 'project-red');
 // chosen: two weeks, longer than any branch is judged against one base in this repo's lands (a base a fortnight old reruns)
 const KEEP_DAYS = 14;
-const mergeBase = (repo) => tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main');
+/* The commit this tree is judged from: its merge base with main's, or TOOLKIT_CHECK_BASE's where set (a check at main's own tip gives
+   the last green commit). A base given is taken back to the one before the usual, never past it: a branch that named its own tip
+   would excuse its own red. One that is no commit here is '', and nothing is judged. */
+const mergeBase = (repo) => {
+  const usual = tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main'), given = process.env.TOOLKIT_CHECK_BASE;
+  return given && usual ? tryGit(repo, 'merge-base', usual, given) : usual;
+};
 const sha1 = (x) => createHash('sha1').update(x).digest('hex');
 /* The frozen root this step judges in (bin/check-lib.sh judged_in: TOOLKIT_PROJECTS_ROOT, a trial.cjs freeze, given as
    the step's last argument), else null: a step over a live or stand-in root is never recorded nor looked up. */
@@ -195,7 +201,7 @@ export async function judge(repo, fn, args, detail, full = '') {
   // main's toolkit asked about itself would ask itself again, without end: its own red is plain red
   if (process.env.TOOLKIT_CHECK_ON_BASE) return { warn: false, say: 'not judged: this run is already main\'s toolkit' };
   const base = mergeBase(repo);
-  if (!base) return { warn: false, say: 'not judged: this tree has no merge base with origin/main, so main\'s toolkit cannot be asked' };
+  if (!base) return { warn: false, say: 'not judged: this tree has no merge base with origin/main, or with the TOOLKIT_CHECK_BASE given, so main\'s toolkit cannot be asked' };
   const at = `main's toolkit at ${base.slice(0, 8)}`;
   // this tree is main's toolkit (main's own check, a branch with nothing of its own): its red is the project's, never re-run
   if (tryGit(repo, 'rev-parse', 'HEAD^{tree}') === tryGit(repo, 'rev-parse', `${base}^{tree}`) && !tryGit(repo, 'status', '--porcelain'))
