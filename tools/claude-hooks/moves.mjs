@@ -484,13 +484,15 @@ function notFresh(id, { since, reader, stage, at, area, said, own = [], from = '
   const other = own.length && !not && lines.find((l) => asWords(l.slice(`${area}: ${said}`.length)) !== asWords(own.join(' '))), unsaid = other && own.find((f) => !asWords(other).includes(asWords(f)));
   return !lines.length ? `agent ${id} reported nothing of ${area}: its report has no line "${area}: ${said}"` : not ? `agent ${id} did not find ${area} ${said}: it reported "${not.slice(0, 120)}"` : unsaid ? `agent ${id} did not report "${unsaid.slice(0, 120)}": each find is written as its report says it, word for word, on its line "${other.slice(0, 120)}"` : other ? `agent ${id} reported more of ${area} than is written: its line is "${other.slice(0, 300)}", and the finds together are that line, word for word` : '';
 }
+// A line's finds, split on each ';' outside a quote ("…", “…” or `…`): a find that quotes a row word for word keeps its ';' (report 3e7a1a98)
+const findsIn = (line) => line.match(/(?:"[^"]*"|“[^”]*”|`[^`]*`|[^;"“`]|["“`])+/g)?.map((x) => x.trim()).filter(Boolean) || [];
 export function sweepFaults({ body, first = 1, since = null, stage, at, reader: find = readerOf, full = false, early = null }) {
   const met = new Map(), why = [], used = new Set(), found = [], short = [], read = new Map();
   // (one agent may read every area: its transcript is read once)
   const reader = (id) => { if (!read.has(id)) read.set(id, find(id)); return read.get(id); };
   // a line that reads → { said, who, finds }, or why it does not
   const lineOf = (l, m) => {
-    const who = m[2].match(/^agent ([0-9a-f]{8,})$/), said = m[1], finds = said === 'clean' ? [] : m[3].split(';').map((x) => x.trim()).filter(Boolean);
+    const who = m[2].match(/^agent ([0-9a-f]{8,})$/), said = m[1], finds = said === 'clean' ? [] : findsIn(m[3]);
     if (!who) return { why: 'names no reader: "read by agent <id>", the id of the agent that read it, who wrote none of it' };
     if (!reasoned(m[3]) || m[3].includes(READ)) return { why: 'does not say what was read, in three words or more' };
     if (finds.length && (finds.length !== parseInt(said, 10) || !finds.every(reasoned))) return { why: `lists ${finds.length} find(s) and says ${said}: each, in three words or more, with a ";" between` };

@@ -1,0 +1,7 @@
+{
+ "report": "3e7a1a98",
+ "at": 1798705524,
+ "test": "tools/shared/test-status-ends.mjs",
+ "case": "…and a find that quotes a \";\" is one find",
+ "red": "2026-12-31"
+}

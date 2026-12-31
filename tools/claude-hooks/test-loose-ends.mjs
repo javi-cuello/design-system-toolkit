@@ -9,6 +9,7 @@ import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, gene
 import { replay, counts, samples } from './loose-ends-history.mjs';
 import { lastTurn } from './stop-items.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
+delete process.env.CHECK_SAVING; // (the pre-push hook sets it on a branch's push; each case that wants it says so)
 process.env.TOOLKIT_PLANS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-plans-')); // never the shared plans folder (read lazily, so set after the imports)
 process.env.TOOLKIT_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'loose-state-')); // nor the real state dir, its events file included
 process.on('exit', () => fs.rmSync(process.env.TOOLKIT_PLANS_DIR, { recursive: true, force: true }));
