@@ -37,10 +37,10 @@ test('a report of 15 lines passes; 16 is refused, blank lines not counted, a lon
 });
 
 test('a review keeps its fifteen lines beside the ten principles the push gate asks for', () => {
-  const form = principleList().map((p, i) => (i % 2 ? `- ${p.id} · ${p.name}: met — bin/check:3 says so` : `**${p.id}: met** — tools/test-a.mjs`)).join('\n');
+  const form = principleList().map((p, i) => (i % 2 ? `- ${p.id} · ${p.name}: met — bin/check:3-9 says so` : `**${p.id}: met** — tools/test-a.mjs`)).join('\n');
   assert.equal(reportRefusal(`${lines(REPORT_LINES)}\n${form}`), '');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${form}\nA: met — src/b.mjs:2`), /fills 16 lines/, 'a letter once');
-  for (const l of ['G: not met — src/a.mjs:1 loses a row', 'A: met — trust me, e.g. 2.149.0', 'A: met in name only, src/a.mjs:1 is broken', 'A: met — src/a.mjs:1; B: not met — it loses a row', 'Z: met — src/a.mjs:1', `A: met — src/a.mjs:1 ${'z'.repeat(ROW)}`]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${l}`), /at most 15/, l.slice(0, 30));
+  for (const l of ['G: not met — src/a.mjs:1 loses a row', 'A: met — trust me, e.g. 2.149.0', 'A: met — foo:3', 'A: met in name only, src/a.mjs:1 is broken', 'A: met — src/a.mjs:1; B: not met — it loses a row', 'Z: met — src/a.mjs:1', `A: met — src/a.mjs:1 ${'z'.repeat(ROW)}`]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${l}`), /at most 15/, l.slice(0, 30));
 });
 
 test('a hand-back over the cap is denied through the hook, so the agent hands back again', () => {

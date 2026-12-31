@@ -24,7 +24,7 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { progressRows } from './stages.mjs';
-import { readReview, principleList, TEST_FILE } from './moves.mjs';
+import { readReview, principleList, citations } from './moves.mjs';
 
 // the person's ruling of 2026-12-14 (an agent's report at most 15 lines), toolkit-standard §D 28 Tokens
 export const REPORT_LINES = 15;
@@ -53,7 +53,7 @@ const forGate = (l) => { try { const o = JSON.parse(l.match(/^Shortcuts: (\{.*\}
 const metLine = (l, list) => {
   if (l.length > ROW || !/\bmet\b/.test(l)) return '';
   const { letters, errors } = readReview(l, { list }), [[id, [said]] = ['', ['']]] = Object.entries(letters);
-  return !errors.length && /^met\b/.test(said) && said.split(/[\s,;()`"']+/).some((w) => PLACE.test(w.replace(/\.$/, '')) || TEST_FILE.test(w)) ? id : '';
+  return !errors.length && /^met\b/.test(said) && citations(said, []).length > 0 ? id : '';
 };
 export function reportLines(text) {
   const answered = new Set(), list = principleList(), form = (l) => { const id = metLine(l, list); return !!id && !answered.has(id) && !!answered.add(id); };

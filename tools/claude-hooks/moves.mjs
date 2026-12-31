@@ -545,7 +545,7 @@ export function principleAnswers(text, list = principleList(), first = 1) {
 export const TEST_FILE = /(^|\/)(test-[^/]+|[^/]+\.(test|spec)\.[^/]+|tests\/cases\.md)$/;
 /* The places an answer cites, a file:line or a test file, each with why it does not stand ('' where it does), read in the
    trees reviewed or by its whole path. */
-function citations(said, trees) {
+export function citations(said, trees) {
   const read = (f) => { for (const at of path.isAbsolute(f) ? [f] : trees.map((t) => path.join(t, f))) try { return fs.readFileSync(at, 'utf8'); } catch { /* not in this tree */ } return null; };
   const out = [];
   for (const raw of said.split(/[\s`"'<>,;|]+|\]\(|—|–/)) {
