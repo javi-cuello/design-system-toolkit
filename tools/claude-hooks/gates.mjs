@@ -735,11 +735,19 @@ const shipsAlone = (cmd, cwd, repos, st) => {
 };
 
 /* A removed worktree whose branch (bin/worktree's name for it) holds nothing origin/main lacks: its work landed, and no
-   answer about it can be given any more, so its review's questions are let go. A branch that is gone proves nothing. */
-const landedAway = (tree) => {
+   answer about it can be given any more, so its review's questions are let go. A branch that is gone proves nothing by
+   itself: the last commit seen in the tree (headSeen) is looked for on origin/main instead, and where none was kept, what
+   was sent to the door under the tree's name (report cb744bf7). */
+const landedAway = (tree, head) => {
   const [, main, name] = tree.match(/^(.*)\/\.claude\/worktrees\/([^/]+)$/) || [];
-  return !!main && !fs.existsSync(tree) && spawnSync('git', ['-C', main, 'rev-list', '--count', `origin/main..refs/heads/worktree-${name}`], { encoding: 'utf8' }).stdout?.trim() === '0';
+  if (!main || fs.existsSync(tree)) return false;
+  const git = (...a) => spawnSync('git', ['-C', main, ...a], { encoding: 'utf8' }), branch = `refs/heads/worktree-${name}`;
+  const there = git('show-ref', '--verify', '--quiet', branch).status; // (1 is a branch that is gone; anything else but 0 is git failing, and no answer)
+  const tip = there === 0 ? branch : there === 1 ? head || `refs/remotes/origin/door/${name}` : null;
+  return !!tip && git('rev-list', '--count', `origin/main..${tip}`).stdout?.trim() === '0';
 };
+/* The commit an owing tree stands at, kept before each shell call: the one that removes the tree and its branch too. */
+const headSeen = (tree) => (fs.existsSync(path.join(tree, '.git')) && spawnSync('git', ['-C', tree, 'rev-parse', '--verify', '-q', 'HEAD'], { encoding: 'utf8' }).stdout?.trim()) || null;
 
 /* The uncommitted files among these: { file: true }. A repo git cannot read
    holds nothing uncommitted. */
@@ -1523,7 +1531,10 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
-  for (const t of Object.keys(st.answers || {})) if (landedAway(t)) delete st.answers[t];
+  for (const [t, a] of Object.entries(st.answers || {})) {
+    if (landedAway(t, a.head)) delete st.answers[t];
+    else if (call.name === 'Bash') { const head = headSeen(t); if (head) a.head = head; }
+  }
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
   const planText = fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;

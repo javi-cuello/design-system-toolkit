@@ -1761,6 +1761,14 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   git(['branch', '-f', branch, 'origin/main']); fs.mkdirSync(left); assert.match(send('l2', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'landed, still there');
   fs.rmdirSync(left); assert.equal(send('l3', 'git status'), 'null'); git(['branch', '-D', branch]);
   assert.equal(send('l4', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
+  // the tree and its branch gone in one call: the commit it stood at says whether it landed, else what the door was sent (report cb744bf7)
+  const gone = (id, head) => { owes(left); git(['worktree', 'add', '-q', '-b', branch, left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); git(['branch', '-D', branch]); };
+  gone('l5', 'origin/main'); assert.equal(send('l6', 'git push origin main:refs/tags/x'), 'null', 'its last commit is on main');
+  gone('l7', own); assert.match(send('l8', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its last commit is not');
+  const door = `refs/remotes/origin/door/${path.basename(left)}`; t.after(() => spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]));
+  owes(left); assert.match(send('l9', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'no commit kept, none sent: gone proves nothing');
+  git(['update-ref', door, own]); assert.match(send('l10', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'sent and not merged');
+  git(['update-ref', door, 'origin/main']); assert.equal(send('l11', `cd ${apart} && bin/land`), 'null', 'sent and merged');
   st.answers = { [W]: { by: ['v1'], got: [], files: ['a.mjs'] } }; fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: st.answers }));
   // another tree's push closes what is answered in full, so this tree's next batch answers for itself; what the review saw only in git is its too
   const set = (answers) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers }));
