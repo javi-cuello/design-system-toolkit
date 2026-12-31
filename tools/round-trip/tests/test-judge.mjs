@@ -55,6 +55,34 @@ for (const side of ['figma', 'css']) {
   else if (abs === other) { bad++; console.log(`d, ${side}: a path of another shape NOT refused`); }
   else console.log(`d, ${side}: one shape's two spellings held equal, another shape refused`);
 }
+/* A field of a fact's name is not enough (misses.md, S0-M2-test, swap 3): 2b's heldBy asks whether the Figma field takes the
+   value. A fact no field takes is a loss to name at its home, never held; the leave-outs are compared without what they leave
+   out, with no loss asked; and the CSS side is untouched. Made-up words and values, none of a case's. */
+{
+  const css = { tint: ['border-color'], line: ['border'], ring: ['outline'], gap: ['outline-offset'], face: ['font-family'], grow: ['flex'], fill: ['background-color'], shade: ['box-shadow'] };
+  const look = (word, value, when = null) => ({ kind: 'look', component: 'c_plant', part: 'p_box', word, value, when });
+  const all = [look('line', '0 solid red'), look('tint', 'blue', { prop: { tone: 'soft' } }), look('shade', 'none', { state: 'over' }), look('shade', 'none', { state: 'over', prop: { tone: 'soft' } }), look('fill', 'blue', { prop: { tone: 'soft' } }), look('fill', 'red', { state: 'down', prop: { tone: 'soft' } }), look('fill', 'red', { state: 'down' })];
+  const held = (side, f, list = all) => heldBy(side, f, { states: {}, selectors: {}, css: (w) => css[w], all: list });
+  const cases = [
+    ['a code file named with no url', held('figma', { kind: 'file', component: 'c_plant', value: 'PlantBox' }), { fact: null, lost: 'file' }],
+    ['a code file by its url', held('figma', { kind: 'file', component: 'c_plant', value: 'https://example.test/plant-box.js' }).lost, null],
+    ['a stroke named by another', held('figma', { kind: 'attribute', component: 'c_plant', part: 'p_box', name: 'stroke', value: 'currentColor' }), { fact: null, lost: 'attribute' }],
+    ['an outline', held('figma', look('ring', '1px solid blue')), { fact: null, lost: 'look' }],
+    ['an outline offset', held('figma', look('gap', '2px')), { fact: null, lost: 'look' }],
+    ['a look one option repeats', held('figma', all[3]), { fact: null, lost: 'look' }],
+    ['a look that settles two options apart', held('figma', all[5]).lost, null],
+    ['a font list, by its first family', held('figma', look('face', 'Plantface, serif')).fact?.value, 'Plantface'],
+    ['flex none, by its grow', held('figma', look('grow', 'none')).fact?.value, '0'],
+    ['a line 0 wide, by its width', held('figma', all[0]), { fact: { ...look('line', '0px') }, lost: null }],
+    ['the colour of a line 0 wide', held('figma', all[1]), { fact: null, lost: null }],
+    ['CSS keeps an outline', held('css', look('ring', '1px solid blue')).fact?.value, '1px solid blue'],
+  ];
+  for (const [name, got, want] of cases) {
+    const norm = (x) => canon(x && typeof x === 'object' && 'fact' in x ? { fact: x.fact && { ...x.fact, css: undefined, word: undefined }, lost: x.lost } : x);
+    if (norm(got) === norm(want)) console.log(`ok: takes, ${name}: ${canon(got)}`);
+    else { bad++; console.log(`takes, ${name}: judged ${canon(got)} where the ruling is ${canon(want)}`); }
+  }
+}
 /* expected.json's answers are written by hand, and the sound fake above is built from them, so nothing else holds them to the
    start: each answer tied to a token must be that token's value in the start's token files, for its mode, read through
    tokens.resolver.json (the base sets, then the mode's context), and so must each token fact of facts.json. A colour is
@@ -213,6 +241,9 @@ for (const l of layers) {
     ['an inline auto layout', (n) => { n.values.FRAME.layoutMode.push('INLINE_HORIZONTAL'); }, /no field for a box's inline display is stale: its source now has INLINE_HORIZONTAL$/],
     ['a node type that is an element', (n) => { n.types.BUTTON = { props: [], methods: [], readonly: [] }; }, /no field for part is stale: its source now has BUTTON$/],
     ['a node type that is an element no list here names', (n) => { n.types.DETAILS = { props: [], methods: [], readonly: [] }; }, /no field for part is stale: its source now has DETAILS$/],
+    ['a node field for a dev resource', (n) => { n.types.FRAME.props.push('devResources'); }, /no field for a code file named without its url is stale: its source now has devResources$/],
+    ['a paint that inherits', (n) => { n.objects.SolidPaint.props.push('inherit'); }, /no field for a value named by another is stale: its source now has inherit$/],
+    ['a stroke set apart from the edge', (n) => { n.types.FRAME.props.push('strokeOffset'); }, /no field for an outline or its offset is stale: its source now has strokeOffset$/],
   ];
   const now = staleRulings(nodes(), props);
   if (now.length) { bad++; console.log(`stale rulings: the owner as it stands already makes ${now.length} stale: ${now[0]}`); }
