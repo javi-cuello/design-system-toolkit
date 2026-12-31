@@ -161,7 +161,7 @@ for (const t of tasks) {
   const copy = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `eval-${t.id}-`)));
   execFileSync('sh', ['-c', `git -C "${REPO}" archive ${commit} | tar -x -C "${copy}"`]);
   const t0 = Date.now();
-  let server = null, letGo = null, record, site = null;
+  let server = null, record, site = null;
   const screen = t.grade === 'validate';
   // the MCP flags for a context: on serves the built site read-only for this run and gives the agent the
   // system MCP over it; off gives it no server; null (a parity task not asked) leaves the agent's own as they were
@@ -299,7 +299,6 @@ for (const t of tasks) {
     const env = {};
     if (!vo && E.serve) {
       const port = await freePort();
-      letGo = endsWithMe(() => { if (server?.pid) try { process.kill(-server.pid); } catch { /* gone */ } }); // (an eval stopped by a signal left it running)
       server = spawn(E.serve.replace('{port}', port), { cwd: copy, shell: true, stdio: 'ignore', detached: true });
       env.PARITY_HOST_BASE = `http://localhost:${port}`;
       let i = 0;
@@ -318,7 +317,6 @@ for (const t of tasks) {
     }
   } finally {
     if (server) try { process.kill(-server.pid); } catch { /* gone */ }
-    letGo?.();
     if (site) site.close();
     if (!KEEP) fs.rmSync(copy, { recursive: true, force: true });
   }
