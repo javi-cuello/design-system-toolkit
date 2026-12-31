@@ -341,6 +341,7 @@
   "s_suite tools/project-check/test-upgrade-notices.mjs": 75181,
   "s_suite tools/project-check/test-validate.mjs": 600,
   "s_suite tools/service/test-supervisor.mjs": 11192,
+  "s_suite tools/shared/test-after-main.mjs": 135,
   "s_suite tools/shared/test-busy.mjs": 4072,
   "s_suite tools/shared/test-cdp.mjs": 24479,
   "s_suite tools/shared/test-check-cache.mjs": 14304,

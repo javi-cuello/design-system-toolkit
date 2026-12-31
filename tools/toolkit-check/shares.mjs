@@ -231,3 +231,19 @@ export function needs(entries, { own = '', tree = true, root = REPO, need = new 
   }
   return need;
 }
+
+/* bin/check's `mac` mark (`src` its text): the steps its MAC_STEPS names, the one owner of "runs only on the Mac". */
+export const macSteps = (src) => ((/^MAC_STEPS="([^"]*)"/m.exec(src) || [])[1] || '').split(/\s+/).filter(Boolean);
+// (each step bin/check defines: [whole, name, body])
+const stepBodies = (src) => [...src.matchAll(/^(s_\w+)\(\) \{\n([\s\S]*?)^\}/gm)];
+/* bin/check's steps that skip themselves in CI, a body asking `${CI:-}`, and carry no `mac` mark: each is a check
+   nothing runs on main once the door merged a piece, since bin/after-main runs only the marked ones. */
+export function unmarkedCiSkips(src) {
+  const marked = new Set(macSteps(src));
+  return stepBodies(src).filter(([, fn, body]) => /\$\{CI:-\}/.test(body) && !marked.has(fn)).map(([, fn]) => fn);
+}
+/* The `mac` marks that name no step bin/check defines (one listed only on a condition, s_project_list, is defined all the same). */
+export function unknownMacSteps(src) {
+  const defined = new Set(stepBodies(src).map(([, fn]) => fn));
+  return macSteps(src).filter((fn) => !defined.has(fn));
+}

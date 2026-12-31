@@ -1,7 +1,9 @@
 /* phases.mjs: a phase's target is fixed before its work starts; and the clash list is data every entry of which is settled. */
+import { checkBase } from './gate-base.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { lockProblems, unread, overLimit } from './phases.mjs';
 import { DEFINITION_VERSION, NAMED_GAPS } from '../component-contract/eval-compare.mjs';
 
@@ -45,4 +47,10 @@ ok('each is there once', new Set(clashes.map((c) => c.id)).size === clashes.leng
 const files = (t) => [...String(t || '').matchAll(/[\w./-]*test-[\w-]+\.(?:mjs|cjs|js)/g)].map((m) => m[0]), at = (f) => (['tools/component-contract', 'tools/parity', 'tools/snapshot', 'tools/shared', 'tools'].map((d) => `${d}/${f}`)).some((p) => fs.existsSync(path.join(ROOT, p)));
 const bare = clashes.filter((c) => c.status === 'held' && !(files(c.test).length && files(c.test).every(at))).map((c) => `${c.id}: ${c.test || 'no test'}`);
 ok('one called held names a test that exists', !bare.length, bare);
+// --check judges main's record from the run's base (gate-base.mjs checkBase, its one owner): where checkBase says a
+// TOOLKIT_CHECK_BASE judges nothing (at main's own tip, a value that is not a commit) it fails and says so, never reading
+// origin/main's record instead; on a branch the value is ignored
+const noBase = spawnSync(process.execPath, [path.join(ROOT, 'tools/shared/phases.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_BASE: 'no-such-commit' } });
+const said = checkBase(ROOT, { given: 'no-such-commit' }).bad;
+ok('--check follows checkBase on a TOOLKIT_CHECK_BASE that is not a commit', said ? noBase.status === 1 && noBase.stderr.includes(said) : !/not a commit/.test(noBase.stderr), noBase.stderr);
 console.log(`${n} passed`);

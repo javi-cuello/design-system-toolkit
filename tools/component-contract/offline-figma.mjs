@@ -39,6 +39,7 @@ import { isAlias } from './to-figma-tokens.mjs';
 import { isComposed } from '../tokens/from-snapshot.mjs';
 import { familyNamed, typeOfValue } from './rules.mjs';
 import { judgeOwed, noteOwed, owedOf } from '../shared/owed.mjs';
+import { checkBase } from '../shared/gate-base.mjs';
 
 const req = createRequire(import.meta.url);
 /* A node and every node under it, in document order. */
@@ -1008,10 +1009,13 @@ export function keyAt(repo, rev, rels) {
   } catch { /* no such commit: none held */ }
   return out;
 }
-/* Where this change started: the merge base of HEAD and the first of `mains` git knows (origin/main, then main), or null. */
+/* Where this change started: the merge base of HEAD and the first of `mains` git knows (origin/main, then main), or null,
+   TOOLKIT_CHECK_BASE in its place at main's own tip (gate-base.mjs checkBase, the base's one owner). Throws where
+   TOOLKIT_CHECK_BASE judges nothing, so the step fails, never main's base instead nor a skip. */
 export function baseOf(repo, mains = ['origin/main', 'main']) {
-  for (const m of mains) { try { return git(repo, 'merge-base', 'HEAD', m).trim(); } catch { /* not this one */ } }
-  return null;
+  const { base, bad } = checkBase(repo, { mains });
+  if (bad) throw new Error(bad);
+  return base;
 }
 const sha = (x) => createHash('sha1').update(x).digest('hex');
 export const sameKey = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());
@@ -1236,7 +1240,7 @@ export async function offlineRun(labels, { check = false, say = console.log, toF
     }
     return 0;
   }
-  const base = baseOf(repo, mains);
+  let base; try { base = baseOf(repo, mains); } catch (e) { say(e.message); return 1; }
   if (!base) { say(`skip: no base to measure this change from (no origin/main or main): ${labels.join(', ')} not judged`); return 77; }
   // (a library is named by its alias, never its label, unless its root is a public one: publicRoot; a name asked for only
   // where one is to be said, so a public root's run needs no key)

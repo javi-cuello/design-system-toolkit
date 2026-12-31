@@ -45,12 +45,12 @@ import { dependents } from './dependents.mjs';
 import { heardAgain, sayOwed, settleOwed, wordsIn } from './owed.mjs';
 import { createRequire } from 'node:module';
 import { openTitle } from '../toolkit-check/check-parallel.mjs';
-import { greenTag } from '../project-check/pin.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 import { laterPlans, laterList, laterShown } from '../claude-hooks/state-dir.mjs';
 import crypto from 'node:crypto';
 
 const { gitIn: git } = createRequire(import.meta.url)('./quiet-git.cjs');
+const { GREEN, pushGreen } = createRequire(import.meta.url)('./green-tags.cjs');
 const tryGit = (dir, ...a) => { try { return { ok: true, out: git(dir, ...a) }; } catch (e) { return { ok: false, out: [e.stdout, e.stderr].map((s) => String(s || '').trim()).filter(Boolean).join('\n') || e.message }; } };
 // a local pre-push hook's reason reaches a piped stdout, not stderr: both are kept, or the push is said refused with no why (2026-11-26)
 // (the last line said, and whether the run ended red rather than refused: what a failed run records of itself, events.mjs)
@@ -511,9 +511,9 @@ async function step(main, me, state) {
   // the tip this land checked whole, tagged on origin (`green/<UTC time>`), the only commits a project may pin (pin.mjs,
   // PS4): a batch's earlier commits reach main unchecked alone. A tag refused is said; the land stands.
   // One a library was not judged at is not checked whole (one whose reading is paused aside: settleOwed): no tag, and the land that judges the last of them tags its own tip.
-  const tag = greenTag(), tagged = unjudged.length ? null : tryGit(dir, 'push', '-q', 'origin', `${checked}:refs/tags/${tag}`);
-  if (unjudged.length) say(`${checked.slice(0, 10)} carries no ${tag.split('/')[0]}/ tag, so no project can pin it: not judged there: ${unjudged.join(', ')} (bin/land --queue says what is owed)`);
-  else if (!tagged.ok) say(`${tag} not pushed (${tagged.out.split('\n').pop()}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tag})`);
+  const tagged = unjudged.length ? null : pushGreen(dir, checked);
+  if (unjudged.length) say(`${checked.slice(0, 10)} carries no ${GREEN} tag, so no project can pin it: not judged there: ${unjudged.join(', ')} (bin/land --queue says what is owed)`);
+  else if (!tagged.ok) say(`${tagged.tag} not pushed (${tagged.why}): projects cannot pin ${checked.slice(0, 10)} until it is (git push origin ${checked}:refs/tags/${tagged.tag})`);
   // the main checkout first: a project's own builds, run after its contracts are re-derived, call the toolkit there (its
   // snapshot.config.json `toolkit`), so it holds the landed code, and that code's packages, before they do (report 4e500279)
   tryGit(main, 'fetch', '-q', 'origin');

@@ -76,6 +76,11 @@ check(['--no-fix']);
 assert.equal(runs(), 1, '--no-fix reads the same tree the same way: the full run\'s record answers it');
 check([], { TOOLKIT_CHECK_FRESH: '1' });
 assert.equal(runs(), 2, 'TOOLKIT_CHECK_FRESH always runs');
+// a run judged from a base of its own (TOOLKIT_CHECK_BASE, bin/after-main's) is never answered by a record kept for
+// another base, nor kept for one
+check([], { TOOLKIT_CHECK_BASE: 'HEAD' }); check([], { TOOLKIT_CHECK_BASE: 'HEAD' });
+assert.equal(runs(), 4, 'a run under TOOLKIT_CHECK_BASE always runs: the record\'s green was judged from another base');
+fs.writeFileSync(count, 'x\n'.repeat(2));
 assert.match(check(['--quick']).stdout, /^green/m);
 assert.equal(runs(), 2, 'a full green answers a quick ask of the same tree');
 fs.rmSync(path.join(tmp, 'lock', 'toolkit-check-cache.json'));

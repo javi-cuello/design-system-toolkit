@@ -7,6 +7,7 @@ The commands you run from the repo root. Each is a short script that hands over 
 ```sh
 bin/check            # everything
 bin/check --quick    # the standards, the scanners and the cheap install suites: about two minutes
+bin/check --mac      # only the Mac's steps (MAC_STEPS); bin/after-main runs them at main's tip
 ```
 
 Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler login --device` once.

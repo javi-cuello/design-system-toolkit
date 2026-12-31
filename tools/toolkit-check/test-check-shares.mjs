@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { launched, needs, uses } from './shares.mjs';
+import { launched, needs, uses, unmarkedCiSkips, unknownMacSteps } from './shares.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // what a step declares covers a need: the same tag, or alone; home:? (a home path the grep cannot read) only alone
@@ -125,6 +125,11 @@ for (const e of list.filter((x) => x.fn === 's_editor')) for (const r of list.fi
 // Declared by hand, past what the grep reads: test-serve starts the editor with the real HOME (only the router and
 // the stranger get another), and the editor's project list sweeps the kept snapshots under ~/.toolkit.
 assert.ok(list.find((x) => x.args[0] === 'tools/contract-editor/test-serve.mjs').shares.includes('home:toolkit'), 'test-serve declares the home folder it shares');
+
+// A step that skips itself in CI runs only on the Mac: it carries bin/check's `mac` mark (MAC_STEPS), so bin/after-main
+// runs it on main once the door merged a piece; unmarked, nothing would (plan wow, W1.9).
+assert.deepEqual(unmarkedCiSkips(src), [], 'every step that skips itself in CI carries the mac mark (bin/check MAC_STEPS)');
+assert.deepEqual(unknownMacSteps(src), [], 'every mac mark names a step bin/check defines');
 
 // PS2's exit runs at every land: test-separation --live, a suite step of its own with its argument, its shares the suite's.
 const sep = list.find((x) => x.fn === 's_suite' && x.args[0] === 'tools/toolkit-check/test-separation.mjs' && x.args[1] === '--live');

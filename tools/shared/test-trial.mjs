@@ -615,6 +615,10 @@ try {
     const ended = ['SIGTERM', 'SIGINT', 'SIGHUP'].map((sig) => { const r = run(sig); return [r.signal, /run-\d+-origin-/.test(r.stdout), fs.existsSync(judged) ? fs.readdirSync(judged).length : r.stderr]; });
     ok('a stopped read of origin leaves no scratch, whichever of the three signals ends it', JSON.stringify(ended) === JSON.stringify(['SIGTERM', 'SIGINT', 'SIGHUP'].map((s) => [s, true, 0])), JSON.stringify(ended));
   }
+  // the base a freeze judges from is the run's own (gate-base.mjs checkBase): a TOOLKIT_CHECK_BASE that is not a commit
+  // judges nothing, so the freeze and its key fail, never a freeze over the merge base instead
+  const noBase = spawnSync(process.execPath, [path.join(tk, 'tools', 'shared', 'trial.cjs'), 'key'], { cwd: tk, encoding: 'utf8', env: { ...env, TOOLKIT_CHECK_BASE: 'no-such-commit' } });
+  ok('a freeze\'s key under a TOOLKIT_CHECK_BASE that is not a commit fails, said', noBase.status === 2 && /not a commit/.test(noBase.stderr), noBase);
   console.log(`test-trial: ${n} passed`);
 } finally {
   for (const s of servers) s.kill();

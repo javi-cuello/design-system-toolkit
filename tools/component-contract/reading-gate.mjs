@@ -1440,7 +1440,7 @@ async function judgeLibrary({ root, h, base, work, onBase, excusedOf, heldExcuse
 const READING = 'the reading gate';
 export const PARALLEL = () => Math.min(slots(), Number(process.env.TOOLKIT_READING_GATE_PARALLEL) || 1);
 export async function checkRegistered({ repo = TOOLKIT, mains = undefined, say = console.log } = {}) {
-  const base = baseOf(repo, mains);
+  let base; try { base = baseOf(repo, mains); } catch (e) { say(e.message); return 1; }
   if (!base) { say('skip: no base to measure this change from (no origin/main or main)'); return 77; }
   const outside = OUTSIDE_PAUSED ? outsideNames() : null;
   // (their one word to the land, whatever moved: what is owed them holds no green tag back, owed.mjs)
@@ -1641,7 +1641,7 @@ export function staleAccepted({ say = console.log } = {}) {
    kept (readKept), the judgement thrown away. It never refuses: under the lock the gate runs unchanged, reusing what
    this kept only where every input is the same. */
 export async function warmOutside({ repo = TOOLKIT, mains = undefined } = {}) {
-  const base = baseOf(repo, mains);
+  let base; try { base = baseOf(repo, mains); } catch (e) { return { lines: [`warm: ${e.message}`] }; }
   if (!base) return { lines: ['warm: no base'] };
   const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reading-gate-warm-')));
   // (stopped (land.mjs: at the lock, or on a red quick check), every reading's group ended and the temp folder removed

@@ -7,6 +7,10 @@
 #   bin/check            everything (15 to 25 minutes, as the usage line says; about 27 with the readings gate, 2026-12-09)
 #   bin/check --quick    the standards, the scanners and the cheap suites that read the whole repo (about two minutes, 2026-12-03)
 #   bin/check --no-fix   heal nothing: read only
+#   bin/check --mac      only the steps marked to run on the Mac alone (MAC_STEPS): bin/after-main's, at main's tip
+#   TOOLKIT_CHECK_BASE=<commit>   the base the gates judge this tree from, read only at main's own tip (bin/after-main;
+#                        gate-base.mjs checkBase), ignored elsewhere; not an ancestor commit there, the steps that read it fail
+#                        (bin/after-main: the last green commit, since at main's tip that merge base is the tip itself)
 #   bin/check --serial   one step at a time, as before the scheduler
 #   bin/check --workers=N   N steps at once (default 2); steps sharing a resource never overlap
 #   bin/check --part=I/N    the I-th of N parts, from 0, where N machines share it (tools/toolkit-check/check-part.mjs);
@@ -29,7 +33,7 @@ cd "$REPO"
 # --step and --list are the scheduler's own: one step run alone (tools/toolkit-check/check-parallel.mjs runs each
 # so), and the step list printed; neither goes through the lock or the record.
 case "${1:-}" in --step|--list) INNER=$1; shift ;; *) INNER= ;; esac
-for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) A_BAD=1 ;; esac; done
+for a in "$@"; do case "$a" in --quick|--no-fix|--mac|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) A_BAD=1 ;; esac; done
 # A clean tree already checked with the same options gets that run's result (tools/shared/check-cache.mjs); --no-fix
 # (the pre-push run) and TOOLKIT_CHECK_FRESH=1 always run.
 # The messages of the commits a land would push (origin/main..HEAD) name no project and hold no trailer git does not
@@ -60,8 +64,11 @@ WORKERS=2
 PART=
 # an option it does not know is refused, never read as "everything": --help or a
 # typo would otherwise start the full run, healing included
-[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) echo "usage: bin/check [--quick] [--no-fix] [--serial | --workers=N [--part=I/N]]   (everything takes 15 to 25 minutes; --quick about two)" >&2; exit 2 ;; esac; done
+[ "$INNER" = "--step" ] || for a in "$@"; do case "$a" in --quick|--no-fix|--mac|--serial|--workers=[1-9]|--workers=[1-9][0-9]|--part=[0-9]*/[1-9]*) ;; *) echo "usage: bin/check [--quick | --mac] [--no-fix] [--serial | --workers=N [--part=I/N]]   (everything takes 15 to 25 minutes; --quick about two)" >&2; exit 2 ;; esac; done
 case " $* " in *" --quick "*) QUICK=1 ;; esac
+MAC=0
+case " $* " in *" --mac "*) MAC=1 ;; esac
+[ "$MAC" = "1" ] && [ "$QUICK" = "1" ] && { echo "bin/check: --mac runs steps of the full check, never with --quick" >&2; exit 2; }
 FIX=--fix
 case " $* " in *" --no-fix "*) FIX= ;; esac
 for a in "$@"; do case "$a" in --serial) WORKERS=1 ;; --workers=*) WORKERS=${a#--workers=} ;; --part=*) PART=${a#--part=} ;; esac; done
@@ -467,7 +474,9 @@ s_specs() {
         # (an archived project is not applicable, never a skip: in CI a skip fails, as its sibling steps say it)
         "archived "*) echo "not applicable: $d"; return 0 ;;
     esac
-    BASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
+    # (the base this run judges from, TOOLKIT_CHECK_BASE at main's own tip: gate-base.mjs checkBase, its one owner; a value
+    # that judges nothing there fails the step)
+    if ! BASE=$(node tools/shared/gate-base.mjs --check-base 2>&1); then bad "$BASE"; return 0; fi
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
     # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
     if OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1); then
@@ -1006,6 +1015,7 @@ tools/shared/test-dep-links.mjs                                  -
 tools/shared/test-dependents.mjs                                 -
 tools/shared/test-dialect.mjs                                    -
 tools/shared/test-door.mjs                                       -
+tools/shared/test-after-main.mjs                                 -
 tools/shared/test-door-time.mjs                                  -
 tools/shared/test-import-closure.mjs                             -
 tools/shared/test-facts.mjs                                      -
@@ -1131,6 +1141,12 @@ TAB=$(printf '\t')
 # repo another way (test-translators through its script, test-figma-facts and test-kb-facts by a walk) is added here by hand
 QUICK_SUITES="tools/toolkit-check/test-outside-lists.mjs tools/toolkit-check/test-principles.mjs tools/project-check/test-pin.mjs tools/toolkit-check/test-dependabot.mjs tools/toolkit-check/test-check-shares.mjs tools/toolkit-check/test-constants.mjs tools/toolkit-check/test-undeclared-names.mjs tools/toolkit-check/test-content-is-data.mjs tools/toolkit-check/test-local-servers.mjs tools/toolkit-check/test-translators.mjs tools/toolkit-check/test-conflict-markers.mjs tools/toolkit-check/test-sandbox-paste.mjs tools/shared/test-free-port.mjs tools/shared/test-model-routing.mjs tools/component-contract/test-figma-facts.mjs tools/shared/test-kb-facts.mjs"
 export QUICK_SUITES
+# The `mac` mark, the one owner of "runs only on the Mac": the steps that read this machine's projects, libraries and
+# reference copies, which no runner holds (the public repo has none). In CI each is not applicable or not listed, so once
+# the door merges a piece on GitHub nothing runs them on main but bin/after-main (tools/shared/after-main.mjs), whose
+# `bin/check --mac` runs these alone. test-check-shares fails a step that skips itself in CI and is not named here.
+MAC_STEPS="s_judged_copies s_structure s_mcp s_project_list s_specs s_rebuild s_offline_figma s_reading_gate s_stale_accepted s_phase_record s_editor"
+export MAC_STEPS
 # A failed step's function and arguments, one tab-separated line each, appended where TOOLKIT_CHECK_RERUN_FILE names:
 # bin/land re-runs exactly those steps once before it calls a red, and maps them to the branches that touched them.
 # (built whole, then written in one printf: two workers failing at once never interleave their lines)
@@ -1272,8 +1288,11 @@ with_shares() {
         { l = (($1 in s) ? s[$1] : none) "\ts_suite\t" $0; n = parts[$1]; if (!n) print l; for (i = 0; i < n; i++) print l "\t--part=" i "/" n }'
 }
 
+# The steps this run takes: under --mac only those MAC_STEPS marks.
+listed() { if [ "$MAC" = "1" ]; then steps_list | awk -F "$TAB" 'index(" " ENVIRON["MAC_STEPS"] " ", " " $2 " ")'; else steps_list; fi; }
+
 case "$INNER" in
---list) steps_list; exit 0 ;;
+--list) listed; exit 0 ;;
 --step)
     # one step, alone: its failed, skipped and warned names go where the scheduler reads them
     case "${1:-}" in s_*) ;; *) echo "bin/check --step: no step $1" >&2; exit 2 ;; esac
@@ -1293,7 +1312,7 @@ trap 'exit 130' INT TERM
 if [ "$WORKERS" = "1" ]; then
     # read on fd 3, so a step keeps the run's stdin (check-lib.sh serial_steps)
     serial_steps 3<<EOF
-$(steps_list)
+$(listed)
 EOF
 else
     # each step alone in its own bin/check, its output kept and printed whole in list order: the run reads as a
@@ -1305,7 +1324,7 @@ else
     DUR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/check-durations.json"
     # (the scheduler writes this run's own copy, and step-times.mjs adds its runs to the shared file with this commit)
     [ -f "$DUR" ] && cp "$DUR" "$ST/before" && cp "$DUR" "$ST/after"
-    ( steps_list ) > "$ST/steps"
+    ( listed ) > "$ST/steps"
     # (a part that could not be dealt runs nothing, and nothing run is never green; the record is this tree's own, in its git dir)
     RAN="$(git rev-parse --path-format=absolute --git-dir)/check-part-ran"; [ -z "$PART" ] || rm -f "$RAN"
     if [ -n "$PART" ] && ! node tools/toolkit-check/check-part.mjs "$PART" < "$ST/steps" > "$ST/part"; then rm -rf "$ST"; echo "== 1 FAILED: part $PART of the check could not be dealt, so nothing ran"; exit 1; fi
@@ -1317,5 +1336,6 @@ else
 fi
 
 # (a part's closing line opens with its number, so it is never read as the whole check's: gates.mjs CHECK_END)
-[ "$FAIL" = "0" ] && { [ -n "$PART" ] && printf 'part %s: ' "$PART"; [ "$QUICK" = "1" ] && green " (quick)" || green; } || summary
+# (a --mac run's says so: it ran the Mac's steps alone, never the whole check)
+if [ "$FAIL" = "0" ]; then [ -n "$PART" ] && printf 'part %s: ' "$PART"; if [ "$QUICK" = "1" ]; then green " (quick)"; elif [ "$MAC" = "1" ]; then green " (mac)"; else green; fi; else summary; fi
 exit $FAIL

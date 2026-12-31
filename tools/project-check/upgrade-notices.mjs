@@ -5,7 +5,7 @@
  *
  *   node tools/project-check/upgrade-notices.mjs [--dry-run]
  *
- * bin/land tags each tip it checked whole `green/<UTC time>` on origin (land.mjs, pin.mjs greenTag). This run takes the
+ * bin/land tags each tip it checked whole `green/<UTC time>` on origin (land.mjs, green-tags.cjs pushGreen). This run takes the
  * newest such tag and judges each project's copy at it: the project's own gate (project-check/check.mjs --no-browser)
  * run from the toolkit at that commit (pin.mjs pinnedCopy), over a copy whose contracts that commit's derive re-made,
  * its own pin set to it in the copy alone (what a pin bump would give the project). The copies:
