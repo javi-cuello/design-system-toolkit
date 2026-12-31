@@ -33,10 +33,14 @@ export function readFigma(doc, rows) {
   return { facts, losses };
 }
 
+/* A layer's fields as the words read them: its own, and its `visible` (SceneNodeMixin.visible), which figma.json keeps
+   beside its fields (REFERENCE.md, a node), where it hides the layer and no property's value does: a layer whose
+   visibility follows a property (references.visible) is read as that option's look, never as a look of its own. */
+const fieldsOf = (node) => (node.visible === false && !node.references?.visible ? { ...node.fields, visible: false } : node.fields || {});
 /* The rows a layer holds: each row with a Figma side this layer's type takes (a TEXT row on a text alone), whose fields
    the layer holds, and whose fields no other held row holds wholly (edge-tint inside edge). */
 function heldRows(node, rows) {
-  const keys = new Set(Object.keys(node.fields || {}));
+  const keys = new Set(Object.keys(fieldsOf(node)));
   const fit = rows.filter((r) => WORDS[r.word] && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
     .map((r) => [r, [].concat(r.figma ?? [])]).filter(([, f]) => f.some((x) => keys.has(x)));
   return fit.filter(([r, f]) => !fit.some(([o, g]) => o !== r && g.length > f.length && f.every((x) => g.includes(x)))).map(([r]) => r);
@@ -103,7 +107,7 @@ function readSet(set, si, rows, facts, lose) {
   const valueIn = (vi, part, row) => {
     const l = layers[vi].get(part);
     if (!l || !heldRows(l.node, [row]).length) return undefined;
-    const r = WORDS[row.word].get(l.node.fields, l.node.bound || {});
+    const r = WORDS[row.word].get(fieldsOf(l.node), l.node.bound || {});
     if (r.why) { const key = `${part} ${row.word}`; if (!said.has(key)) { said.add(key); lose(l.k, 'look', `${row.word} on ${part}: ${r.why}`); } return undefined; }
     return r.v;
   };

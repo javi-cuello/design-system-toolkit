@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual as same } from 'node:util';
 import { FILE, home, readJson } from '../contract.mjs';
 import { at, faultList, grouped, rootsOf } from './css.mjs';
 import { SIZE_SCOPE, SVG_FIELD, WORDS, colourOf, lengthOf, svgRow, variableOf } from '../figma-words.mjs';
@@ -84,13 +85,15 @@ const WHOLE = {
   file: "the made file's name: a node's dev resource (addDevResourceAsync, figma-nodes.json) holds a name only beside its url, and the contract states no url for the made file",
   unstated: "a fact left for a person to settle: not written yet, though an Annotation's label (figma-nodes.json objects.Annotation) is a note on a node",
 };
-/* The kinds of a component's facts the writer writes, whole or in part, each naming what of it is lost. */
+/* The kinds of a component's facts the writer writes, whole or in part, each naming what of it is lost. Which kinds it
+   handles is this writer's own code, the branches below, so no file owns the list: a kind with no branch here is
+   dropped whole and named, by WHOLE's reason or as not written. */
 const WRITTEN = new Set(['component', 'option', 'part', 'text', 'placed', 'attribute', 'look', 'state']);
-/* A collection's own fields that a modes fact's keys are (VariableCollection: name, modes, defaultModeId). */
-const COLLECTION_HOLDS = new Set(['name', 'modes', 'default']);
-/* A component fact's fields a set holds: its name and description (PublishableMixin), its folder as its page and sections. */
-const SET_HOLDS = new Set(['name', 'description', 'folder']);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* A component's folder: the page and the sections its set stands in (PageNode, SectionNode), the writer's own way to
+   place a set; a place is no field, so no row of the table holds it, and this one key of the component fact is the
+   writer's. Every other key a set holds is the table's: a row on a COMPONENT_SET whose contract is that key and whose
+   Figma field the written set gives back as stated (the name and the description rows). */
+const FOLDER = 'folder';
 
 /* → { figma, losses } or { faults }. */
 export function writeFigma(doc, rows) {
@@ -132,7 +135,11 @@ export function writeFigma(doc, rows) {
   /* the modes fact is its collection: its name, modes and default mode; any other field it states has none */
   if (modes) {
     if (!collections[modes.value.name]) lose(modes.i, 'modes', `no token is written in its collection ${modes.value.name}, so no collection holds its modes`);
-    for (const k of Object.keys(modes.value)) if (!COLLECTION_HOLDS.has(k)) lose(modes.i, 'modes', `its ${k}: a VariableCollection holds its name, its modes and its default mode (figma-nodes.json objects.VariableCollection), no ${k}`);
+    /* a key the written collection gives back as stated is held: its name as its key, its modes and default mode as its
+       fields (figma.json's form of VariableCollection's name, modes and defaultModeId); any other key is lost */
+    const col = collections[modes.value.name];
+    const back = (k) => (k === 'name' ? col !== undefined : col !== undefined && Object.hasOwn(col, k) && same(col[k], modes.value[k]));
+    if (col) for (const k of Object.keys(modes.value)) if (!back(k)) lose(modes.i, 'modes', `its ${k}: a VariableCollection holds its name, its modes and its default mode (figma-nodes.json objects.VariableCollection), no ${k}`);
   }
   for (const x of icons) lose(x.i, 'icon', "an icon's import: Figma holds the component an instance places, never the code's import");
 
@@ -144,7 +151,6 @@ export function writeFigma(doc, rows) {
     if (roots.length !== 1) { say(`${FILE}: /facts`, `${id} has ${roots.length} root parts, not one`); continue; }
     const looks = c.look || [], states = c.state || [], parts = c.part || [];
     for (const [kind, list] of Object.entries(c)) if (!WRITTEN.has(kind)) for (const f of list) lose(f.i, kind, WHOLE[kind] ?? `a fact of kind ${kind} is not written to Figma`);
-    for (const k of Object.keys(comp.value || {})) if (!SET_HOLDS.has(k)) lose(comp.i, 'component', `its ${k}: a set holds its name, description and folder, no ${k}`);
     for (const p of parts) if (Object.hasOwn(p.value, 'element')) lose(p.i, 'part', `${p.part}'s element ${JSON.stringify(p.value.element)}: a layer's type is a NodeType (figma-nodes.json types), never an HTML element`);
     for (const s of states) {
       const gone = ['its own name', ...(s.is !== undefined ? ['its selector'] : []), ...(s.value.from !== undefined ? ['the option it follows'] : [])];
@@ -282,7 +288,11 @@ export function writeFigma(doc, rows) {
     /* a component's folder is the page and the sections it stands in (PageNode, SectionNode), one per step of its path */
     const folder = typeof comp.value.folder === 'string' && comp.value.folder ? comp.value.folder.split('/') : [];
     const about = { ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}) };
-    sets.push({ contract: id, name: comp.value.name, ...about, properties, variants });
+    const set = { contract: id, name: comp.value.name, ...about, properties, variants };
+    sets.push(set);
+    for (const [k, v] of Object.entries(comp.value || {})) {
+      if (k !== FOLDER && !rows.some((r) => r.node === 'COMPONENT_SET' && r.contract === k && typeof r.figma === 'string' && same(set[r.figma], v))) lose(comp.i, 'component', `its ${k}: a set holds its name, description and folder, no ${k}`);
+    }
   }
   if (faults.length) return { faults };
   /* a number variable's scopes are the scopes of the fields it is bound to (VariableScope): where it is bound to a
