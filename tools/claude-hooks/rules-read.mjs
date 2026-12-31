@@ -23,7 +23,7 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, gitCall, gitCalls, HEREDOC, MENTIONS, mentioned } from './gates.mjs';
+import { shellCommands, gitCall, gitCalls, HEREDOC, MENTIONS, RUNS_TEXT, mentioned } from './gates.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { spaces } from '../shared/strip.mjs';
 import { predates } from '../shared/gate-base.mjs';
@@ -32,23 +32,31 @@ import { predates } from '../shared/gate-base.mjs';
 const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)].map((m) => m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(["\\$`])/g, '$1') : m[3]));
 
 /* the first git commit the command runs: its words, the folder it runs in, and the heredoc fed to it. As the shell reader
-   sees it; one it does not see or place (inside quotes, behind pushd, in a folder only the shell knows) is found by its
-   words, save where they are only mentioned: after an echo or a search, in a comment, or in the body of a here-doc no
-   shell reads (report ff47615e). A commit such a body runs through another language is not seen. */
+   sees it; one it does not see, place or read whole (inside quotes, behind pushd, a loop's or a read's variable, a folder
+   only the shell knows, a $( ) among its words) is found by its words, save where they are only mentioned: after an echo
+   or a search, in a comment, or in the body of a here-doc, in a command that runs no shell (report ff47615e). A commit
+   such a body runs through another language is not seen; of several, one is judged (report 24f3fe15). */
 export function commitOf(command, cwd) {
-  const cmd = String(command || '');
-  if (!/\bpushd\b/.test(cmd)) read: for (const { words, dir, at, heredoc } of shellCommands(cmd, cwd)) {
+  const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)\s*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
+  let silent = null; // (one with no message here, a bare amend: the next one's is judged)
+  read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
     const note = words.findIndex((w) => w.startsWith('#')), told = note < 0 ? words.length : note;
-    for (const c of gitCalls(words, dir, at)) if (c.sub === 'commit' && c.at < told) { if (!c.dir) break read; return { words: c.args, dir: c.dir, heredoc }; }
+    for (const c of gitCalls(words, dir, at)) {
+      if (c.sub !== 'commit' || c.at >= told) continue;
+      if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { silent = null; break read; }
+      const its = { words: c.args, dir: c.dir, heredoc };
+      if (messageOf(its) !== null) return its;
+      silent ||= its;
+    }
   }
-  const run = cmd.replace(HEREDOC, (doc, word, rest, body, i) => {
-    const quoted = /^<<-?\s*['"]/.test(doc), line = cmd.slice(cmd.lastIndexOf('\n', i) + 1, i) + rest;
-    const live = /(?:^|[\s/|;&(])(?:ba|z|da)?sh\b/.test(line) || (!quoted && /\$\(|`/.test(body)), end = doc.indexOf('\n');
+  if (silent && !runs) return silent;
+  const run = cmd.replace(HEREDOC, (doc, word, rest, body) => {
+    const live = runs || (!/^<<-?\s*['"]/.test(doc) && /\$\(|`/.test(body)), end = doc.indexOf('\n');
     return live ? doc : doc.slice(0, end) + spaces(doc.slice(end));
   });
   const commented = (before) => /(?:^|\s)#[^'"]*$/.test(before.slice(before.lastIndexOf('\n') + 1).split(/[;&|()`]/).at(-1));
-  const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+commit\b/g)].map((x) => x.index).find((i) => !mentioned(run.slice(0, i)) && !commented(run.slice(0, i))) ?? -1;
+  const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+commit\b/g)].map((x) => x.index).find((i) => runs || (!mentioned(run.slice(0, i)) && !commented(run.slice(0, i)))) ?? -1;
   if (at < 0) return null;
   const [heredoc] = cmd.slice(at).matchAll(HEREDOC);
   const head = cmd.slice(at).replace(HEREDOC, '');
