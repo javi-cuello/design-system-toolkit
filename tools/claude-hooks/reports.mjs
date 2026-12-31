@@ -73,10 +73,10 @@ export const IMPACTS = ['blocks', 'wrong', 'slow', 'minor'];
 /* Which of the toolkit's standing sessions fixes a report, by the folder or file its tool or place is in (the user's
    sessions: round-trip, toolkit-kb, toolkit-wow, toolkit-general). The first place that holds it wins; the rest is general's. */
 export const ROUTES = [
-  ['round-trip', ['tools/component-contract', 'tools/parity', 'tools/snapshot', 'tools/tokens', 'plugins/design-system-snapshot']],
+  ['round-trip', ['tools/round-trip', 'tools/component-contract', 'tools/parity', 'tools/snapshot', 'tools/tokens', 'plugins/design-system-snapshot']],
   ['toolkit-kb', ['knowledge', 'research']],
   // the way of work's stage machinery (the user, 2026-12-30: "Add a toolkit-wow route")
-  ['toolkit-wow', ['tools/shared/status.mjs', 'tools/shared/phase-checkout.mjs', 'tools/claude-hooks/stages.mjs']],
+  ['toolkit-wow', ['tools/shared/status.mjs', 'tools/shared/phase-checkout.mjs', 'tools/shared/ship.mjs', 'tools/claude-hooks/stages.mjs', 'tools/claude-hooks/progress.mjs']],
 ];
 export const GENERAL = 'toolkit-general';
 

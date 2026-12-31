@@ -348,8 +348,9 @@ test('each report is routed to the toolkit session that fixes it, and the start 
   const all = R.fold(R.events());
   assert.deepEqual([rt, kb, gen].map((id) => all.get(id).session), ['round-trip', 'toolkit-kb', 'toolkit-general']);
   assert.equal(R.route({ tool: 'snapshot', where: 'row 3' }), 'round-trip', 'a bare tool name is read as tools/<name>');
+  assert.equal(R.route({ tool: 'round-trip', where: 'tools/round-trip/exit.mjs:91' }), 'round-trip', 'the new round trip\'s folder is its session\'s too');
   assert.equal(R.route({ tool: 'x', where: 'tools/parity-extra/a.mjs' }), 'toolkit-general', 'a prefix is a whole folder');
-  assert.equal(R.route({ tool: 'shared', where: 'tools/shared/status.mjs:633' }), 'toolkit-wow', 'a route may name one file');
+  for (const where of ['tools/shared/status.mjs:633', 'tools/shared/ship.mjs:99', 'tools/claude-hooks/progress.mjs:97']) assert.equal(R.route({ tool: R.toolFromWhere(where), where }), 'toolkit-wow', 'a route may name one file');
   assert.equal(R.route({ tool: 'shared', where: 'tools/shared/status-x.mjs' }), 'toolkit-general', 'a file route is that file alone');
   for (const w of ['tools/shared/status.mjs row 3', 'tools/shared/status.mjs#L5']) assert.equal(R.route({ tool: 'shared', where: w }), 'toolkit-wow', `a file route takes ${w}`);
   const tk = repo('kit'); commit(tk, 'x.txt', 'main');
