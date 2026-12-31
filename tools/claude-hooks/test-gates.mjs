@@ -2026,6 +2026,15 @@ heardAs('a row is closed by a line changed since it was heard, an open report or
   for (const by of ['a.mjs:1', 'report 1a2b3c4d', 'withdrawn: the limit is the API\'s own']) assert.equal(owed(FOUND, fix, closing(by)), '', by);
   assert.equal(owed(FOUND, closing('a.mjs:1'), fix, closing('a.mjs:1')), '', 'the same answer once the line changed');
 });
+heardAs('a row first said in an answer refused on its form is closed by a line changed since then (1853edf7)', (owed, put) => {
+  const fix = () => put('ONE\ntwo\n'), bad = FOUND.replace('"read": ["a.mjs:1"]', '"read": ["a.mjs:9"]').replace('"read":["a.mjs:1"]', '"read":["a.mjs:9"]');
+  assert.notEqual(bad, FOUND);
+  assert.match(owed(bad), /^(?![^]*left \d)[^]*not in the form/, 'refused, it opens no row');
+  assert.equal(owed(bad, fix, FOUND, closing('a.mjs:1')), '', 'fixed between the refused answer and the whole one');
+  assert.equal(owed(bad, fix, bad, FOUND, closing('a.mjs:1')), '', 'refused twice: the first counts');
+  assert.match(owed(fix, bad, FOUND, closing('a.mjs:1')), /does not close/, 'changed before it was first said');
+  assert.match(owed(bad, fix, hunted(['a.mjs:1'], [row('a.mjs:1', 'another')]), closing('a.mjs:1', 'a.mjs:1', 'another')), /does not close/, 'another row at that line is as new');
+});
 heardAs('rows add up over reviewers, one heard twice is one, and an answer closes the one row it names', (owed) => {
   const other = hunted([], [row('./a.mjs:1', 'a sleep'), row('a.mjs:2', 'a copy')]), done = closing('report 1a2b3c4d'), shouted = hunted([], [row('a.mjs:2', 'a <b> copy')]);
   assert.match(owed(FOUND, FOUND, ['r2', other]), /left 3 shortcut/);
