@@ -261,7 +261,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   };
   for (const a of heard) {
     a.why ||= take(a);
-    if (a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfit(f, ['at', 'what', 'fix'], word) && here(f) && !first(f)).map((f) => ({ at: place(f.at), what: f.what, was: tree() })));
+    if (a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfit(f, ['at', 'what', 'fix'], word) && here(f) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree() })));
   }
   if (!by.length) return;
   const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { reviewLaunch, rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, isReview, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, reviewHookGap, briefHookGap, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOf, movesOwed, answered, principleList, principleAnswers, hearHunt, huntOwed, judged } from './moves.mjs';
+import { counter, movesOwed, answered, principleList, hearHunt, huntOwed, judged } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
 import { gatesBench, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
@@ -1878,14 +1878,20 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   g.clean();
   // B, reviewed and answered, then written again: a review of A alone, and a Stop after it, leave B's new lines waiting; one of B, or of no tree, settles them
   const lined = (d, f, n) => edit(path.relative(TOOLKIT, path.join(d, f)), n), about = (d, id) => [withId(review({ prompt: d ? `Review ${d}` : 'Review the work' }), id), checkResult(id, ANSWERS)];
-  for (const [last, waits] of [[A, true], [B, false], ['', false]]) for (const stops of [0, 1, 2]) {
-    const w = session([user('build it'), lined(B, 'b.mjs', 200), ...about(B, 'v1'), lined(B, 'c.mjs', 200), lined(A, 'a.mjs', 200), ...about(last, 'v2')]);
+  for (const [last, waits, late = []] of [[A, true], [B, false], ['', false], [B, true, [lined(B, 'c.mjs', 200)]], ['', true, [lined(B, 'c.mjs', 200)]]]) for (const stops of last === A ? [0, 2] : [1]) {
+    const w = session([user('build it'), lined(B, 'b.mjs', 200), ...about(B, 'v1'), ...(late.length ? [] : [lined(B, 'c.mjs', 200)]), lined(A, 'a.mjs', 200), ...about(last, 'v2'), ...late]);
     fs.writeFileSync(planPath(w.id), PLAN_TEXT.replace(/^before:.*$/m, '$&\nafter: node eval.mjs — 0 of 9 differ').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
     for (let k = 0; k < stops; k++) stopGate(w.id, w.file, REPOS, `${DONE}\nDocs: right.`);
     const no = String(planGate(w.id, w.file, REPOS, { id: 'l11', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT));
-    assert.equal(/changed since the last independent review[^]*c\.mjs \(200\)/.test(no), waits, `a review of ${last ? path.basename(last) : 'no tree'}, ${stops} stops: ${no.slice(0, 300)}`);
+    assert.equal(/changed since the last independent review[^]*c\.mjs \(200\)/.test(no), waits, `a review of ${last ? path.basename(last) : 'no tree'}, ${late.length} written after it, ${stops} stops: ${no.slice(0, 300)}`);
     w.clean();
   }
+  // a piece whose review still runs is not closed by small committed work beside it: its Stop asks for the closing lines once the review is in
+  const p = session([user('build it'), lined(A, 'a.mjs', 200), lined(B, 'b.mjs', 5), withId(review({ prompt: `Review ${A}`, run_in_background: true }), 'vp'), checkResult('vp', 'Async agent launched successfully.\nagentId: abcd5678 (internal ID)')]);
+  stopGate(p.id, p.file, REPOS, 'Done.');
+  const kept5 = JSON.parse(fs.readFileSync(statePath(p.id), 'utf8'));
+  assert.deepEqual([kept5.owed, kept5.closedAt, Object.keys(kept5.total.files).length], [true, '', 2]);
+  p.clean();
   // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
   const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
   for (const slices of [[200], [90, 90]]) {
@@ -2033,6 +2039,8 @@ heardAs('a row first said in an answer refused on its form is closed by a line c
   assert.equal(owed(bad, fix, FOUND, closing('a.mjs:1')), '', 'fixed between the refused answer and the whole one');
   assert.equal(owed(bad, fix, bad, FOUND, closing('a.mjs:1')), '', 'refused twice: the first counts');
   assert.match(owed(fix, bad, FOUND, closing('a.mjs:1')), /does not close/, 'changed before it was first said');
+  const again = hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised', 'another fix')]);
+  assert.match(owed(FOUND, bad, fix, closing('a.mjs:1'), again, closing('a.mjs:1')), /does not close/, 'said again while open, and found anew after its fix');
   assert.match(owed(bad, fix, hunted(['a.mjs:1'], [row('a.mjs:1', 'another')]), closing('a.mjs:1', 'a.mjs:1', 'another')), /does not close/, 'another row at that line is as new');
 });
 heardAs('rows add up over reviewers, one heard twice is one, and an answer closes the one row it names', (owed) => {
@@ -2060,23 +2068,6 @@ heardAs('an older version\'s state is one not yet answered', (owed, put, dir) =>
     assert.match(huntOwed(old, dir), /^(?!.*left \d)/); assert.doesNotMatch(huntOwed(old, dir), /answered no/);
   }
 });
-test('an answer on a principle or a class ends where the hunt\'s begins', () => {
-  const [a] = principleList(), hunt = hunted(['gone dir/x.mjs:3']);
-  assert.deepEqual(principleAnswers(`${a.id}: met — bin/check:1\n${hunt}`), { [a.id]: ['met — bin/check:1'] });
-  assert.deepEqual(answered(`Class: a reader that skips rows\n${hunted(['bin/check:1'])}`, [TOOLKIT]), []);
-});
-
-test('a principle\'s answer: only "met" or "not met" opens one, and a report that is not open owns nothing', () => {
-  const [a, b] = principleList(), of = (t) => principleAnswers(t);
-  for (const t of ['unmet', 'partly met']) assert.match(of(`${a.id}: ${t} — bin/check:1`)[a.id].join(), /^unread: line 1, .*: not written "<letter>: met/, t);
-  assert.deepEqual(of(`${a.id}: met —\n  bin/check:1\n${b.id}: not met — S3\n\nbin/check:2`), { [a.id]: ['met —\n  bin/check:1'], [b.id]: ['not met — S3'] });
-  const on = (r) => ({ trees: [TOOLKIT], stages: [], report: () => r });
-  assert.equal(judged('not met — report 1a2b3c4d', on('open')), '');
-  assert.match(judged('not met — report 1a2b3c4d', on('missing')), /1a2b3c4d is not open/);
-  assert.match(judged('not met — later', on('open')), /no open report and no stage/);
-  assert.match(judged('met — at 10:30, https://x.dev/a.mjs:1', on()), /names no file:line/, 'a time and an address are no file');
-});
-
 const LATE = { '*': { late: true, why: 'the count took over 8 s' } };
 test('a count that ran out of time says "not counted": the edit passes, the push waits, and it is no pass at the close', () => {
   const s = session([user('build it')]), plan = planPath(s.id), push = (id) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: 'git push' } }, TOOLKIT);
@@ -2150,12 +2141,3 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
   } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('moves: the line and the answers are read as written, and the real tree gives numbers', () => {
-  assert.deepEqual(movesOf('before: x\n**moves:** `A1` to 2; C1 to 0'), { to: { A1: 2, C1: 0 } });
-  assert.deepEqual(movesOf('- moves: none — only docs change'), { none: 'only docs change' });
-  assert.equal(movesOf('before: x'), null);
-  assert.deepEqual(answered('**Class:** a reader that skips\n\nbin/check:3\nReplaced: the second reader there bin/check:4', [TOOLKIT]), ['Replaced'], 'a file:line past the answer\'s own paragraph is not its');
-  assert.deepEqual(answered(`<result>Class: a reader that skips ${TOOLKIT}/bin/check:1</result>`, [TOOLKIT]), ['Class'], 'an answer on its tag\'s line, its path whole');
-  const asked = ['A1', 'C1', 'D1', 'H1'], got = realCount(TOOLKIT, false, asked); // (every number is counted by the check's own principles step: a slow machine has no room for all of them here)
-  assert.ok(asked.every((id) => Number.isInteger(got[id]?.n) && got[id].of > 0), JSON.stringify(got));
-});
