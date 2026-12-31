@@ -241,7 +241,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     const rows = [...hunt.rows], done = [];
     // (a message is delivered twice: the same row is one)
     for (const f of found.filter((r) => own || (path.isAbsolute(r.at) && !out(r)))) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) rows.push({ ...f, at: place(f.at), was: tree() });
-    // (another tree's reviewer closes a row it names by its whole path; a close that is another tree's, or fails there, is said in that tree)
+    // (another tree's reviewer closes a row it names by its whole path; one that does not stand leaves the row open, and it is listed at that tree's push)
     for (const c of closed.filter((r) => own || path.isAbsolute(r.at))) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
       if (!there.length && (!own || out(c))) continue;
