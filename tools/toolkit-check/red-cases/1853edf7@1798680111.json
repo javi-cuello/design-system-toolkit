@@ -1,0 +1,7 @@
+{
+ "report": "1853edf7",
+ "at": 1798680111,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "a row first said in an answer refused on its form is closed by a line changed since then (1853edf7)",
+ "red": "2026-12-31"
+}
