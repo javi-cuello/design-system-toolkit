@@ -46,6 +46,10 @@ git('init', '-q');
   refused('…each in the words of its reader', /did not report "a comma is missing somewhere": each find is written as its report says it/, sweep(area('docs', `docs: 2 left — ${by(A, `${F1}; a comma is missing somewhere`)}`)));
   refused('…none written twice in place of another', /lists one find twice/, sweep(area('docs', `docs: 2 left — ${by(A, `${F1}; ${F1}`)}`)));
   refused('…never called clean', /did not find docs clean: it reported "docs: 2 left/, sweep(area('', '')));
+  // (a find that quotes a row word for word keeps its ';': report 3e7a1a98)
+  const Q = 'the row "a; b" in REFERENCE.md is old';
+  agent(A, FULL, ...ALL.map((l) => (l === 'docs: clean' ? `docs: 2 left, ${F1}; ${Q}` : l)));
+  refused('…and a find that quotes a ";" is one find', /2 find\(s\) of the read at \w+ no reader has seen fixed/, sweep(area('docs', `docs: 2 left — ${by(A, `${F1}; ${Q}`)}`)));
   // (the finds together are its line: words from elsewhere in the report stood for a find it left)
   agent(A, `${FULL}`, ...ALL.map((l) => (l === 'docs: clean' ? `docs: 2 left, ${F1}; ${F2}` : l)), 'nine files of prose were read');
   refused('…and all of its line: other words of the report do not stand for one of them', /did not report "nine files of prose were read": each find is written as its report says it, word for word, on its line "docs: 2 left/, sweep(area('docs', `docs: 2 left — ${by(A, `${F1}; nine files of prose were read`)}`)));
