@@ -25,6 +25,24 @@ test('size: a folder of subagent logs that cannot be opened is an error, never a
   fs.rmdirSync(subs); s.clean();
 });
 
+test('advance: a second call opens only the transcripts that grew, and reads only the bytes appended (W1.7)', () => {
+  const s = session([edit('tools/a.mjs')]), subs = path.join(s.file.replace(/\.jsonl$/, ''), 'subagents');
+  fs.mkdirSync(subs, { recursive: true });
+  const agents = [1, 2, 3].map((n) => path.join(subs, `agent-${n}.jsonl`));
+  for (const f of agents) fs.writeFileSync(f, JSON.stringify(user('go')) + '\n');
+  advance(s.id, s.file, REPOS);
+  const more = JSON.stringify(user('more')) + '\n';
+  fs.appendFileSync(agents[1], more);
+  const open = fs.openSync, read = fs.readSync, opened = [], fds = new Map();
+  let bytes = 0;
+  fs.openSync = (f, ...a) => { const fd = open(f, ...a); if (String(f).endsWith('.jsonl')) { opened.push(f); fds.set(fd, f); } return fd; };
+  fs.readSync = (fd, ...a) => { const n = read(fd, ...a); if (fds.has(fd)) bytes += n; return n; };
+  try { advance(s.id, s.file, REPOS); } finally { fs.openSync = open; fs.readSync = read; }
+  assert.deepEqual(opened, [agents[1]], 'only the transcript that grew is opened');
+  assert.equal(bytes, Buffer.byteLength(more), 'only the bytes appended are read');
+  fs.rmSync(subs, { recursive: true, force: true }); s.clean();
+});
+
 test('size: a few small edits are small; more files, more lines, a standard or bookkeeping decide it', () => {
   const s = session([edit('tools/a.mjs'), edit('tools/b.mjs'), edit('skills/x/CHANGELOG.md', 500), edit('skills/x/tests/cases.md', 500), edit('standards/code-standard.md', 3)]);
   assert.equal(size(advance(s.id, s.file, REPOS).total).full, false);

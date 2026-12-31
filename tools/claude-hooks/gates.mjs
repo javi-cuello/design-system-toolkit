@@ -1200,8 +1200,11 @@ function record(st, line, repos, sub) {
    stays cheap on a session of hundreds of MB. */
 function readFrom(st, file, repos, sub, persist) {
   let from = st.offsets[file] || 0;
-  if (fs.statSync(file).size < from) from = 0; // a new file under the same name
+  const size = fs.statSync(file).size;
+  if (size < from) from = 0; // a new file under the same name
   st.offsets[file] = from;
+  // nothing new: the file is not opened, so a call on a session of thousands of subagent logs stats them and reads none (W1.7)
+  if (size === from) return;
   for (const b of transcriptBlocks(fs, file, from)) {
     for (const line of b.lines) record(st, line, repos, sub);
     st.offsets[file] = b.end; persist(); // a hook killed mid-read resumes here, not at 0; a line still being written is read next time
