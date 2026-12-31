@@ -1,0 +1,7 @@
+{
+ "report": "1f0ab622",
+ "at": 1798705802,
+ "test": "tools/claude-hooks/test-state.mjs",
+ "case": "a change to a file whose last commit names its hand is left, staged or not, and said; the rest is synced",
+ "red": "2026-12-31"
+}
