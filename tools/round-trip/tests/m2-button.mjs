@@ -17,7 +17,7 @@ const MARKS = [
   ['2a', 'every fact has a home'],
   ['2b', 'written to Figma\'s words and to CSS and read back the same, and the values hold in a browser and in Figma'],
   ['2c', 'a planted wrong row of the table is caught'],
-  ['2d', 'no word belongs to one side alone'],
+  ['2d', 'every word pairs with a Figma field by a measured round trip or is a named loss'],
   ['2e', 'a person writes and edits a contract with the tool and is told what is wrong'],
   ['2f', 'a fact without its source stops the tool, and guesses the hand hides, on no list, are stopped too'],
 ];
@@ -34,25 +34,33 @@ function within(pattern, actual) {
   return same(pattern, actual);
 }
 
-/* The test's own names, never the tool's table, so a name the table leaves out is still seen (2b, 2d). A name on both
+/* The test's own names, never the tool's table, so a name the table leaves out is still seen (2b). A name on both
    lists (opacity, width) belongs to both sides. */
 const CSS_NAMES = new Set(NAMES.cssNames.names);
 const FIGMA_NAMES = new Set(NAMES.figmaNames.names);
-const oneSide = (n) => CSS_NAMES.has(n) !== FIGMA_NAMES.has(n);
-/* A value's type is no side's name (F012-F019 hold value.type "color"): the test's own list, judged only as a type's value. */
-const NEUTRAL_TYPES = new Set(NAMES.neutralTypes.names);
-/* Every key and word of a parsed JSON file that is one side's name only (2d): ["<file>: <pointer>: the key|value <w>"].
-   `markup`: the names of the case's own attributes (facts.json's attribute facts, the caret's fill and stroke among them):
-   the SVG's words, which the contract must keep as the start wrote them, so they are no side's name here. */
-export function oneSideWords(doc, file, markup = new Set()) {
-  const one = [];
-  const walk = (v, at, key) => {
-    if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, key));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (oneSide(k) && !markup.has(k)) one.push(`${file}: ${at}/${k}: the key ${k}`); walk(x, `${at}/${k}`, k); }
-    else if (typeof v === 'string' && oneSide(v) && !markup.has(v) && !((key === 'type' || key === '$type') && NEUTRAL_TYPES.has(v))) one.push(`${file}: ${at}: the value ${v}`);
-  };
-  walk(doc, '', null);
-  return one;
+/* Mark 2d (the person's ruling of 2026-12-31): the words may be CSS's own logical longhands (@webref/css), so a word is
+   never refused for how it is spelled. Each word of the tool's table must instead pair with a Figma field by the round
+   trip 2b measures, or be a named loss at its home. Left-to-right horizontal is the one writing mode: a logical longhand
+   is paired with the Figma field it gives there (padding-inline-start with paddingLeft), and no other mode is measured.
+   `rows`: the table's rows; `trip`: each look of the contract after the Figma round trip, { word, home, held, back,
+   lost, named }: held, whether any of it is Figma's to hold; back, whether that part came back the same; lost, the kind
+   of loss it owes or null; named, whether the read named that loss at its home. A look neither held nor owing a loss is
+   one the tests leave out in Figma, unjudged, so a word whose every look is left out is not judged either. `fields`:
+   Figma's node fields (figma-nodes.json). The faults, one per word: ["<word>: <why>"]. */
+export function unpairedWords(rows, trip, fields) {
+  const faults = [];
+  for (const r of rows) {
+    const figma = many(r.figma), mine = trip.filter((t) => t.word === r.word);
+    const unknown = figma.filter((x) => !fields.has(x));
+    const wrong = mine.filter((t) => t.held && !t.back), unnamed = mine.filter((t) => t.lost && !t.named);
+    const paired = mine.filter((t) => t.held && t.back), lost = mine.filter((t) => t.lost && t.named);
+    if (unknown.length) faults.push(`${r.word}: names ${unknown.join(', ')}, no Figma node field`);
+    else if (wrong.length) faults.push(`${r.word}: ${wrong.length} looks came back from Figma changed: ${wrong.map((t) => t.home).join(', ')}`);
+    else if (unnamed.length) faults.push(`${r.word}: ${unnamed.length} looks lost with no loss named at their home: ${unnamed.map((t) => t.home).join(', ')}`);
+    else if (paired.length && !figma.length) faults.push(`${r.word}: came back from Figma, yet its row names no Figma field`);
+    else if (!paired.length && !lost.length && !(mine.length && mine.every((t) => !t.held && !t.lost))) faults.push(`${r.word}: neither paired by a measured round trip nor a named loss${mine.length ? '' : ' (no look of the contract uses it, so no round trip measures it)'}`);
+  }
+  return faults;
 }
 /* What the button's Figma side and CSS side must at least hold (2b). */
 const FIGMA_MUST = NAMES.figmaMust.names;
@@ -173,7 +181,7 @@ async function main() {
     beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
   } else beside.repeat = `fails: ${took}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(c, out, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table, out) {
@@ -221,7 +229,7 @@ function mark2a(c, mine, table, out) {
    property's name is any ident, css-variables-1 §2, a `.` escaped, css-syntax-3 §4.3.7) and type (`@property`'s syntax,
    css-properties-values-api-1 §3), a look on the root part (a class carries its id). The field-by-field rulings in
    heldBy (a string option, a token's unit, an svg's attribute, a look's value) cite theirs there. */
-const NODES = readJson(FIGMA_NODES), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
+const NODES = readJson(FIGMA_NODES), FIGMA_FIELDS = new Set(Object.values(NODES.types).flatMap((t) => t.props)), PROPERTIES = new Set(readJson(CSS_PROPERTIES).properties);
 /* The properties whose value is a colour or a paint, by mdn-data's syntax (`<color>`, `<paint>`, `<color>{1,4}`, or a keyword
    beside one): the values a Figma paint holds (objects.SolidPaint's color). */
 const SYNTAX = readJson(CSS_SYNTAX), isPaint = (p) => /^(?:[a-z-]+ \| )*<(?:color|paint)>(?:\{1,4\})?$/.test(SYNTAX[p]?.syntax ?? '');
@@ -469,6 +477,7 @@ async function mark2b(c, out, mine, took) {
   if (took) return fails(took);
   if (mine.why) return fails(mine.why);
   const why = [...STALE];
+  beside.trip = null;
   for (const side of ['figma', 'css']) {
     const o = scratch(`write-${side}`), back = path.join(scratch(`read-${side}`), 'contract');
     const w = tool(['write', out, '--to', side, '--out', o]);
@@ -502,6 +511,9 @@ async function mark2b(c, out, mine, took) {
     const lost = [...a].filter((k) => !b.has(k)), added = [...b].filter((k) => !a.has(k));
     if (lost.length || added.length) why.push(`${side} read back ${lost.length} facts lost and ${added.length} not in the contract: ${few([...lost, ...added].map((k) => k.slice(0, 120)))}`);
     const named = lossesNamed(back), unnamed = mine.raw.filter((f, i) => mineHeld[i].lost && !named.has(lossOf(f.home, mineHeld[i].lost))).map((f) => `${f.kind} ${f.home ?? '(no home)'}`);
+    /* Each look's Figma round trip, for 2d. */
+    if (side === 'figma') beside.trip = mine.raw.map((f, i) => ({ f, h: mineHeld[i] })).filter(({ f }) => f.kind === 'look' && 'word' in f)
+      .map(({ f, h }) => ({ word: f.word, home: f.home ?? '(no home)', held: !!h.fact, back: !!h.fact && b.has(key(h)), lost: h.lost, named: !!h.lost && named.has(lossOf(f.home, h.lost)) }));
     if (unnamed.length) why.push(`${side}'s read names no loss at the home of ${unnamed.length} facts it cannot hold: ${few(unnamed)}`);
   }
   const legs = (await readings(c, out, scratch('values'))).map((l) => judged(c, l));
@@ -566,13 +578,13 @@ function mark2c(c, table, hide) {
   return hide ? holds() : notChecked(`the ${c.plants.rows.length} open rows are caught and the sound tables taken; the hidden rows are not on this machine`);
 }
 
-function mark2d(c, out, took) {
+/* Runs after 2b, whose Figma round trip it reads (beside.trip). */
+function mark2d(table, took) {
   if (took) return fails(took);
-  const json = files(out).filter((f) => f.endsWith('.json'));
-  if (!json.length) return fails('the contract folder holds no JSON file');
-  const markup = new Set(c.facts.filter((f) => f.kind === 'attribute').map((f) => f.name));
-  const one = json.flatMap((f) => oneSideWords(readJson(path.join(out, f)), f, markup));
-  return one.length ? fails(`${one.length} words are a CSS or Figma name only: ${few(one)}`) : holds();
+  if (table.why) return fails(table.why);
+  if (!beside.trip) return fails('the Figma round trip did not run (2b says why), so no word is paired');
+  const faults = unpairedWords(table.doc.rows, beside.trip, FIGMA_FIELDS);
+  return faults.length ? fails(`${faults.length} of ${table.doc.rows.length} words: ${few(faults)}`) : holds();
 }
 
 function mark2e(c, table) {

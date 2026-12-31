@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { oneSideWords, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
+import { unpairedWords, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
 import { canon } from './case.mjs';
 import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
@@ -197,12 +197,16 @@ for (const l of layers) {
   else { bad++; console.log(`the tests' hash: gave ${JSON.stringify(hid)}`); }
   fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true });
 }
-/* 2d: a neutral value type is no side's name; a CSS property as a value still is. */
+/* 2d: a word spelled as CSS's own logical longhand that came back from Figma, and one that is a named loss, are taken;
+   one with neither a round-trip pair nor a named loss is refused by name. */
 {
-  const neutral = oneSideWords({ facts: [{ id: 'F012', value: { type: 'color', value: '{plate.ground}' } }] }, 'GoButton.contract.json');
-  const named = oneSideWords({ facts: [{ id: 'F012', value: { type: 'color', value: '{plate.ground}' }, field: 'background-color' }] }, 'GoButton.contract.json');
-  if (!neutral.length && named.length === 1) console.log(`2d value.type "color": passes; a CSS name still named: ${named[0]}`);
-  else { bad++; console.log(`2d value.type "color": named ${JSON.stringify(neutral)}; CSS name gave ${JSON.stringify(named)}`); }
+  const fields = new Set(Object.values(JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')).types).flatMap((t) => t.props));
+  const rows = [{ word: 'padding-inline-start', css: 'padding-inline-start', figma: 'paddingLeft' }, { word: 'outline', css: 'outline', figma: 'strokes' }];
+  const trip = (outline) => [{ word: 'padding-inline-start', home: 'contract.json#/facts/1', held: true, back: true, lost: null, named: false }, { word: 'outline', home: 'contract.json#/facts/2', held: false, back: false, lost: 'look', named: outline }];
+  const unmeasured = { word: 'row-gap', css: 'row-gap', figma: 'itemSpacing' };
+  const taken = unpairedWords(rows, trip(true), fields), refused = unpairedWords([...rows, unmeasured], trip(false), fields);
+  if (!taken.length && refused.length === 2 && refused[0].startsWith('outline: ') && refused[1].startsWith('row-gap: neither paired')) console.log(`2d: a CSS longhand paired and a named loss taken; refused: ${refused.join('; ')}`);
+  else { bad++; console.log(`2d: the paired and lost words gave ${JSON.stringify(taken)}; the unnamed loss gave ${JSON.stringify(refused)}`); }
 }
 /* No one library tells what is covered: a fake table and list of losses covering every entry of the three lists pass; one
    that misses a single entry, of the browser's list or of the button's, is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
@@ -308,5 +312,5 @@ for (const l of layers) {
   if (hid.length >= 8 && !leaks.length && named && openFull) console.log(`ok: hidden plants named by id alone: ${hid.length} lines, none holds a why, word, place or path; open plants named in full`);
   else { bad++; console.log(`hidden plants named by id alone: NOT held (${hid.length} lines; leaking: ${JSON.stringify(leaks.slice(0, 2))}; all by id: ${named}; open in full: ${openFull})`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's neutral type and the capabilities' missed entry judged`);
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's paired, lost and unpaired words and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;

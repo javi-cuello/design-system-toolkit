@@ -109,16 +109,6 @@
       "visible"
     ]
   },
-  "neutralTypes": {
-    "_why": "A value type is no side name (F012-F019 hold value.type color): judged only as a type value (2d).",
-    "names": [
-      "color",
-      "dimension",
-      "number",
-      "string",
-      "boolean"
-    ]
-  },
   "figmaMust": {
     "_why": "What the button Figma side must at least hold (2b).",
     "names": [
