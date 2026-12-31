@@ -1335,6 +1335,10 @@ test('plan gate: planned work that landed leaves the size; a 10-line piece in a 
     const W2 = L.tree('w2');
     fs.writeFileSync(path.join(W2, 'new.mjs'), 'line\n');
     assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'a2'), W2), null, 'landed, its worktree gone: the new piece is sized alone');
+    // its branch gone too, what let its review go says it landed (report cb744bf7)
+    L.git(L.R, 'branch', '-D', 'worktree-w1'); assert.match(String(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'a2b'), W2)), /full-size/, 'nothing says it landed');
+    fs.writeFileSync(statePath(s.id), JSON.stringify({ ...JSON.parse(fs.readFileSync(statePath(s.id), 'utf8')), landed: { [W1]: true } }));
+    assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W2, 'new.mjs'), 'a2c'), W2), null, 'kept as landed: sized alone again');
     // the Stop gate still reads the whole work: the landed files stay in st.total for its Docs and citing checks
     assert.ok(Object.keys(advance(s.id, s.file, L.repos).total.files).some((f) => f.includes('/w1/tools/f0.mjs')), 'st.total keeps the landed work');
     // an open full-size change in the new worktree still needs the plan
@@ -1759,21 +1763,23 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   const owes = (dir) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: { [dir]: { by: ['v1'], got: [] } } }));
   git(['branch', branch, own]); owes(left); assert.match(send('l1', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'gone, not landed');
   git(['branch', '-f', branch, 'origin/main']); fs.mkdirSync(left); assert.match(send('l2', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'landed, still there');
-  fs.rmdirSync(left); assert.equal(send('l3', 'git status'), 'null'); git(['branch', '-D', branch]);
-  assert.equal(send('l4', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
+  fs.rmdirSync(left); assert.match(send('l3', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'gone, its branch where it began: no work of its own was seen');
   // the tree and its branch gone in one call: the last commit of its own says whether it landed, else what was pushed to the door (report cb744bf7)
   t.after(() => spawnSync('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', left]));
   const landed = git(['commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'x'], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }); // (main holds all it changes, as of one landed under another hash)
   const gone = (id, head, at = head) => { owes(left); git(['branch', '-f', branch, at]); git(['worktree', 'add', '-q', '--no-checkout', '--detach', left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); };
   const cut = () => git(['branch', '-D', branch]);
+  gone('l4', landed); assert.equal(send('l4b', 'git status'), 'null'); cut(); assert.equal(send('l4c', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
+  const known = () => JSON.parse(fs.readFileSync(f, 'utf8')).landed?.[left];
+  assert.equal(known(), true, 'kept as landed'); fs.mkdirSync(left); send('l4d', 'git status'); fs.rmdirSync(left); assert.equal(known(), undefined, 'until a tree of its name stands again');
   gone('l5', landed); cut(); assert.equal(send('l6', 'git push origin main:refs/tags/x'), 'null', 'its last commit landed');
   gone('l7', own); cut(); assert.match(send('l8', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its last commit did not');
   gone('l9', 'origin/main'); cut(); assert.match(send('l10', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'where it began is no work of its own');
   gone('l11', own, 'origin/main'); assert.match(send('l12', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its branch landed, the commit it stood at did not'); cut();
   const door = `refs/remotes/origin/door/${path.basename(left)}`; t.after(() => spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]));
-  const sent = (to, how, reviewed) => { owes(left); const x = JSON.parse(fs.readFileSync(f, 'utf8')); (x.reviewed ||= {})[left] = new Date(Date.now() + reviewed).toISOString(); fs.writeFileSync(f, JSON.stringify(x)); spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]); git(['update-ref', '-m', how, door, to]); };
   const push = 'update by push', hour = 36e5;
-  for (const [id, a, why] of [['l13', [own, push, -hour], 'pushed and not merged'], ['l14', ['origin/main', push, hour], 'pushed before its last review: another piece of this name'], ['l15', ['origin/main', 'fetch', -hour], 'fetched, by anyone']]) {
+  const sent = (to, how, reviewed, any = -2 * hour) => { owes(left); const x = JSON.parse(fs.readFileSync(f, 'utf8')); x.reviewed = { '': new Date(Date.now() + any).toISOString(), [left]: new Date(Date.now() + reviewed).toISOString() }; fs.writeFileSync(f, JSON.stringify(x)); spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]); git(['update-ref', '-m', how, door, to]); };
+  for (const [id, a, why] of [['l13', [own, push, -hour], 'pushed and not merged'], ['l14', ['origin/main', push, hour], 'pushed before its last review: another piece of this name'], ['l15', ['origin/main', 'fetch', -hour], 'fetched, by anyone'], ['l15b', ['origin/main', push, -hour, hour], 'pushed before a review that named no tree']]) {
     sent(...a); assert.match(send(id, `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, why);
   }
   sent('origin/main', push, -hour); assert.equal(send('l16', `cd ${apart} && bin/land`), 'null', 'pushed after its review, and merged');

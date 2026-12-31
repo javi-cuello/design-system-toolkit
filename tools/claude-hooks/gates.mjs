@@ -736,21 +736,23 @@ const shipsAlone = (cmd, cwd, repos, st) => {
 };
 
 /* A removed worktree whose work is on origin/main: no answer about it can be given any more, so its review's questions
-   are let go. Its work is its branch (bin/worktree's name for it) and the last commit of its own seen in it (ownCommit),
-   both where both are there. A branch that is gone proves nothing by itself: where no commit was kept either, only what
-   was pushed to the door under its name after its last review does (report cb744bf7). */
+   are let go. Its work is the last commit of its own seen in it (ownCommit), and its branch too (bin/worktree's name for
+   it) while that is there. A branch proves nothing by itself, gone or standing where it began: where no commit was kept,
+   only what was pushed to the door under its name after the last review does (report cb744bf7). */
 const landedAway = (tree, st) => {
   const [, main, name] = tree.match(/^(.*)\/\.claude\/worktrees\/([^/]+)$/) || [];
   if (!main || fs.existsSync(tree)) return false;
   const git = (...a) => spawnSync('git', ['-C', main, ...a], { encoding: 'utf8' }), branch = `refs/heads/worktree-${name}`, door = `refs/remotes/origin/door/${name}`;
   const there = git('show-ref', '--verify', '--quiet', branch).status; // (1 is a branch that is gone; anything else but 0 is git failing, and no answer)
   if (there !== 0 && there !== 1) return false;
-  const work = [there === 0 && branch, st.answers?.[tree]?.own].filter(Boolean);
-  if (!work.length) {
+  const own = st.answers?.[tree]?.own, work = there === 0 ? [branch] : [];
+  if (own) work.push(own); else {
     const [, at] = (git('reflog', 'show', '-1', '--date=unix', '--format=%gd %gs', door).stdout || '').match(/@\{(\d+)\} update by push$/m) || [];
-    if (at && at * 1000 > Date.parse(st.reviewed?.[tree])) work.push(door);
+    const last = [st.reviewed?.[''] || '', st.reviewed?.[tree] || ''].sort().pop(); // (one that named no tree is every tree's)
+    if (!at || !last || at * 1000 <= Date.parse(last)) return false;
+    work.push(door);
   }
-  return work.length > 0 && work.every((w) => merged(main, w, 'origin/main'));
+  return work.every((w) => merged(main, w, 'origin/main'));
 };
 /* The commit an owing tree stands at, where it is one main lacks: kept before each shell call, so before the one that
    removes the tree and its branch. One main has is where the work began, or where it landed, and says nothing of it. */
@@ -1278,7 +1280,7 @@ function restored(st, repos) {
    when that happened): what was neither keeps adding up, so a repo edited in slices under the line and pushed each
    time still meets the plan once the slices are full-size; a settled file edited since counts what it grew since.
    On the upstream: in a worktree, a file that no longer differs from where its branch left origin/main (committed on
-   the branch, or in its tree); a worktree now gone, only if its branch (worktree-<name>) is in origin/main, bin/land
+   the branch, or in its tree); a worktree now gone, only if its branch (worktree-<name>) is in origin/main or its review was let go as landed (st.landed), bin/land
    resetting a landed branch to the landed commit (a tree parked or removed unlanded keeps its files); in a main
    checkout, a file neither dirty nor committed past its upstream. Where git cannot say (no upstream, no origin/main,
    not a checkout), every file counts, toward a plan. A file absent from disk and from the branch's diff is landed
@@ -1293,7 +1295,9 @@ function landedFiles(st, repos) {
   }
   for (const [repo, { w, list }] of Object.entries(byRepo)) {
     if (!fs.existsSync(repo)) {
-      if (w.worktree && landedAway(repo, st)) for (const [f] of list) out.add(f);
+      if (!w.worktree) continue;
+      const main = repo.slice(0, -path.join('.claude', 'worktrees', w.worktree).length - 1);
+      if (st.landed?.[repo] || spawnSync('git', ['-C', main, 'merge-base', '--is-ancestor', `refs/heads/worktree-${w.worktree}`, 'origin/main']).status === 0) for (const [f] of list) out.add(f);
       continue;
     }
     if (!fs.existsSync(path.join(repo, '.git'))) continue;
@@ -1535,9 +1539,11 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
-  for (const [t, a] of Object.entries(st.answers || {})) {
-    if (landedAway(t, st)) delete st.answers[t];
-    else if (call.name === 'Bash') { const own = ownCommit(t); if (own) a.own = own; }
+  // (asked before a shell call alone: no other pushes, commits or removes a tree. One let go is kept as landed, for the size of what comes after)
+  for (const t of Object.keys(st.landed || {})) if (fs.existsSync(t)) delete st.landed[t]; // (a new piece of its name)
+  if (call.name === 'Bash') for (const [t, a] of Object.entries(st.answers || {})) {
+    if (landedAway(t, st)) { delete st.answers[t]; (st.landed ||= {})[t] = true; continue; }
+    const own = ownCommit(t); if (own) a.own = own;
   }
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
