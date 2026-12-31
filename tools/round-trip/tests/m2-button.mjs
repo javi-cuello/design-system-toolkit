@@ -12,6 +12,7 @@ import { TOOL_DIR, STANDIN, TOOL, ROOT, PLAN, loadCase, hidden, scratch, scratch
 import { towardsPageMissing, limitsRed, questionsLine, KEEPS_QUESTIONS, exitOf } from './runtime.mjs';
 import { CSS_PROPERTIES, CSS_SYNTAX, FIGMA_NODES } from './outside.mjs';
 import { htmlNames, cssWide } from '../../shared/web-names.mjs';
+import { launch, newPage, attach, call } from '../../shared/cdp.mjs';
 
 const MARKS = [
   ['2a', 'every fact has a home'],
@@ -40,15 +41,18 @@ const CSS_NAMES = new Set(NAMES.cssNames.names);
 const FIGMA_NAMES = new Set(NAMES.figmaNames.names);
 /* Mark 2d (the person's ruling of 2026-12-31): the words may be CSS's own logical longhands (@webref/css), so a word is
    never refused for how it is spelled. Each word of the tool's table must instead pair with a Figma field by the round
-   trip 2b measures, or be a named loss at its home. Left-to-right horizontal is the one writing mode: a logical longhand
-   is paired with the Figma field it gives there (padding-inline-start with paddingLeft), and no other mode is measured.
+   trip 2b measures, or be a named loss at its home. Left-to-right horizontal is the one writing mode: a row whose Figma
+   fields name a side (Left, Right, Top or Bottom in the name) must name the sides its CSS moves there, as the browser
+   computes them (physicalSides; the check is the `sided` line below), so padding-inline-start pairs with paddingLeft and
+   never paddingRight, even where the tool writes and reads the same wrong side; no other mode is measured.
    `rows`: the table's rows; `trip`: each look of the contract after the Figma round trip, { word, home, held, back,
    lost, named, fields }: held, whether any of it is Figma's to hold; back, whether that part came back the same; lost, the
    kind of loss it owes or null; named, whether the read named that loss at its home; fields, the Figma fields whose move
-   alone to a value of its own moved this look's read-back (movedLooks), so a row holds only when it names one of them. A look neither held nor owing a loss is
+   alone to a value of its own brought that value back in this look's read-back (movedLooks), so a row holds only when it names one of them. A look neither held nor owing a loss is
    one the tests leave out in Figma, unjudged, so a word whose every look is left out is not judged either. `fields`:
-   Figma's node fields (figma-nodes.json). The faults, one per word: ["<word>: <why>"]. */
-export function unpairedWords(rows, trip, fields) {
+   Figma's node fields (figma-nodes.json); `sides`: each CSS property's physical sides in left-to-right horizontal,
+   { <property>: [<side>…] } or null where unmeasured (physicalSides). The faults, one per word: ["<word>: <why>"]. */
+export function unpairedWords(rows, trip, fields, sides = {}) {
   const faults = [];
   for (const r of rows) {
     const figma = many(r.figma), mine = trip.filter((t) => t.word === r.word);
@@ -56,22 +60,73 @@ export function unpairedWords(rows, trip, fields) {
     const wrong = mine.filter((t) => t.held && !t.back), unnamed = mine.filter((t) => t.lost && !t.named);
     const back = mine.filter((t) => t.held && t.back), lost = mine.filter((t) => t.lost && t.named);
     const paired = back.filter((t) => many(t.fields).some((x) => figma.includes(x))), elsewhere = back.filter((t) => !paired.includes(t));
+    const css = many(r.css), want = [...new Set(figma.flatMap((x) => sideOf(x) ?? []))].sort(), unmeasured = css.filter((p) => !Array.isArray(sides[p]));
+    const moved = [...new Set(css.flatMap((p) => sides[p] ?? []))].sort();
     if (unknown.length) faults.push(`${r.word}: names ${unknown.join(', ')}, no Figma node field`);
     else if (wrong.length) faults.push(`${r.word}: ${wrong.length} looks came back from Figma changed: ${wrong.map((t) => t.home).join(', ')}`);
     else if (unnamed.length) faults.push(`${r.word}: ${unnamed.length} looks lost with no loss named at their home: ${unnamed.map((t) => t.home).join(', ')}`);
     else if (back.length && !figma.length) faults.push(`${r.word}: came back from Figma, yet its row names no Figma field`);
-    else if (elsewhere.length) faults.push(`${r.word}: names ${figma.join(', ')}, yet ${elsewhere.map((t) => `${t.home} moves with ${many(t.fields).join(', ') || 'no field moved alone'}`).join('; ')}`);
+    /* sided: the row's Figma sides are the sides its CSS moves in left-to-right horizontal. */
+    else if (want.length && unmeasured.length) faults.push(`${r.word}: names ${figma.join(', ')}, yet the side ${unmeasured.join(', ')} moves in left-to-right horizontal was not measured`);
+    else if (want.length && canon(want) !== canon(moved)) faults.push(`${r.word}: names ${figma.join(', ')} (${want.join(', ')}), yet in left-to-right horizontal ${css.join(', ')} moves ${moved.join(', ') || 'no side'}`);
+    else if (elsewhere.length) faults.push(`${r.word}: names ${figma.join(', ')}, yet ${elsewhere.map((t) => `${t.home} moves with ${many(t.fields).join(', ') || 'no field whose own value came back'}`).join('; ')}`);
     else if (!paired.length && !lost.length && !(mine.length && mine.every((t) => !t.held && !t.lost))) faults.push(`${r.word}: neither paired by a measured round trip nor a named loss${mine.length ? '' : ' (no look of the contract uses it, so no round trip measures it)'}`);
   }
   return faults;
 }
+/* The physical side a name says, as its words in order (`top-left` for topLeftRadius or border-top-left-radius), or null. */
+const SIDES = new Set(['left', 'right', 'top', 'bottom']);
+export function sideOf(name) {
+  const w = String(name).replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().split('-').filter((x) => SIDES.has(x));
+  return w.length ? [w.join('-')] : null;
+}
+/* Each CSS property's physical sides in left-to-right horizontal (direction: ltr, writing-mode: horizontal-tb), measured in
+   the toolkit's headless Chrome (shared/cdp.mjs): on a box with a 1px solid border and outline, the property is set to the first of a
+   few values the browser takes (CSS.supports), and every computed longhand that moved and names a side gives its side.
+   → { sides: { <property>: [<side>…] | null } } (null: no value taken) or { why }. */
+export async function physicalSides(props) {
+  const browser = await launch().catch((e) => e);
+  if (browser instanceof Error) return { why: `the browser did not start: ${browser.message}` };
+  try {
+    const tab = await attach(await newPage(browser.endpoint));
+    const sides = await call(tab, (list) => {
+      const snap = (el) => { const s = getComputedStyle(el), o = {}; for (const n of s) o[n] = s.getPropertyValue(n); return o; };
+      const out = {};
+      for (const p of list) {
+        const v = ['7px', '7', 'dotted', 'rgb(1, 2, 3)'].find((x) => CSS.supports(p, x));
+        if (!v) { out[p] = null; continue; }
+        const el = document.createElement('div');
+        el.style.cssText = 'direction: ltr; writing-mode: horizontal-tb; border: 1px solid; outline: 1px solid; position: relative';
+        document.body.append(el);
+        const was = snap(el);
+        el.style.setProperty(p, v);
+        const now = snap(el);
+        el.remove();
+        out[p] = Object.keys(now).filter((n) => now[n] !== was[n]);
+      }
+      return out;
+    }, [...new Set(props)]);
+    return { sides: Object.fromEntries(Object.entries(sides).map(([p, moved]) => [p, moved && [...new Set(moved.flatMap((n) => sideOf(n) ?? []))].sort()])) };
+  } catch (e) { return { why: `the browser run broke: ${e.message}` }; } finally { await browser.close(); }
+}
+/* The value moveField gives the field it moves (2d): a number 7001 + i, a paint's colour its own hex. */
+export const markOf = (i) => ({ n: 7001 + i, hex: `#${((0x135791 + i * 0x0f0d0b) & 0xffffff).toString(16).padStart(6, '0')}` });
+/* Does a read-back value hold the mark exactly: the number as a whole number (with or without px), or the hex in any case? */
+export const holdsMark = (value, { n, hex }) => new RegExp(`(^|[^\\d.])${n}(px)?($|[^\\d.])`).test(canon(value)) || canon(value).toLowerCase().includes(hex);
+/* Does a look move with a field (movedLooks): `was`, its read-back before as canon; `now`, its value after the move, undefined
+   where it went; `marked`, whether the field was moved to a mark, which must then come back exactly; else any change counts.
+   `kin`: the values after the move of the looks of its component, part and word: a look that went because the move made it
+   repeat one of them (every node took the one mark) moves with the field when one of them holds the mark. */
+export const movesWith = (was, now, marked, mark, kin = []) => (!marked ? canon(now ?? null) !== was : now !== undefined ? holdsMark(now, mark) : kin.some((v) => holdsMark(v, mark)));
 /* A copy of figma.json with one field moved, on every node that holds it, to a value no other field is given (2d): a
    number to 7001 + i, a colour of a paint to its own hex, a value's `value` to 7001 + i, a yes-or-no flipped, a word to
    another of its type's own values (figma-nodes.json `values`), an empty list of paints or effects given another node's
    first such list in that colour; the variable bound to it unbound. Null when no node holds
-   the field in a form it can move. `values`: figma-nodes.json's values, by type and field. */
-export function moveField(doc, field, i, values) {
-  const copy = JSON.parse(JSON.stringify(doc)), n = 7001 + i, hex = `#${((0x135791 + i * 0x0f0d0b) & 0xffffff).toString(16).padStart(6, '0')}`;
+   the field in a form it can move. `values`: figma-nodes.json's values, by type and field; `seen`, when given, gets
+   `marked`: whether any node's field was moved to a number or a colour (markOf), which must then come back. */
+export function moveField(doc, field, i, values, seen = {}) {
+  const copy = JSON.parse(JSON.stringify(doc)), { n, hex } = markOf(i);
+  seen.marked = false;
   let moved = false, sample;
   const find = (node) => { if (!node || sample) return; const v = node.fields?.[field]; if (Array.isArray(v) && v.length) sample = v; many(node.children).forEach(find); };
   for (const set of many(copy.sets)) for (const v of many(set.variants)) find(v.node);
@@ -92,6 +147,7 @@ export function moveField(doc, field, i, values) {
       const w = to(holder[field], node.type);
       if (w === undefined) continue;
       holder[field] = w; moved = true;
+      if (typeof w === 'number' || (w && typeof w === 'object')) seen.marked = true;
       if (node.bound) delete node.bound[field];
     }
     many(node.children).forEach(walk);
@@ -100,23 +156,27 @@ export function moveField(doc, field, i, values) {
   return moved ? copy : null;
 }
 /* The fields each look of the Figma read moves with (2d): every Figma field the table names is moved alone in a copy of
-   what `write --to figma` wrote (moveField) and read back; a look whose read-back changes, or goes, moves with it.
-   `dir`: the written folder; `base`: the read-back's facts; `keyOf`: a look's key without its value, or null.
-   → { fields: key → [field…] } or { why }. */
-function movedLooks(dir, base, names, keyOf) {
-  const doc = readJson(path.join(dir, 'figma.json')), was = new Map(base.map((f) => [keyOf(f), canon(f.value)]).filter(([k]) => k));
+   what `write --to figma` wrote (moveField) and read back; a look moves with it when its read-back holds the field's own
+   mark exactly (holdsMark), so a look that changed for another reason is not paired; a field moved only to another word
+   or the other yes-or-no has no mark, and a look whose read-back changes, or goes, moves with it.
+   `dir`: the written folder; `base`: the read-back's facts; `names`: the Figma fields to move, from the table's rows and
+   figma-nodes.json; `keyOf`: a look's key without its value, or null; `run`: the tool (a stand-in in test-judge.mjs).
+   → { fields: key → [field…], refused: ["<field>: <why>"] }. */
+export function movedLooks(dir, base, names, keyOf, run = tool) {
+  const doc = readJson(path.join(dir, 'figma.json')), was = new Map(base.map((f) => [keyOf(f), canon(f.value)]).filter(([k]) => k)), of = new Map(base.map((f) => [keyOf(f), f]));
   const fields = new Map(), refused = [];
   names.forEach((field, i) => {
-    const doc2 = moveField(doc, field, i, NODES.values);
+    const seen = {}, doc2 = moveField(doc, field, i, NODES.values, seen);
     if (!doc2) return;
     const o = scratch(`move-${field}`), back = path.join(scratch(`move-${field}-read`), 'contract');
     copyDir(dir, o);
     writeJson(path.join(o, 'figma.json'), doc2);
-    const r = tool(['read', o, '--from', 'figma', '--out', back]);
+    const r = run(['read', o, '--from', 'figma', '--out', back]);
     const got = r.code === 0 ? factsOf(back, null) : { why: `exited ${r.code}` };
     if (got.why) { refused.push(`${field}: ${got.why}`); return; }
-    const now = new Map(got.raw.map((f) => [keyOf(f), canon(f.value)]).filter(([k]) => k));
-    for (const [k, v] of was) if (now.get(k) !== v) fields.set(k, [...(fields.get(k) ?? []), field]);
+    const now = new Map(got.raw.map((f) => [keyOf(f), f.value]).filter(([k]) => k)), mark = markOf(i);
+    const kin = (f) => got.raw.filter((g) => g.kind === f.kind && g.component === f.component && g.part === f.part && g.word === f.word).map((g) => g.value);
+    for (const [k, v] of was) if (movesWith(v, now.get(k), seen.marked, mark, kin(of.get(k)))) fields.set(k, [...(fields.get(k) ?? []), field]);
   });
   return { fields, refused };
 }
@@ -239,7 +299,7 @@ async function main() {
     beside.repeat = d.length ? `fails: ${few(d)}` : 'holds';
   } else beside.repeat = `fails: ${took}`;
   const mine = took ? { why: took } : factsOf(out, table);
-  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), mark2d(table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
+  return [mark2a(c, mine, table, out), await mark2b(c, out, mine, took), mark2c(c, table, hide), await mark2d(table, took), mark2e(c, table), mark2f(c, out, took, table, hide)];
 }
 
 function mark2a(c, mine, table, out) {
@@ -643,11 +703,14 @@ function mark2c(c, table, hide) {
 }
 
 /* Runs after 2b, whose Figma round trip it reads (beside.trip). */
-function mark2d(table, took) {
+async function mark2d(table, took) {
   if (took) return fails(took);
   if (table.why) return fails(table.why);
   if (!beside.trip) return fails('the Figma round trip did not run (2b says why), so no word is paired');
-  const faults = unpairedWords(table.doc.rows, beside.trip, FIGMA_FIELDS);
+  const sided = table.doc.rows.filter((r) => many(r.figma).some((x) => sideOf(x))).flatMap((r) => many(r.css));
+  const measured = sided.length ? await physicalSides(sided) : { sides: {} };
+  if (measured.why) return fails(`the sides in left-to-right horizontal were not measured: ${measured.why}`);
+  const faults = unpairedWords(table.doc.rows, beside.trip, FIGMA_FIELDS, measured.sides);
   return faults.length ? fails(`${faults.length} of ${table.doc.rows.length} words: ${few(faults)}`) : holds();
 }
 

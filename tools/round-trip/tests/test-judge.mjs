@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { unpairedWords, moveField, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
+import { unpairedWords, moveField, markOf, movesWith, movedLooks, physicalSides, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
 import { canon } from './case.mjs';
 import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
@@ -198,14 +198,20 @@ for (const l of layers) {
   fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true });
 }
 /* 2d: a word spelled as CSS's own logical longhand whose look moves with the field its row names, a named loss and a word
-   whose every look the tests leave out are taken; each other shape is refused by name, one plant per refusal. */
+   whose every look the tests leave out are taken; each other shape is refused by name, one plant per refusal. The sides are
+   the browser's own (physicalSides), so a mapping mirrored both ways, written and read the same wrong side, is refused. */
 {
-  const fields = new Set(Object.values(JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')).types).flatMap((t) => t.props));
+  const NODES = JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')), fields = new Set(Object.values(NODES.types).flatMap((t) => t.props));
+  const measured = await physicalSides(['padding-inline-start', 'padding-inline-end', 'padding-block', 'border-start-start-radius', 'flex-grow']);
+  const sides = measured.sides ?? {};
+  const wantSides = { 'padding-inline-start': ['left'], 'padding-inline-end': ['right'], 'padding-block': ['bottom', 'top'], 'border-start-start-radius': ['top-left'], 'flex-grow': [] };
+  if (measured.why || canon(sides) !== canon(wantSides)) { bad++; console.log(`2d's sides in left-to-right horizontal: ${measured.why ?? canon(sides)}`); }
+  else console.log(`2d's sides, measured in the browser: ${canon(sides)}`);
   const row = (word, figma) => ({ word, css: word, figma });
   const look = (word, o = {}) => ({ word, home: `contract.json#/facts/${word}`, held: true, back: true, lost: null, named: false, fields: ['paddingLeft'], ...o });
   const sound = [row('padding-inline-start', 'paddingLeft'), row('outline', 'strokes'), row('flex-grow', 'layoutGrow')];
   const soundTrip = [look('padding-inline-start'), look('outline', { held: false, back: false, lost: 'look', named: true, fields: [] }), look('flex-grow', { held: false, back: false, fields: [] })];
-  const taken = unpairedWords(sound, soundTrip, fields);
+  const taken = unpairedWords(sound, soundTrip, fields, sides);
   if (!taken.length) console.log('2d: a longhand moving with its own field, a named loss and a word left out are taken');
   else { bad++; console.log(`2d: the sound words gave ${JSON.stringify(taken)}`); }
   const plants = [
@@ -213,23 +219,41 @@ for (const l of layers) {
     ['a look that came back changed', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { back: false }), 'looks came back from Figma changed'],
     ['a loss named nowhere', row('outline', 'strokes'), look('outline', { held: false, back: false, lost: 'look', fields: [] }), 'lost with no loss named at their home'],
     ['a row naming no field whose look came back', row('padding-inline-start', null), look('padding-inline-start'), 'yet its row names no Figma field'],
-    ['the wrong field', row('padding-inline-start', 'paddingRight'), look('padding-inline-start'), 'names paddingRight, yet contract.json#/facts/padding-inline-start moves with paddingLeft'],
-    ['a look no field moves', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { fields: [] }), 'moves with no field moved alone'],
+    ['the wrong field', row('flex-grow', 'layoutGrow'), look('flex-grow', { fields: ['itemSpacing'] }), 'names layoutGrow, yet contract.json#/facts/flex-grow moves with itemSpacing'],
+    ['a mapping mirrored both ways', row('padding-inline-start', 'paddingRight'), look('padding-inline-start', { fields: ['paddingRight'] }), 'names paddingRight (right), yet in left-to-right horizontal padding-inline-start moves left'],
+    ['a side not measured', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start'), 'was not measured', {}],
+    ['a look no field moves', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { fields: [] }), 'moves with no field whose own value came back'],
     ['a word no look uses', row('row-gap', 'itemSpacing'), null, 'neither paired by a measured round trip nor a named loss (no look'],
   ];
-  for (const [what, r, t, want] of plants) {
-    const got = unpairedWords([r], t ? [t] : [], fields);
+  for (const [what, r, t, want, s = sides] of plants) {
+    const got = unpairedWords([r], t ? [t] : [], fields, s);
     if (got.length === 1 && got[0].startsWith(`${r.word}: `) && got[0].includes(want)) console.log(`2d refuses ${what}: ${got[0]}`);
     else { bad++; console.log(`2d took or misnamed ${what}: ${JSON.stringify(got)}`); }
   }
-  /* The probe gives each field a value of its own and unbinds it, so the wrong field cannot pass for the right one. */
-  const doc = { sets: [{ variants: [{ node: { type: 'FRAME', fields: { paddingLeft: 12, paddingRight: 12, layoutMode: 'HORIZONTAL', effects: [] }, bound: { paddingLeft: 'step/mid' }, children: [{ type: 'FRAME', fields: { effects: [{ type: 'DROP_SHADOW', color: '#00000033' }] } }] } }] }] };
-  const values = { FRAME: { layoutMode: ['NONE', 'HORIZONTAL'] } };
-  const at = (d) => d.sets[0].variants[0].node;
-  const l = moveField(doc, 'paddingLeft', 0, values), r2 = moveField(doc, 'paddingRight', 1, values), m = moveField(doc, 'layoutMode', 2, values), e = moveField(doc, 'effects', 3, values), none = moveField(doc, 'opacity', 4, values);
-  const ok = at(l).fields.paddingLeft !== at(r2).fields.paddingRight && at(l).fields.paddingRight === 12 && !at(l).bound.paddingLeft && at(m).fields.layoutMode === 'NONE' && at(e).fields.effects.length === 1 && at(e).fields.effects[0].color !== at(doc).children[0].fields.effects[0].color && none === null && at(doc).fields.paddingLeft === 12;
-  if (ok) console.log('2d\'s probe: each field moved alone to a value of its own, unbound; an empty list given one; a field no node holds left unmoved');
-  else { bad++; console.log(`2d's probe: ${JSON.stringify([at(l).fields, at(r2).fields, at(m).fields, at(e).fields, none])}`); }
+  /* The probe gives each field a value of its own and unbinds it, so the wrong field cannot pass for the right one: each
+     moved value is the probe's own mark (markOf), and a word is another of figma-nodes.json's own values for the field. */
+  const values = NODES.values, modes = values.FRAME.layoutMode, base = modes[modes.length - 1];
+  const doc = { sets: [{ variants: [{ node: { type: 'FRAME', fields: { paddingLeft: 12, paddingRight: 12, layoutMode: base, effects: [] }, bound: { paddingLeft: 'step/mid' }, children: [{ type: 'FRAME', fields: { effects: [{ type: 'DROP_SHADOW', color: '#00000033' }] } }] } }] }] };
+  const at = (d) => d.sets[0].variants[0].node, seen = [{}, {}, {}, {}];
+  const l = moveField(doc, 'paddingLeft', 0, values, seen[0]), r2 = moveField(doc, 'paddingRight', 1, values, seen[1]), m = moveField(doc, 'layoutMode', 2, values, seen[2]), e = moveField(doc, 'effects', 3, values, seen[3]), none = moveField(doc, 'opacity', 4, values);
+  const ok = at(l).fields.paddingLeft === markOf(0).n && at(r2).fields.paddingRight === markOf(1).n && at(l).fields.paddingRight === at(doc).fields.paddingRight && !at(l).bound.paddingLeft && modes.includes(at(m).fields.layoutMode) && at(m).fields.layoutMode !== base && at(e).fields.effects.length === 1 && at(e).fields.effects[0].color === markOf(3).hex && none === null && at(doc).fields.paddingLeft === 12 && seen.map((x) => x.marked).join() === 'true,true,false,true';
+  if (ok) console.log('2d\'s probe: each field moved alone to its own mark, unbound; a word to another of its own values, unmarked; an empty list given one; a field no node holds left unmoved');
+  else { bad++; console.log(`2d's probe: ${JSON.stringify([at(l).fields, at(r2).fields, at(m).fields, at(e).fields, none, seen])}`); }
+  /* A look moves with a field only when the field's mark comes back exactly in it: a look that changed for another reason,
+     or holds the mark inside a longer number, is not paired; one that went is paired only where a look of its own word now
+     holds the mark; a word's move, which has no mark, pairs by any change. */
+  const mk = markOf(0), was = canon('12px');
+  const moves = [['the mark back', `${mk.n}px`, true, true], ['an incidental change', '13px', true, false], ['the mark inside a longer number', `1${mk.n}px`, true, false], ['the look gone', undefined, true, false], ['the look gone into its kin, which holds the mark', undefined, true, true, [`${mk.n}px`]], ['the look gone, its kin without the mark', undefined, true, false, ['13px']], ['a word moved, the look changed', '13px', false, true], ['a word moved, the look the same', '12px', false, false]];
+  const off = moves.filter(([, now, marked, want, kin]) => movesWith(was, now, marked, mk, kin) !== want).map(([w]) => w);
+  if (off.length) { bad++; console.log(`2d's pairing by the mark misjudged: ${off.join('; ')}`); }
+  else console.log(`2d's pairing by the mark: ${moves.length} looks judged, an incidental change not paired`);
+  /* A read the probe's moved figma.json is refused by is named by its field, and nothing is paired. */
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-move-'));
+  fs.writeFileSync(path.join(dir, 'figma.json'), JSON.stringify(doc));
+  const refused = movedLooks(dir, [], ['paddingLeft'], () => 'k', () => ({ code: 2, out: 'broke' }));
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (canon(refused.refused) === canon(['paddingLeft: exited 2']) && !refused.fields.size) console.log(`2d's probe refused: named: ${refused.refused[0]}`);
+  else { bad++; console.log(`2d's probe refused: NOT named: ${canon({ refused: refused.refused, fields: [...refused.fields] })}`); }
 }
 /* No one library tells what is covered: a fake table and list of losses covering every entry of the three lists pass; one
    that misses a single entry, of the browser's list or of the button's, is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
