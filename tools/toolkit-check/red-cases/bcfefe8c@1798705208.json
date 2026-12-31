@@ -1,0 +1,7 @@
+{
+ "report": "bcfefe8c",
+ "at": 1798705208,
+ "test": "tools/toolkit-check/test-step-times.mjs",
+ "case": "a short step slow twice in a row on a busy machine is run on, and let go by its shortest run (bcfefe8c)",
+ "red": "2026-12-31"
+}
