@@ -210,14 +210,14 @@ html-rendering.mjs  what the browser gives each HTML element, taken back by the 
 
 ## Working the round trip
 
-The round trip judges the machinery, never components. Every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
+The round trip judges the machinery, never components. Unpaused, every finding becomes a pipeline fix, tested on a made-up contract. A fix found on one library is measured on every library before it lands, with no rise anywhere.
 
 - One measure command, from a pinned worktree: `measure.mjs --root <dir> --projects <label,…>`. Re-read only what moved (`eval --projects`).
 - Each multi-library run appends one line per leg to `round-trip/rounds.jsonl` (`--round`). Accepting refuses stale readings unless `--accept-stale`.
 - Every land redraws the Figma leg offline and re-reads the self legs; a `Reading:` trailer excuses its component, `Reading-cause:` a held-out one. None excuses a share under 95%. After one touching drawing, redraw every library live (`--draw`): a flipped component blocks the next land.
 - A push judges a reading by the project's own inputs alone (`--pinned`).
 - [Fixing from a reading](REFERENCE.md#fixing-from-a-reading): how many at once, and what a fixer is told.
-- Look at the drawn pages before reporting a number: a visible difference with no row is a gap in the measure, fixed first.
+- Look at the drawn pages before a number: a visible difference with no row is a gap in the measure, fixed first.
 
 ## Test
 

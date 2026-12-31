@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { reportLines, reportRefusal, agentContext, resumeRefusal, stopRefusal, economyHookGap, agentModel, bashAdvice, readAdvice, readRun, compactInstructions, compactResume, COMPACT_WINDOW, predecessor, claudePid, idleMcp, idleMcpLine, mcpNames, mcpOff, REPORT_LINES, ROW, READ_RUN, READ_LINES, LONG_CONTEXT, saveAsk, SAVE_AT, PLAN_LINES } from './economy.mjs';
+import { principleList } from './moves.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
@@ -36,10 +37,10 @@ test('a report of 15 lines passes; 16 is refused, blank lines not counted, a lon
 });
 
 test('a review keeps its fifteen lines beside the ten principles the push gate asks for', () => {
-  const form = [...'ABCDEFGHIK'].map((x) => `${x} · its name: met — src/a.mjs:1 says so`).join('\n');
+  const form = principleList().map((p, i) => (i % 2 ? `- ${p.id} · ${p.name}: met — bin/check:3 says so` : `**${p.id}: met** — tools/test-a.mjs`)).join('\n');
   assert.equal(reportRefusal(`${lines(REPORT_LINES)}\n${form}`), '');
   assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${form}\nA: met — src/b.mjs:2`), /fills 16 lines/, 'a letter once');
-  for (const l of ['G: not met — src/a.mjs:1 loses a row', 'A: met — trust me', `A: met — src/a.mjs:1 ${'z'.repeat(ROW)}`]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${l}`), /at most 15/, l.slice(0, 30));
+  for (const l of ['G: not met — src/a.mjs:1 loses a row', 'A: met — trust me, e.g. 2.149.0', 'A: met in name only, src/a.mjs:1 is broken', 'A: met — src/a.mjs:1; B: not met — it loses a row', 'Z: met — src/a.mjs:1', `A: met — src/a.mjs:1 ${'z'.repeat(ROW)}`]) assert.match(reportRefusal(`${lines(REPORT_LINES)}\n${l}`), /at most 15/, l.slice(0, 30));
 });
 
 test('a hand-back over the cap is denied through the hook, so the agent hands back again', () => {
