@@ -37,7 +37,7 @@ export function readFigma(doc, rows) {
    the layer holds, and whose fields no other held row holds wholly (edge-tint inside edge). */
 function heldRows(node, rows) {
   const keys = new Set(Object.keys(node.fields || {}));
-  const fit = rows.filter((r) => WORDS[r.word] && r.word !== 'show' && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
+  const fit = rows.filter((r) => WORDS[r.word] && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
     .map((r) => [r, [].concat(r.figma ?? [])]).filter(([, f]) => f.some((x) => keys.has(x)));
   return fit.filter(([r, f]) => !fit.some(([o, g]) => o !== r && g.length > f.length && f.every((x) => g.includes(x)))).map(([r]) => r);
 }
@@ -98,7 +98,6 @@ function readSet(set, si, rows, facts, lose) {
     const hide = node.references?.visible;
     if (hide && props[hide]?.type === 'BOOLEAN' && props[hide].contract !== undefined) facts.push(fact({ kind: 'look', component: id, part, when: { prop: { [props[hide].contract]: false } }, word: 'show' }, 'none', here(...k, 'references', 'visible')));
     svgAttributes(node, k, part, id, facts, lose, rows);
-    if (node.fields?.layoutMode) lose([...k, 'fields', 'layoutMode'], 'look', `show on ${part}: ${node.fields.layoutMode} is flex or inline-flex`);
   }
   const said = new Set(), from = facts.length;
   const valueIn = (vi, part, row) => {
@@ -112,6 +111,12 @@ function readSet(set, si, rows, facts, lose) {
   for (const l of layers) for (const [part, { node }] of l) for (const r of heldRows(node, rows)) words.set(`${part}\0${r.word}`, [part, r]);
   const rest = stateProp ? props[stateProp].default : null;
   const asOption = (n, o) => (yesNo(props[n]) ? o === 'true' : o);
+  const named = optionProps.filter((x) => props[x].type === 'VARIANT' && props[x].contract !== undefined);
+  /* the variant at every default but the moves given ({ <property>: <option> }), or -1 */
+  const variantAt = (moves) => variants.findIndex((v) => Object.entries(dflt).every(([m, x]) => v.variant[m] === (m in moves ? moves[m] : x)));
+  /* each state option but the rest, with the contract's name figma.json gives it beside the option; one with none is
+     named a loss above, and no look is read under it */
+  const stateNames = stateProp ? props[stateProp].options.filter((o) => o !== rest && props[stateProp].states?.[o] !== undefined).map((o) => [o, props[stateProp].states[o]]) : [];
   for (const [part, row] of words.values()) {
     const at = (vi) => here(...(layers[vi].get(part)?.k ?? ['sets', si, 'variants', vi]));
     const put = (when, v, vi) => { if (v === undefined) return; const t = wholeToken(v); facts.push(fact({ kind: 'look', component: id, part, when, word: row.word, ...(t ? { token: t } : {}) }, v, at(vi))); };
@@ -119,26 +124,47 @@ function readSet(set, si, rows, facts, lose) {
     put(null, b, d);
     /* one option moved from its default, everything else at the default: a look under that option where it differs */
     const single = new Map();
-    for (const n of optionProps.filter((x) => props[x].type === 'VARIANT' && props[x].contract !== undefined)) for (const o of props[n].options) {
+    for (const n of named) for (const o of props[n].options) {
       if (o === props[n].default) continue;
-      const vi = variants.findIndex((v) => Object.entries(dflt).every(([m, x]) => v.variant[m] === (m === n ? o : x)));
+      const vi = variantAt({ [n]: o });
       if (vi < 0) continue;
       const v = valueIn(vi, part, row);
       if (v !== b) { single.set(`${n}=${o}`, v); put({ prop: { [props[n].contract]: asOption(n, o) } }, v, vi); }
     }
-    /* every other variant must be what those looks give; a state's own value, or two options' that differ, is named,
-       never guessed: where two options each move a word to its own value, the file does not say which wins */
+    /* a state's look comes after the options' (the writers' order: by state, then by how many options it names), so the
+       state option alone moved, everything else at the default, is a look under that state where it differs; and a state
+       with one option moved, where it differs from what the state's look gives (else the option's), is a look under both */
+    const inState = new Map(), stateAndOne = new Map();
+    for (const [o, name] of stateNames) {
+      const vi = variantAt({ [stateProp]: o });
+      if (vi < 0) continue;
+      const v = valueIn(vi, part, row);
+      if (v !== b) { inState.set(o, v); put({ state: name }, v, vi); }
+      for (const n of named) for (const x of props[n].options) {
+        if (x === props[n].default) continue;
+        const wi = variantAt({ [stateProp]: o, [n]: x });
+        if (wi < 0) continue;
+        const w = valueIn(wi, part, row), was = inState.has(o) ? inState.get(o) : single.has(`${n}=${x}`) ? single.get(`${n}=${x}`) : b;
+        if (w !== was) { stateAndOne.set(`${o}\0${n}=${x}`, w); put({ state: name, prop: { [props[n].contract]: asOption(n, x) } }, w, wi); }
+      }
+    }
+    /* every other variant must be what those looks give, the latest of them winning; where two looks of one rank each
+       move a word to its own value, the file does not say which wins, and it is named, never guessed */
     variants.forEach((v, vi) => {
-      const hits = [...new Set(Object.entries(v.variant).filter(([n, o]) => n !== stateProp && single.has(`${n}=${o}`)).map(([n, o]) => single.get(`${n}=${o}`)))];
+      const moved = Object.entries(v.variant).filter(([n, o]) => n !== stateProp && single.has(`${n}=${o}`));
+      const st = stateProp ? v.variant[stateProp] : null;
+      const both = [...new Set(Object.entries(v.variant).filter(([n, o]) => n !== stateProp && stateAndOne.has(`${st}\0${n}=${o}`)).map(([n, o]) => stateAndOne.get(`${st}\0${n}=${o}`)))];
+      const hits = [...new Set(moved.map(([n, o]) => single.get(`${n}=${o}`)))];
+      const nameless = stateProp && st !== rest && !stateNames.some(([o]) => o === st);
+      const want = both.length ? both : inState.has(st) ? [inState.get(st)] : hits.length ? hits : [b];
       const got = valueIn(vi, part, row);
-      if (hits.length <= 1 && got === (hits.length ? hits[0] : b)) return;
-      const inState = stateProp && v.variant[stateProp] !== rest;
-      const key = `${part} ${row.word} ${inState ? v.variant[stateProp] : 'options'}`;
+      if (!nameless && want.length === 1 && got === want[0]) return;
+      const key = `${part} ${row.word} ${nameless ? st : 'options'}`;
       if (said.has(key)) return;
       said.add(key);
-      lose(layers[vi].get(part)?.k ?? ['sets', si, 'variants', vi], 'look', inState
-        ? `${row.word} on ${part} under ${stateProp}=${v.variant[stateProp]}: the contract's name for that state is not in Figma's words`
-        : `${row.word} on ${part}: a value two options or more give together is not read yet`);
+      lose(layers[vi].get(part)?.k ?? ['sets', si, 'variants', vi], 'look', nameless
+        ? `${row.word} on ${part} under ${stateProp}=${st}: figma.json gives no contract name for that state`
+        : `${row.word} on ${part}: a value two looks of one rank give together is not read yet`);
     });
   }
   liftInherited(facts, from, base, layers[d], id);

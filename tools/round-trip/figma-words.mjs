@@ -196,12 +196,14 @@ export const WORDS = {
   /* display: none is a hidden layer; flex and inline-flex are a row of auto layout (flex-direction unstated is row, CSS's
      initial value, css-flexbox-1 §5.1), and Figma holds no difference between them, so back it is not read. Unsized, a
      box's height is its content's (CSS 2.2 §10.6.3) and an inline-level box's width shrinks to fit (§10.3.9): Figma's
-     AUTO sizing, the axes HUG; a block's auto width takes its container's, which a component's root has none of. */
+     AUTO sizing, the axes HUG; a block's auto width takes its container's, which a component's root has none of. Back, a
+     horizontal row is flex, the one of the two it states whole; the writer names inline-flex's inline lost, as the
+     tests' ruling on a box's inline display has it. Any other layoutMode is not read. */
   show: {
     put: (v) => (v === 'none' ? { fields: { visible: false }, bound: {} }
       : v === 'inline-flex' ? { fields: { layoutMode: 'HORIZONTAL', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO' }, bound: {} }
         : v === 'flex' ? { fields: { layoutMode: 'HORIZONTAL', counterAxisSizingMode: 'AUTO' }, bound: {} } : { why: `display: ${v} has no Figma field` }),
-    get: (f) => (f.visible === false ? { v: 'none' } : { why: 'flex or inline-flex: Figma holds the row and not whether its box is inline' }),
+    get: (f) => (f.visible === false ? { v: 'none' } : f.layoutMode === 'HORIZONTAL' ? { v: 'flex' } : { why: `layoutMode ${f.layoutMode ?? 'unset'} is not read` }),
   },
   /* flex: none is grow 0 (and shrink 0, basis auto: Figma holds no shrink, README's leave-outs); back, grow 0 is also
      flex's initial 0 1 auto, so it is not read. */
