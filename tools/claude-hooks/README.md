@@ -25,8 +25,6 @@ Register these hooks per machine in `~/.claude/settings.json`, and the window ([
 
 They act only inside the toolkit or a project repo ([Where they act](REFERENCE.md#where-they-act)).
 
-A tool call the gates cannot judge within 12 seconds, on a machine under load, is refused: make it again. Claude Code would run it unjudged at the 15 set above.
-
 ## The plan beside every ask
 
 Each prompt carries an open plan's method and rulings ([The plan brief](REFERENCE.md#the-plan-brief)).

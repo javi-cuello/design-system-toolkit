@@ -1,0 +1,7 @@
+{
+ "report": "f7bc6962",
+ "at": 1798730478,
+ "test": "tools/claude-hooks/test-hooks.mjs",
+ "case": "a call the gates have no answer for in time is refused, never let run unjudged (report f7bc6962)",
+ "red": "2026-12-31"
+}
