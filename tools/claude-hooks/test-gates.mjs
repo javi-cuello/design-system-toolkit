@@ -1761,14 +1761,22 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   git(['branch', '-f', branch, 'origin/main']); fs.mkdirSync(left); assert.match(send('l2', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'landed, still there');
   fs.rmdirSync(left); assert.equal(send('l3', 'git status'), 'null'); git(['branch', '-D', branch]);
   assert.equal(send('l4', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
-  // the tree and its branch gone in one call: the commit it stood at says whether it landed, else what the door was sent (report cb744bf7)
-  const gone = (id, head) => { owes(left); git(['worktree', 'add', '-q', '-b', branch, left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); git(['branch', '-D', branch]); };
-  gone('l5', 'origin/main'); assert.equal(send('l6', 'git push origin main:refs/tags/x'), 'null', 'its last commit is on main');
-  gone('l7', own); assert.match(send('l8', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its last commit is not');
+  // the tree and its branch gone in one call: the last commit of its own says whether it landed, else what was pushed to the door (report cb744bf7)
+  t.after(() => spawnSync('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', left]));
+  const landed = git(['commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'x'], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }); // (main holds all it changes, as of one landed under another hash)
+  const gone = (id, head, at = head) => { owes(left); git(['branch', '-f', branch, at]); git(['worktree', 'add', '-q', '--no-checkout', '--detach', left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); };
+  const cut = () => git(['branch', '-D', branch]);
+  gone('l5', landed); cut(); assert.equal(send('l6', 'git push origin main:refs/tags/x'), 'null', 'its last commit landed');
+  gone('l7', own); cut(); assert.match(send('l8', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its last commit did not');
+  gone('l9', 'origin/main'); cut(); assert.match(send('l10', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'where it began is no work of its own');
+  gone('l11', own, 'origin/main'); assert.match(send('l12', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its branch landed, the commit it stood at did not'); cut();
   const door = `refs/remotes/origin/door/${path.basename(left)}`; t.after(() => spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]));
-  owes(left); assert.match(send('l9', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'no commit kept, none sent: gone proves nothing');
-  git(['update-ref', door, own]); assert.match(send('l10', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'sent and not merged');
-  git(['update-ref', door, 'origin/main']); assert.equal(send('l11', `cd ${apart} && bin/land`), 'null', 'sent and merged');
+  const sent = (to, how, reviewed) => { owes(left); const x = JSON.parse(fs.readFileSync(f, 'utf8')); (x.reviewed ||= {})[left] = new Date(Date.now() + reviewed).toISOString(); fs.writeFileSync(f, JSON.stringify(x)); spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]); git(['update-ref', '-m', how, door, to]); };
+  const push = 'update by push', hour = 36e5;
+  for (const [id, a, why] of [['l13', [own, push, -hour], 'pushed and not merged'], ['l14', ['origin/main', push, hour], 'pushed before its last review: another piece of this name'], ['l15', ['origin/main', 'fetch', -hour], 'fetched, by anyone']]) {
+    sent(...a); assert.match(send(id, `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, why);
+  }
+  sent('origin/main', push, -hour); assert.equal(send('l16', `cd ${apart} && bin/land`), 'null', 'pushed after its review, and merged');
   st.answers = { [W]: { by: ['v1'], got: [], files: ['a.mjs'] } }; fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: st.answers }));
   // another tree's push closes what is answered in full, so this tree's next batch answers for itself; what the review saw only in git is its too
   const set = (answers) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers }));
