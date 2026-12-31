@@ -1876,6 +1876,16 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   const kept = JSON.parse(fs.readFileSync(statePath(g.id), 'utf8')).answers;
   assert.deepEqual([gone, B].map((d) => kept[d]?.by), [['vg'], ['vg']]);
   g.clean();
+  // B, reviewed and answered, then written again: a review of A alone, and a Stop after it, leave B's new lines waiting; one of B, or of no tree, settles them
+  const lined = (d, f, n) => edit(path.relative(TOOLKIT, path.join(d, f)), n), about = (d, id) => [withId(review({ prompt: d ? `Review ${d}` : 'Review the work' }), id), checkResult(id, ANSWERS)];
+  for (const [last, waits] of [[A, true], [B, false], ['', false]]) for (const stops of [0, 1, 2]) {
+    const w = session([user('build it'), lined(B, 'b.mjs', 200), ...about(B, 'v1'), lined(B, 'c.mjs', 200), lined(A, 'a.mjs', 200), ...about(last, 'v2')]);
+    fs.writeFileSync(planPath(w.id), PLAN_TEXT.replace(/^before:.*$/m, '$&\nafter: node eval.mjs — 0 of 9 differ').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
+    for (let k = 0; k < stops; k++) stopGate(w.id, w.file, REPOS, `${DONE}\nDocs: right.`);
+    const no = String(planGate(w.id, w.file, REPOS, { id: 'l11', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT));
+    assert.equal(/changed since the last independent review[^]*c\.mjs \(200\)/.test(no), waits, `a review of ${last ? path.basename(last) : 'no tree'}, ${stops} stops: ${no.slice(0, 300)}`);
+    w.clean();
+  }
   // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
   const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
   for (const slices of [[200], [90, 90]]) {

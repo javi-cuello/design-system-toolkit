@@ -81,6 +81,10 @@ const named = (said, repo) => new RegExp(`${repo.replace(/[.*+?^${}()|[\]\\]/g, 
 const agentsDir = (st, f, repos) => { const w = where(f, repos); return !!w?.worktree && !(st.ownTrees || []).includes(w.repo); };
 const agentsTree = (st, f, repos) => { const w = where(f, repos); return !!w?.worktree && (st.agentTrees || []).includes(w.repo) && !(st.ownTrees || []).includes(w.repo); };
 const sessionsOwn = (st, a, repos) => { const files = Object.fromEntries(Object.entries(a.files).filter(([f]) => !agentsTree(st, f, repos))); return { files, wide: a.wide.filter((f) => files[f] !== undefined) }; };
+/* When a review was last launched (st.reviewed: { <worktree>: its time, '': the last that named none }): of any tree, or
+   about the tree `f` is in, any review being about a file in no worktree or in one that is gone. */
+const lastReview = (st) => Object.values(st.reviewed).sort().pop() || '';
+const reviewedAt = (st, f, repos) => { const w = where(f, repos); return w?.worktree && fs.existsSync(w.repo) ? [st.reviewed[''] || '', st.reviewed[w.repo] || ''].sort().pop() : lastReview(st); };
 const BOOKKEEPING = /(^|\/)(CHANGELOG\.md|README\.md)$|(^|\/)tests\/cases\.md$|^standards\/changelog\//;
 /* A piece's card (toolkit-standard §D 28): what it is for, how success is shown, what may break it, what it may spend.
    What a tool knows (the check's run, read from the transcript; the readers of a file, impact.mjs) is never pasted. */
@@ -123,14 +127,14 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewedAt: '', wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewed: {}, covered: [], waiting: [], wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
   try {
     const st = JSON.parse(fs.readFileSync(statePath(session), 'utf8'));
     // 3 kept one check for the session, 4 one per repo; a round of an older shape is dropped
-    if (CARRIES.includes(st.version)) return { ...fresh(), ...st, ...(st.version < 4 && { checks: {}, checkedAt: {}, firstEdit: {} }), ...(st.answers && { answers: perTree(st.answers, Object.keys(st.since?.files || {})) }), rounds: Object.fromEntries(Object.entries(st.rounds || {}).filter(([, r]) => isRound(r))), version: VERSION };
+    if (CARRIES.includes(st.version)) return { ...fresh(), ...(st.reviewedAt && { reviewed: { '': st.reviewedAt }, covered: [''] }), ...st, ...(st.version < 4 && { checks: {}, checkedAt: {}, firstEdit: {} }), ...(st.answers && { answers: perTree(st.answers, Object.keys(st.since?.files || {})) }), rounds: Object.fromEntries(Object.entries(st.rounds || {}).filter(([, r]) => isRound(r))), version: VERSION };
   } catch { /* none yet */ }
   const at = closedBefore(session);
   return { ...fresh(), closedAt: at ? new Date(at).toISOString() : '' };
@@ -815,6 +819,7 @@ function theirs(st, session) {
   }
   return by.length ? ` Part of this is another session's uncommitted work, counted here; message it (SendMessage to its name) to review or commit its own — ${by.join('; ')}.` : '';
 }
+const sift = (a, keep) => ({ files: Object.fromEntries(Object.entries(a.files).filter(([f]) => keep(f))), wide: a.wide.filter(keep) });
 const plus = (a, b) => {
   const files = { ...a.files };
   for (const [f, n] of Object.entries(b.files)) files[f] = (files[f] || 0) + n;
@@ -1025,7 +1030,7 @@ function record(st, line, repos, sub) {
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
-      if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
+      if (sh && !sh.ro && !st.denied.includes(r.tool_use_id) && !(sub && rec.timestamp < lastReview(st) && rec.timestamp < reviewedAt(st, sh.dir, repos) && !agentsDir(st, sh.dir, repos))) scriptWrites(st, { ...sh, pre: st.pre[r.tool_use_id], end: Date.parse(rec.timestamp) || Date.now() }, repos);
       if (sh) { delete st.shell[r.tool_use_id]; delete st.pre[r.tool_use_id]; }
       // a push or land that went through shipped its repo's committed work: it leaves the review window (a failed one shipped nothing)
       const sent = st.pushes?.[r.tool_use_id], { repo: pushed, alone } = typeof sent === 'string' ? { repo: sent } : sent || {}; // (a string: a state of before)
@@ -1067,13 +1072,14 @@ function record(st, line, repos, sub) {
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
-      // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
-      const said = JSON.stringify(c.input || {});
+      // the trees it is about: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, is every review's
+      const said = JSON.stringify(c.input || {}), its = new Set([...namedTrees(c, repos)].map(realPath));
+      const about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t)), hears = (t) => !!c.id && about(t);
+      // an agent's tree the review never named owes nothing yet; it keeps its lines, and so does any tree the review is not about: they are still owed a review before its branch lands
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
-      // whose answers it gives: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, hears every review
-      const its = new Set([...namedTrees(c, repos)].map(realPath)), hears = (t) => !!c.id && (!its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t)));
+      const left = (f) => kept.includes(f) || !about(where(f, repos)?.repo || '');
       if (size(sessionsOwn(st, st.since, repos)).full) {
-        st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
+        st.owed = true; // (a tree it does not name owes answers too, however small)
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
@@ -1090,10 +1096,11 @@ function record(st, line, repos, sub) {
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
       for (const [t, p] of Object.entries(st.principles || {})) if (c.id) (hears(t) ? p.by : (p.others ||= [])).push(c.id); // others: the reviews of other trees
-      const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
-      settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
-      st.cleared.push(...Object.keys(st.since.files).filter((f) => !kept.includes(f)), ...Object.keys(st.inherited?.files || {})); st.inherited = empty();
-      st.since = keep; st.reviewedAt = rec.timestamp || '';
+      const keep = sift(st.since, left);
+      settle(st, Object.keys(st.since.files).filter((f) => !left(f)));
+      st.cleared.push(...Object.keys(st.since.files).filter((f) => !left(f)), ...Object.keys(st.inherited?.files || {}).filter((f) => !left(f))); st.inherited = empty(); // (read afresh at each gate)
+      st.since = keep; for (const t of its.size ? its : ['']) { st.reviewed[t] = rec.timestamp || new Date().toISOString(); st.covered.push(t); }
+      st.waiting = [...new Set(Object.keys(keep.files).map((f) => where(f, repos)?.repo))]; // the trees whose lines this review left
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
       continue;
     }
@@ -1109,7 +1116,7 @@ function record(st, line, repos, sub) {
 
     if (c.id && st.counted[c.id]) continue; // counted when the plan gate saw it pending
     // a subagent's edit the session's review already covered (one in a worktree is judged by its tree: the review may not have named it)
-    if (sub && st.reviewedAt && rec.timestamp && rec.timestamp < st.reviewedAt && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos))) continue;
+    if (sub && rec.timestamp < lastReview(st) && !writes(c, rec.cwd || process.cwd()).some((f) => agentsDir(st, f, repos) || !(rec.timestamp < reviewedAt(st, f, repos)))) continue;
     const got = add(st, c, rec.cwd || process.cwd(), repos, sub);
     // a subagent's file is read after the session's, so an edit it made before the person spoke is not this turn's
     for (const [f] of got) { const r = where(f, repos)?.repo; const at = rec.timestamp || new Date().toISOString(); if (r && !(st.firstEdit[r] <= at)) st.firstEdit[r] = at; }
@@ -1498,7 +1505,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       save(session, st);
       // what the next review must cover: the edits since the last one credited (a review is credited when launched)
       const since = Object.entries(files).sort((a, b) => b[1] - a[1]).map(([f, n]) => `${path.relative(repo, f)} (${n})`);
-      const list = s.full ? ` Changed since the last review${st.reviewedAt ? ` (launched ${st.reviewedAt.slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
+      const list = s.full ? ` Changed since the last review${reviewedAt(st, repo, repos) ? ` (launched ${reviewedAt(st, repo, repos).slice(0, 16).replace('T', ' ')})` : ''}, lines: ${since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}.` : '';
       return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Measure')) : ''}${principlesBrief()}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
@@ -1576,8 +1583,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
 
 /* A closed piece of work: its window empties; its plan is kept for the next piece, which reviews it first, and put
    aside only once it says Status: done. */
-function close(session, st, keepSince = false) {
-  if (!keepSince) st.since = empty();
+function close(session, st, keepSince = () => false) {
+  st.since = sift(st.since, keepSince);
   st.total = empty(); st.docs = []; st.settled = {};
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
   st.closedAt = new Date().toISOString();
@@ -1764,11 +1771,11 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
     if (owes.length) { carry(session, st); save(session, st); return `The plan at ${plan} owes ${owes.join('; ')}. Then end again.`; }
     if (text !== null && !planDone(text)) logProgress(text, section(text, 'Goal'), plan);
     // the work is closed: the next full-size piece reviews the kept plan before it starts
-    st.owed = false; close(session, st);
+    st.owed = false; close(session, st, (f) => { const w = where(f, repos); return !!w?.worktree && fs.existsSync(w.repo) && (st.waiting.includes(w.repo) || !['', w.repo].some((t) => st.covered.includes(t))); }); st.covered = []; // (a tree the last review left waiting, or none was about, keeps its lines)
   }
   // small work that is committed closes its piece, so a day of small fixes never adds up to a plan; its lines stay in the
   // review window, since committed is not shipped: they leave it on a review or a push that went through (record)
-  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, true);
+  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, () => true);
   // after any close, so closed work is not handed on as unreviewed
   carry(session, st);
   save(session, st);
