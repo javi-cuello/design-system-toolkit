@@ -121,6 +121,81 @@ function contract(dir) {
 const TOKENS = { 'step.tiny': '--step-tiny', 'step.small': '--step-small', 'step.mid': '--step-mid', 'step.wide': '--step-wide', 'step.wider': '--step-wider', 'arc.full': '--arc-full', 'arc.some': '--arc-some', 'text.small': '--text-small', 'text.mid': '--text-mid', 'text.big': '--text-big', 'plate.dark': '--plate-dark', 'plate.dark-over': '--plate-dark-over', 'plate.dark-down': '--plate-dark-down', 'plate.pale': '--plate-pale', 'plate.pale-over': '--plate-pale-over', 'plate.pale-down': '--plate-pale-down', 'plate.off': '--plate-off', 'words.on-dark': '--words-on-dark', 'words.on-pale': '--words-on-pale', 'words.off': '--words-off', 'ring.main': '--ring-main' };
 const css = () => { const t = fs.readFileSync(path.join(HERE, 'made', 'go-button.css'), 'utf8'); return PLANT === 'padding' ? t.replace('padding-inline-end: 16px;', 'padding-inline-end: 17px;') : t; };
 
+/* figma.json, the stand-in's own way (REFERENCE.md, write): one set per component, one variant per look's `when` (its
+   props, and its state as `state`), a node per part, the root holding the rest as children. Each look sets the Figma
+   fields its word's table row names: a token is bound by its name with / for . and the field holds its value; a length
+   in px is a number, a bare number too (named in `unitless`); a word Figma lists for the field is written as Figma
+   spells it; a font list is fontName's family, its first (FontName holds one family; the tests leave fallbacks out);
+   flex none is layoutGrow 0; display is `visible`, the shown word beside it as `shown`; a paint's look (fills,
+   strokes, effects) is an item naming its word, its colour in `color` and the rest of the look in `css` around {c}, and
+   none is no item. A row with a paint field writes that field alone. */
+/* figma-nodes.json found beside the tests the case folder is in, so a copy of the stand-in beside a link to it finds it too. */
+const NODES = read(path.join(path.dirname(fs.realpathSync(path.join(CASE, '..'))), '..', '..', 'component-contract', 'figma-nodes.json'));
+const PAINT = new Set(['fills', 'strokes', 'effects']);
+const ZERO_IS_NONE = new Set(['layoutGrow']);
+const listed = (field) => Object.values(NODES.values).find((v) => Array.isArray(v[field]))?.[field] ?? [];
+const variantOf = (when) => ({ ...(when?.prop ?? {}), ...(when?.state ? { state: when.state } : {}) });
+const rowOf = (word) => TABLE.rows.find((r) => r.word === word);
+const fieldsOf = (word) => { const f = many(rowOf(word)?.figma); return f.some((x) => PAINT.has(x)) ? [f.find((x) => PAINT.has(x))] : f; };
+function toFigma(facts) {
+  const tokens = new Map(facts.filter((f) => f.kind === 'token').map((f) => [f.token, f.value]));
+  const sets = [];
+  const nodeOf = (look) => {
+    let set = sets.find((s) => s.contract === look.component);
+    if (!set) sets.push(set = { contract: look.component, name: look.component, properties: {}, variants: [] });
+    const variant = variantOf(look.when);
+    let v = set.variants.find((x) => canon(x.variant) === canon(variant));
+    if (!v) set.variants.push(v = { variant, node: { name: look.component, type: 'COMPONENT', part: 'root', visible: true, fields: {}, bound: {}, unitless: [], children: [] } });
+    if (look.part === 'root') return v.node;
+    let child = v.node.children.find((c) => c.part === look.part);
+    if (!child) v.node.children.push(child = { name: look.part, type: 'FRAME', part: look.part, visible: true, fields: {}, bound: {}, unitless: [], children: [] });
+    return child;
+  };
+  for (const look of facts.filter((f) => f.kind === 'look')) {
+    const node = nodeOf(look), tok = look.token, t = tok && tokens.get(tok), value = String(look.value ?? '');
+    for (const field of fieldsOf(look.word)) {
+      if (PAINT.has(field)) {
+        const list = (node.fields[field] ||= []), m = /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|transparent/i.exec(value);
+        if (tok) list.push({ type: field === 'effects' ? 'DROP_SHADOW' : 'SOLID', word: look.word, color: t?.light ?? t?.any ?? '', css: '{c}', bound: tok.replace(/\./g, '/') });
+        else if (value !== 'none') list.push({ type: field === 'effects' ? 'DROP_SHADOW' : 'SOLID', word: look.word, color: m ? m[0] : '', css: m ? value.replace(m[0], '{c}') : value });
+      } else if (field === 'visible') {
+        node.visible = value !== 'none';
+        if (node.visible) node.shown = value;
+        if (/flex/.test(value)) node.fields.layoutMode = 'HORIZONTAL';
+      } else if (tok) { node.fields[field] = parseFloat(t?.any ?? '0'); node.bound[field] = tok.replace(/\./g, '/'); }
+      else if (/^-?\d*\.?\d+px$/.test(value)) node.fields[field] = parseFloat(value);
+      else if (/^-?\d*\.?\d+$/.test(value)) { node.fields[field] = parseFloat(value); node.unitless.push(field); }
+      else if (field === 'fontName') node.fields[field] = { family: value.split(',')[0].trim() };
+      else if (value === 'none' && ZERO_IS_NONE.has(field)) node.fields[field] = 0;
+      else { const up = value.toUpperCase().replace(/-/g, '_'); node.fields[field] = listed(field).includes(up) ? up : value; }
+    }
+  }
+  return { variables: {}, sets };
+}
+/* A carried look read back from figma.json: its value from the first field its word's row names on the node of its
+   component, `when` and part, written back as toFigma wrote it; null where figma.json holds no such node or field. */
+function fromFigma(doc, look) {
+  const set = many(doc.sets).find((s) => s.contract === look.component);
+  const v = many(set?.variants).find((x) => canon(x.variant ?? {}) === canon(variantOf(look.when)));
+  const node = !v ? null : look.part === 'root' ? v.node : many(v.node?.children).find((c) => c.part === look.part);
+  const field = fieldsOf(look.word)[0];
+  if (!node || !field) return null;
+  const { token, value, ...rest } = look, said = (x) => ({ ...rest, ...x });
+  const has = node.fields && field in node.fields ? node.fields[field] : node[field];
+  if (has === undefined) return null;
+  if (PAINT.has(field)) {
+    const item = many(has).find((p) => p.word === look.word);
+    if (!item) return said({ value: 'none' });
+    return item.bound ? said({ token: item.bound.replace(/\//g, '.') }) : said({ value: String(item.css ?? '{c}').replace('{c}', item.color ?? '') });
+  }
+  if (field === 'visible') return said(has ? (node.shown === undefined ? {} : { value: node.shown }) : { value: 'none' });
+  if (node.bound?.[field]) return said({ token: node.bound[field].replace(/\//g, '.') });
+  if (typeof has === 'number') return said({ value: has === 0 && ZERO_IS_NONE.has(field) ? 'none' : many(node.unitless).includes(field) ? String(has) : `${has}px` });
+  if (has && typeof has.family === 'string') return said({ value: has.family });
+  if (typeof has === 'string' && listed(field).includes(has)) return said({ value: has.toLowerCase().replace(/_/g, '-') });
+  return said({ value: has });
+}
+
 if (verb === 'take') {
   const out = path.resolve(flag('--out'));
   write(path.join(out, 'contract.json'), { facts: take(path.resolve(args[1])) });
@@ -132,19 +207,22 @@ else if (verb === 'facts') {
 } else if (verb === 'write') {
   const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out'));
   write(path.join(out, 'carried.json'), { facts: facts.map((f, i) => ({ ...f, home: `contract.json#/facts/${i}` })) });
-  if (flag('--to') === 'figma') {
-    const node = { name: 'Go button', type: 'COMPONENT', part: 'root', visible: true, fields: { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', itemSpacing: 6, paddingTop: 10, paddingBottom: 10, paddingLeft: 22, paddingRight: 16, cornerRadius: 999, fills: [{ type: 'SOLID', color: '#1c1917', bound: 'plate/dark' }], effects: [{ type: 'DROP_SHADOW', color: '#1c191733', offset: { x: 0, y: 2 }, radius: 5, spread: 0 }] }, bound: { itemSpacing: 'step/small', paddingTop: 'step/mid', paddingBottom: 'step/mid', paddingLeft: 'step/wide', cornerRadius: 'arc/full' }, children: [] };
-    write(path.join(out, 'figma.json'), { variables: {}, sets: [{ contract: 'c_go_button', name: 'Go button', properties: {}, variants: [{ variant: {}, node }] }] });
-  } else fs.writeFileSync(path.join(out, 'go-button.css'), css());
+  if (flag('--to') === 'figma') write(path.join(out, 'figma.json'), toFigma(facts));
+  else fs.writeFileSync(path.join(out, 'go-button.css'), css());
 } else if (verb === 'read') {
-  /* What it carried comes back whole, and the kinds a side cannot hold are named as losses, by the stand-in's own list
+  /* What it carried comes back, Figma's looks read from figma.json (below; from CSS they come back as carried, since the
+     stand-in's CSS is the sheet written by hand in made/, and 2d moves Figma's fields alone), and the kinds a side cannot hold are named as losses, by the stand-in's own list
      (REFERENCE.md, read), each fact of those kinds by its home. Plants: `unnamed` names none; `held` drops a token, which
      both sides hold; `role` drops the roles, which neither holds; `trigger` drops, from Figma, who enters the hover state,
      which its trigger holds; `one` drops the roles from Figma and names the loss of the first alone. */
   const side = flag('--from'), out = path.resolve(flag('--out'));
   const carried = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
-  /* Each fact keeps its home from what was carried, stamped before any plant filters, so a dropped fact moves no other. */
-  let facts = carried.map((f, i) => ({ ...f, home: f.home ?? `contract.json#/facts/${i}` }));
+  /* Each fact keeps its home from what was carried, stamped before any plant filters, so a dropped fact moves no other.
+     From Figma, each look's value is read from the figma.json handed in (fromFigma), what was carried naming only which
+     look it is and its home; a look figma.json holds no field for is not read back. */
+  const doc = side === 'figma' ? read(path.join(path.resolve(args[1]), 'figma.json')) : null;
+  let facts = carried.map((f, i) => ({ ...f, home: f.home ?? `contract.json#/facts/${i}` }))
+    .flatMap((f) => (doc && f.kind === 'look' ? fromFigma(doc, f) ?? [] : [f]));
   if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
   if (PLANT === 'role' || (PLANT === 'one' && side === 'figma')) facts = facts.filter((f) => f.kind !== 'role');
   if (PLANT === 'trigger' && side === 'figma') facts = facts.map((f) => (f.kind === 'state' && f.name === 'hover' ? { ...f, value: Object.fromEntries(Object.entries(f.value).filter(([k]) => k !== 'by')) } : f));

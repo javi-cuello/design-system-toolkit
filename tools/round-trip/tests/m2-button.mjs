@@ -119,7 +119,8 @@ export const holdsMark = (value, { n, hex }) => { const c = canon(value); return
    repeat one of them (every node took the one mark) moves with the field when one of them holds the mark. */
 export const movesWith = (was, now, marked, mark, kin = []) => (!marked ? canon(now ?? null) !== was : now !== undefined ? holdsMark(now, mark) : kin.some((v) => holdsMark(v, mark)));
 /* A copy of figma.json with one field moved, on every node that holds it, to a value no other field is given (2d): a
-   number to 7001 + i, a colour of a paint to its own hex, a value's `value` to 7001 + i, a yes-or-no flipped, a word to
+   number to 7001 + i, a colour of a paint to its own hex, a value's `value` to 7001 + i, a font's name (FontName,
+   figma-nodes.json objects.FontName) to the family `Mark 7001 + i`, a yes-or-no flipped, a word to
    another of its type's own values (figma-nodes.json `values`), an empty list of paints or effects given another node's
    first such list in that colour; the variable bound to it unbound. Null when no node holds
    the field in a form it can move. `values`: figma-nodes.json's values, by type and field; `seen`, when given, gets
@@ -138,6 +139,7 @@ export function moveField(doc, field, i, values, seen = {}) {
     const list = Array.isArray(v) && !v.length ? sample : v;
     if (Array.isArray(list) && list.length && list.every((p) => p && typeof p.color === 'string')) return list.map(({ bound, ...p }) => ({ ...p, color: hex }));
     if (v && typeof v === 'object' && typeof v.value === 'number') return { ...v, value: n };
+    if (v && typeof v === 'object' && typeof v.family === 'string') return { ...v, family: `Mark ${n}` };
     return undefined;
   };
   const walk = (node) => {
