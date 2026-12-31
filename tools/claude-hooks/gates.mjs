@@ -407,8 +407,9 @@ function where(raw, repos) {
 }
 
 /* A here-doc, from its << to the end of its body: opener's word, the rest of its line, the body. A line that sets a
-   variable of the word's name (python's `E = 1` under <<E) does not end it: the rest was read as shell. */
-export const HEREDOC = /<<-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\1\b(?![ \t]*=)/g;
+   variable of the word's name (python's `E = 1` under <<E) does not end it: the rest was read as shell. A here-string
+   (<<<) opens none. */
+export const HEREDOC = /(?<!<)<<(?!<)-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\1\b(?![ \t]*=)/g;
 // a bare command with its comments blanked, every offset kept
 const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
 /* What a shell command writes, read strictly: quoted text and heredoc bodies
