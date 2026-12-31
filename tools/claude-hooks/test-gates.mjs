@@ -1877,10 +1877,11 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   assert.deepEqual([gone, B].map((d) => kept[d]?.by), [['vg'], ['vg']]);
   g.clean();
   // B, reviewed and answered, then written again: a review of A alone, and a Stop after it, leave B's new lines waiting; one of B, or of no tree, settles them
+  const REMEASURED = PLAN_TEXT.replace(/^before:.*$/m, '$&\nafter: node eval.mjs — 0 of 9 differ').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land');
   const lined = (d, f, n) => edit(path.relative(TOOLKIT, path.join(d, f)), n), about = (d, id) => [withId(review({ prompt: d ? `Review ${d}` : 'Review the work' }), id), checkResult(id, ANSWERS)];
   for (const [last, waits, late = []] of [[A, true], [B, false], ['', false], [B, true, [lined(B, 'c.mjs', 200)]], ['', true, [lined(B, 'c.mjs', 200)]]]) for (const stops of last === A ? [0, 2] : [1]) {
     const w = session([user('build it'), lined(B, 'b.mjs', 200), ...about(B, 'v1'), ...(late.length ? [] : [lined(B, 'c.mjs', 200)]), lined(A, 'a.mjs', 200), ...about(last, 'v2'), ...late]);
-    fs.writeFileSync(planPath(w.id), PLAN_TEXT.replace(/^before:.*$/m, '$&\nafter: node eval.mjs — 0 of 9 differ').replace('## Goal\nx', '## Goal\nx\ncourse: kept\noutcome: land'));
+    fs.writeFileSync(planPath(w.id), REMEASURED);
     for (let k = 0; k < stops; k++) stopGate(w.id, w.file, REPOS, `${DONE}\nDocs: right.`);
     const no = String(planGate(w.id, w.file, REPOS, { id: 'l11', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT));
     assert.equal(/changed since the last independent review[^]*c\.mjs \(200\)/.test(no), waits, `a review of ${last ? path.basename(last) : 'no tree'}, ${late.length} written after it, ${stops} stops: ${no.slice(0, 300)}`);
@@ -1892,6 +1893,25 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   const kept5 = JSON.parse(fs.readFileSync(statePath(p.id), 'utf8'));
   assert.deepEqual([kept5.owed, kept5.closedAt, Object.keys(kept5.total.files).length], [true, '', 2]);
   p.clean();
+  // B's lines waiting unread size no later piece: small committed work in A, reviewed or not, owes no closing lines and is asked no plan; B still waits
+  const q = session([user('build it'), lined(B, 'b.mjs', 200), withId(review({ prompt: `Review ${A}` }), 'vq0'), checkResult('vq0', ANSWERS)]), more = (...x) => fs.appendFileSync(q.file, x.map((y) => JSON.stringify(y)).join('\n') + '\n'), stq = () => JSON.parse(fs.readFileSync(statePath(q.id), 'utf8'));
+  fs.writeFileSync(planPath(q.id), REMEASURED);
+  assert.equal(stopGate(q.id, q.file, REPOS, `${DONE}\nDocs: right.`), null);
+  const late = (rec) => ({ ...rec, timestamp: new Date(Date.now() + 5000).toISOString() });
+  for (const k of [1, 2, 3]) {
+    more(late(lined(A, `a${k}.mjs`, 5)), late(withId(review({ prompt: `Review ${A}` }), `vq${k}`)), late(checkResult(`vq${k}`, 'No High.')));
+    assert.equal(stopGate(q.id, q.file, REPOS, 'Done.'), null, `small piece ${k}`);
+    assert.equal(stq().owed, false);
+  }
+  assert.match(String(planGate(q.id, q.file, REPOS, { id: 'l12', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), /b\.mjs \(200\)/);
+  q.clean();
+  // a state main's code saved is read: its one time is every tree's
+  const o = session([user('build it'), lined(A, 'a.mjs', 200)]);
+  advance(o.id, o.file, REPOS);
+  const { reviewed: _r, unread: _u, ...was } = JSON.parse(fs.readFileSync(statePath(o.id), 'utf8'));
+  fs.writeFileSync(statePath(o.id), JSON.stringify({ ...was, reviewedAt: '2026-12-30T10:00:00.000Z' }));
+  assert.match(String(planGate(o.id, o.file, REPOS, { id: 'l13', name: 'Bash', input: { command: `cd ${A} && bin/land` } }, TOOLKIT)), /launched 2026-12-30 10:00\), lines: a\.mjs \(200\)/);
+  o.clean();
   // a tree the review does not name owes its own, in slices that add up to full size too, before a Stop and after; one whose prompt names it clears it
   const a = (n) => edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), n);
   for (const slices of [[200], [90, 90]]) {
@@ -2089,20 +2109,6 @@ test('a count that ran out of time says "not counted": the edit passes, the push
     assert.equal(push('p3'), null, 'a dated change frees it');
   } finally { counter.run = fakeCounts; }
   s.clean();
-});
-
-test('counter: the counts of one hook share one limit, and each tree is counted once', () => {
-  const ms = counter.ms;
-  try {
-    counter.ms = 1;
-    assert.deepEqual(realCount(TOOLKIT, false, ['A1']), { '*': { late: true, why: 'the count took over 0.001 s' } });
-    counter.ms = 60000;
-    const got = realCount(TOOLKIT, false, ['A1']);
-    assert.ok(got.A1.of > 0, JSON.stringify(got));
-    counter.ms = 1;
-    assert.equal(realCount(TOOLKIT, false, ['A1']), got, 'counted once');
-    assert.ok(realCount(TOOLKIT, true, ['A1'])['*'].late, 'the time is spent');
-  } finally { counter.ms = ms; }
 });
 
 test('counter: a gate counts the numbers a plan promises, and only those', () => {

@@ -127,7 +127,7 @@ const VERSION = 4;
 // A state of a version listed here is carried forward; any other is read afresh, from the
 // transcript's start, which on a long session outlasts the hook's timeout (2026-11-01 review).
 const CARRIES = [3, VERSION];
-const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewed: {}, wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
+const fresh = () => ({ version: VERSION, closedAt: '', offsets: {}, total: empty(), since: empty(), docs: [], owed: false, measured: {}, denied: [], counted: {}, shell: {}, pre: {}, reviewing: [], checks: {}, checkedAt: {}, firstEdit: {}, inherited: empty(), cleared: [], reviewed: {}, unread: empty(), wrote: {}, rounds: {}, rootless: [], held: {}, pushes: {} });
 // Read afresh, the work a closed plan already ended stays ended: its edits are not counted again.
 const closedBefore = (session) => { try { const pre = path.basename(planPath(session)).replace(/\.md$/, '-'); return fs.readdirSync(stateDir()).map((f) => f.startsWith(pre) && Number(f.slice(pre.length).replace(/\.done\.md$/, ''))).filter(Boolean).reduce((a, b) => Math.max(a, b), 0); } catch { return 0; } };
 const load = (session) => {
@@ -819,6 +819,10 @@ function theirs(st, session) {
   }
   return by.length ? ` Part of this is another session's uncommitted work, counted here; message it (SendMessage to its name) to review or commit its own — ${by.join('; ')}.` : '';
 }
+const sift = (a, keep) => ({ files: Object.fromEntries(Object.entries(a.files).filter(([f]) => keep(f))), wide: a.wide.filter(keep) });
+/* `since` is what this piece changed since its last review: it sizes the piece, and empties at a review or a close. What
+   leaves it with no review about its tree waits in `unread`, which the push gate alone adds, until one reads it or its push goes through. */
+const unread = (st, lines) => { st.unread = plus(st.unread, lines); };
 const plus = (a, b) => {
   const files = { ...a.files };
   for (const [f, n] of Object.entries(b.files)) files[f] = (files[f] || 0) + n;
@@ -833,10 +837,11 @@ function carry(session, st) {
   for (const c of Object.values(all)) for (const f of st.cleared) delete c.files[f];
   st.cleared = [];
   // committed work leaves every entry
-  const open = dirty([...new Set([...Object.keys(st.since.files), ...Object.values(all).flatMap((c) => Object.keys(c.files))])]);
+  const mine = plus(st.since, st.unread);
+  const open = dirty([...new Set([...Object.keys(mine.files), ...Object.values(all).flatMap((c) => Object.keys(c.files))])]);
   for (const c of Object.values(all)) for (const f of Object.keys(c.files)) if (!open[f]) delete c.files[f];
-  const files = Object.fromEntries(Object.entries(st.since.files).filter(([f, n]) => open[f] && n > 0));
-  if (Object.keys(files).length) all[session] = { at: Date.now(), files, wide: st.since.wide.filter((f) => files[f] !== undefined) };
+  const files = Object.fromEntries(Object.entries(mine.files).filter(([f, n]) => open[f] && n > 0));
+  if (Object.keys(files).length) all[session] = { at: Date.now(), files, wide: mine.wide.filter((f) => files[f] !== undefined) };
   else delete all[session];
   for (const [id, c] of Object.entries(all)) if (!Object.keys(c.files).length) delete all[id];
   if (JSON.stringify(all) !== before) writeCarry(all);
@@ -1036,13 +1041,11 @@ function record(st, line, repos, sub) {
       if (sent !== undefined) {
         delete st.pushes[r.tool_use_id];
         if (!r.is_error && pushed) {
-          const open = dirty(Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed));
-          const gone = Object.keys(st.since.files).filter((f) => where(f, repos)?.repo === pushed && !open[f]);
+          const its = Object.keys({ ...st.since.files, ...st.unread.files }).filter((f) => where(f, repos)?.repo === pushed), open = dirty(its), gone = its.filter((f) => !open[f]);
           // (alone, the trees still owing keep their debt; one answered in full is done, and its next batch opens its own)
           if (alone && st.answers) { for (const t of Object.keys(st.answers)) if (t === pushed || !unanswered(st, [t]).length) delete st.answers[t]; } else if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
           if (st.principles) delete st.principles[pushed];
-          for (const f of gone) delete st.since.files[f];
-          st.since.wide = st.since.wide.filter((f) => !gone.includes(f));
+          for (const k of ['since', 'unread']) st[k] = sift(st[k], (f) => !gone.includes(f));
         }
       }
       // a foreground review is done when its result comes back; a background one only says it was launched
@@ -1071,14 +1074,14 @@ function record(st, line, repos, sub) {
       if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
-      // the trees it is about: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, is every review's
-      const said = JSON.stringify(c.input || {}), its = new Set([...namedTrees(c, repos)].map(realPath));
-      const about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t)), hears = (t) => !!c.id && about(t);
-      // an agent's tree the review never named owes nothing yet; it keeps its lines, and so does any tree the review is not about: they are still owed a review before its branch lands
+      // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
+      const said = JSON.stringify(c.input || {});
       const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
-      const left = (f) => kept.includes(f) || !about(where(f, repos)?.repo || '');
+      // the trees it is about: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, is every review's
+      const its = new Set([...namedTrees(c, repos)].map(realPath)), about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t));
+      const hears = (t) => !!c.id && about(t), read = (f) => about(where(f, repos)?.repo || '');
       if (size(sessionsOwn(st, st.since, repos)).full) {
-        st.owed = true; // (a tree it does not name owes answers too, however small)
+        st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
@@ -1095,10 +1098,11 @@ function record(st, line, repos, sub) {
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
       for (const [t, p] of Object.entries(st.principles || {})) if (c.id) (hears(t) ? p.by : (p.others ||= [])).push(c.id); // others: the reviews of other trees
-      const keep = { files: Object.fromEntries(Object.entries(st.since.files).filter(([f]) => left(f))), wide: st.since.wide.filter(left) };
-      settle(st, Object.keys(st.since.files).filter((f) => !left(f)));
-      st.cleared.push(...Object.keys(st.since.files).filter((f) => !left(f)), ...Object.keys(st.inherited?.files || {}).filter((f) => !left(f))); st.inherited = empty(); // (read afresh at each gate)
-      st.since = keep; for (const t of its.size ? its : ['']) st.reviewed[t] = rec.timestamp || new Date().toISOString();
+      const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
+      settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
+      st.cleared.push(...Object.keys({ ...st.since.files, ...st.unread.files, ...st.inherited?.files }).filter((f) => !kept.includes(f) && read(f))); st.inherited = empty();
+      unread(st, sift(st.since, (f) => !kept.includes(f))); st.unread = sift(st.unread, (f) => !read(f)); st.since = keep;
+      for (const t of its.size ? its : ['']) st.reviewed[t] = rec.timestamp || new Date().toISOString();
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
       continue;
     }
@@ -1158,7 +1162,7 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
    first edit in their repo. They are not work: counting them held a one-line fix for a review of a 198-line report a
    check had rewritten and the session had restored (20 Nov 2026). */
 function restored(st, repos) {
-  const files = Object.keys(st.since.files);
+  const files = Object.keys({ ...st.since.files, ...st.unread.files });
   if (!files.length) return;
   const open = dirty(files);
   const byRepo = {};
@@ -1177,7 +1181,7 @@ function restored(st, repos) {
     const isTracked = new Set(tracked.split('\0')), committed = new Set(since.split(/[\0\n]/));
     for (const [f, rel] of list) {
       if (!isTracked.has(rel) || committed.has(rel)) continue; // untracked: not known to be put back; committed since: work
-      for (const a of [st.since, st.total]) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
+      for (const a of [st.since, st.unread, st.total]) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
     }
   }
 }
@@ -1494,7 +1498,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     // only the pushed repo's work: unreviewed work elsewhere does not hold this one back
     const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo;
     // another session's unreviewed work left uncommitted in this repo is measured with this one's, and named
-    const all = plus(st.since, st.inherited);
+    const all = plus(plus(st.since, st.unread), st.inherited);
     const files = Object.fromEntries(Object.entries(all.files).filter(([f]) => repo && where(f, repos)?.repo === repo));
     const s = size({ files, wide: all.wide.filter((f) => files[f] !== undefined) });
     const why = s.full ? `${s.why.join(', ')} changed since the last independent review` : st.reviewing.length ? 'a review is still running' : '';
@@ -1579,9 +1583,10 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     + (work.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');
 }
 
-/* A closed piece of work: what it counted empties, save the lines no review has read (st.since: they leave it on a review or a push that went through, record); its plan is kept for the next piece, which reviews it first, and put
+/* A closed piece of work: its window empties; its plan is kept for the next piece, which reviews it first, and put
    aside only once it says Status: done. */
-function close(session, st) {
+function close(session, st, keepSince = false) {
+  if (!keepSince) { unread(st, st.since); st.since = empty(); }
   st.total = empty(); st.docs = []; st.settled = {};
   st.checks = {}; st.checkedAt = {}; st.firstEdit = {}; // the next piece of work runs its own check
   st.closedAt = new Date().toISOString();
@@ -1772,7 +1777,7 @@ export function stopGate(session, transcript, repos, lastMessage, cwd = process.
   }
   // small work that is committed closes its piece, so a day of small fixes never adds up to a plan; its lines stay in the
   // review window, since committed is not shipped: they leave it on a review or a push that went through (record)
-  if (!st.owed && !size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st);
+  if (!size(st.since).full && Object.keys(st.since.files).length && !Object.keys(dirty(Object.keys(st.since.files))).length) close(session, st, true);
   // after any close, so closed work is not handed on as unreviewed
   carry(session, st);
   save(session, st);
