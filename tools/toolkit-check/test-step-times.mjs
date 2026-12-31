@@ -41,11 +41,12 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
 // a step over its kept time is run again on both trees, and is this change's only where it is slower here
 { const { notSlower } = await import('./step-times.mjs');
   ok('a step can be timed again on two trees', typeof notSlower === 'function');
-  const again = (times, { names = ['s_a'], list = '-\ts_a\n', record = { margin: 1, steps: { s_a: 100 } }, clock, isNew } = {}) => { let said = ''; const ran = [], left = { h: [...times.h], b: [...times.b] };
+  // (`unit`: the milliseconds of one, 100 making each run long enough that two settle it)
+  const again = (times, { names = ['s_a'], list = '-\ts_a\n', unit = 100, record = { margin: 1, steps: { s_a: 100 * unit } }, clock, isNew } = {}) => { let said = ''; const ran = [], scaled = (l) => l.map((ms) => (ms === null ? null : ms * unit)), left = { h: scaled(times.h), b: scaled(times.b) };
     const let_go = notSlower(names, { here: 'h', there: 'b', list, record, clock, isNew, tell: (l) => { said += `${l}\n`; }, run: (dir, fields) => { ran.push(dir + ':' + fields.join(' ')); return left[dir].shift(); } });
     return { let_go: let_go.join(), said, ran: ran.join() }; };
   const slowed = again({ h: [500, 480], b: [100, 110] });
-  ok('one slowed here is run twice here and once before the change, and stays bad', slowed.let_go === '' && slowed.ran === 'h:s_a,h:s_a,b:s_a' && /0\.5 s here, 0\.1 s before/.test(slowed.said), JSON.stringify(slowed));
+  ok('one slowed here is run twice here and once before the change, and stays bad', slowed.let_go === '' && slowed.ran === 'h:s_a,h:s_a,b:s_a' && /48\.0 s here, 10\.0 s before/.test(slowed.said), JSON.stringify(slowed));
   const both = again({ h: [500, 500], b: [450, 450] });
   ok('one slow on both is let go, and the report to file is said', both.let_go === 's_a' && /Slow on both.*bin\/report open/.test(both.said), JSON.stringify(both));
   const mended = again({ h: [90], b: [95] });
@@ -57,9 +58,15 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
   ok('one this change adds is run again here alone, twice at most, and let go within its record (report a538cde1)', fresh.let_go === 's_a' && fresh.ran === 'h:s_a,h:s_a' && !/this change/.test(fresh.said), JSON.stringify(fresh));
   ok('…and stays bad where it is over it both times, or does not finish', slow.let_go === '' && again({ h: [null], b: [] }, { isNew }).let_go === '', JSON.stringify(slow));
   ok('one that fails here or there stays as it was judged', again({ h: [null], b: [] }).let_go === '' && again({ h: [201, 201], b: [null] }).let_go === '');
-  { const once = again({ h: [201, 150], b: [null] }), twice = again({ h: [201, 201], b: [null] }); ok('…and where the base gives no answer, one slow run here is run once more, let go within its time and bad over it', once.let_go === 's_a' && once.ran === 'h:s_a,h:s_a' && twice.let_go === '' && /over its time when run again here \(0\.2 s\), and did not finish green before/.test(twice.said), JSON.stringify([once, twice])); }
+  { const once = again({ h: [201, 150], b: [null] }), twice = again({ h: [201, 201], b: [null] }); ok('…and where the base gives no answer, one slow run here is run once more, let go within its time and bad over it', once.let_go === 's_a' && once.ran === 'h:s_a,h:s_a' && twice.let_go === '' && /over its time when run again here \(20\.1 s\), and did not finish green before/.test(twice.said), JSON.stringify([once, twice])); }
   { const r = again({ h: [390, 390], b: [350, null] }); const far = again({ h: [500, 390], b: [350, null] }); ok('…and where the second there has no answer, its first is held to the first here', r.let_go === 's_a' && far.let_go === '', JSON.stringify([r, far])); }
   { const r = again({ h: [390, 390], b: [350, 100] }); ok('…and one slow run on the base lets nothing go: its shorter of two is read', r.let_go === '' && r.ran === 'h:s_a,h:s_a,b:s_a,b:s_a', JSON.stringify(r)); }
+  // (a step of 0.1 s, allowed 0.2: under load many runs in a row are slow, and the shortest is what it costs)
+  { const short = (h, b) => again({ h, b }, { unit: 1 }), many = (ms, n = 60) => Array(n).fill(ms), count = (r, side) => r.ran.split(',').filter((x) => x.startsWith(side)).length;
+    const busy = short([500, 480, 450, 470, 120], []); ok('a short step slow twice in a row on a busy machine is run on, and let go by its shortest run (bcfefe8c)', busy.let_go === 's_a' && count(busy, 'h') === 5, JSON.stringify(busy));
+    const truly = short(many(400), many(100)); ok('…and one truly slower here stays bad, its runs ended by their time', truly.let_go === '' && count(truly, 'h') === 13 && count(truly, 'b') === 1, JSON.stringify(truly));
+    const noisy = short(many(400), [380, 390, 370, 100]); ok('…nor do slow runs on the base let it go: it is run on there too', noisy.let_go === '' && count(noisy, 'b') === 4, JSON.stringify(noisy));
+    ok('…and one that fails while run on stays as it was judged', short([500, 480, null], []).let_go === ''); }
   { const r = again({ h: [100], b: [null] }); ok('a suite within its new, shorter time here is let go, though its old whole run does not finish on the base (report 23a91ead)', r.let_go === 's_a' && r.ran === 'h:s_a', JSON.stringify(r)); }
   { const had = [process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS]; process.env.TOOLKIT_STEP_STARTED = String(Date.now() / 1000 - 1000); process.env.TOOLKIT_CHECK_STEP_CEILING_MS = '900000';
     const r = again({ h: [500], b: [450] }); ['TOOLKIT_STEP_STARTED', 'TOOLKIT_CHECK_STEP_CEILING_MS'].forEach((k, i) => { if (had[i] === undefined) delete process.env[k]; else process.env[k] = had[i]; });
