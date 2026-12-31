@@ -82,7 +82,9 @@ jobs:
       AT: ${{ needs.pick.outputs.at }}
       SHA: ${{ needs.pick.outputs.sha }}
       CONFLICT: ${{ needs.pick.outputs.conflict }}
-      PARTS: ${{ needs.parts.result }}
+      # the parts' verdict, told by the check in parts (door/refused.mjs); its job's own result where it told none (a part never ran)
+      PARTS: ${{ needs.parts.outputs.result || needs.parts.result }}
+      REFUSED: ${{ needs.parts.outputs.refused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

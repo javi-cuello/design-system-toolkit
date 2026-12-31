@@ -4,7 +4,8 @@
  * main it was joined onto: main moves only to a tested tip (bors' rule). Where main moved meanwhile (the old land, bin/land,
  * still pushes beside the door), nothing is pushed and the piece is taken again onto the new main.
  *
- *   node .github/workflows/door/close.mjs    with the pick's outputs, PARTS (the parts' result), KEY (DOOR_KEY), GH_TOKEN
+ *   node .github/workflows/door/close.mjs    with the pick's outputs, PARTS (the parts' verdict), REFUSED (what they told,
+ *                                            door/refused.mjs), KEY (DOOR_KEY), GH_TOKEN
  *
  * Then, while a marked request is left, it wakes the door: a run never carries a request, it takes the oldest.
  */
@@ -26,7 +27,9 @@ export function verdict({ pull, HEAD, MARK, conflict, parts, mainNow, MAIN }) {
   if (mainNow !== MAIN) return { act: 'again', why: `main moved to ${mainNow} while it was proven on ${MAIN}` };
   return { act: 'push' };
 }
-/* The run's failed jobs and their failed steps, a line each. */
+/* The door's answer to a piece it sends back: why, then one refused: list, which bin/ship (tools/shared/ship.mjs) reads. */
+export const answer = (why, lines, MARK) => `**Not merged: ${why}.** Mend it, push, and ask again (bin/ship, or the label \`${MARK}\` back).\n\nrefused:\n\`\`\`text\n${lines.join('\n')}\n\`\`\``;
+/* The run's failed jobs and their failed steps, a line each: where the parts told nothing (a part that never ran). */
 export const failedLines = (jobs) => jobs.filter((j) => j.conclusion === 'failure').flatMap((j) => [j.name, ...(j.steps || []).filter((s) => s.conclusion === 'failure').map((s) => `  ${s.name}`)]);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -41,8 +44,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const v = verdict({ pull: api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN });
     if (v.act === 'drop' || v.act === 'again') { console.log(`${v.act.toUpperCase()} #${N}: ${v.why}`); return v.act; }
     if (v.act === 'back') {
-      const lines = v.lines || failedLines(api(`repos/${R}/actions/runs/${RUN}/jobs?per_page=100`).jobs);
-      say(`**Not merged: ${v.why}.** Mend it, push, and put the label \`${MARK}\` back.\n\n\`\`\`text\n${lines.map(plain).join('\n')}\n\`\`\``);
+      const told = JSON.parse(process.env.REFUSED || '[]');
+      const lines = v.lines || (told.length ? told : failedLines(api(`repos/${R}/actions/runs/${RUN}/jobs?per_page=100`).jobs));
+      say(answer(v.why, lines.map(plain), MARK));
       gh('api', '-X', 'DELETE', `repos/${R}/issues/${N}/labels/${MARK}`);
       return console.log(`BACK #${N}: ${v.why}\n${lines.join('\n')}`);
     }
