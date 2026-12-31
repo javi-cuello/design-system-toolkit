@@ -16,6 +16,9 @@ on:
       at: { type: string, required: true }
       n: { type: string, required: true }
       sha: { type: string, required: true }
+    outputs: # the door's verdict, told by the parts rather than by a failed run (plan wow, W1.3; door/refused.mjs)
+      result: { value: '${{ jobs.whole.outputs.result }}' }
+      refused: { value: '${{ jobs.whole.outputs.refused }}' }
 
 permissions:
   contents: read
@@ -80,12 +83,35 @@ jobs:
           bin/check --list --no-fix --part=${{ matrix.part }}/${{ strategy.job-total }} | node tools/toolkit-check/check-part.mjs ${{ matrix.part }}/${{ strategy.job-total }} > "$RUNNER_TEMP/part"
           sed -n 's/.*s_principles[^-]*//p' "$RUNNER_TEMP/part" | while read -r of; do node tools/toolkit-check/principles.mjs --record "$of"; done
       - name: this part of bin/check
+        id: check
+        # called by the door, a red part goes on and tells it why: a refused piece is its request's answer, not a failed
+        # run (W1.3; a job calling a reusable workflow cannot take continue-on-error, docs.github.com
+        # reusing-workflow-configurations, so the step does)
+        continue-on-error: ${{ inputs.sha != '' }}
+        timeout-minutes: 35 # under the job's 45 with room for its setup, so a hung check still tells the door where it stopped
         run: |
+          set -o pipefail
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
           git config --global user.name check
           git config --global user.email check@localhost
-          bin/check --no-fix --workers=4 --part=${{ matrix.part }}/${{ strategy.job-total }}
+          bin/check --no-fix --workers=4 --part=${{ matrix.part }}/${{ strategy.job-total }} 2>&1 | tee "$RUNNER_TEMP/check.out"
+      - name: what this part tells the door
+        if: ${{ always() && inputs.sha != '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/refused"
+          : > "$RUNNER_TEMP/refused/${{ matrix.part }}"
+          if [ "${{ steps.check.outcome }}" = success ]; then exit 0; fi
+          if [ -f "$RUNNER_TEMP/check.out" ]; then node .github/workflows/door/refused.mjs "part ${{ matrix.part }}" < "$RUNNER_TEMP/check.out" > "$RUNNER_TEMP/refused/${{ matrix.part }}"
+          else printf 'part %s\n  its check did not run (%s): a step before it failed\n' "${{ matrix.part }}" "${{ steps.check.outcome }}" > "$RUNNER_TEMP/refused/${{ matrix.part }}"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && inputs.sha != '' }}
+        with:
+          name: refused-${{ matrix.part }}
+          path: ${{ runner.temp }}/refused/${{ matrix.part }}
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.check.outcome == 'success'
         with:
           name: ran-${{ matrix.part }}
           path: .git/check-part-ran
@@ -98,6 +124,9 @@ jobs:
     if: ${{ !cancelled() }} # a part that failed leaves this red, never skipped: a skipped job reads as passed; a run cancelled by a newer one, none
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      result: ${{ steps.told.outputs.result }}
+      refused: ${{ steps.told.outputs.refused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,12 +150,24 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.part.result == 'success'
         with:
+          pattern: ran-*
           path: ${{ runner.temp }}/ran
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !cancelled() && inputs.sha != '' }}
+        with:
+          pattern: refused-*
+          path: ${{ runner.temp }}/told
       - name: every part passed, and the parts are the whole check
+        id: whole
+        continue-on-error: ${{ inputs.sha != '' }} # the door's: said in its verdict below
         run: |
           mkdir -p "$TOOLKIT_PROJECTS_ROOT"
           test "${{ needs.part.result }}" = success
           bin/check --list --no-fix --part=0/1 | node tools/toolkit-check/check-part.mjs --whole "$RUNNER_TEMP/ran"
+      - name: what the door is told
+        id: told
+        if: ${{ !cancelled() && inputs.sha != '' }}
+        run: node .github/workflows/door/refused.mjs --gather "$RUNNER_TEMP/told" "${{ steps.whole.outcome }}" 10 # the matrix's parts
       - name: the run's turn, from its start to here
         if: ${{ !cancelled() }}
         env:

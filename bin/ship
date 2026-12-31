@@ -1,0 +1,4 @@
+#!/bin/sh
+# A piece to main through the door, and a wait until the door ends it (plan wow, W1.3): run it in the background.
+# The usage is in the header of tools/shared/ship.mjs.
+exec node "$(cd "$(dirname "$0")/.." && pwd)/tools/shared/ship.mjs" "$@"
