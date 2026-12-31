@@ -23,19 +23,35 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, gitCall, MENTIONS } from './gates.mjs';
+import { shellCommands, gitCall, HEREDOC, MENTIONS } from './gates.mjs';
 import { expandHome } from '../shared/real-path.mjs';
+import { spaces } from '../shared/strip.mjs';
 import { predates } from '../shared/gate-base.mjs';
 
-/* the first git commit the command runs: its words, the folder it runs in, and the here-doc fed to it. One an echo, a
-   search, a comment or a here-doc's body only mentions is none (report ff47615e). Not read: a git whose own options hold
-   a $( ), and a command whose quotes the shell reader cannot close. */
+// a command's words, quotes taken off; a quoted word may span lines
+const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)].map((m) => m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(["\\$`])/g, '$1') : m[3]));
+
+/* the first git commit the command runs: its words, the folder it runs in, and the heredoc fed to it. As the shell reader
+   sees it; one it does not see (inside quotes, behind pushd) is found by its words, save where they are only mentioned:
+   an echo's or a search's, a comment's, a here-doc's body that no shell reads (report ff47615e). */
 export function commitOf(command, cwd) {
-  for (const { words, dir: from, at, heredoc } of shellCommands(command, cwd)) {
+  if (!/\bpushd\b/.test(command)) for (const { words, dir, at, heredoc } of shellCommands(command, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
-    for (let g = 0; g < words.length; g++) { const c = gitCall(words, from, at, g); if (c?.sub === 'commit') return { words: c.args, dir: c.dir || cwd, heredoc }; }
+    for (let g = 0; g < words.length; g++) { const c = gitCall(words, dir, at, g); if (c?.sub === 'commit') return { words: c.args, dir: c.dir || cwd, heredoc }; }
   }
-  return null;
+  const cmd = String(command || '');
+  const run = cmd.replace(HEREDOC, (t, w, rest, body, i) => (/(?:^|[\s/])(?:ba|z)?sh\b[^\n;&|]*$/.test(cmd.slice(0, i)) || !/['"\s]/.test(t[2]) && /\$\(|`/.test(body) ? t : t.slice(0, t.indexOf('\n')) + spaces(t.slice(t.indexOf('\n')))));
+  const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b/g)].find((x) => { const lead = run.slice(0, x.index).split(/[;&|(`\n]/).at(-1); return !MENTIONS.test(lead) && !/(?:^|\s)#[^'"]*$/.test(lead); })?.index ?? -1;
+  if (at < 0) return null;
+  const heredoc = cmd.slice(at).match(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n([\s\S]*?)\n\1\b/);
+  const head = cmd.slice(at).replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\1\b/, '');
+  const end = head.search(/\s(?:&&|\|\||;|\|)\s|\)\s*$/);
+  const w = words(end < 0 ? head : head.slice(0, end));
+  // the folder: each cd before it (joined by &&, ; or a subshell's paren), then git's own -C
+  let dir = cwd;
+  for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
+  for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
+  return { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[2] : null };
 }
 /* Why a `git commit --amend` would rewrite another session's commit, or null (report ebe00f9d: in a shared checkout an amend
    put one session's change under another's message, and it was pushed). HEAD is another's where its Claude-Session: line

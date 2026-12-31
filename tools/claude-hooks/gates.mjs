@@ -406,18 +406,9 @@ function where(raw, repos) {
   return { repo, rel: path.relative(repo, file), file, worktree: m[1] };
 }
 
-/* A command with each here-doc's body taken out, kept in `docs` when one is given, its number marked where it was fed. It
-   ends at a line that is its word alone, or its word and a `)`, tabs before it only under <<-: one that only begins with
-   the word (python's `E = 1` under <<E) ended it early, and the rest was read as shell. One that never ends is left. */
-const undoc = (cmd, docs) => {
-  let out = '', left = String(cmd || '');
-  for (let m; (m = left.match(/(?<!<)<<(-?)[ \t]*(['"]?)([\w-]+)\2([^\n]*)\n/)); ) {
-    const body = left.slice(m.index + m[0].length), end = body.match(new RegExp(`(?:^|\\n)${m[1] && '\\t*'}${m[3]}(?=[ \\t]*\\)|\\r?\\n|$)`));
-    out += left.slice(0, end ? m.index : m.index + m[0].length);
-    left = end ? `${docs ? ` \0${docs.push(body.slice(0, end.index)) - 1}\0 ` : ''}${m[4]}${body.slice(end.index + end[0].length)}` : body;
-  }
-  return out + left;
-};
+/* A here-doc, from its << to the end of its body: opener's word, the rest of its line, the body. A line that sets a
+   variable of the word's name (python's `E = 1` under <<E) does not end it: the rest was read as shell. */
+export const HEREDOC = /<<-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\1\b(?![ \t]*=)/g;
 // a bare command with its comments blanked, every offset kept
 const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
 /* What a shell command writes, read strictly: quoted text and heredoc bodies
@@ -425,7 +416,7 @@ const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' 
    target. stop-items' written() is looser on purpose; a gate that refuses
    cannot be. A write it cannot see (a script's own open()) is found on disk
    after the call (scriptWrites). */
-export const bareShell = (cmd) => undoc(cmd)
+export const bareShell = (cmd) => String(cmd || '').replace(HEREDOC, '$2')
   .replace(/(\bcd[ \t]+)(['"])([^'"$`\s;&|()]+)\2/g, '$1$3').replace(/'[^']*'|"[^"]*"/g, "''");
 /* Whether a shell call only reads: every command in it (split at ; & | and line ends, a leading `cd` and VAR=value
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
@@ -438,7 +429,7 @@ const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|l
    took 453 ms, each one more doubling it), and every Bash, Edit and Stop hook waited on it. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
-   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( ) and ` a part of its own and a comment left out. Null where a
+   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( and ) a part of its own and a comment left out. Null where a
    quote is left open. */
 function shellParts(cmd, { brackets = false } = {}) {
   const parts = [[]];
@@ -455,7 +446,7 @@ function shellParts(cmd, { brackets = false } = {}) {
     if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
     if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
     if (brackets && /#/.test(ch) && !word) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++; continue; } // a comment, to its line's end
-    if (brackets && /[()`]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
+    if (brackets && /[()]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
     if (/\s/.test(ch)) { end(); continue; }
     word ||= { raw: '', text: '' }; word.raw += ch; word.text += ch;
   }
@@ -478,15 +469,12 @@ function wiped(args, dir, at) {
    under Claude Code's own (claude-<uid>), or of a glob that names nothing in it (`*`, `.*`). Every agent of a session
    shares that folder (report 453d727d: one's `rm -rf <it>/*` took every other's files). Words are read as the shell
    splits them, each cd and VAR=value before the rm followed, a subshell's ending with it. Not read: a folder only the shell knows,
-   a script's or find's own delete, a glob that spells its letters. */
+   a script's, `bash -c`'s or find's own delete, one behind pushd, a glob that spells its letters. */
 const SCRATCH_ROOT = /\/claude-\d+(?:(?:\/[^/]+){0,2}|(?:\/(?!scratchpad\/)[^/]+)+\/scratchpad)$/;
 export function scratchWipe(cmd, cwd) {
   for (const { words: [c, ...args], dir, at } of shellCommands(cmd, cwd)) if (/^(?:\S*\/)?rm$/.test(c || '')) { const to = wiped(args, dir, at); if (to) return to; }
   return null;
 }
-/* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
-   folder it runs in, null where only the shell knows it, what a "$( )", a backtick, `sh -c`, an eval or a shell's here-doc runs too; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
-const SHELL = /^(?:\S*\/)?(?:ba|z|da)?sh$/;
 /* The git call that starts at word `g`: its subcommand, the words after it, and the folder its own options move it to. */
 export const gitCall = (words, from, at, g = 0) => {
   if (!/^(?:\S*\/)?git$/.test(words[g] || '')) return null;
@@ -494,27 +482,26 @@ export const gitCall = (words, from, at, g = 0) => {
   for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k])) { if (/^(?:-C|--git-dir)$/.test(words[k++])) dir = at(dir, words[k] || ''); } else if (words[k].startsWith('--git-dir=')) dir = at(dir, words[k].slice(10));
   return { sub: words[k], args: words.slice(k + 1), dir };
 };
-export function* shellCommands(cmd, cwd, env = process.env) {
+/* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
+   folder it runs in, null where only the shell knows it; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
+export function* shellCommands(cmd, cwd) {
   // (each here-doc's body is held aside, its place in the words marked)
   const docs = [], mark = /\0(\d+)\0/g;
-  const text = undoc(String(cmd || '').replace(/\0/g, ''), docs).replace(/\\\r?\n/g, ' ');
-  let vars = { ...env };
+  const text = String(cmd || '').replace(/\0/g, '').replace(HEREDOC, (_, w, rest, body) => ` \0${docs.push(body) - 1}\0 ${rest}`).replace(/\\\r?\n/g, ' ');
+  let vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
-  let dir = cwd, tick = false; const outer = [];
-  for (const q of shellParts(text, { brackets: true }) || []) {
-    const fed = q.flatMap((w) => [...w.text.matchAll(mark)].map((m) => docs[m[1]])), p = q.map((w) => ({ raw: w.raw.replace(mark, ''), text: w.text.replace(mark, '') })).filter((w) => w.raw);
+  let dir = cwd; const outer = [];
+  // (an apostrophe in a comment leaves a quote open: read again with the comments off)
+  for (const q of shellParts(text, { brackets: true }) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1'), { brackets: true }) || []) {
+    const fed = q.flatMap((w) => [...w.text.matchAll(mark)].map((x) => docs[x[1]])), p = q.map((w) => ({ raw: w.raw.replace(mark, ''), text: w.text.replace(mark, '') })).filter((w) => w.raw);
     if (!p.length) continue;
-    if (/^`$/.test(p[0].raw)) tick = !tick;
-    if (p[0].raw === '(' || (tick && /^`$/.test(p[0].raw))) { outer.push([dir, { ...vars }]); continue; }
-    if (/^[)`]$/.test(p[0].raw)) { if (outer.length) [dir, vars] = outer.pop(); continue; }
+    if (p[0].raw === '(') { outer.push([dir, { ...vars }]); continue; }
+    if (p[0].raw === ')') { if (outer.length) [dir, vars] = outer.pop(); continue; }
     const words = (p[0].raw === '{' ? p.slice(1) : p).map((w) => full(w.text));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
     const first = words.findIndex((w) => !LAND_LEAD.test(w) && !/^(?:sudo|command)$/.test(w)), its = words.slice(Math.max(0, first));
-    // (a single-quoted word runs nothing by itself; after a shell or an eval it is a script)
-    const inner = p.filter((w) => !w.raw.startsWith("'")).flatMap((w) => [w.raw.match(/\$\(([\s\S]*)\)/)?.[1], w.raw.match(/`([^`]*)`/)?.[1]]);
-    for (const x of [...inner, words.slice(0, first).some((w) => SHELL.test(w)) && /\s/.test(its[0]) && its[0], its[0] === 'eval' && its.slice(1).join(' '), SHELL.test(its[0] || '') && fed.at(-1)]) if (x) yield* shellCommands(x, dir, vars);
-    if (/^(?:cd|pushd|popd)$/.test(its[0])) { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' || (!to && its[0] !== 'cd') ? null : at(dir, to ?? os.homedir()); }
+    if (its[0] === 'cd') { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
     else yield { words: its, dir, at, heredoc: fed.at(-1) ?? null };
   }
 }
@@ -588,7 +575,7 @@ export function shellWrites(cmd, cwd) {
   // (another repo's path, a name with spaces) is still read, and code inside
   // quotes still never is (2026-10-30 review)
   const held = [];
-  const bare = undoc(cmd)
+  const bare = String(cmd || '').replace(HEREDOC, '$2')
     .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
   return inDirs(bare, cwd, word).flatMap((p) => writesIn(p.text, p.dir, held, word));
@@ -683,18 +670,17 @@ const landSends = (seg, escaped) => {
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
-/* The folder of each push the shell reader sees, null where only the shell knows it, and with `lands` of each land (landsIn
-   says whether there is one): the second reading, joined with the pattern's and never in its place, so a push one of
-   them misses is still held. */
+/* The folders the shell reader finds for a push, and with `lands` for a land: a quoted -C, a cd through a variable the
+   command sets, a land behind another word. They are judged beside the pattern's own, never in their place. */
 const shellPushes = (cmd, cwd, repos, lands) => [...shellCommands(cmd, cwd)].flatMap(({ words, dir, at }) => {
   if (MENTIONS.test(`${words[0]} `)) return [];
   const l = lands ? words.findIndex((w) => /bin\/land$|land\.mjs$/.test(w)) : -1, to = words[l + 1];
   if (l >= 0) return [dir && landDir([words[l], /^[^-<>\d]/.test(to || '') ? to : undefined], dir, repos)];
   return words.flatMap((_, g) => { const c = gitCall(words, dir, at, g); return c?.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a)) ? [c.dir] : []; });
 });
-export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0 || shellPushes(cmd, process.cwd()).length > 0; };
-/* The folder of each push in the command, a git push first, then a land, then a train, then what the shell reader alone
-   sees: its -C folder, else where it runs. */
+export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0; };
+/* The folder of each push in the command, a git push first, then a land, then a train, then those the shell reader
+   finds: its -C folder, else where it runs. */
 const pushDirs = (cmd, cwd, repos = []) => {
   const bare = bareShell(cmd), all = (re) => [...bare.matchAll(new RegExp(re, 'g'))], of = (m) => { const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
   const dirs = [...sends(cmd, bare).map(of), ...(landsIn(cmd, bare) ? all(LAND).map((l) => landDir(l, shellDir(bare, cwd, l.index), repos)) : []), ...all(TRAIN).map((t) => shellDir(bare, cwd, t.index)), ...shellPushes(cmd, cwd, repos, landsIn(cmd, bare)).map((d) => d || cwd)];
