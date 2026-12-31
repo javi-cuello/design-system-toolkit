@@ -1,0 +1,7 @@
+{
+ "report": "57b2184c",
+ "at": 1798718204,
+ "test": "tools/claude-hooks/test-economy.mjs",
+ "case": "a review keeps its fifteen lines beside the ten principles the push gate asks for",
+ "red": "2026-12-31"
+}
