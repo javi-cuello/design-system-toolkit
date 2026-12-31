@@ -1,0 +1,7 @@
+{
+ "report": "3eaa3da4",
+ "at": 1798702088,
+ "test": "tools/claude-hooks/test-answers.mjs",
+ "case": "the whole form is printed before the review, and names files, never a line to copy (3eaa3da4)",
+ "red": "2026-12-31"
+}

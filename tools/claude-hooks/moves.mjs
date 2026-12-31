@@ -2,7 +2,8 @@
  * The principles' numbers in a full-size toolkit piece (toolkit-standard §D 0, §D 28), for gates.mjs: the plan's
  * `moves:` line asked before the first edit, recorded once that edit is allowed and held at the push and the close, and
  * the review's hand-over, its two set answers, its hunt for shortcuts, and its answer to each principle, which a stage's
- * exit asks in the same form (tools/shared/status.mjs --exit).
+ * exit asks in the same form (tools/shared/status.mjs --exit). `node moves.mjs --form [tree]` prints the whole form a
+ * reviewer answers in, for the prompt of the first review.
  * The numbers are principles.mjs's, counted on the work's own tree when one is needed, and kept only on the piece's
  * start record, as what it began from. A count that ran out of time is "not counted": it holds no edit, and it is no pass
  * at the push or the close, where a start still missing is counted on the tree the change began from.
@@ -209,8 +210,13 @@ function huntAnswers(rest) {
   }
   return out;
 }
-const misfit = (o, keys, fits) => [...Object.keys(o ?? {}).filter((k) => !keys.includes(k)), ...keys.filter((k) => !fits(o?.[k]))].map((k) => `"${k}" is no key of the form, or is missing or empty`)[0];
+const misfits = (o, keys, fits, where = '') => [...Object.keys(o ?? {}).filter((k) => !keys.includes(k)), ...keys.filter((k) => !fits(o?.[k]))].map((k) => `"${k}" is no key of the form, or is missing or empty${where}`);
+const ROW = { found: ['at', 'what', 'fix'], closed: ['at', 'what', 'by'] };
 const fileOf = (ref) => ref.replace(/:\d+$/, '');
+// a file the change removed has its old lines alone
+const goneFrom = (repo, change, file) => !fs.existsSync(path.join(repo, file)) && [...change].some((l) => fileOf(l) === file), GONE = 'it is removed, so name one of its old lines';
+// every changed code file as it is now, less those `read`, a removed one said to be
+const toRead = (repo, read = []) => { const change = touched.of(repo); return [...new Set([...change].map(fileOf))].filter((f) => CODE.test(f) && !read.includes(f)).map((f) => (goneFrom(repo, change, f) ? `${f} (${GONE})` : f)); };
 // a hunt as this version keeps it; a new one ({}) and an older shape are one not yet answered
 const huntOf = (hunt) => (Array.isArray(hunt.rows) ? hunt : Object.assign(hunt, { said: false, read: [], rows: [], odd: [] }));
 /* A report's hunt heard into `hunt`: { said: a whole answer came, read: [<file>], rows: [{ at, what, fix, was: <the tree as it was
@@ -234,26 +240,27 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   const own = by.length > 0, out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
   const take = ({ json, keys }) => {
     const { read, found, closed } = json;
-    const wrong = misfit(json, ['read', 'found', 'closed'], Array.isArray)
-      || [...found.map((r) => misfit(r, ['at', 'what', 'fix'], word)), ...closed.map((r) => misfit(r, ['at', 'what', 'by'], word))].find(Boolean);
-    if (wrong) return wrong;
-    if (keys !== 3 + 3 * (found.length + closed.length)) return 'a key stands twice in one object'; // (JSON.parse keeps the last alone)
-    if (![...read, ...found, ...closed].length) return 'all three lists are empty';
-    const far = !own ? undefined : read.find((ref) => !word(ref) || !change.has(place(ref)));
-    if (far !== undefined) return `"read" names ${JSON.stringify(far)}, which is no line the change touched`;
+    // (every fault is said at once: one told at a time costs a round each, report 3eaa3da4)
+    const shape = misfits(json, ['read', 'found', 'closed'], Array.isArray);
+    if (shape.length) return shape.join('; ');
+    const wrong = Object.keys(ROW).flatMap((list) => json[list].flatMap((r, i) => misfits(r, ROW[list], word, ` in "${list}" row ${i + 1}`)));
+    if (!wrong.length && keys !== 3 + 3 * (found.length + closed.length)) wrong.push('a key stands twice in one object'); // (JSON.parse keeps the last alone)
+    if (![...read, ...found, ...closed].length) wrong.push('all three lists are empty');
+    if (own) wrong.push(...read.filter((ref) => !word(ref) || !change.has(place(ref))).map((ref) => `"read" names ${JSON.stringify(ref)}, which is no line the change touched${word(ref) && goneFrom(repo, change, fileOf(place(ref))) ? `: ${GONE}` : ''}`));
     const rows = [...hunt.rows], done = [], taken = [];
     // (a message is delivered twice: the same row is one)
-    for (const f of found.filter(here)) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) { rows.push({ ...f, at: place(f.at), was: (own && first(f)?.was) || tree() }); taken.push(first(f)); }
+    for (const f of found.filter((r) => !misfits(r, ROW.found, word).length && here(r))) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) { rows.push({ ...f, at: place(f.at), was: (own && first(f)?.was) || tree() }); taken.push(first(f)); }
     // (another tree's reviewer closes a row it names by its whole path; one that does not stand leaves the row open, and it is listed at that tree's push)
-    for (const c of closed.filter((r) => own || path.isAbsolute(r.at))) {
+    for (const c of closed.filter((r) => !misfits(r, ROW.closed, word).length && (own || path.isAbsolute(r.at)))) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
       if (!there.length && (!own || out(c))) continue;
-      if (!there.length) return `"closed" names ${c.at}, "${c.what}", which is no row found`;
+      if (!there.length) { wrong.push(`"closed" names ${c.at}, "${c.what}", which is no row found`); continue; }
       const shut = settles(c.by.trim(), there.filter((r) => !r.closed));
       if (!shut && !own) continue;
-      if (!shut) return `"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`;
+      if (!shut) wrong.push(`"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`);
       done.push(...there);
     }
+    if (wrong.length) return wrong.join('; ');
     for (const r of done) r.closed = true;
     hunt.refused = hunt.refused.filter((r) => !taken.includes(r));
     Object.assign(hunt, { rows }, own && { said: true, read: [...new Set([...hunt.read, ...read.map((ref) => fileOf(place(ref)))])] });
@@ -261,7 +268,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   };
   for (const a of heard) {
     a.why ||= take(a);
-    if (own && a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfit(f, ['at', 'what', 'fix'], word) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree(), known: [...all] })));
+    if (own && a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfits(f, ROW.found, word).length && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree(), known: [...all] })));
   }
   if (!by.length) return;
   const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));
@@ -271,11 +278,11 @@ export function hearHunt(hunt, text, repo, by, all, report) {
 /* What the hunt still owes the push, '' for nothing: every changed code file as it is now must have been read. */
 export function huntOwed(hunt, repo) {
   const { said, read, rows, odd } = huntOf(hunt), open = rows.filter((r) => !r.closed), back = odd.filter((o) => !o.done), list = (all) => all.map((l) => `\n  - ${l}`).join('');
-  const left = said ? [...new Set([...touched.of(repo)].map(fileOf))].filter((f) => CODE.test(f) && !read.includes(f)) : [];
+  const left = said ? toRead(repo, read) : [];
   const owed = [
     !said && !back.length && 'answered no "Shortcuts:" line',
     back.length && `gave ${back.length} "Shortcuts" answer(s) not in the form; the reviewer who sent each, or a fresh one, answers again:${list(back.map((o) => `${o.why}:\n    > ${o.text.replace(/\n/g, '\n    > ')}`))}`,
-    open.length && `left ${open.length} shortcut(s) open; build the proper solution of each, or open a report that owns it (${REPORT_HOW}), and have it closed:${list(open.map((r) => JSON.stringify(r, ['at', 'what', 'fix'])))}`,
+    open.length && `left ${open.length} shortcut(s) open; build the proper solution of each, or open a report that owns it (${REPORT_HOW}), and have it closed:${list(open.map((r) => `${JSON.stringify(r, ROW.found)}\n    its row in "closed", "by" filled in: ${JSON.stringify({ at: r.at, what: r.what, by: '' })}`))}`,
     left.length && `named no line read in ${left.length} changed code file(s):${list(left)}`,
   ].filter(Boolean);
   return owed.length ? `the review of ${repo} ${owed.join('\nand it ')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, then push (toolkit-standard §D 10):\n${huntAsk()}` : '';
@@ -285,8 +292,9 @@ export const NOTHING = 'in at least three words, or "Replaced: nothing — <why>
 export function movesBrief(plan, measure) {
   const piece = pieceOf(plan), { to, changes } = held(piece, measure), now = piece && Object.keys(to).length ? recount(piece, false, Object.keys(to)) : {};
   return (piece ? `\nThe principles' numbers this piece moves (before, promised, now): ${Object.entries(to).map(([id, n]) => `${id} ${say(piece.before?.[id])}, ${n}, ${say(now[id] || now['*'])}`).join('; ') || `none — ${piece.none || movesOf(measure)?.none || 'its plan says nothing'}`}.${changes.map((c) => ` ${c.line}.`).join('')}` : '')
-    + `\nThe reviewers answer these two between them, each on a line opening with its word and naming a file:line the change touched (${NOTHING}); the push waits for both:\n${setQuestions()}`;
+    + twoAsked();
 }
+const twoAsked = () => `\nThe reviewers answer these two between them, each on a line opening with its word and naming a file:line the change touched (${NOTHING}); the push waits for both:\n${setQuestions()}`;
 
 /* The principles answered one by one (§D 0; the person, 2026-12-23: "All work is held accountable on how they applied
    them"): the form a review and a stage's exit share. The letters and names are §D 0's own list, read here. */
@@ -595,3 +603,13 @@ export const principleGaps = (said, on, list = principleList()) => list.flatMap(
 export const REPORT_HOW = `${path.join(HERE, 'bin/report')} open --where <toolkit file> --repro "<command>" --expected "…" --actual "…"`;
 export const NO_LIST = `toolkit-standard §D 0 lists no principle in ${HERE}: its "### 0 · " heading and its "- **A · …**" lines are what every answer is asked from; put them back`;
 export const principlesBrief = (list = principleList()) => `\nThe reviewers answer the principles between them, each on a line of its own, and the push waits for every one (toolkit-standard §D 0): ${ANSWER}.\n${list.map((p) => `  ${p.id} · ${p.name}`).join('\n')}\nEach also hunts for a shortcut nobody admits, and the push waits for the answer and for every row (§D 10):\n${huntAsk()}`;
+
+/* The whole form a review of `tree` answers in, from the code that hears it: what the push asks, said before the first
+   review. The files are named, never a line of them: a line is the reviewer's own proof of reading. */
+const reviewForm = (tree) => `The answer form of a review of ${tree}, paths from there or whole.${isToolkit(tree) ? twoAsked() : ''}${principlesBrief()}\nThe changed code files "read" names a touched line of:${toRead(tree).map((f) => `\n  - ${f}`).join('') || ' none yet'}`;
+
+if (process.argv[2] === '--form' && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; /* no script path: imported */ } })()) {
+  const top = spawnSync('git', ['-C', process.argv[3] || '.', 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  if (top.status !== 0) { console.error(`moves --form: ${process.argv[3] || '.'} is in no git repo`); process.exit(2); }
+  console.log(reviewForm(top.stdout.trim()));
+}

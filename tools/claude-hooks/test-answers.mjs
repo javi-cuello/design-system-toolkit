@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { answered, counter, hearHunt, huntOwed, judged, movesOf, principleAnswers, principleList } from './moves.mjs';
 import { isReview, reviewLaunch } from './gates.mjs';
 import { TOOLKIT, gitIn, hunted, realCount, realTouched, row, touched } from './gates-bench.mjs';
@@ -113,6 +115,23 @@ heardAs('what is not whole is said back with its reason, and nothing of it is ke
   assert.match(owed(NONE, ['r2', '## Shortcuts\n\none: the retry']), /not in the form[^]*one: the retry/, 'a second reviewer\'s odd heading');
   const both = `${NONE}\n\nShortcuts: {"read": []}`;
   assert.match(owed(both, both), /not in the form/, 'a broken answer beside a whole one, delivered twice');
+});
+heardAs('every fault of an answer is told at once, and a removed file asks for its old line (3eaa3da4)', (owed, put, dir) => {
+  const said = owed(FOUND, `Shortcuts: ${JSON.stringify({ read: ['a.mjs:9', 'b.mjs:1'], found: [{ at: 'a.mjs:2', what: 'a copy' }], closed: [{ at: 'a.mjs:1', what: 'the timeout is raised', how: 'a.mjs:1' }, { at: 'a.mjs:7', what: 'none', by: 'a.mjs:1' }] })}`);
+  for (const why of ['"fix" is no key of the form, or is missing or empty in "found" row 1', '"how" is no key of the form, or is missing or empty in "closed" row 1', '"by" is no key of the form, or is missing or empty in "closed" row 1', '"read" names "a.mjs:9"', '"read" names "b.mjs:1"', '"closed" names a.mjs:7']) assert.ok(said.includes(why), `${why}\n→ ${said}`);
+  assert.ok(said.includes('"closed", "by" filled in: {"at":"a.mjs:1","what":"the timeout is raised","by":""}'), said);
+  const gone = () => fs.rmSync(path.join(dir, 'b.mjs'));
+  assert.match(owed(NONE, gone), /- b\.mjs \(it is removed, so name one of its old lines\)/);
+  put('base\n', 'b.mjs'); assert.match(owed(gone, hunted(['a.mjs:1', 'b.mjs:7'])), /"read" names "b\.mjs:7", which is no line the change touched: it is removed/);
+  put('base\n', 'b.mjs'); assert.equal(owed(gone, hunted(['a.mjs:1', 'b.mjs:1'])), '');
+});
+heardAs('the whole form is printed before the review, and names files, never a line to copy (3eaa3da4)', (owed, put, dir) => {
+  put('one\n'); fs.rmSync(path.join(dir, 'b.mjs'));
+  const door = (tree) => spawnSync(process.execPath, [fileURLToPath(new URL('./moves.mjs', import.meta.url)), '--form', tree], { encoding: 'utf8' }).stdout, form = door(dir);
+  for (const { id, name } of principleList()) assert.ok(form.includes(`  ${id} · ${name}`), id);
+  assert.ok(/Shortcuts: \{"read"/.test(form) && /\n {2}- a\.mjs\n {2}- b\.mjs \(it is removed/.test(form) && !/[ab]\.mjs:1\n/.test(form.slice(form.indexOf('The changed code files'))), form);
+  assert.doesNotMatch(form, /Replaced:/, 'a project is not asked the toolkit\'s two');
+  assert.match(door(TOOLKIT), /\n {2}Class: [^]*\n {2}Replaced: /);
 });
 heardAs('a row is closed by a line changed since it was heard, an open report or a withdrawal, and by nothing else', (owed, put) => {
   const fix = () => put('ONE\ntwo\n');
