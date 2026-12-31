@@ -826,6 +826,8 @@ const sift = (a, keep) => ({ files: Object.fromEntries(Object.entries(a.files).f
 const unread = (st, lines) => { st.unread = plus(st.unread, lines); };
 // a repo's first edit, whichever file is read first: of this piece (firstEdit), and of every line still waiting (from, which a close leaves)
 const firstAt = (st, repo, at) => { for (const a of [st.firstEdit, st.from]) if (!(a[repo] <= at)) a[repo] = at; };
+// …which goes with the repo's last waiting line, before the next edit is read; a worktree's are its own, not the checkout's whose folder holds it, and one that no repo places (the registry unreadable) lets none go
+const prune = (st, repos) => { const has = new Set(Object.keys({ ...st.since.files, ...st.unread.files }).map((f) => where(f, repos)?.repo)); if (!has.has(undefined)) for (const r of Object.keys(st.from)) if (!has.has(r)) delete st.from[r]; };
 // a state whose writes are counted in `unread` alone: a subagent's, read after a review they came before that was not about their tree
 const aside = (st) => ({ ...st, total: empty(), since: st.unread, firstEdit: {}, docs: [], wrote: {}, agentTrees: [...(st.agentTrees || [])] });
 const plus = (a, b) => {
@@ -1059,6 +1061,7 @@ function record(st, line, repos, sub) {
           if (alone && st.answers) { for (const t of Object.keys(st.answers)) if (t === pushed || !unanswered(st, [t]).length) delete st.answers[t]; } else if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
           if (st.principles) delete st.principles[pushed];
           for (const k of ['since', 'unread']) st[k] = sift(st[k], (f) => !gone.includes(f));
+          prune(st, repos);
         }
       }
       // a foreground review is done when its result comes back; a background one only says it was launched
@@ -1089,7 +1092,7 @@ function record(st, line, repos, sub) {
       st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
-      const kept = Object.keys(st.since.files).filter((f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo));
+      const agents = (f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo), kept = Object.keys(st.since.files).filter(agents);
       // the trees it is about: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, is every review's
       const its = new Set([...namedTrees(c, repos)].map(realPath)), about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t));
       const hears = (t) => !!c.id && about(t), read = (f) => about(where(f, repos)?.repo || '');
@@ -1099,8 +1102,8 @@ function record(st, line, repos, sub) {
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
-      // (lines waiting unread too, save a tree's that is gone: nobody can answer for it)
-      const all = plus(plus(st.since, sift(st.unread, (f) => read(f) && fs.existsSync(where(f, repos)?.repo || ''))), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
+      // (lines waiting unread too, save a tree's that is gone, which nobody can answer for, and an agent's it did not name)
+      const all = plus(plus(st.since, sift(st.unread, (f) => read(f) && !agents(f) && fs.existsSync(where(f, repos)?.repo || ''))), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
         if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
@@ -1115,7 +1118,7 @@ function record(st, line, repos, sub) {
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
       settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys({ ...st.since.files, ...st.unread.files, ...st.inherited?.files }).filter((f) => !kept.includes(f) && read(f))); st.inherited = empty();
-      unread(st, sift(st.since, (f) => !kept.includes(f))); st.unread = sift(st.unread, (f) => !read(f)); st.since = keep;
+      unread(st, sift(st.since, (f) => !kept.includes(f))); st.unread = sift(st.unread, (f) => !read(f)); st.since = keep; prune(st, repos);
       for (const t of its.size ? its : ['']) st.reviewed[t] = rec.timestamp || new Date().toISOString();
       if (c.id) st.reviewing.push({ id: c.id, at: Date.parse(rec.timestamp) || Date.now() });
       continue;
@@ -1178,8 +1181,7 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
    check had rewritten and the session had restored (20 Nov 2026). */
 function restored(st, repos) {
   const files = Object.keys({ ...st.since.files, ...st.unread.files });
-  const waiting = new Set(files.map((f) => where(f, repos)?.repo)); // (a worktree's lines are its own, not the checkout's whose folder holds it)
-  for (const r of Object.keys(st.from)) if (!waiting.has(r)) delete st.from[r];
+  prune(st, repos);
   if (!files.length) return;
   const open = dirty(files);
   const byRepo = {};

@@ -1914,6 +1914,18 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   fs.writeFileSync(statePath(v.id), JSON.stringify({ ...stv(), since: { files: { [path.join(B, 'z.mjs')]: 5 }, wide: [] }, from: { [TOOLKIT]: '2026-12-30T10:00:00.000Z', [B]: '2026-12-30T10:00:00.000Z' } }));
   advance(v.id, v.file, REPOS);
   assert.deepEqual(Object.keys(stv().from), [B]);
+  advance(v.id, v.file, []);
+  assert.deepEqual(Object.keys(stv().from), [B], 'no repo known: none is let go');
+  // …before the next edit is read: B pushed and edited since, all in one pass, dates from that edit
+  const pushed = (id) => [withId(call('Bash', { command: `cd ${B} && git push` }), id), result(id, false)];
+  fs.appendFileSync(v.file, [...pushed('vp'), lined(B, 'z.mjs', 5)].map((x) => JSON.stringify(x)).join('\n') + '\n');
+  advance(v.id, v.file, REPOS);
+  assert.ok(stv().from[B] > '2026-12-30T10:00:00.000Z', stv().from[B]);
+  // an agent's tree the review did not name opens none either
+  fs.writeFileSync(statePath(v.id), JSON.stringify({ ...stv(), principles: {}, answers: {}, agentTrees: [B], ownTrees: [], since: { files: {}, wide: [] }, unread: { files: { [path.join(B, 'z.mjs')]: 200 }, wide: [] } }));
+  fs.appendFileSync(v.file, JSON.stringify(withId(review({ prompt: 'Review the work' }), 've3')) + '\n');
+  advance(v.id, v.file, REPOS);
+  assert.deepEqual([stv().principles, stv().answers], [{}, {}]);
   v.clean();
   d.clean();
   // a state main's code saved is read: its one time is every tree's
