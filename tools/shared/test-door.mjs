@@ -9,11 +9,12 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { scratchRepo } from './scratch-repo.mjs';
 import { join } from '../../.github/workflows/door/join.mjs';
-import { waiting } from '../../.github/workflows/door/pick.mjs';
+import { waiting, badName, tooBig, sharedWith, noAsk, unrecorded, boundBeside, doorBeside, refusalsOf, toolsAt, COMMITS_MAX, LINES_MAX } from '../../.github/workflows/door/pick.mjs';
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
-import { ended } from './ship.mjs';
-import { touchesDoor, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
+import { ended, bodyOf, askedBody } from './ship.mjs';
+import * as widened from '../toolkit-check/widened.mjs';
+import { touchesDoor, toolFiles, TOOLS, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
 import { held } from './door-time.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), FLOWS = path.join(ROOT, '.github/workflows');
@@ -56,6 +57,47 @@ try {
   assert.deepEqual(waiting(pulls, 'o/r', 'ship').map((p) => p.number), [3, 4], "unmarked, a fork's, onto another branch and closed are not taken; the oldest first");
   console.log('ok pick');
 
+  // the door's refusals (W1.6): judged in pick from git and the API, before any piece code runs
+  assert.equal(badName('door/w16-refusals'), '', 'a door/<name> branch is taken');
+  assert.match(badName('worktree-w16'), /^its branch worktree-w16 is no door\/<name>/, 'a non-door branch is refused');
+  assert.match(badName('door/W16_x'), /no door\/<name>/, 'and a door branch with another name shape');
+  assert.deepEqual(tooBig(4, LINES_MAX), [], `four commits and ${LINES_MAX} lines are taken`);
+  assert.deepEqual(tooBig(5, 50), [`5 commits over main, over ${COMMITS_MAX}: split it`], '5 commits are refused');
+  assert.deepEqual(tooBig(1, 2000), [`2000 lines changed, over ${LINES_MAX}: split it`], 'a big squash in one commit is refused by its lines');
+  assert.deepEqual(sharedWith(['a1', 'b2'], [{ name: '#30', commits: ['c3'] }, { name: 'door/other', commits: ['b2', 'c3'] }]), ['commit b2 is also in door/other'], 'a shared commit is refused, naming where else it is');
+  assert.deepEqual(sharedWith(['a1'], [{ name: '#30', commits: ['c3'] }]), [], 'commits of its own alone are taken');
+  assert.match(noAsk('A piece\n\nSent with bin/ship.'), /no "Ask:" line/, 'a request with no Ask: line is refused');
+  assert.equal(noAsk(bodyOf('A piece')), '', "bin/ship's body carries its Ask: line");
+  assert.match(bodyOf('A piece'), /^Ask: A piece$/m, "the last commit's subject");
+  const why = ['abcdef12@1796218403 (f1aa2a22aa): no red run on record', 'abcdef12@1796218157 (d32a21041d): no red run on record'];
+  assert.deepEqual(unrecorded(why, ['f1aa2a22aa0123456789f1aa2a22aa01234567']), ['fix abcdef12@1796218403 (f1aa2a22aa): no red run on record'], "an unrecorded fix of the piece's own is refused; main's older ones are not its");
+  assert.deepEqual(unrecorded(why, ['0123456789']), [], 'a piece with no unrecorded fix is taken');
+  const B = widened;
+  assert.match(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 5; // chosen (2026-12-01)\nrun();\n', after: 'const LIMIT = 9; // chosen (2026-12-31)\nrun(2);\n' }], B), /raises LIMIT in tools\/x\.mjs beside other changes/, 'a raised bound beside another change in its file is refused');
+  assert.match(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 5;\n', after: 'const LIMIT = 9;\n' }, { file: 'README.md', before: 'a\n', after: 'b\n' }], B), /raises LIMIT/, 'and beside a change in another file');
+  assert.equal(boundBeside([{ file: 'tools/x.mjs', before: '// chosen (2026-12-01)\nconst LIMIT = 5;\nrun();\n', after: '// chosen (2026-12-31): more\nconst LIMIT = 9;\nrun();\n' }], B), '', 'a bound raised alone, its comment with it, is taken');
+  assert.equal(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 5;\nrun();\n', after: 'const LIMIT = 5;\nrun(2);\n' }], B), '', 'no bound moved: taken');
+  assert.match(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 5;\nconst PORT = 80;\n', after: 'const LIMIT = 9;\nconst PORT = 70;\n' }], B), /raises LIMIT/, 'another const changed beside a raised bound is a change beside it');
+  assert.equal(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 9;\nrun();\n', after: 'const LIMIT = 5;\nrun(2);\n' }], B), '', 'a lowered bound beside other changes is a tightening: taken');
+  assert.equal(boundBeside([{ file: 'tools/test-x.mjs', before: 'const LIMIT = 5;\nrun();\n', after: 'const LIMIT = 9;\nrun(2);\n' }], B), '', "a test's const is no bound (widened.mjs's own exclusions): taken");
+  assert.match(boundBeside([{ file: 'tools/x.mjs', before: 'const RUNS_MIN = 5;\nrun();\n', after: 'const RUNS_MIN = 3;\nrun(2);\n' }], B), /raises RUNS_MIN/, 'a floor lowered is a widening too: refused');
+  assert.match(doorBeside(['.github/workflows/door/pick.mjs', 'README.md']), /changes the door .*beside other files/, 'a door script beside another file is refused');
+  assert.match(doorBeside(['.github/workflows/door.yml', 'tools/x.mjs']), /changes the door/, 'and door.yml beside one');
+  assert.equal(doorBeside(['.github/workflows/door.yml', '.github/workflows/door/pick.mjs', 'tools/shared/test-door.mjs']), '', 'the door alone, its own suite with it, is taken');
+  assert.equal(doorBeside(['README.md', 'tools/x.mjs']), '', 'a piece that leaves the door alone is taken');
+  assert.deepEqual(refusalsOf({ branch: 'door/a', body: bodyOf('a'), commits: 1, lines: 10, shared: [], unrecorded: [], bound: '', door: '' }), [], 'a piece with none of them is taken');
+  assert.equal(refusalsOf({ branch: 'x', body: '', commits: 5, lines: 10, shared: ['s'], unrecorded: ['u'], bound: 'b', door: 'd' }).length, 7, 'each refusal a line of its own');
+  // the tools the refusals run are the door's own, from its ref's tree, and a change to any file they run through is the door
+  const tools = await toolsAt(ROOT);
+  assert.equal(typeof tools.fresh, 'function', "worktree.mjs's fresh, from the tree given");
+  assert.equal(typeof tools.raisedIn, 'function', "widened.mjs's raisedIn");
+  assert.equal(typeof tools.redFirst.read, 'function', "red-first.mjs's read");
+  await assert.rejects(toolsAt(''), /no tree of the door's own/, 'no tree given: a throw, which the pick answers like a conflict');
+  const ran = await toolFiles(ROOT);
+  for (const f of [...Object.values(TOOLS), 'tools/shared/count.mjs']) assert.ok(ran.includes(f), `${f} is a file the door's tools run through`);
+  assert.equal(touchesDoor(['tools/shared/count.mjs'], ran), true, "a change to a file the door's tools run through is the door");
+  console.log('ok refusals');
+
   // close: what it does with a piece, in the order it asks
   const base = { pull: { state: 'open', labels: [{ name: 'ship' }], head: { sha: 'h' } }, HEAD: 'h', MARK: 'ship', conflict: [], parts: 'success', mainNow: 'm', MAIN: 'm' };
   assert.equal(verdict(base).act, 'push', 'a green piece onto the main it was proven on is pushed');
@@ -68,6 +110,7 @@ try {
   assert.equal(verdict({ ...base, parts: 'cancelled' }).act, 'back', 'a check that never ended is no pass');
   assert.equal(verdict({ ...base, parts: 'failure', mainNow: 'm2' }).act, 'back', 'a red piece goes back whether main moved or not');
   assert.equal(verdict({ ...base, mainNow: 'm2' }).act, 'again', 'main moved while it was proven: never pushed untested, taken again');
+  assert.deepEqual(verdict({ ...base, refuses: ['5 commits over main, over 4: split it'], parts: 'skipped' }), { act: 'back', why: 'the door refuses it', lines: ['5 commits over main, over 4: split it'] }, "a piece the pick refused goes back with the pick's lines");
   assert.deepEqual(failedLines([{ name: 'parts / part (3)', conclusion: 'failure', steps: [{ name: 'this part of bin/check', conclusion: 'failure' }, { name: 'pnpm', conclusion: 'success' }] }, { name: 'pick', conclusion: 'success' }]),
     ['parts / part (3)', '  this part of bin/check'], 'the failed jobs and their failed steps, a line each');
   // what a red part tells the door: its check's closing summary, under the part's name (W1.3)
@@ -94,6 +137,9 @@ try {
   assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [back], since, mark: 'ship' }), { end: 'back', lines: ['Not merged: its check is red.', 'part 1', '  x'] }, "back: the door's answer, its refused: list");
   assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [{ ...back, created_at: '2026-12-31T09:00:00Z' }], since, mark: 'ship' }), { end: 'unmarked' }, "an answer from before this ask is not this one's: unmarked with no answer, which the wait ends on if it lasts");
   assert.deepEqual(ended({ pull: { ...open, state: 'closed' }, comments: [], since, mark: 'ship' }), { end: 'closed' }, 'closed unmerged: done, said');
+  assert.match(askedBody('A piece\n\nSent with bin/ship.', 'A piece'), /^Ask: A piece\n\nA piece\n\nSent with bin\/ship\.$/, "a request opened before, with no Ask: line, gets its line on top");
+  assert.equal(noAsk(askedBody('', 'A piece')), '', 'which the door takes');
+  assert.equal(askedBody(bodyOf('A piece'), 'A piece'), null, 'one that has it is left as it is');
   console.log('ok ship');
 
   // turn: a new door takes over only once its own code has landed a test change (W1.4)
@@ -109,6 +155,7 @@ try {
   assert.equal(settleOf({ mode: 'next', landed: false, moved: true }).act, 'again', 'main moved while it was proven: taken again, not dropped');
   assert.equal(settleOf({ mode: 'live', landed: true, files: ['.github/workflows/door/pick.mjs'] }).act, 'try', 'a door piece landed: its code is tried next');
   assert.equal(settleOf({ mode: 'live', landed: true, files: ['README.md'] }).act, 'none', 'any other piece: nothing turns');
+  assert.equal(settleOf({ mode: 'live', landed: true, files: ['tools/shared/count.mjs'], tools: ['tools/shared/count.mjs'] }).act, 'try', "a piece changing a file the door's tools run through: tried next");
   assert.equal(settleOf({ mode: 'live', landed: false, files: ['.github/workflows/door/pick.mjs'] }).act, 'none', 'a door piece sent back: nothing turns');
   assert.deepEqual(verdict({ pull: standIn('m1', 'ship'), HEAD: 'm1', MARK: 'ship', conflict: [], parts: 'success', mainNow: 'M', MAIN: 'M' }), { act: 'push' }, "the trial's stand-in request is closed like any piece");
   console.log('ok turn');
@@ -146,6 +193,12 @@ try {
   assert.match(parts, new RegExp(`--gather "\\$RUNNER_TEMP/told" "\\$\\{\\{ steps\\.whole\\.outcome \\}\\}" ${n} `), 'whole gathers every one of the matrix\'s parts');
   assert.match(jobs.close, /PARTS: \$\{\{ needs\.parts-live\.outputs\.result \|\| needs\.parts-next\.outputs\.result \|\| \(needs\.parts-live\.result == 'skipped' && needs\.parts-next\.result \|\| needs\.parts-live\.result\) \}\}/, "the close takes the parts' verdict at either door, their job's result where they told none");
   assert.match(jobs.close, /REFUSED: \$\{\{ needs\.parts-live\.outputs\.refused \|\| needs\.parts-next\.outputs\.refused \}\}/, 'and their list');
+  assert.match(jobs.pick, /refused: \$\{\{ steps\.p\.outputs\.refused \}\}/, "the pick gives its refusals (W1.6)");
+  assert.match(jobs.close, /REFUSES: \$\{\{ needs\.pick\.outputs\.refused \}\}/, 'and the close answers them');
+  for (const [job, ref] of [['pick', 'ref'], ['settle', 'live']]) {
+    assert.match(jobs[job], new RegExp(`git archive "\\$\\{\\{ needs\\.turn\\.outputs\\.${ref} \\}\\}" tools standards \\| tar -x -C "\\$RUNNER_TEMP/tree"`), `${job} takes the door's tools from its ref, never main's`);
+    assert.match(jobs[job], /DOOR_TREE: \$\{\{ runner\.temp \}\}\/tree/, 'and gives their tree');
+  }
   assert.doesNotMatch(parts, /node \.github\/workflows\/door\//, "check-parts runs the door's own scripts, never the piece's tree's");
   assert.match(parts, /git show "\$\{\{ job\.workflow_sha \}\}:\.github\/workflows\/door\/refused\.mjs"/, 'taken from its own commit');
   console.log('ok the workflow');

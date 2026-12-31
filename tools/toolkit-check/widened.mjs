@@ -53,6 +53,27 @@ export function boundsOf(text) {
     return { name, value, said };
   }));
 }
+/* Whether a file's named numbers are bounds this reads: a tool's code, no test, fixture or vendored copy. */
+export const ours = (file) => /\.[mc]?js$/.test(file) && !NOT_OURS.test(file);
+/* A value's numbers, where it is literal numbers alone (one, a sum of them, or a list or an object of them): null where it
+   is worked out from another name, which no reading here can weigh. */
+function weighed(value) {
+  const parts = value.replace(/^[{[]|[}\]]$/g, '').replace(/(^|,)(?:[\w$]+|'[^']*'|"[^"]*"):/g, '$1').split(',').filter(Boolean);
+  if (!parts.every((x) => /^[-+\d.e*/()]+$/.test(x))) return null;
+  try { return parts.map((x) => Function(`"use strict"; return (${x});`)()); } catch { return null; }
+}
+/* The bounds a change to one file widens: [{ name, was, now }], each named before and after with a value moved wider, a
+   ceiling up or a floor (a name with MIN in it) down, any one of its numbers where it holds several. Which way is wider
+   no line says, so the name's MIN is the only sign read; a value worked out from another name is not weighed. */
+export function raisedIn(file, before, after) {
+  if (!ours(file)) return [];
+  const was = new Map(boundsOf(before).map((b) => [b.name, b.value]));
+  return boundsOf(after).filter((b) => {
+    if (!was.has(b.name) || was.get(b.name) === b.value) return false;
+    const [a, z] = [weighed(was.get(b.name)), weighed(b.value)], floor = /(^|_)MIN(_|$)/.test(b.name);
+    return a && z && a.length === z.length && a.some((x, i) => (floor ? z[i] < x : z[i] > x));
+  }).map((b) => ({ name: b.name, was: was.get(b.name), now: b.value }));
+}
 /* git's log of the lines that declare a number, newest first → [{ day, gone, come }], each a Map of file → Map of name → value. */
 function changes(root) {
   const log = git(root, ['log', '-p', '-U0', '--no-renames', '--no-ext-diff', '--no-color', '--format=%x00%as', '-G^(export +)?const +[A-Z][A-Z0-9_]* *= *([-+({[0-9]|[A-Z][A-Z0-9_]* *[-+*/])', 'HEAD', '--', '*.mjs', '*.cjs', '*.js']);
@@ -113,7 +134,7 @@ export function read(root) {
   const tracked = git(root, ['ls-files', '-z']).split('\0').filter((f) => f && !NOT_OURS.test(f) && fs.existsSync(path.join(root, f)));
   const log = changes(root), today = git(root, ['log', '-1', '--format=%as']).trim();
   const items = [], why = [], push = (item, lack) => { items.push({ ...item, bad: lack ? 1 : 0 }); if (lack) why.push(`${item.file} · ${item.what}: ${lack}`); };
-  for (const file of tracked.filter((f) => /\.[mc]?js$/.test(f))) {
+  for (const file of tracked.filter(ours)) {
     const seen = new Set(), src = fs.readFileSync(path.join(root, file), 'utf8');
     for (const b of boundsOf(src)) {
       if (seen.has(b.name)) continue;
