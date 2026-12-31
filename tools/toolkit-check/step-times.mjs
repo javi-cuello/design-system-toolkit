@@ -17,13 +17,15 @@
  * The record is step-times.json: `margin`, the share over a step's recorded time it may take, and `steps`, each step's
  * milliseconds; and `spread`, the share a step's own kept runs differed by under different loads, which takes the margin's
  * place where it is the wider: a few runs at one load differ by little, and say nothing of a busier machine. A step run once per project is one step, under its function's name alone, its longest run read.
+ * counts less (2026-12-31, H3): on a machine with no kept time every step was counted bad, so a branch that added one was newly bad there for its new step alone (report d7f70fbf); the times are now said to be not measured
  * counts less (2026-12-30, H3): a suite's step is named by its own file, no longer by bin/check and its name, so a moved suite is followed by git's rename; the same steps are judged, each under that new name (23 of 411 bad either way).
  * counts less (2026-12-24, H3): the copy before it looks for kept times in the git folder of the clone it is run from, which has none, and counts all 374 steps bad; given this machine's own it counts 7, as this one does
  * What it does not open: how loaded the machine was at the run it judges, and the land's own re-runs.
  * A step the record lacks and a recorded one that is gone are each counted bad. A recorded step with no kept time yet
  * (new on this branch, its time written in the record from its author's own run) is named on stderr, which every check
  * prints, and judged from its first green run on: bad before it, the run that times it could never be green;
- * where no step at all has a kept time, every one is bad, never none. --record adds the steps the record lacks and drops
+ * where no step at all has a kept time (a fresh machine, the door's runner), the times are said to be not measured and only what the
+ * record lacks or holds too much is counted. --record adds the steps the record lacks and drops
  * those gone, and takes the spread of a step with enough runs kept; it never moves a time or a spread that is there, so
  * a step that grew slower cannot widen its own allowance.
  */
@@ -114,12 +116,15 @@ export function slower(steps, record, runs = new Map(), tell = () => {}) {
     return good.some((g) => since.every((x) => g.load < x.load));
   }); };
   const items = [...steps].map(([name, ms]) => {
-    let bad = blind || !Object.hasOwn(known, name) || over(name, ms);
-    if (bad && !blind && Object.hasOwn(known, name) && excused(name)) { bad = false; loaded.push(name); }
+    let bad = !Object.hasOwn(known, name) || (ms !== null && over(name, ms));
+    if (bad && Object.hasOwn(known, name) && excused(name)) { bad = false; loaded.push(name); }
     // (a suite is named by its own file, so one moved is followed by git's rename and compared, never dropped and added)
     return name.startsWith('s_suite ') ? { file: name.slice('s_suite '.length), bad: Number(bad) } : { file: 'bin/check', what: name, bad: Number(bad) };
   });
   const never = blind ? [] : [...steps].filter(([name, ms]) => ms === null && Object.hasOwn(known, name)).map(([name]) => name);
+  if (blind) tell('not measured: no step has a kept time on this machine, so none is judged by its time');
+  const lacks = [...steps.keys()].filter((name) => !Object.hasOwn(known, name));
+  if (lacks.length) tell(`not in ${RECORD}, so counted bad: ${lacks.join(', ')}. Run each once here (bin/check --step <its line in bin/check --list>), then add its time: node tools/toolkit-check/step-times.mjs --record`);
   if (never.length) tell(`never timed, so not judged: ${never.join(', ')}`);
   if (loaded.length) tell(`over their time under a higher load than a run within it, so not judged: ${loaded.join(', ')}`);
   for (const name of Object.keys(known)) if (!steps.has(name)) items.push({ file: RECORD, what: name, text: JSON.stringify(name), bad: 1 });

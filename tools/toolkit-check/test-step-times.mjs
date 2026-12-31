@@ -26,7 +26,7 @@ ok('a longer run at the same load, or a lower one, is the step and widens nothin
 ok('too few runs give no spread', !spreads({ recent: { s_a: [{ ms: 1, load: 1 }] } }).has('s_a') && spreads({}).size === 0);
 ok('a step never recorded is bad', bad(one(1), { steps: {} }) === 's_a');
 ok('a recorded step not yet timed waits for its first run', bad(new Map([['s_a', null], ['s_b', 1]]), { steps: { s_a: 100, s_b: 1 } }) === '');
-ok('…but where nothing is timed, all are bad', bad(one(null), { steps: { s_a: 100 } }) === 's_a');
+ok('…and where nothing is timed, only one the record lacks is bad', bad(one(null), { steps: { s_a: 100 } }) === '' && bad(one(null), { steps: {} }) === 's_a');
 ok('a recorded step that is gone is bad', bad(one(1), { steps: { s_a: 100, s_gone: 5 } }) === 's_gone');
 assert.throws(() => slower(new Map(), { margin: 1, steps: {} }), /no step listed/); n++;
 assert.throws(() => slower(one(1), { steps: {} }), /states no margin/); n++;
@@ -94,7 +94,7 @@ try {
   const kept = path.join(root, 'kept.json'), write = (o) => fs.writeFileSync(path.join(root, RECORD), JSON.stringify(o));
   const run = (...a) => spawnSync(process.execPath, [fileURLToPath(new URL('./step-times.mjs', import.meta.url)), ...a, '--root', root, '--durations', kept], { encoding: 'utf8' });
   write({ margin: 1, steps: { s_a: 10, s_gone: 1 } });
-  ok('no kept times: every step bad, never none', run('--count').stdout === '3 of 3\n', () => run('--count').stdout);
+  ok('no kept times: what the record lacks and what is gone are bad, and the times are said to be not measured, never passed in silence (report d7f70fbf)', ((r) => r.stdout === '2 of 3\n' && /^not measured: no step has a kept time on this machine/m.test(r.stderr) && /not in .*step-times\.json, so counted bad: s_b\. Run each once here/.test(r.stderr))(run('--count')), () => JSON.stringify(run('--count')));
   fs.writeFileSync(kept, '{"s_a":50,"s_b":6}');
   run('--record');
   ok('--record adds and drops, and moves no time', JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).steps) === '{"s_a":10,"s_b":6}');
