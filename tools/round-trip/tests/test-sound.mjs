@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLists } from './capabilities.mjs';
+import { tokenOf } from './judge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STANDIN = path.join(HERE, 'fixtures', 'sound-tool', 'round-trip.mjs');
@@ -18,7 +19,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-sound-'));
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }));
 const env = (extra = {}) => {
   const e = { ...process.env, ROUND_TRIP_TOOL: STANDIN, ROUND_TRIP_HIDDEN: path.join(TMP, 'no-hidden-plants'), ...extra };
-  delete e.ROUND_TRIP_PROJECT;
+  if (!('ROUND_TRIP_PROJECT' in extra)) delete e.ROUND_TRIP_PROJECT;
   return e;
 };
 const run = (test, extra) => new Promise((done) => {
@@ -118,6 +119,65 @@ const UNIT = (() => {
 })();
 const m2Unit = run(UNIT);
 
+/* A stand-in Figma (REFERENCE.md, Testing the tests): what the bridge would answer m1-button.mjs's read of the drawn sets,
+   built from expected.json as test-judge.mjs's sound fakes are: one variant per weight, scale and state, the root, its
+   label and a placed caret holding the light answers in the Plugin API's own fields, each tokened answer bound to a
+   variable named for its token, whose light and dark values are the answers'. `wider` draws one variant's end padding 1px
+   wider, the wrong value m1's Figma leg must name. */
+const EXPECTED = JSON.parse(fs.readFileSync(path.join(HERE, 'cases', 'go-button', 'expected.json'), 'utf8'));
+const FACTS = JSON.parse(fs.readFileSync(path.join(HERE, 'cases', 'go-button', 'facts.json'), 'utf8'));
+function standInFigma({ wider = false } = {}) {
+  const rgb = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255, a: 1 });
+  const variables = {}, idOf = (t) => `V:${t}`;
+  for (const c of EXPECTED.cases) for (const [mode, answers] of Object.entries(c.values)) for (const a of Object.values(answers)) {
+    const t = tokenOf(a);
+    if (!t) continue;
+    variables[idOf(t)] ||= { name: t.replace(/\./g, '/'), collection: 'C:mode', values: {} };
+    variables[idOf(t)].values[mode === 'dark' ? 'M:dark' : 'M:light'] = typeof a.value === 'string' && a.value.startsWith('#') ? rgb(a.value) : a.value;
+  }
+  const at = (a) => (tokenOf(a) ? idOf(tokenOf(a)) : null);
+  const paint = (a) => (a.value === 'none' ? [] : [{ type: 'SOLID', visible: true, opacity: a.value.length === 9 ? parseInt(a.value.slice(7), 16) / 255 : 1, color: rgb(a.value), bound: at(a) }]);
+  const bound = (pairs) => Object.fromEntries(pairs.filter(([, a]) => a && at(a)).map(([f, a]) => [f, at(a)]));
+  const node = (type, fields, b, extra = {}) => ({ id: `n${Math.random().toString(36).slice(2, 8)}`, type, visible: true, fields, bound: b, refs: null, modes: { 'C:mode': 'M:light' }, explicit: {}, children: [], ...extra });
+  const SPOT = { start: 'MIN', center: 'CENTER', end: 'MAX', 'space-between': 'SPACE_BETWEEN' };
+  const effects = (s) => (s === 'none' ? [] : s.split(/,(?![^(]*\))/).map((one) => {
+    const [, r, g, b, a = '1', x, y, blur, spread, inset] = one.trim().match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\) (-?[\d.]+)px (-?[\d.]+)px ([\d.]+)px (-?[\d.]+)px( inset)?$/);
+    return { type: inset ? 'INNER_SHADOW' : 'DROP_SHADOW', visible: true, color: { r: r / 255, g: g / 255, b: b / 255, a: +a }, offset: { x: +x, y: +y }, radius: +blur, spread: +spread, bound: null };
+  }));
+  const states = Object.fromEntries(FACTS.facts.filter((f) => f.kind === 'state').map((f) => [f.name, f.value.figma.split('=')]));
+  const variants = new Map();
+  for (const c of EXPECTED.cases) {
+    const v = { weight: c.props.weight, scale: c.props.scale, [states[c.state][0]]: states[c.state][1] }, key = JSON.stringify(v);
+    if (variants.has(key)) continue;
+    const L = c.values.light, side = (s) => L[`A.line.${s}.width`];
+    const [h, vv] = L['A.align'].value.split(', ');
+    const root = node('COMPONENT', {
+      fills: paint(L['A.ground']), strokes: side('top').value ? paint(L['A.line.top.colour']) : [], strokeTopWeight: side('top').value, strokeRightWeight: side('right').value, strokeBottomWeight: side('bottom').value, strokeLeftWeight: side('left').value, dashPattern: [],
+      topLeftRadius: L['A.corner.tl'].value, topRightRadius: L['A.corner.tr'].value, bottomRightRadius: L['A.corner.br'].value, bottomLeftRadius: L['A.corner.bl'].value,
+      paddingTop: L['A.pad.top'].value, paddingBottom: L['A.pad.bottom'].value, paddingLeft: L['A.pad.left'].value, paddingRight: L['A.pad.right'].value + (wider && !variants.size ? 1 : 0), itemSpacing: L['A.gap'].value,
+      layoutMode: 'HORIZONTAL', primaryAxisAlignItems: SPOT[h], counterAxisAlignItems: SPOT[vv], layoutSizingHorizontal: L['A.width'].value === 'hug' ? 'HUG' : 'FIXED', layoutSizingVertical: 'HUG',
+      width: typeof L['A.width'].value === 'number' ? L['A.width'].value : 100, height: L['A.height'].px ?? L['A.height'].value, opacity: L['A.opacity'].value, effects: effects(L['A.shadow'].value),
+    }, bound(Object.entries({ paddingTop: L['A.pad.top'], paddingBottom: L['A.pad.bottom'], paddingLeft: L['A.pad.left'], paddingRight: L['A.pad.right'], itemSpacing: L['A.gap'], topLeftRadius: L['A.corner.tl'], topRightRadius: L['A.corner.tr'], bottomRightRadius: L['A.corner.br'], bottomLeftRadius: L['A.corner.bl'], strokeTopWeight: side('top'), strokeRightWeight: side('right'), strokeBottomWeight: side('bottom'), strokeLeftWeight: side('left') })));
+    const label = node('TEXT', {
+      characters: L['B.words'].value, fontName: { family: L['B.face'].value, style: 'Medium' }, fontWeight: L['B.weight'].value, fontSize: L['B.size'].value, lineHeight: { unit: 'PIXELS', value: L['B.lineHeight'].value },
+      letterSpacing: { unit: 'PIXELS', value: L['B.letterSpacing'].value }, fills: paint(L['B.colour']), textCase: { none: 'ORIGINAL', uppercase: 'UPPER' }[L['B.case'].value], textDecoration: { none: 'NONE', underline: 'UNDERLINE' }[L['B.underline'].value],
+    }, bound(Object.entries({ fontSize: L['B.size'], lineHeight: L['B.lineHeight'], letterSpacing: L['B.letterSpacing'] })), { refs: { characters: 'wording#1:0' } });
+    const line = node('VECTOR', { fills: paint(L['C.fill']), strokes: paint(L['C.stroke']), strokeWeight: L['C.strokeWidth'].value }, bound(Object.entries({ strokeWeight: L['C.strokeWidth'] })));
+    const caret = node('INSTANCE', { width: L['C.size'].value, height: L['C.size'].value }, {}, { refs: { visible: 'caret#1:1' }, main: { id: 'stand-in:caret', name: 'Caret icon', set: null }, children: [line] });
+    root.children = [label, caret];
+    variants.set(key, { variant: v, node: root });
+  }
+  return {
+    sets: [
+      { contract: 'c_caret_icon', node: 'stand-in:caret', type: 'COMPONENT', name: 'Caret icon', properties: {}, variants: [{ variant: null, node: node('COMPONENT', {}, {}) }] },
+      { contract: 'c_go_button', node: 'stand-in:go', type: 'COMPONENT_SET', name: 'Go button', properties: { 'wording#1:0': { type: 'TEXT', defaultValue: 'Next step' }, 'caret#1:1': { type: 'BOOLEAN', defaultValue: true } }, variants: [...variants.values()] },
+    ],
+    variables, collections: { 'C:mode': { name: 'mode', modes: { 'M:light': 'light', 'M:dark': 'dark' }, default: 'M:light' } },
+  };
+}
+const figmaFile = (name, opts) => { const f = path.join(TMP, `${name}.json`); fs.writeFileSync(f, JSON.stringify(standInFigma(opts))); return f; };
+const figmaRuns = Promise.all([run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma') }), run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma-wider', { wider: true }) })]);
+
 const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger, m2One, m2Home, m2NoAt] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger', 'one', 'home', 'noat'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
 
 /* m1 on the sound answer: the web component holds; Figma waits for a project, React for its install. */
@@ -161,6 +221,16 @@ want(!m2.line('times:').includes('fails'), `m2 sound: ${m2.line('times:').slice(
   }
 }
 want(m2.code === 1, `m2 sound exits ${m2.code}, never 0 while Figma and the pictures are not checked`);
+
+/* m1's Figma leg on the stand-in Figma: the sound drawing is judged with nothing wrong, only the ring and the caret's
+   path not checked (no Figma field holds them as the answer gives them); one variant's end padding drawn 1px wider fails
+   the leg, named. */
+{
+  const [sound, wider] = await figmaRuns;
+  const s = sound.line('figma:'), w = wider.line('figma:');
+  want(/^figma: not checked: strong s rest · light · A\.ring\.width: Figma has no field for an outline/.test(s) && !/fails/.test(sound.out.split('\n').filter((l) => /^ {4}/.test(l) && /· /.test(l)).join('\n')), `m1, the stand-in Figma drawn sound: ${s.slice(0, 160)}`);
+  want(/^figma: fails: strong s rest · light · A\.pad\.right: wrong value, 10 where the answer is 9/.test(w), `m1, one variant's end padding drawn 1px wider in the stand-in Figma: ${w.slice(0, 160)}`);
+}
 
 /* One fault planted in the stand-in's output, and the named leg or mark fails. */
 const padded = m1Padding.line('web component:');

@@ -530,7 +530,7 @@ const LACKS = {
      from the edge: an outline and its offset have no field (the ring is a layer of its own, a later milestone's). */
 const URL_FORM = /^[a-z][a-z\d+.-]*:\/\//i, namesAnother = cssWide(['currentcolor']);
 const paintInherits = (nodes) => matching([...nodes.objects.SolidPaint.props, ...nodes.objects.RGB.props], /inherit|current|keyword|parent/i);
-const TAKES = [
+export const TAKES = [
   { ruling: 'a code file named without its url', none: (f) => f.kind === 'file' && !URL_FORM.test(String(f.value?.url ?? f.value ?? '')), stale: (s) => matching(s.nodeProps, /devResource|codeFile/i) },
   { ruling: 'a value named by another', none: (f, css) => (f.kind === 'attribute' || f.kind === 'look') && css.length > 0 && css.every(isPaint) && !paintInherits(NODES).length && namesAnother(f.value), stale: (s) => paintInherits(s.nodes) },
   { ruling: 'an outline or its offset', none: (f, css) => f.kind === 'look' && css.some((p) => /^outline(-|$)/.test(p)), stale: (s) => [...matching(s.nodeProps, /^outline|strokeOffset/i), ...matching(s.nodes.values.FRAME.strokeAlign, /OFFSET|APART|GAP/i)] },
@@ -570,7 +570,7 @@ const without = (o, at) => {
 /* An svg path's data as its shape: every command absolute and named once per segment, H and V as L, S as C and T as Q
    with the reflected control point, numbers rounded to a thousandth (SVG 2, paths.html#PathData). null when it does
    not parse, so a broken d is compared as written. */
-function pathShape(d) {
+export function pathShape(d) {
   const tok = String(d).match(/[MmZzLlHhVvCcSsQqTtAa]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
   const arity = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 };
   const n = (v) => String(Math.round(v * 1000) / 1000 + 0), out = [];

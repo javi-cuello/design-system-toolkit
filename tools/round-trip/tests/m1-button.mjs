@@ -9,10 +9,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { NAMES, loadCase, tool, toolThere, scratch, scratchStart, firstLine, onSignal, ROOT, TOOL } from './case.mjs';
-import { judge, verdict, ALIGN, cssAlign, sameWord } from './judge.mjs';
+import { NAMES, loadCase, tool, toolThere, scratch, scratchStart, firstLine, onSignal, ROOT, TOOL, STANDIN } from './case.mjs';
+import { judge, verdict, ALIGN, cssAlign, sameWord, figmaMode } from './judge.mjs';
 import { figmaRoute } from '../../shared/figma-route.mjs';
+import { running, statusOf, figmaExec } from '../../figma-audit/services.mjs';
+import { cloudExec, oneLine } from '../../shared/cloud-draw.mjs';
 import { PACKAGES, need } from './outside.mjs';
+import { pathShape, TAKES } from './m2-button.mjs';
 import { launch, newPage, attach, navigate, forceState, releaseStates, media, call } from '../../shared/cdp.mjs';
 
 /* One leg's outcome: { name, reading, ties } to judge, or { name, fails } or { name, unchecked } with why. */
@@ -349,14 +352,241 @@ async function reactLeg(kase, made, dir) {
   return leg('react', read, made.tokens || {});
 }
 
-function figmaLeg(kase, dir, out) {
+/* The Plugin API fields the drawn sets are read by (REFERENCE.md, The facts of the known button, How a fact is read),
+   each by its own name; a node's bound variables, modes, its main component's set and its children beside them. */
+const FIELDS = ['fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'dashPattern',
+  'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'itemSpacing',
+  'layoutMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical', 'width', 'height', 'opacity', 'effects',
+  'characters', 'fontName', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'textCase', 'textDecoration', 'vectorPaths'];
+/* The read, as plugin code: each set drawn.json names, its variants and their layers, with every variable a layer binds
+   (aliases followed) and every collection a layer resolves a mode in. It reads and writes nothing else. */
+const readCode = (sets) => `const SETS = ${JSON.stringify(sets)}, FIELDS = ${JSON.stringify(FIELDS)};
+const ids = new Set(), colIds = new Set();
+const plain = (v) => (typeof v === 'symbol' ? 'mixed' : v === undefined ? null : JSON.parse(JSON.stringify(v)));
+const rgba = (c) => (c ? { r: c.r, g: c.g, b: c.b, a: c.a === undefined ? 1 : c.a } : null);
+const tie = (b) => { if (b && b.id) { ids.add(b.id); return b.id; } return null; };
+const paint = (p) => ({ type: p.type, visible: p.visible !== false, opacity: p.opacity === undefined ? 1 : p.opacity, color: rgba(p.color), bound: tie(p.boundVariables && p.boundVariables.color) });
+const effect = (e) => ({ type: e.type, visible: e.visible !== false, color: rgba(e.color), offset: e.offset || null, radius: e.radius, spread: e.spread || 0, bound: tie(e.boundVariables && e.boundVariables.color) });
+const nodeOf = async (n) => {
+  const modes = n.resolvedVariableModes || {};
+  for (const c of Object.keys(modes)) colIds.add(c);
+  const fields = Object.fromEntries(FIELDS.filter((f) => f in n).map((f) => { const v = n[f]; return [f, Array.isArray(v) && (f === 'fills' || f === 'strokes') ? v.map(paint) : Array.isArray(v) && f === 'effects' ? v.map(effect) : plain(v)]; }));
+  const bound = Object.fromEntries(Object.entries(n.boundVariables || {}).filter(([k]) => !['fills', 'strokes', 'effects'].includes(k)).map(([k, v]) => [k, tie(Array.isArray(v) ? v[0] : v)]).filter(([, id]) => id));
+  const o = { id: n.id, type: n.type, visible: n.visible, at: n.absoluteTransform ? [n.absoluteTransform[0][2], n.absoluteTransform[1][2]] : null, fields, bound, refs: n.componentPropertyReferences || null, modes, explicit: n.explicitVariableModes || {}, children: [] };
+  if (n.type === 'INSTANCE') { const m = await n.getMainComponentAsync(); o.main = m ? { id: m.id, name: m.name, set: m.parent && m.parent.type === 'COMPONENT_SET' ? m.parent.id : null } : null; }
+  if ('children' in n) for (const k of n.children) o.children.push(await nodeOf(k));
+  return o;
+};
+const sets = [];
+for (const s of SETS) {
+  const n = await figma.getNodeByIdAsync(s.node);
+  if (!n) { sets.push({ contract: s.contract, node: s.node, missing: true }); continue; }
+  const lone = n.type === 'COMPONENT' && !(n.parent && n.parent.type === 'COMPONENT_SET');
+  const variants = [];
+  for (const k of n.type === 'COMPONENT_SET' ? n.children : [n]) variants.push({ variant: k.type === 'COMPONENT' && !lone ? k.variantProperties : null, node: await nodeOf(k) });
+  sets.push({ contract: s.contract, node: s.node, type: n.type, name: n.name, properties: n.type === 'COMPONENT_SET' || lone ? plain(n.componentPropertyDefinitions) : {}, variants });
+}
+const variables = new Map(), collections = new Map(), want = [...ids];
+while (want.length) {
+  const id = want.pop();
+  if (variables.has(id)) continue;
+  const v = await figma.variables.getVariableByIdAsync(id);
+  if (!v) { variables.set(id, null); continue; }
+  for (const x of Object.values(v.valuesByMode)) if (x && x.type === 'VARIABLE_ALIAS') want.push(x.id);
+  const values = Object.fromEntries(Object.entries(v.valuesByMode).map(([m, x]) => [m, x && x.type === 'VARIABLE_ALIAS' ? { alias: x.id } : plain(x)]));
+  variables.set(id, { name: v.name, collection: v.variableCollectionId, values });
+  colIds.add(v.variableCollectionId);
+}
+for (const id of colIds) { const c = await figma.variables.getVariableCollectionByIdAsync(id); collections.set(id, c ? { name: c.name, modes: Object.fromEntries(c.modes.map((m) => [m.modeId, m.name])), default: c.defaultModeId } : null); }
+return { sets, variables: Object.fromEntries(variables), collections: Object.fromEntries(collections) };`;
+
+/* The drawn sets read through the route figma-route.mjs chooses for a live read: the Desktop Bridge where a service holds
+   the file and answers a trivial call, Figma's cloud where the bridge is unfit for a cause of its own. { answer } or
+   { unchecked: why }. The cloud's carrier is told to keep nothing (cloud-draw.mjs, keep false), so neither route writes into
+   the file; an answer too large for one call is then not checked, never kept. */
+async function askFigma(file, code) {
+  let svc = null, health;
+  try {
+    const all = running().filter((x) => x.port && x.data && !x.test);
+    const held = await Promise.all(all.map((x) => statusOf(x, { timeout: 3000 }).then((s) => (s.files || []).some((f) => f.fileKey === file), () => false)));
+    svc = all.find((x, i) => held[i]) || null;
+    if (!svc) health = [{ check: 'connected', ok: false, cause: 'plugin', said: `no service the Desktop Bridge dials has ${file} open` }];
+    else { await figmaExec(svc, file, 'return 1', 10000, { does: 'reads', say: () => {} }); health = [{ check: 'answers', ok: true, said: 'a trivial call came back' }]; }
+  } catch (e) { health = [{ check: 'answers', ok: false, cause: 'plugin', said: oneLine(e.message) }]; }
+  const route = figmaRoute('read-live', health);
+  if (route.refuse) return { unchecked: route.said };
+  try {
+    if (route.route === 'bridge') return { answer: await figmaExec(svc, file, code, 60000, { does: 'reads', say: () => {} }) };
+    return { answer: await cloudExec(file, null, { keep: false })(code, 120000, { does: 'reads' }) };
+  } catch (e) { return { unchecked: `the drawn sets could not be read through the ${route.route} route: ${oneLine(e.message)}` }; }
+}
+
+/* Figma's words for CSS's, by the Plugin API's and CSS's own documents (TextNode.textCase and textDecoration; CSS Text 3
+   text-transform, CSS Text Decoration 3 text-decoration-line): a word not listed is given as Figma spells it, lowercased. */
+const TEXT_CASE = { ORIGINAL: 'none', UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' };
+const TEXT_LINE = { NONE: 'none', UNDERLINE: 'underline', STRIKETHROUGH: 'line-through' };
+/* The ring: excused only where m2-button.mjs's TAKES names its CSS property as a loss Figma has no field for, read from that
+   one list (an outline and its offset; the ring is a layer of its own, a later milestone's). Where TAKES stops naming it, the
+   ring is read as missing, since no read of a ring layer is built. Called, never run at load: the two files import each other. */
+const ringOf = (css) => {
+  const t = TAKES.find((x) => x.none({ kind: 'look', value: '0px' }, [css]));
+  return { unread: t ? `Figma has no field for ${t.ruling} (m2-button.mjs TAKES)` : `m2-button.mjs TAKES names no loss for ${css}, and no ring layer is read` };
+};
+/* The caret's path as its shape (m2-button.mjs pathShape, the one normaliser): Figma keeps a vector's paths in the vector's
+   own frame (VectorNode.vectorPaths), so each is moved by where the vector stands inside the caret, then compared shape for
+   shape with the case's d; the same shape reads as the case's d, any other as Figma's own, moved. */
+const moved = (shape, dx, dy) => shape.replace(/([MLCQA])([^MLCQAZ]*)/g, (_, c, nums) => {
+  const v = nums.trim().split(/\s+/).map(Number), keep = c === 'A' ? 5 : 0;
+  return `${c} ${v.map((x, i) => (i < keep ? x : Math.round((x + (i % 2 === (c === 'A' ? 1 : 0) ? dx : dy)) * 1000) / 1000)).join(' ')} `;
+}).replace(/\s+/g, ' ').trim();
+function caretShape(I, want) {
+  const find = (n) => { for (const k of n.children || []) { if ((k.fields.vectorPaths || []).length) return k; const f = find(k); if (f) return f; } return null; };
+  const v = find(I);
+  if (!v) return { unread: 'no vector inside the caret' };
+  const dx = (v.at?.[0] ?? 0) - (I.at?.[0] ?? 0), dy = (v.at?.[1] ?? 0) - (I.at?.[1] ?? 0);
+  const shape = v.fields.vectorPaths.map((p) => pathShape(p.data)).filter((x) => x !== null).map((x) => moved(x, dx, dy)).join(' ');
+  return { value: typeof want === 'string' && pathShape(want) === shape ? want : shape };
+}
+const SIDES = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
+const CORNERS = { tl: 'topLeftRadius', tr: 'topRightRadius', br: 'bottomRightRadius', bl: 'bottomLeftRadius' };
+const SIZING = { HUG: 'hug', FILL: 'fill' };
+
+/* Each case's reading of the drawn set, as the browser legs give theirs: { reading, access, ties } or { why }. The case's
+   variant is the one whose variant properties are its options, matched by name, its state by the Figma name the facts give
+   it; a text or a yes-or-no a layer takes from a component property (componentPropertyReferences) is the case's value of
+   the option of that name. The parts are found as a person finds them: the root is the variant, the label the first text
+   layer inside it (its words then judged as B.words), the caret the first instance inside it, the caret's line the first layer inside that with
+   a stroke or a fill. A field bound to a variable ties to that variable's name; the ties are each variable's name, its
+   steps joined by / or . as the token's path. A mode: the one the root resolves to in the collection whose modes are light
+   and dark (judge.mjs figmaMode) is read as Figma gives it; the other is each bound variable's value in that mode, as
+   Figma shows the variant on a page set to it, on every layer that does not set that collection itself (the nearest wins). */
+function figmaReadings(kase, answer) {
+  const V = answer.variables || {}, C = answer.collections || {};
+  const ties = Object.fromEntries(Object.values(V).filter(Boolean).map((v) => [v.name.replace(/\//g, '.'), v.name]));
+  const set = (answer.sets || []).find((s) => s.contract === kase.expected.component);
+  if (!set || set.missing) return { why: `drawn.json names no set for ${kase.expected.component} that the file holds` };
+  const word = (m) => (/dark/i.test(m) ? 'dark' : /light/i.test(m) ? 'light' : m);
+  const modeCol = Object.keys(C).find((id) => C[id] && ['light', 'dark'].every((w) => Object.values(C[id].modes).some((m) => word(m) === w)));
+  const names = modeCol ? Object.fromEntries(Object.entries(C[modeCol].modes).map(([id, m]) => [id, word(m)])) : {};
+  const resolve = (id, modes, seen = []) => {
+    const v = V[id];
+    if (!v || seen.includes(id)) return undefined;
+    const x = v.values[modes[v.collection] ?? C[v.collection]?.default];
+    return x && typeof x === 'object' && x.alias ? resolve(x.alias, modes, [...seen, id]) : x;
+  };
+  const stateOf = (name) => String(kase.facts.find((f) => f.kind === 'state' && f.component === kase.expected.component && f.name === name)?.value?.figma ?? '').split('=');
+  const hex = (col, alpha) => (alpha === 0 ? 'none' : `#${[col.r, col.g, col.b].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}${alpha < 1 ? Math.round(alpha * 255).toString(16).padStart(2, '0') : ''}`);
+  const n255 = (x) => Math.round(x * 255);
+  const reading = {}, access = {};
+  for (const c of kase.expected.cases) {
+    reading[c.name] = {};
+    const [stateProp, stateOpt] = stateOf(c.state);
+    const optionOf = (n) => Object.keys(c.props).find((p) => sameWord(p, n));
+    const v = set.variants.find((x) => !x.variant || Object.entries(x.variant).every(([k, o]) => (stateProp && sameWord(k, stateProp) ? sameWord(o, stateOpt) : optionOf(k) !== undefined && sameWord(String(c.props[optionOf(k)]), o))));
+    access[c.name] = v ? { type: v.node.type, variant: !!v.variant } : null;
+    if (!v) continue;
+    const prop = (ref) => { const k = optionOf(String(ref).split('#')[0]); return k !== undefined ? c.props[k] : set.properties?.[ref]?.defaultValue; };
+    const A = v.node;
+    const shown = (n) => (n.refs?.visible ? !!prop(n.refs.visible) : n.visible !== false);
+    const words = (n) => String(n.refs?.characters ? prop(n.refs.characters) : n.fields.characters ?? '');
+    const find = (n, test, into = true) => { for (const k of n.children || []) { if (test(k)) return k; if (into || k.type !== 'INSTANCE') { const f = find(k, test, into); if (f) return f; } } return null; };
+    const B = find(A, (k) => k.type === 'TEXT', false);
+    const I = find(A, (k) => k.type === 'INSTANCE');
+    const L = I && find(I, (k) => (k.fields.strokes || []).length || (k.fields.fills || []).length);
+    const holder = (part) => (A.children || []).findIndex((k) => k === part || find(k, (x) => x === part));
+    const at = figmaMode({ resolvedVariableModes: A.modes, explicitVariableModes: A.explicit }, modeCol, names);
+    for (const mode of Object.keys(c.values)) {
+      const r = {};
+      if (at.unread) { for (const k of Object.keys(c.values[mode])) r[k] = { unread: modeCol ? at.unread : 'not read: no variable collection holds a light and a dark mode' }; reading[c.name][mode] = r; continue; }
+      const own = at.mode === mode, to = Object.keys(names).find((id) => names[id] === mode);
+      if (!own && (!to || modeCol in A.explicit)) continue;
+      /* the modes a layer is read in: its own, or the other mode where it does not set the collection itself */
+      const modesOf = (n) => (!own && !(modeCol in n.explicit) ? { ...n.modes, [modeCol]: to } : null);
+      const field = (n, f, alt) => { const id = n.bound[f] ?? (alt && n.bound[alt]), m = id && modesOf(n), raw = n.fields[f] ?? (alt ? n.fields[alt] : undefined); return { value: m ? resolve(id, m) ?? raw : raw, ...(id && V[id] && { tie: V[id].name }) }; };
+      const paintOf = (n, f) => {
+        const list = (n.fields[f] || []).filter((p) => p.visible && p.opacity > 0);
+        if (!list.length) return { value: 'none' };
+        if (list.length > 1) return { value: `${list.length} paints stacked` };
+        const p = list[0], m = p.bound && modesOf(n), col = (m && resolve(p.bound, m)) || p.color;
+        if (p.type !== 'SOLID' || !col) return { value: p.type.toLowerCase() };
+        return { value: hex(col, (col.a ?? 1) * p.opacity), ...(p.bound && V[p.bound] && { tie: V[p.bound].name }) };
+      };
+      /* a shadow as Chrome computes box-shadow: its colour, x, y, blur and spread, inset last */
+      const shadow = (n) => {
+        const list = (n.fields.effects || []).filter((e) => e.visible && /SHADOW$/.test(e.type));
+        if (!list.length) return { value: 'none' };
+        const said = list.map((e) => { const m = e.bound && modesOf(n), col = (m && resolve(e.bound, m)) || e.color, a = +(col.a ?? 1).toFixed(3); return `${a < 1 ? `rgba(${n255(col.r)}, ${n255(col.g)}, ${n255(col.b)}, ${a})` : `rgb(${n255(col.r)}, ${n255(col.g)}, ${n255(col.b)})`} ${e.offset?.x ?? 0}px ${e.offset?.y ?? 0}px ${e.radius ?? 0}px ${e.spread ?? 0}px${e.type === 'INNER_SHADOW' ? ' inset' : ''}`; });
+        const b = list.find((e) => e.bound && V[e.bound]);
+        return { value: said.join(', '), ...(b && { tie: V[b.bound].name }) };
+      };
+      const lined = paintOf(A, 'strokes').value !== 'none';
+      for (const [s, S] of Object.entries(SIDES)) {
+        const w = lined ? field(A, `stroke${S}Weight`, 'strokeWeight') : { value: 0 };
+        r[`A.line.${s}.width`] = w;
+        r[`A.line.${s}.style`] = { value: w.value === 0 ? 'solid' : (A.fields.dashPattern || []).length ? 'dashed' : 'solid' };
+        r[`A.line.${s}.colour`] = w.value === 0 ? { value: 'none' } : paintOf(A, 'strokes');
+      }
+      for (const [k, f] of Object.entries(CORNERS)) r[`A.corner.${k}`] = field(A, f, 'cornerRadius');
+      const vertical = ALIGN.column.figma.includes(A.fields.layoutMode);
+      const main = ALIGN.figma[A.fields.primaryAxisAlignItems] ?? `unmapped ${A.fields.primaryAxisAlignItems}`;
+      const kids = (A.children || []).filter(shown);
+      const cross = A.fields.counterAxisAlignItems === 'MIN' && kids.length && kids.every((k) => k.fields[vertical ? 'layoutSizingHorizontal' : 'layoutSizingVertical'] === 'FILL') ? 'stretch' : ALIGN.figma[A.fields.counterAxisAlignItems] ?? `unmapped ${A.fields.counterAxisAlignItems}`;
+      Object.assign(r, {
+        'A.ground': paintOf(A, 'fills'), 'A.pad.top': field(A, 'paddingTop'), 'A.pad.bottom': field(A, 'paddingBottom'), 'A.pad.left': field(A, 'paddingLeft'), 'A.pad.right': field(A, 'paddingRight'),
+        'A.gap': field(A, 'itemSpacing'), 'A.width': SIZING[A.fields.layoutSizingHorizontal] ? { value: SIZING[A.fields.layoutSizingHorizontal] } : field(A, 'width'), 'A.height': field(A, 'height'),
+        'A.align': { value: !A.fields.layoutMode || A.fields.layoutMode === 'NONE' ? 'no auto layout' : vertical ? `${cross}, ${main}` : `${main}, ${cross}` },
+        'A.opacity': field(A, 'opacity'), 'A.shadow': shadow(A), 'A.ring.width': ringOf('outline-width'), 'A.ring.offset': ringOf('outline-offset'), 'A.ring.colour': ringOf('outline-color'),
+      });
+      if (B) {
+        /* a line height or a spacing in pixels as it is, in percent of the size, AUTO as CSS's normal */
+        const size = field(B, 'fontSize'), px = (x, auto) => { const o = x.value; if (!o || typeof o !== 'object') return x; return { ...x, value: o.unit === 'PIXELS' ? o.value : o.unit === 'PERCENT' ? +((size.value * o.value) / 100).toFixed(3) : auto }; };
+        Object.assign(r, {
+          'B.words': { value: words(B).trim() }, 'B.face': { value: B.fields.fontName?.family ?? B.fields.fontName }, 'B.weight': field(B, 'fontWeight'), 'B.size': size,
+          'B.lineHeight': px(field(B, 'lineHeight'), 'normal'), 'B.letterSpacing': px(field(B, 'letterSpacing'), 'normal'), 'B.colour': paintOf(B, 'fills'),
+          'B.case': { value: TEXT_CASE[B.fields.textCase] ?? String(B.fields.textCase).toLowerCase() }, 'B.underline': { value: TEXT_LINE[B.fields.textDecoration] ?? String(B.fields.textDecoration).toLowerCase() },
+        });
+      }
+      r['C.placed'] = { value: !!I }; r['C.shown'] = { value: !!I && shown(I) };
+      if (I) {
+        const drawn = (answer.sets || []).find((s) => I.main && (s.node === I.main.set || s.node === I.main.id));
+        r['C.icon'] = { value: drawn ? { contract: drawn.contract } : { name: I.main?.name ?? null } };
+        Object.assign(r, { 'C.shape': caretShape(I, c.values[mode]['C.shape']?.value), 'C.size': field(I, 'width'), 'C.side': { value: B && holder(I) > holder(B) ? 'after' : 'before' } });
+        if (L) Object.assign(r, { 'C.fill': paintOf(L, 'fills'), 'C.stroke': paintOf(L, 'strokes'), 'C.strokeWidth': field(L, 'strokeWeight') });
+      }
+      for (const k of Object.keys(c.values[mode])) if (!r[k]) r[k] = { unread: `no ${k[0] === 'B' ? 'label' : k[0] === 'C' ? (I ? 'line inside the caret' : 'caret') : 'root'} layer to read` };
+      reading[c.name][mode] = r;
+    }
+  }
+  return { reading, access, ties };
+}
+/* The drawn root, the Figma leg's reading of what the root is (the rule against a box that only looks right): each case
+   has a variant, and it is a component in a component set, never a plain box drawn to look like one. */
+function drawnRootFaults(kase, access) {
+  const faults = [];
+  for (const c of kase.expected.cases) {
+    const r = access?.[c.name], at = `${c.name} · access`;
+    if (!r) faults.push(`${at}: no variant of the drawn set has the case's options and state`);
+    else if (r.type !== 'COMPONENT' || !r.variant) faults.push(`${at}: the drawn root is a ${r.type}${r.variant ? '' : ' outside a component set'}, not a variant of the set`);
+  }
+  return faults;
+}
+
+async function figmaLeg(kase, dir, out) {
   const project = process.env.ROUND_TRIP_PROJECT;
   if (!project) return unchecked('figma', 'ROUND_TRIP_PROJECT names no project, so there is no scratch file to draw into');
   const d = tool(['draw', dir, '--project', project, '--out', out]);
   if (d.code !== 0) return fail('figma', `draw exited ${d.code}: ${firstLine(d.out)}`);
   if (!fs.existsSync(path.join(out, 'drawn.json'))) return fail('figma', 'draw wrote no drawn.json');
-  const route = figmaRoute('read-live');
-  return unchecked('figma', `the drawn sets are read through the ${route.route} route only on a machine with real Figma open; none was reached here`);
+  let drawn;
+  try { drawn = JSON.parse(fs.readFileSync(path.join(out, 'drawn.json'), 'utf8')); } catch (e) { return fail('figma', `drawn.json does not parse: ${e.message}`); }
+  if (!Array.isArray(drawn.sets)) return fail('figma', 'drawn.json names no sets');
+  /* A stand-in's Figma (test-sound.mjs): what Figma would answer, from a file, only while ROUND_TRIP_TOOL runs a stand-in. */
+  if (STANDIN && !process.env.ROUND_TRIP_FIGMA) return unchecked('figma', "a stand-in's drawing is read from ROUND_TRIP_FIGMA alone, never from Figma");
+  const got = STANDIN ? { answer: JSON.parse(fs.readFileSync(process.env.ROUND_TRIP_FIGMA, 'utf8')) } : await askFigma(drawn.file, readCode(drawn.sets.map(({ contract, node }) => ({ contract, node }))));
+  if (got.unchecked) return unchecked('figma', got.unchecked);
+  if (!got.answer || typeof got.answer !== 'object' || Array.isArray(got.answer)) return unchecked('figma', `Figma answered the read with ${got.answer === null ? 'null' : Array.isArray(got.answer) ? 'a list' : typeof got.answer}, not the sets it reads`);
+  const r = figmaReadings(kase, got.answer);
+  return r.why ? fail('figma', r.why) : { name: 'figma', reading: r.reading, access: r.access, ties: r.ties, drawnRoot: true };
 }
 
 /* The three legs' readings of a contract or hand-written folder `dir`: the tool makes it into `out` and draws it.
@@ -373,7 +603,7 @@ export async function readings(kase, dir, out) {
     const made = JSON.parse(fs.readFileSync(madeFile, 'utf8'));
     legs.push(await reactLeg(kase, made, out), await webComponentLeg(kase, made, out));
   }
-  return [figmaLeg(kase, dir, out), ...legs];
+  return [await figmaLeg(kase, dir, out), ...legs];
 }
 
 /* A leg's verdict through judge.mjs: { holds, line, detail }. */
@@ -381,7 +611,7 @@ export function judged(kase, l) {
   if (l.fails) return { holds: false, line: `${l.name}: fails: ${l.fails}`, detail: [] };
   if (l.unchecked) return { holds: false, line: `${l.name}: not checked: ${l.unchecked}`, detail: [] };
   const j = judge(kase.expected, l.reading, l.ties, { leg: l.name });
-  return verdict(l.name, { ...j, faults: [...accessFaults(kase, l.access, l.name), ...(j.faults || [])] });
+  return verdict(l.name, { ...j, faults: [...(l.drawnRoot ? drawnRootFaults(kase, l.access) : accessFaults(kase, l.access, l.name)), ...(j.faults || [])] });
 }
 
 async function main() {
