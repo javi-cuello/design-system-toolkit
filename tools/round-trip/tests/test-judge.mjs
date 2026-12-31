@@ -326,6 +326,13 @@ for (const l of layers) {
     const fake = uncovered(lists, { rows: spare }, outless), usedFake = uncovered(lists, { rows: spare }, outless, new Set(['w2']));
     if (fake.length === 1 && fake[0] === `css: ${gone}` && !usedFake.length) console.log(`ok: capabilities, an unused row naming a field figma-nodes.json lacks holds nothing: ${fake[0]}; used, it holds its CSS`);
     else { bad++; console.log(`capabilities, an unused row naming a field figma-nodes.json lacks: NOT judged: unused gave ${JSON.stringify(fake.slice(0, 3))}, used gave ${JSON.stringify(usedFake.slice(0, 3))}`); }
+    /* So too one naming a CSS property Chrome's list lacks: it holds not even its true Figma field, which the same row holds
+       once a look uses its word. */
+    const fgone = [...lists.figma].reverse().find((n) => (lists.figmaFields ?? lists.figma).includes(n) && losses.losses.some((e) => e.name === n));
+    const cssSpare = [...rows, { word: 'w3', css: 'zz-no-property', figma: fgone }], lossless = { ...losses, losses: losses.losses.filter((e) => e.name !== fgone) };
+    const fakeCss = uncovered(lists, { rows: cssSpare }, lossless), usedCss = uncovered(lists, { rows: cssSpare }, lossless, new Set(['w3']));
+    if (fgone && fakeCss.length === 1 && fakeCss[0] === `figma: ${fgone}` && !usedCss.length) console.log(`ok: capabilities, an unused row naming a CSS property Chrome lacks holds nothing: ${fakeCss[0]}; used, it holds its Figma field`);
+    else { bad++; console.log(`capabilities, an unused row naming a CSS property Chrome lacks: NOT judged: field ${fgone}, unused gave ${JSON.stringify(fakeCss.slice(0, 3))}, used gave ${JSON.stringify(usedCss.slice(0, 3))}`); }
     if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && missedButton.length === 1 && missedButton[0] === `button: ${lost}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}, ${missedButton[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
     else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}, ${JSON.stringify(missedButton.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
   }
