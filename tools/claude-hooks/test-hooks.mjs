@@ -19,14 +19,27 @@ process.env.TOOLKIT_PLANS_DIR = path.join(process.env.TOOLKIT_STATE_DIR, 'plans'
 process.on('exit', () => fs.rmSync(process.env.TOOLKIT_STATE_DIR, { recursive: true, force: true }));
 const run = (mode, payload) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8' });
 
-test('a call the gates have no answer for in time is refused, never let run unjudged (report f7bc6962)', () => {
-  const pre = { session_id: `test-late-${process.pid}`, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'ls' } };
-  const at = (seconds) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pre), encoding: 'utf8', env: { ...process.env, TOOLKIT_HOOK_SECONDS: seconds } });
-  const late = at('0.01'), said = JSON.parse(late.stdout || '{}').hookSpecificOutput || {};
-  assert.deepEqual([late.status, said.hookEventName, said.permissionDecision], [0, 'PreToolUse', 'deny']);
-  assert.match(said.permissionDecisionReason, /^Not judged: .* was not run\. Make the same call again/);
-  const known = at('');
-  assert.deepEqual([known.status, /Not judged/.test(known.stdout)], [0, false], 'one answered in time is answered as it was');
+test('a call the gates have no answer for in time is refused, never let run unjudged (report f7bc6962)', (t) => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'test-late-')); t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const pre = { session_id: `test-late-${process.pid}`, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'git push' } };
+  const at = (seconds, PATH = process.env.PATH) => { const t0 = performance.now(), r = spawnSync(process.execPath, [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pre), encoding: 'utf8', env: { ...process.env, PATH, TOOLKIT_HOOK_SECONDS: seconds } }); return { ...r, ms: performance.now() - t0 }; };
+  const said = (r) => (JSON.parse(r.stdout || '{}').hookSpecificOutput || {}); // (two answers are no JSON, and throw)
+  // a git that hangs is not waited for
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\ntouch "$0.asked"\nexec sleep 20\n', { mode: 0o755 });
+  const hung = at('3', `${bin}:${process.env.PATH}`);
+  assert.ok(fs.existsSync(path.join(bin, 'git.asked')), 'the judge was waiting on it');
+  assert.deepEqual([hung.status, said(hung).hookEventName, said(hung).permissionDecision], [0, 'PreToolUse', 'deny']);
+  assert.match(said(hung).permissionDecisionReason, /^Not judged: .* was not run\. .*make the same call again/);
+  assert.ok(hung.ms < 15000, `${hung.ms} ms: refused at its limit, not when git ends`);
+  // near the limit one answer is printed, whichever comes first
+  const whole = at(''), mine = said(whole).permissionDecisionReason || '';
+  assert.doesNotMatch(mine, /Not judged/, 'one answered in time is answered as it was');
+  for (let i = 0; i < 12; i++) { const r = at(String((whole.ms / 1000) * (0.7 + i * 0.05))), why = said(r).permissionDecisionReason || ''; assert.ok(r.status === 0 && (why === mine || /^Not judged/.test(why)), r.stdout); }
+});
+
+test("the gates' own limit is under the one their settings give Claude Code", () => {
+  const given = Number(fs.readFileSync(path.join(HERE, 'README.md'), 'utf8').match(/hooks\.mjs edit", "timeout": (\d+)/)[1]), own = Number(fs.readFileSync(path.join(HERE, 'hooks.mjs'), 'utf8').match(/const IN_TIME = Math\.min\((\d+),/)[1]);
+  assert.ok(own <= given - 3, `${own} s of ${given}: time to start and to answer`);
 });
 
 test('prompt hands over what stop kept, once, as context the user does not see', () => {

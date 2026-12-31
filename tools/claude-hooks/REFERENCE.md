@@ -54,7 +54,7 @@ In use since 2026-10-28 for every Claude Code session on this machine, in the to
 
 They act only inside the toolkit or a project repo (one with a `figma-design-system/` folder); anywhere else they do nothing, except the Stop gates, which follow the files a session wrote wherever it started. `TOOLKIT_RULES=off` in the environment turns off the rule list `edit` hands over (the plan gate still runs); the skill evals set it to measure a run without it.
 
-A tool call the gates cannot judge within 12 seconds, on a machine under load, is refused: make it again. Claude Code would stop the hook at the 15 its settings give and run the call unjudged.
+A tool call the gates cannot judge within 12 seconds, most often on a machine under load, is refused: make it again. Claude Code would stop the hook at the limit its settings give and run the call unjudged.
 
 ## What each file does
 
