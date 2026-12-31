@@ -42,13 +42,15 @@ function commitsOf(command, cwd) {
   const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
   const found = [], told = () => found.some((c) => messageOf({ ...c, guessed: true }) !== null); // (one with no message here, a bare amend, says nothing of the rest)
   let lost = false; // (one the reader could not place)
+  // a here-doc no line closes is fed whole, to the command's end
+  const open = /(?<!<)<<(?!<)[^\n]*\n([^]*)$/.exec(cmd.replace(HEREDOC, ''))?.[1] ?? null;
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
     const note = words.findIndex((w) => w.startsWith('#')), end = note < 0 ? words.length : note;
     for (const c of gitCalls(words, dir, at)) {
       if (c.sub !== 'commit' || c.at >= end) continue;
       if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { lost = true; break read; }
-      found.push({ words: c.args, dir: c.dir, heredoc });
+      found.push({ words: c.args, dir: c.dir, heredoc: heredoc ?? open });
     }
   }
   if (found.length && (told() || (!runs && !lost))) return found;
@@ -67,7 +69,7 @@ function commitsOf(command, cwd) {
   let dir = cwd;
   for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
   for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
-  const its = { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : null, guessed: true };
+  const its = { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : open, guessed: true };
   return found.some((c) => c.words.join('\0') === its.words.join('\0')) ? found : [...found, its];
 }
 /* Why a `git commit --amend` would rewrite another session's commit, or null (report ebe00f9d: in a shared checkout an amend

@@ -24,6 +24,7 @@ assert.deepEqual(commitPaths('git commit -q -m "x -- y" -- a.md tools/b.mjs', '/
   assert.equal(inlineScript(doc('cat', 'python3 - <<X')), false, name);
   // an empty one hides nothing after it, and each ends as the shell has it
   assert.deepEqual(written({ name: 'Bash', input: { command: "cat > a.py <<'E'\nE\ncat x > b.mjs\ncat > c.py <<-'E'\n\tx > d\n\tE\nls > e" } }, '/w'), ['/w/a.py', '/w/b.mjs', '/w/c.py', '/w/e'], name);
+  assert.deepEqual(written({ name: 'Bash', input: { command: "cat > a.sh <<'E'\ncat <<-E\n\tx\n\tE\nx > b\nE\nls > e" } }, '/w'), ['/w/a.sh', '/w/e'], name);
   assert.equal(windDownCommand("git add a <<'E'\nx\nE = 1\nrm b\nE"), false, name);
   assert.equal(windDownCommand("git commit -F - <<'E'\nx\nE.g. this\nE"), true, name);
   assert.equal(windDownCommand("git commit -F - <<'E' && rm b\nx\nE"), false, name);
