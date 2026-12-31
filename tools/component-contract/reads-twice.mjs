@@ -38,7 +38,7 @@ const componentsOf = (root) => fs.readdirSync(path.join(root, SAMPLE, 'component
 
 /* Where the answer for this tree, as it is now, is kept: each file by its path in the tree it stands in, the reader and
    the sample in `root`, this script and what it imports in the toolkit that runs it. */
-export function keptAt(root, chrome = chromeVersion() || chromeVersion(undefined, 60_000)) { // (asked once more, as cdp.mjs installedChrome: a loaded machine is not another Chrome)
+export function keptAt(root, chrome = chromeVersion()) {
   const h = createHash('sha1').update(JSON.stringify([chrome, process.version]));
   const add = (tree, files) => { for (const f of files) h.update(`\0${path.relative(tree, f)}\0`).update(fs.readFileSync(f)); };
   add(root, [...importClosure([path.join(root, READER), path.join(root, TOKENS)]), ...filesUnder(path.join(root, SAMPLE))]);

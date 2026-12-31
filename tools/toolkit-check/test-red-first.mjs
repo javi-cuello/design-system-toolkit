@@ -201,6 +201,8 @@ test('a red run is found after its fix is squashed or picked under another date,
     assert.ok(!left().includes('abababab'));
     const named = add('it has a name\n\nReport: cdcdcdcd', { 'tests/judge.mjs': J(1, 'export const named = () => true;\n'), 'tests/test-judge.mjs': T('j.named()') });
     assert.match(by(named, '--code', 'tests/judge.mjs').out, /shows no behaviour: .*named is not a function/);
+    const born = add('another judge\n\nReport: efefefef', { 'tests/other.mjs': 'export const yes = true;\n', 'tests/test-judge.mjs': `let good = false; try { good = (await import('./other.mjs')).yes; } catch { /* none */ }\nconsole.log((good ? 'ok ' : 'not ok ') + 'a two is caught');\nprocess.exit(good ? 0 : 1);\n` });
+    assert.match(by(born, '--code', 'tests/other.mjs').out, /is not in the code before .*shows no behaviour/, 'a judge the fix brought');
   });
   test('--reversed: a commit that only renames what the case calls, and the case with it, reverses nothing', () => {
     const T = (name, call) => `import * as edge from './edge.mjs';\nlet good = false, why = ''; try { good = edge.${call}() === 1; } catch (e) { why = e.message; }\nconsole.log((good ? 'ok ' : 'not ok ') + ${JSON.stringify(name)} + ' ' + why);\nprocess.exit(good ? 0 : 1);\n`;

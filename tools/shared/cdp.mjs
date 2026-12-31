@@ -92,20 +92,19 @@ export function findChrome() {
 
 /* The Chrome findChrome finds, as it says its version ('' where there is none), and its major (null where none): what a
    reading is taken under, so one taken under another major is said stale (Chrome 158 read flex-start as flow-start). One
-   too slow for the first of `waits` is asked again for the next: a loaded machine is not another Chrome, and a reading kept
-   under '' was made twice. */
+   that gives none within the first of `waits`, too slow, failing or silent, is asked again for the next: a loaded machine
+   is not another Chrome. Asked once, a reading kept under '' was made twice, and every reading of a library was said stale (2026-12-22). */
+export const VERSION_WAITS = [10_000, 60_000];
 export function chromeVersion(chrome = findChrome(), ...waits) {
-  for (const timeout of waits.length ? waits : [10_000, 60_000]) try { return execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); } catch (e) { if (e.code !== 'ETIMEDOUT') break; }
+  for (const timeout of waits.length ? waits : VERSION_WAITS) try { const said = execFileSync(chrome, ['--version'], { encoding: 'utf8', timeout }); if (/\d+\./.test(said)) return said; } catch { /* asked again, or none */ }
   return '';
 }
 /* What a reader throws where no Chrome gave its version, too slow, broken or not there: the machine's to answer for, never
    the project's data. */
 export const chromeUnread = () => chromeFault(CHROME_FAULTS.unread, 'the installed Chrome\'s version could not be read');
 export function chromeMajor(version = chromeVersion()) { const m = /(\d+)\./.exec(version); return m ? +m[1] : null; }
-/* The installed Chrome's major, asked once more with a longer wait where it gave none: under load it missed the 10 s it is
-   given, and every reading of a library was then said stale (an S2 exit read not met, 2026-12-22). null where there is none.
-   `ask` is chromeVersion's stand-in in a test. */
-export const installedChrome = (ask = chromeVersion) => chromeMajor(ask()) ?? chromeMajor(ask(undefined, 60_000));
+/* The installed Chrome's major, null where there is none. `ask` is chromeVersion's stand-in in a test. */
+export const installedChrome = (ask = chromeVersion) => chromeMajor(ask());
 
 /* A launch whose DevTools did not open in time is tried once more, in a fresh profile, and said: under load a first
    try can miss its 30 s while a second opens (2026-12-17: three browser readings of one land read "not measured", the

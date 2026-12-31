@@ -55,12 +55,13 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const RECORDS = () => process.env.TOOLKIT_PROJECT_RED_RECORDS || path.join(os.homedir(), '.toolkit', 'project-red');
 // chosen: two weeks, longer than any branch is judged against one base in this repo's lands (a base a fortnight old reruns)
 const KEEP_DAYS = 14;
-/* The commit this tree is judged from: its merge base with main's, or TOOLKIT_CHECK_BASE's where set (a check at main's own tip gives
-   the last green commit). A base given is taken back to the one before the usual, never past it: a branch that named its own tip
-   would excuse its own red. One that is no commit here is '', and nothing is judged. */
+/* The commit this tree is judged from: its merge base with main's. At main's own tip that is the tip itself, so a check there gives
+   TOOLKIT_CHECK_BASE, the last green commit. It is read there alone: a branch that named its own tip would excuse its own red, and
+   one that named an older commit a red main has mended since. One given that is no commit before the tip is '', and nothing is judged. */
 const mergeBase = (repo) => {
   const usual = tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main'), given = process.env.TOOLKIT_CHECK_BASE;
-  return given && usual ? tryGit(repo, 'merge-base', usual, given) : usual;
+  if (given === undefined || !usual || usual !== tryGit(repo, 'rev-parse', 'HEAD')) return usual;
+  return given && tryGit(repo, 'merge-base', usual, given);
 };
 const sha1 = (x) => createHash('sha1').update(x).digest('hex');
 /* The frozen root this step judges in (bin/check-lib.sh judged_in: TOOLKIT_PROJECTS_ROOT, a trial.cjs freeze, given as

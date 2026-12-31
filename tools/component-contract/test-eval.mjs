@@ -100,8 +100,7 @@ ok('a component measured since the accept is held until accepted; one that came 
   const before = closureHashes(lib, { a: '1', b: '1', c: '1', d: '1' }, 's'), after = closureHashes(lib, { a: '1', b: '1', c: '2', d: '1' }, 's');
   ok('a change to a placed component moves it and every component that places it, through a variant too, and nothing else', ['a', 'b', 'c'].every((f) => before[f] !== after[f]) && before.d === after.d);
   const part = closureHashes(lib, { a: '1', b: '1', c: '1' }, 's', ['a']);
-  { const asked = []; const late = (_, ms) => { asked.push(ms); return ms ? 'Google Chrome 158.0.1' : ''; };
-    ok('installedChrome: a Chrome that gave no version in time is asked once more, longer; one that never does is null', installedChrome(late) === 158 && asked.length === 2 && asked[1] === 60000 && installedChrome(() => '') === null);
+  { ok('installedChrome: the major of the version Chrome says, null where it says none (asked again when late: test-cdp.mjs)', installedChrome(() => 'Google Chrome 158.0.1') === 158 && installedChrome(() => '') === null);
     // (a reading's cache key and its report's record ask it so too, never the one short ask)
     const reader = sourceOf('from-code.mjs');
     ok('the reader asks the Chrome\'s version only through installedChrome', (reader.match(/\.installedChrome\(\)/g) || []).length === 2 && !/chromeMajor|chromeVersion/.test(reader)); }

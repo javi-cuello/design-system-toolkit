@@ -153,6 +153,7 @@ function prove(root, commit, { test, name, report, from, reversed, own, code }) 
   if (!changed.includes(test)) throw new Error(`${test} is no test this commit changed: ${changed.join(', ') || 'it changed none'}`);
   if (!holds(root, sha, test, name)) throw new Error(`${test} holds no case named "${name}" at ${commit}`);
   if (code && (code === test || FIXTURE.test(code) || !changed.includes(code))) throw new Error(`--code ${code} is ${code === test ? 'the test that holds the case' : FIXTURE.test(code) ? 'a fixture' : 'no file among the tests that this commit changed'}, so it is not the code under test`);
+  if (code && !git(root, 'ls-tree', '--name-only', `${sha}^`, '--', code).trim()) throw new Error(`--code ${code} is not in the code before ${commit}: a test red for want of it shows no behaviour`);
   const l = reversed && later(reversed), theirs = l ? changedBy(l) : [];
   if (l && !holds(root, l, test, own)) throw new Error(`${test} holds no case named "${own}" at ${reversed}: name its own case with --own`);
   if (l && holds(root, l, test, name)) throw new Error(`${test} still holds "${name}" at ${reversed}: it is not reversed`);

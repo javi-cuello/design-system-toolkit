@@ -185,8 +185,12 @@ assert.equal(step(tip).code, 0, 'with no base given the tip is compared with its
 const since = step(tip, { TOOLKIT_CHECK_BASE: green });
 assert.equal(since.code, 1, `red since the base given: a block\n${since.out}`);
 assert.match(since.out, new RegExp(`green on main's toolkit at ${green.slice(0, 8)}`));
-assert.equal(step(tip, { TOOLKIT_CHECK_BASE: 'no-such-commit' }).code, 1, 'a base that is no commit excuses nothing');
+for (const none of ['no-such-commit', '']) assert.equal(step(tip, { TOOLKIT_CHECK_BASE: none }).code, 1, `a base that is no commit excuses nothing: "${none}"`);
 assert.equal(step(only, { TOOLKIT_CHECK_BASE: 'HEAD' }).code, 1, 'a branch that names its own tip is judged from main all the same');
+const again = fixture('again', { base: { 'extra.txt': 'a failure main has mended\n' }, head: { 'extra.txt': null } }), old = git(again.repo, 'rev-parse', 'HEAD^');
+git(again.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+fs.writeFileSync(path.join(again.repo, 'extra.txt'), 'a failure main has mended\n'); git(again.repo, 'add', '-A'); git(again.repo, 'commit', '-qm', 'it is back');
+assert.equal(step(again, { TOOLKIT_CHECK_BASE: old }).code, 1, 'nor does an older commit excuse a branch what main has mended since');
 
 // What is taken out of a line is a build log's own noise, never a value a step finds.
 const { lines } = await import(pathToFileURL(JUDGE).href);

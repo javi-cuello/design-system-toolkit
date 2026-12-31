@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, chromeVersion, forceState, releaseStates, CHROME_FAULTS } from './cdp.mjs';
+import { launch, pageTarget, newPage, attach, navigate, viewport, media, screenshot, call, waitFor, pool, paintReady, findChrome, chromeVersion, VERSION_WAITS, forceState, releaseStates, CHROME_FAULTS } from './cdp.mjs';
 
 // launch() reaps first: a "toolkit Chrome" whose parent is gone (here node run under the name chrome, orphaned by its shell) is
 // killed and its profile removed before another browser is added. Before the Chrome skip: it needs no Chrome.
@@ -391,12 +391,14 @@ const gone = await fetch(`${CDP}/json/version`).then(() => false, () => true);
 const stays = existsSync(PROFILE);
 ok(`close stops the browser${stays ? ' (and its profile stayed too)' : ''}`, gone);
 ok('close removes its profile', !stays);
-{ const dir = mkdtempSync(join(tmpdir(), 'late-chrome-')), late = join(dir, 'chrome'), asked = () => readFileSync(join(dir, 'asked'), 'utf8').length;
-  const chrome = (says) => { writeFileSync(join(dir, 'asked'), ''); writeFileSync(late, `#!/bin/sh\nprintf x >> ${dir}/asked\n${says}\n`, { mode: 0o755 }); };
-  chrome(`[ "$(cat ${dir}/asked)" = x ] && exec sleep 20\necho Chrome 99.0`);
-  const second = chromeVersion(late, 1500, 15000), twice = asked();
-  chrome('exit 1'); const broken = chromeVersion(late, 1500, 15000), once = asked();
+{ const dir = mkdtempSync(join(tmpdir(), 'late-chrome-')), late = join(dir, 'chrome'), chrome = (says) => writeFileSync(late, `#!/bin/sh\n${says}\n`, { mode: 0o755 });
+  // (it answers after 3 s: never within the first wait, and on the slowest machine within the second)
+  chrome('sleep 3; echo Chrome 99.0');
+  const first = chromeVersion(late, 1000), second = chromeVersion(late, 1000, 120_000);
+  chrome(`printf x >> ${dir}/asked; exit 1`); const broken = chromeVersion(late, 120_000, 120_000), asks = readFileSync(join(dir, 'asked'), 'utf8');
+  const after = (miss) => { rmSync(join(dir, 'once'), { force: true }); chrome(`[ -e ${dir}/once ] || { : > ${dir}/once; ${miss}; }; echo Chrome 98.0`); return chromeVersion(late).trim(); };
+  const again = [after('exit 1'), after('exit 0')];
   rmSync(dir, { recursive: true, force: true });
-  ok('a Chrome too slow to say its version is asked again, longer; one that fails is not', second.trim() === 'Chrome 99.0' && twice === 2 && broken === '' && once === 1); }
+  ok('a Chrome too slow to say its version, failing or silent at first, is asked once more, for a minute; one that never gives it is not asked a third time', first === '' && second.trim() === 'Chrome 99.0' && broken === '' && asks === 'xx' && again.every((v) => v === 'Chrome 98.0') && VERSION_WAITS.length === 2 && VERSION_WAITS[1] === 60_000); }
 console.log(`\n${n} passed`);
 process.exit(0);
