@@ -1,6 +1,7 @@
 # The door (plan wow, W1.2): a piece reaches main through it, proven by the toolkit's own check in parts on the piece joined
 # onto main, and main moves only to that tested tip. The old land, bin/land, stays beside it as the way back.
-# A piece is a pull request from a branch of this repository onto main. A session asks with the label `ship`, then a
+# A piece is a pull request from a branch of this repository onto main, pushed as door/<name> (the pre-push hook leaves its
+# check to the door). A session asks with the label `ship`, then a
 # `repository_dispatch` of type `ship`: a label alone cannot start a workflow here (GitHub blocks pull_request_target on
 # public repositories by default, door-trial r3), and a dispatch runs main's copy of this file, never a branch's.
 # The reader (door-trial's read.mjs, one look at the fix) is W1.8's and is not in this file.
