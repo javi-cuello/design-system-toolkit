@@ -1766,7 +1766,7 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   fs.rmdirSync(left); assert.match(send('l3', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'gone, its branch where it began: no work of its own was seen');
   // the tree and its branch gone in one call: the last commit of its own says whether it landed, else what was pushed to the door (report cb744bf7)
   t.after(() => spawnSync('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', left]));
-  const landed = git(['commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'x'], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }); // (main holds all it changes, as of one landed under another hash)
+  const landed = git(['commit-tree', 'origin/main^{tree}', '-p', 'origin/main~1', '-m', 'x'], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }); // (what main's last commit changed, under another hash: a squash)
   const gone = (id, head, at = head) => { owes(left); git(['branch', '-f', branch, at]); git(['worktree', 'add', '-q', '--no-checkout', '--detach', left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); };
   const cut = () => git(['branch', '-D', branch]);
   gone('l4', landed); assert.equal(send('l4b', 'git status'), 'null'); cut(); assert.equal(send('l4c', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
@@ -1776,6 +1776,20 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   gone('l7', own); cut(); assert.match(send('l8', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its last commit did not');
   gone('l9', 'origin/main'); cut(); assert.match(send('l10', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'where it began is no work of its own');
   gone('l11', own, 'origin/main'); assert.match(send('l12', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'its branch landed, the commit it stood at did not'); cut();
+  // seen on main while the tree stood, it stays landed whatever main does to its lines after; the tree's next review forgets it
+  const entry = () => JSON.parse(fs.readFileSync(f, 'utf8')).answers?.[left];
+  gone('l20', landed); git(['worktree', 'add', '-q', '--no-checkout', '--detach', left, 'origin/main']); send('l21', 'git status'); assert.deepEqual([entry().own, entry().on], [landed, landed]);
+  const keep = (to) => fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), answers: { [left]: { ...entry(), ...to } } }));
+  more(withId(review(), 'v9'), checkResult('v9', 'No High.')); send('l22', 'git status'); assert.deepEqual([entry().own, entry().on], [undefined, undefined], 'a new review of a tree that stands');
+  git(['worktree', 'remove', '--force', left]); cut(); assert.match(send('l23', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'the piece before it landed, this one did not');
+  keep({ own, on: own }); assert.equal(send('l24', `cd ${apart} && bin/land`), 'null', 'landed, though main no longer holds it so');
+  // a git killed as it is asked for the branch is no answer
+  owes(left); keep({ own: landed }); const shim = fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-git-'));
+  try {
+    process.env.PATH = `${shim}:${PATH}`; fs.writeFileSync(path.join(shim, 'git'), `#!/bin/sh\ncase "$*" in *show-ref*) kill -9 $$;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    assert.match(send('l25', `cd ${apart} && bin/land`), /^Not pushed: [^]*Class: /, 'git killed at show-ref');
+  } finally { process.env.PATH = PATH; fs.rmSync(shim, { recursive: true, force: true }); }
+  assert.equal(send('l26', `cd ${apart} && bin/land`), 'null', 'the same, git answering');
   const door = `refs/remotes/origin/door/${path.basename(left)}`; t.after(() => spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]));
   const push = 'update by push', hour = 36e5;
   const sent = (to, how, reviewed, any = -2 * hour) => { owes(left); const x = JSON.parse(fs.readFileSync(f, 'utf8')); x.reviewed = { '': new Date(Date.now() + any).toISOString(), [left]: new Date(Date.now() + reviewed).toISOString() }; fs.writeFileSync(f, JSON.stringify(x)); spawnSync('git', ['-C', TOOLKIT, 'update-ref', '-d', door]); git(['update-ref', '-m', how, door, to]); };

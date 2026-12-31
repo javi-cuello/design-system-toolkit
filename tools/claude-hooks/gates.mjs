@@ -745,7 +745,8 @@ const landedAway = (tree, st) => {
   const git = (...a) => spawnSync('git', ['-C', main, ...a], { encoding: 'utf8' }), branch = `refs/heads/worktree-${name}`, door = `refs/remotes/origin/door/${name}`;
   const there = git('show-ref', '--verify', '--quiet', branch).status; // (1 is a branch that is gone; anything else but 0 is git failing, and no answer)
   if (there !== 0 && there !== 1) return false;
-  const own = st.answers?.[tree]?.own, work = there === 0 ? [branch] : [];
+  const { own, on } = st.answers?.[tree] || {}, work = there === 0 ? [branch] : [];
+  if (own && on === own) return !work.length || merged(main, branch, 'origin/main');
   if (own) work.push(own); else {
     const [, at] = (git('reflog', 'show', '-1', '--date=unix', '--format=%gd %gs', door).stdout || '').match(/@\{(\d+)\} update by push$/m) || [];
     const last = [st.reviewed?.[''] || '', st.reviewed?.[tree] || ''].sort().pop(); // (one that named no tree is every tree's)
@@ -1166,7 +1167,7 @@ function record(st, line, repos, sub) {
         st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
         for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
       }
-      for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
+      for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) { a.by.push(c.id); if (fs.existsSync(t)) { delete a.own; delete a.on; } } // (what it reads may be a new piece: the last one's commit says nothing of it)
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
       // (lines waiting unread too, save a tree's that is gone, which nobody can answer for, and an agent's it did not name)
       const all = plus(plus(st.since, sift(st.unread, (f) => read(f) && !agents(f) && fs.existsSync(where(f, repos)?.repo || ''))), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
@@ -1543,7 +1544,8 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   for (const t of Object.keys(st.landed || {})) if (fs.existsSync(t)) delete st.landed[t]; // (a new piece of its name)
   if (call.name === 'Bash') for (const [t, a] of Object.entries(st.answers || {})) {
     if (landedAway(t, st)) { delete st.answers[t]; (st.landed ||= {})[t] = true; continue; }
-    const own = ownCommit(t); if (own) a.own = own;
+    // (`on`: the commit seen on main while the tree stood; asked once it is gone, a later edit of the same lines would hide it)
+    const own = ownCommit(t); if (own) a.own = own; else if (a.own && a.on !== a.own && fs.existsSync(t) && merged(t, a.own, 'origin/main')) a.on = a.own;
   }
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
