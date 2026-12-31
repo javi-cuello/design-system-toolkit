@@ -36,6 +36,9 @@ const PAIRING = path.join(PAIRING_DIR, 'pairing-code');
 const CODE = 'suite-pairing-code-0123';
 fs.writeFileSync(PAIRING, CODE + '\n', { mode: 0o600 });
 process.on('exit', () => fs.rmSync(PAIRING_DIR, { recursive: true, force: true }));
+/* How long to wait for an event a case asserts: `ms` on an idle machine, stretched by the load per core, so a shared
+   runner's slow minute is never read as the event not coming (report 7b3f1ea1). The wait still ends at the event. */
+const ceiling = (ms) => ms * Math.max(1, os.loadavg()[0] / os.cpus().length);
 const paired = (url) => url + (url.includes('?') ? '&' : '?') + 'code=' + CODE;
 
 /*
@@ -93,7 +96,7 @@ async function serving(projectsDir, body) {
   await new Promise((done, fail) => {
     server.stdout.on('data', (c) => { banner += c; if (banner.includes('In Figma')) done(); });
     server.on('close', () => fail(new Error(`the router exited: ${banner}${errors}`)));
-    setTimeout(() => fail(new Error(`the router never started: ${banner}`)), 8000);
+    setTimeout(() => fail(new Error(`the router never started: ${banner}`)), ceiling(8000));
   });
   const post = (url, payload) => fetch(`http://127.0.0.1:${port}${paired(url)}`, { method: 'POST', body: JSON.stringify(payload) });
   try { return await body({ post, port, banner }); } finally { server.kill(); }
@@ -107,12 +110,12 @@ test('forked, the router exits when its parent goes; run plainly, it stays up', 
   const child = fork(path.join(HERE, 'router.mjs'), args(await freePort()), { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
   const exited = new Promise((done) => child.on('exit', (code) => done(code)));
   child.disconnect();
-  const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running'), 8000))]);
+  const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running'), ceiling(8000)))]);
   if (code === 'still running') child.kill();
   assert.equal(code, 0, 'an orphaned router would keep its port from the next one');
   const plain = spawn('node', [path.join(HERE, 'router.mjs'), ...args(await freePort())], { stdio: ['ignore', 'pipe', 'pipe'], env });
   let banner = '';
-  await new Promise((done, fail) => { plain.stdout.on('data', (c) => { banner += c; if (banner.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(`never started: ${banner}`)), 8000); });
+  await new Promise((done, fail) => { plain.stdout.on('data', (c) => { banner += c; if (banner.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(`never started: ${banner}`)), ceiling(8000)); });
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(plain.exitCode, null, 'with no channel there is no parent to follow');
   plain.kill();
@@ -447,7 +450,7 @@ test('a step that outlives its bound is stopped and said, though a child that le
 test('a step ends with the process that delivers, and one stopped after it printed says it was stopped', async () => {
   const { projectsDir, made: [p] } = world([{ name: 'ended', files: { library: { id: 'E' } }, step: 'echo building; echo $$ > step.pid; sleep 120' }]);
   const pidIn = () => { try { return Number(fs.readFileSync(path.join(p.repo, 'step.pid'), 'utf8')) || 0; } catch { return 0; } };
-  const until = async (is) => { for (const t = Date.now(); !is() && Date.now() - t < 30000;) await new Promise((r) => setTimeout(r, 50)); return is(); };
+  const until = async (is) => { for (const t = Date.now(); !is() && Date.now() - t < ceiling(30000);) await new Promise((r) => setTimeout(r, 50)); return is(); };
   // (the router stopped while the step runs, by a signal, as `serving` ends it)
   await serving(projectsDir, async ({ post }) => { post('/library', lib('E')).catch(() => { /* its answer goes with the router */ }); assert.ok(await until(pidIn), 'the step began'); });
   const pid = pidIn(); assert.ok(await until(() => { try { return !process.kill(pid, 0); } catch { return true; } }), 'the step outlived the router that ran it');
@@ -473,12 +476,18 @@ test('a step stopped for its time is no pass, though its shell had ended well an
 test('deliveries to one project are serialised, and two projects still run at once', async () => {
   const { root } = world([]);
   const made = [];
-  for (const name of ['slow', 'other']) {
+  /* Each step marks that it began, beside the repos, then waits for the other project's mark: two projects at once
+     both see it; one held back for the other times out and says "alone". An event, not a ratio of times, which a
+     shared runner's load broke (report 7b3f1ea1). The hold between in and out, stretched by load, keeps an in, in visible. */
+  const tries = Math.ceil(ceiling(30000) / 100);
+  // (held a second, stretched by load like every wait here, so a second delivery started late on a busy runner still lands inside it)
+  const hold = (ceiling(1000) / 1000).toFixed(1);
+  for (const [name, other] of [['slow', 'other'], ['other', 'slow']]) {
     const repo = path.join(root, 'repos', name);
     fs.mkdirSync(repo, { recursive: true });
     const log = path.join(repo, 'handled.txt');
-    /* A step that records when it starts and when it stops, so an overlap is visible. */
-    const step = [{ label: 'slow', run: 'echo in >> handled.txt; sleep 1; echo out >> handled.txt' }];
+    const run = `echo in >> handled.txt; touch ../${name}.began; i=0; while [ ! -e ../${other}.began ] && [ $i -lt ${tries} ]; do sleep 0.1; i=$((i+1)); done; [ -e ../${other}.began ] || echo alone >> handled.txt; sleep ${hold}; echo out >> handled.txt`;
+    const step = [{ label: 'slow', run }];
     fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ toolkit: root, project: name, after: { library: step, screens: step } }));
     const docDir = path.join(root, 'projects', name);
     fs.mkdirSync(docDir, { recursive: true });
@@ -486,26 +495,15 @@ test('deliveries to one project are serialised, and two projects still run at on
       `\`\`\`json snapshot-routing\n${JSON.stringify({ repo, files: { library: { id: `${name}-lib` }, screens: { id: `${name}-scr` } } })}\n\`\`\`\n`);
     made.push({ name, log });
   }
-  /* Two projects in parallel, measured against this machine in the same run: one project's delivery alone, then one
-     each of two projects at once. At once they take about one delivery's time, never two: well under twice the
-     single run. A fixed number of seconds failed lands on a loaded machine (2026-12-02); this ratio holds on any. */
-  let single, pair;
   await serving(path.join(root, 'projects'), async ({ post }) => {
-    // (one delivery first, untimed: a router's first loads its modules and reads the projects, which the pair never pays)
-    await post('/library', lib('other-lib'));
-    let t = Date.now();
-    await post('/library', lib('other-lib'));
-    single = Date.now() - t;
-    t = Date.now();
     await Promise.all([post('/library', lib('slow-lib')), post('/library', lib('other-lib'))]);
-    pair = Date.now() - t;
     await Promise.all([post('/library', lib('slow-lib')), post('/screens', scr('slow-scr'))]);
   });
-  assert.ok(pair < 1.5 * single, `the other project waited its turn: two projects at once took ${pair} ms, one alone ${single} ms`);
-  const lines = fs.readFileSync(made[0].log, 'utf8').trim().split('\n');
-  assert.equal(lines.length, 6, "each of slow's payloads ran");
+  const [slow, other] = made.map((m) => fs.readFileSync(m.log, 'utf8').trim().split('\n'));
+  assert.ok(!slow.includes('alone') && !other.includes('alone'), `the other project waited its turn: slow ran ${slow.join(',')}, other ${other.join(',')}`);
+  assert.deepEqual(other, ['in', 'out'], "other's payload ran once");
   /* in, out, in, out — never in, in: one at a time over one repo's files. */
-  assert.deepEqual(lines, ['in', 'out', 'in', 'out', 'in', 'out']);
+  assert.deepEqual(slow, ['in', 'out', 'in', 'out', 'in', 'out'], "each of slow's payloads ran, one at a time");
 });
 
 test('the payload it routed is kept, newest three per project and kind', async () => {
@@ -2618,7 +2616,7 @@ test('a module that fails to load is answered, and the router stays up for the n
   const port = await freePort();
   const server = spawn('node', [path.join(copy, 'tools', 'snapshot', 'router.mjs'), '--projects', projectsDir, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SNAPSHOT_QUIET: '1', TOOLKIT_PAIRING: PAIRING } });
   try {
-    await new Promise((done, fail) => { let b = ''; server.stdout.on('data', (c) => { b += c; if (b.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(b)), 8000); });
+    await new Promise((done, fail) => { let b = ''; server.stdout.on('data', (c) => { b += c; if (b.includes('In Figma')) done(); }); setTimeout(() => fail(new Error(b)), ceiling(8000)); });
     const store = path.join(copy, 'tools', 'snapshot', 'projects.cjs');
     const was = fs.readFileSync(store, 'utf8');
     fs.appendFileSync(store, '\nthis is not javascript(\n');
