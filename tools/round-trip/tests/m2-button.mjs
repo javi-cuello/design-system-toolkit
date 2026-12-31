@@ -172,7 +172,14 @@ export const movesWith = (was, now, marked, mark, kin = []) => (!marked ? now.le
    default, the look the property gives (movedLooks); `seen.renames`, each set's move as { component, from, to }, the
    properties' contract options (else their Figma names), for a look whose condition names the property it followed.
    A node whose reference has no such property moves nothing, never dropped (an honest read would then follow nothing),
-   and `seen.stuck` is set: the field is one the test cannot move. */
+   and `seen.stuck` is set: the field is one the test cannot move. Without `ref`, such a node's own field is not moved
+   either, so a look a stuck reference carries never pairs through the node's field and stays not checked. */
+/* The property a reference to `was` moves to (moveField's `ref`): the set's first other property of the same type whose
+   default differs; undefined where none does, the reference stuck. */
+const otherProp = (props, was) => {
+  const type = props[was]?.type;
+  return Object.keys(props).find((k) => k !== was && type !== undefined && props[k]?.type === type && 'default' in props[k] && canon(props[k].default) !== canon(props[was]?.default));
+};
 export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = false) {
   const copy = JSON.parse(JSON.stringify(doc)), { n, hex } = markOf(i);
   seen.marked = false; seen.word = false; seen.held = false;
@@ -184,8 +191,7 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
     const point = (node, twin, props) => {
       if (!node || typeof node !== 'object') return;
       if (node.references && typeof node.references === 'object' && field in node.references) {
-        const was = node.references[field], type = props[was]?.type;
-        const other = Object.keys(props).find((k) => k !== was && type !== undefined && props[k]?.type === type && 'default' in props[k] && canon(props[k].default) !== canon(props[was]?.default));
+        const was = node.references[field], other = otherProp(props, was);
         if (other === undefined) seen.stuck = true;
         else {
           node.references[field] = other; moved = true;
@@ -214,8 +220,11 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
     if (v && typeof v === 'object' && typeof v.family === 'string') return { ...v, family: `Mark ${n}` };
     return undefined;
   };
-  const walk = (node) => {
+  const walk = (node, props) => {
     if (!node || typeof node !== 'object') return;
+    /* A node whose field a reference with nowhere to move carries is left as it is: an honest read follows the
+       reference, so moving the node's own field there would pair the look through a path the read never takes. */
+    if (node.references && typeof node.references === 'object' && field in node.references && otherProp(props, node.references[field]) === undefined) { seen.held = true; many(node.children).forEach((c) => walk(c, props)); return; }
     for (const holder of [node.fields, node]) {
       if (!holder || !(field in holder) || (holder === node && node.fields && field in node.fields)) continue;
       seen.held = true;
@@ -226,9 +235,9 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
       if (typeof w === 'string') seen.word = true;
       if (node.bound) delete node.bound[field];
     }
-    many(node.children).forEach(walk);
+    many(node.children).forEach((c) => walk(c, props));
   };
-  for (const set of many(copy.sets)) for (const v of many(set.variants)) walk(v.node);
+  for (const set of many(copy.sets)) for (const v of many(set.variants)) walk(v.node, set.properties && typeof set.properties === 'object' ? set.properties : {});
   return moved ? copy : null;
 }
 /* The fields each look of the Figma read moves with (2d): every Figma field the table names is moved alone in a copy of

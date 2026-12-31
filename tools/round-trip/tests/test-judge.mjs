@@ -465,6 +465,9 @@ for (const l of layers) {
     ['refdrop', { ROUND_TRIP_PLANT: 'refdrop' }, { '2d': ['fails: ', 'show: names visible, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
     /* A reference with no property of another default to move to is not measured, never an honest tool's red. */
     ['refsame', { ROUND_TRIP_PLANT: 'refsame' }, { '2d': ['not checked: show: names visible, which the test cannot move in figma.json, so whether contract.json#/facts/', ' moves with it was not measured'] }],
+    /* A look a stuck reference carries stays not measured even when a read takes it from the node's own field instead:
+       the node's field moving never pairs it, since an honest read follows the reference. */
+    ['refown', { ROUND_TRIP_PLANT: 'refown' }, { '2d': ['not checked: show: names visible, which the test cannot move in figma.json, so whether contract.json#/facts/', ' moves with it was not measured'] }],
     ['nobrowser', { CHROME: path.join(tmp, 'no-such-chrome') }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser did not start: ' }],
     ['brokenbrowser', { CHROME: broken }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser run broke: ' }],
   ];
