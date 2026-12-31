@@ -1885,6 +1885,24 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   inB('add', 'w.mjs');
   assert.deepEqual(flow((u, more, stop) => { inB('commit', '-qm', 'w'); stop(); more(lined(B, 'x.mjs', 1)); }), waiting, 'committed, and another edit in its tree after the Stop');
   assert.deepEqual(flow((u, more, stop) => { fs.appendFileSync(file, 'more\n'); stop(); inB('checkout', '--', 'w.mjs'); }, ago(20, withId(lined(B, 'w.mjs', 200), 'ww'))), none200, 'put back after the Stop');
+  // small committed work closes its piece and its lines wait on: the next edit does not take them for a file put back (5400c934)
+  fs.writeFileSync(file, 'small\n'); inB('commit', '-qm', 'small', '--', 'w.mjs');
+  const c = session([ago(70, user('build it')), ago(60, lined(B, 'w.mjs', 90))]), next = (...x) => fs.appendFileSync(c.file, x.map((y) => JSON.stringify(y)).join('\n') + '\n');
+  fs.writeFileSync(planPath(c.id), REMEASURED);
+  const landB = (id) => String(planGate(c.id, c.file, REPOS, { id, name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT));
+  assert.equal(stopGate(c.id, c.file, REPOS, 'Done.'), null);
+  assert.ok(JSON.parse(fs.readFileSync(statePath(c.id), 'utf8')).closedAt, 'closed');
+  next(lined(B, 'x.mjs', 60));
+  assert.match(landB('l15'), /w\.mjs \(90\)/);
+  c.clean();
+  // a review of a tree whose lines wait unread, their piece closed, owes its answers as any does
+  const d = session([user('build it'), lined(A, 'a.mjs', 200), ...about(A, 'vd1'), lined(B, 'y.mjs', 200)]), std = () => JSON.parse(fs.readFileSync(statePath(d.id), 'utf8'));
+  fs.writeFileSync(planPath(d.id), REMEASURED);
+  assert.equal(stopGate(d.id, d.file, REPOS, `${DONE}\nDocs: right.`), null);
+  assert.deepEqual([std().unread.files[path.join(B, 'y.mjs')], std().principles[B]], [200, undefined]);
+  fs.appendFileSync(d.file, [withId(review({ prompt: `Review ${B}` }), 'vd2'), checkResult('vd2', 'No High.')].map((x) => JSON.stringify(x)).join('\n') + '\n');
+  assert.match(String(planGate(d.id, d.file, REPOS, { id: 'l16', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), /^Not pushed: the review of \S+-two-b answered 0 of the 10 principles/);
+  d.clean();
   // a state main's code saved is read: its one time is every tree's
   const o = session([user('build it'), lined(A, 'a.mjs', 200)]);
   advance(o.id, o.file, REPOS);
