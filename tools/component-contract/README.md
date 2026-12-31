@@ -4,6 +4,8 @@ This folder turns a component's Figma drawing into a contract: what the drawing 
 
 ## Status
 
+Paused since 29 December 2026, while a new round trip is built. Until it takes this folder's parts over, change the code here only to mend what breaks a project or a landing, or to hand a part over. A commit that changes a `.mjs` or `.cjs` file here says which, in ten letters or more: `Old-tool: <why>`.
+
 Each library snapshot writes a contract beside every stored spec. A check holds each contract to its spec, and `check-rebuild.mjs` every stored variant to rebuild from it.
 
 ## What it needs
