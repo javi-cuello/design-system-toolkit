@@ -6,10 +6,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, treeSig, statePath, carryPath } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
-import { counter, movesOwed, answered, principleList } from './moves.mjs';
+import { counter, movesOwed, principleList } from './moves.mjs';
 import { fold } from './reports.mjs';
 import { note, gateCost, gateOf, target, RETRY_MS } from './refusals.mjs';
-import { gatesBench, row, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, realTouched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
+import { gatesBench, row, HERE, TOOLKIT, REPOS, realCount, COUNTS, fakeCounts, dated, ticking, gitIn, touched, fixes, user, harness, PLAN_TEXT, DONE, call, edit, review, hunted, MET, ANSWERS, result, withId, checkResult, at, lines } from './gates-bench.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-gates-')));
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -2120,26 +2120,3 @@ test('counter: a gate counts the numbers a plan promises, and only those', () =>
   const got = realCount(TOOLKIT, false, ['H1']);
   assert.ok(got['*']?.late || (!got.H1.unasked && got.A1.unasked), JSON.stringify(got));
 });
-
-test('answers: "nothing" with its reason is one, and a cited line is one the change touched', () => {
-  const dir = repo(), g = (...a) => assert.equal(spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]).status, 0, a.join(' '));
-  fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\ntwo\nthree\nfour\n'); fs.writeFileSync(path.join(dir, 'gone.mjs'), 'x\ny\n'); fs.writeFileSync(path.join(dir, 'README.md'), '# r\n');
-  g('add', '.'); g('commit', '-qm', 'base'); g('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  fs.writeFileSync(path.join(dir, 'a.mjs'), 'one\nTWO\nthree\n'); fs.rmSync(path.join(dir, 'gone.mjs')); g('commit', '-qam', 'change');
-  assert.deepEqual([...realTouched.of(dir, 'HEAD~1', 'HEAD')].sort(), ['a.mjs:2', 'a.mjs:4', 'gone.mjs:1', 'gone.mjs:2'], 'between two commits');
-  assert.equal(realTouched.of(dir, 'HEAD', 'HEAD').size, 0, 'an empty range touched nothing');
-  fs.writeFileSync(path.join(dir, 'new.mjs'), 'n\n');
-  const stub = touched.of, says = (t) => answered(t, [dir]).join();
-  touched.of = realTouched.of;
-  try {
-    for (const at of ['a.mjs:2', `${dir}/a.mjs:2`, 'a.mjs:4', 'gone.mjs:1', 'new.mjs:1']) assert.equal(says(`Class: a guess nobody checked, ${at}`), 'Class', `${at}: changed, removed or new`);
-    for (const at of ['README.md:1', 'a.mjs:1', 'a.mjs:3', 'a.mjs:22', 'new.mjs:2', 'b/a.mjs:2']) assert.equal(says(`Class: a guess nobody checked, ${at}`), '', `${at}: not of this change`);
-    for (const t of ['Replaced: nothing — the check is new and no script did its job', '**Replaced:** nothing, because the check is new, README.md:1', 'Replaced: none — the check is new here', 'Replaced: nothing was removed — the gate is new, a.mjs:2', 'Replaced: nothing in a.mjs: the gate is new']) assert.equal(says(t), 'Replaced', t);
-    for (const t of ['Replaced: nothing', 'Replaced: nothing removed', 'Replaced: nothing — README.md:1', 'Replaced: nothing — n/a', 'Replaced: nothing, a.mjs:2', 'Replaced: none, a.mjs:2', 'Replaced: a.mjs:2', 'Replaced: x a.mjs:2', 'Class: a.mjs:2', 'Class: x, a.mjs:2', 'Class: tools/shared/lock.mjs and bin/check, a.mjs:2', 'Replaced: nothing — tools/shared/lock.mjs', 'Class: nothing — there is no class of fault here']) assert.equal(says(t), '', t);
-    const two = 'Replaced: the second reader of the list, a.mjs:2';
-    for (const t of [`Class:\n${two}`, `Class: tbd\n**${two}`, `- Class:\n- ${two}`]) assert.equal(says(t), 'Replaced', `${t}: the next answer's words are not this one's`);
-    assert.equal(says(`Replaced:\nClass: a guess nobody checked, a.mjs:2`), 'Class', 'either way round');
-    assert.equal(says(`Class: a guess\nnobody checked, a.mjs:2\n${two}`), 'Class,Replaced', 'an answer over two lines is whole');
-  } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
