@@ -51,6 +51,14 @@ test('a case is found by the name it prints, where its string escapes a quote', 
   assert.equal(r.status, 0, r.out);
   assert.deepEqual(bad(), []);
 });
+test('the gap the door meets (W1.6): a record written by hand passes, as the count reruns nothing and only --prove shows a red', () => {
+  commit('fix\n\nReport: abcdabcd', { 'quarter.mjs': 'export const quarter = (n) => n / 4;\n', 'test-q.mjs': "console.log('ok never run red');\n" });
+  assert.ok(bad().includes('abcdabcd'), 'no record: bad');
+  const at = Number(git('log', '-1', '--format=%at'));
+  put(`tools/toolkit-check/red-cases/abcdabcd@${at}.json`, `${JSON.stringify({ report: 'abcdabcd', at, test: 'test-q.mjs', case: 'never run red', red: '2026-12-31' })}\n`);
+  assert.ok(!bad().includes('abcdabcd'), 'a record typed by hand, no run behind it, is taken: no proof here tells it from a run\'s');
+  git('add', '-A'); git('commit', '-qm', 'its hand-written record');
+});
 test('a case that was never red, or a test that died before it, is not recorded', () => {
   const never = commit('fix\n\nReport: bbbbbbbb', { 'test-b.mjs': CASE('was always so', 4) });
   assert.match(run('--prove', never, '--test', 'test-b.mjs', '--case', 'was always so').out, /the case was never red/);

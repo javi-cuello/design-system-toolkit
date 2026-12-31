@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { boundsOf, numbersOf, waiversOf, read } from './widened.mjs';
+import { boundsOf, numbersOf, waiversOf, read, raisedIn } from './widened.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./widened.mjs', import.meta.url));
 const made = [];
@@ -34,6 +34,16 @@ test('a named number is read alone, in a run and as a line of numbers; a unit, a
   assert.deepEqual(numbersOf('const HOUR = 36e5, OLD = 24 * HOUR;'), [['OLD', '24*HOUR']]);
   for (const l of ['const A = OTHER;', 'const DAY = 24 * 3600;', 'const SCHEMA_VERSION = 2;', "const NAME = 'x3';", "const TAGS = { 0: 'cmap' };"]) assert.deepEqual(numbersOf(l), [], l);
   assert.deepEqual(boundsOf('// one\n// two\nconst A = 1;\nconst B = 2; // three\nfoo();\nconst C = 3;').map((b) => b.said.split('\n').filter(Boolean).length), [2, 3, 0]);
+});
+test('a widening is a ceiling raised or a floor lowered, in a tool of ours; a value from another name is not weighed', () => {
+  const by = (file, was, now) => raisedIn(file, `const ${was};\n`, `const ${now};\n`).map((b) => b.name);
+  assert.deepEqual(by('tools/x.mjs', 'LIMIT = 5', 'LIMIT = 9'), ['LIMIT']);
+  assert.deepEqual(by('tools/x.mjs', 'LIMIT = 9', 'LIMIT = 5'), []);
+  assert.deepEqual(by('tools/x.mjs', 'RUNS_MIN = 5', 'RUNS_MIN = 3'), ['RUNS_MIN']);
+  assert.deepEqual(by('tools/x.mjs', 'WAIT = 4 * 1_000', 'WAIT = 5 * 1_000'), ['WAIT']);
+  assert.deepEqual(by('tools/x.mjs', "LIMITS = { words: 800, 'a-b': 2 }", "LIMITS = { words: 800, 'a-b': 3 }"), ['LIMITS']);
+  assert.deepEqual(by('tools/x.mjs', 'SAVE = W - 4e4', 'SAVE = W - 3e4'), [], 'worked out from another name: not weighed');
+  assert.deepEqual(by('tools/test-x.mjs', 'LIMIT = 5', 'LIMIT = 9'), [], "a test's is none of ours");
 });
 test('a number never changed is sound, and one changed with no date, or an old one, is not', () => {
   assert.deepEqual(bad(repo(at('2026-01-02', 'const A = 1;'))), []);

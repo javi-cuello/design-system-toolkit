@@ -13,6 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { noAsk } from '../../.github/workflows/door/pick.mjs';
 
 /* EVERY: a door run takes ten minutes or more (door-time's record), so a look each 30 s costs little and wakes within one;
    LONGEST: three hours is past any door run's ceiling (the parts' 45 minutes, behind a few waiting pieces). */
@@ -30,6 +31,10 @@ export function ended({ pull, comments, since, mark = MARK }) {
   const from = body.indexOf('```text'), to = body.indexOf('```', from + 1);
   return { end: 'back', lines: [head, ...(from < 0 ? [] : body.slice(from + 1, to < 0 ? undefined : to))] };
 }
+/* The body of the request it opens: its "Ask:" line, the last commit's subject, which the door refuses a request without (W1.6). */
+export const bodyOf = (subject) => `Ask: ${subject}\n\nSent with bin/ship.`;
+/* The body a request it finds open needs, its "Ask:" line put on top, or null where it has one (a request opened before). */
+export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${body ? `\n\n${body}` : ''}` : null);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const run = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
@@ -46,11 +51,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
       execFileSync('git', ['push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
-      n = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0]?.number;
-      if (!n) {
-        const subject = run('git', 'log', '-1', '--format=%s');
-        n = api(`repos/${repo}/pulls`, '-f', `title=${subject}`, '-f', `head=${head}`, '-f', 'base=main', '-f', `body=${subject}\n\nSent with bin/ship.`).number;
-      }
+      const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');
+      n = found?.number;
+      if (!n) n = api(`repos/${repo}/pulls`, '-f', `title=${subject}`, '-f', `head=${head}`, '-f', 'base=main', '-f', `body=${bodyOf(subject)}`).number;
+      else if (askedBody(found.body, subject)) run('gh', 'pr', 'edit', String(n), '-R', repo, '--body', askedBody(found.body, subject));
       since = new Date().toISOString();
       api(`repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${MARK}`);
       run('gh', 'api', `repos/${repo}/dispatches`, '-f', `event_type=${MARK}`);

@@ -1,8 +1,8 @@
 /*
  * Which door runs (plan wow, W1.4): a new version of the door takes over only after its own code has landed a test change;
  * until then the live one lands every piece. The door is its scripts (this folder) and check-parts.yml, run from the tag
- * door-live; door.yml is the shell that calls them, live on its merge. A piece that changes the door lands through the live
- * one, then its version is tagged door-next and a marker commit put on the branch door/next: the next run is that
+ * door-live, and the toolkit tools its pick runs (TOOLS) with them; door.yml is the shell that calls them, live on its
+ * merge. A piece that changes the door lands through the live one, then its version is tagged door-next and a marker commit put on the branch door/next: the next run is that
  * version's trial, its pick, parts and close at door-next, landing the marker; this script, always the live door's, then
  * moves door-live to it, or sets door-next back to door-live and tells the piece's request. Only this script writes the two
  * tags, and both always stand.
@@ -13,16 +13,29 @@
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitIn, pushWithKey } from './join.mjs';
 
 export const TRIAL = 'trial';
 const BRANCH = 'door/next';
 const DOOR = [/^\.github\/workflows\/door\//, /^\.github\/workflows\/(check-parts|door)\.yml$/];
 
+/* The toolkit's own tools the pick's refusals run (W1.6): door.yml takes them out with the door's code at its ref, never
+   main's, so they too change only through a trial. */
+export const TOOLS = { worktree: 'tools/shared/worktree.mjs', redFirst: 'tools/toolkit-check/red-first.mjs', widened: 'tools/toolkit-check/widened.mjs' };
+/* The data files those tools read beside their imports, which an import closure cannot see (red-first.mjs reads loose-ends.json). */
+const READS = ['tools/claude-hooks/loose-ends.json'];
+/* Every file the tools run through in `tree` (its own import-closure.mjs, and READS), relative to it. */
+export async function toolFiles(tree) {
+  if (!tree) throw new Error("no tree of the door's own tools (DOOR_TREE)");
+  const { importClosure } = await import(pathToFileURL(path.join(tree, 'tools/shared/import-closure.mjs')).href);
+  return [...importClosure(Object.values(TOOLS).map((f) => path.join(tree, f))).map((f) => path.relative(tree, f)), ...READS];
+}
+
 /* A change to the door: its scripts, the check in parts, or door.yml (the shell, live on its merge: its trial still tells
-   the piece when the new shell cannot land a test change). */
-export const touchesDoor = (files) => files.some((f) => DOOR.some((d) => d.test(f)));
+   the piece when the new shell cannot land a test change), and `tools`, the files its tools run through (toolFiles). */
+export const touchesDoor = (files, tools = []) => files.some((f) => DOOR.some((d) => d.test(f)) || tools.includes(f));
 
 /* The run's door from the two tags' commits: a candidate's trial while door-next is ahead of door-live, else door-live.
    Both tags always stand (door.yml names both, and GitHub resolves every called workflow's ref before a run starts): with
@@ -35,9 +48,9 @@ export function turnOf({ live, next }) {
 /* After the close: a trial that landed moves door-live; one whose main moved while it was proven is taken again (the
    close's own "again"); one that did not land otherwise is dropped; a door piece the live door landed is tried next;
    anything else turns nothing. */
-export function settleOf({ mode, landed, moved = false, files = [] }) {
+export function settleOf({ mode, landed, moved = false, files = [], tools = [] }) {
   if (mode === 'next') return { act: landed ? 'move' : moved ? 'again' : 'drop' };
-  return { act: landed && touchesDoor(files) ? 'try' : 'none' };
+  return { act: landed && touchesDoor(files, tools) ? 'try' : 'none' };
 }
 
 /* The request a trial's close reads in place of one: open, marked, its head the marker. */
@@ -66,7 +79,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     try { if (proof) { git('merge-base', '--is-ancestor', proof, mainNow); landed = true; } } catch { /* not on main */ }
     const files = landed ? git('diff', '--name-only', MAIN, SHA).split('\n').filter(Boolean) : [];
     // moved: the trial was proven on a main that is no longer main's tip, the close's "again" (a pick that never ran has no MAIN)
-    const { act } = settleOf({ mode: MODE, landed, moved: Boolean(MAIN && SHA && mainNow !== MAIN), files });
+    // the files the live door's tools run through, in their tree (DOOR_TREE, door.yml)
+    const tools = landed && MODE !== 'next' ? await toolFiles(process.env.DOOR_TREE) : [];
+    const { act } = settleOf({ mode: MODE, landed, moved: Boolean(MAIN && SHA && mainNow !== MAIN), files, tools });
     console.log(`settle: ${act}`);
     if (act === 'move' || act === 'drop') {
       // the piece a trial tries is named in its marker's subject

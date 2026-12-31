@@ -4,8 +4,8 @@
  * main it was joined onto: main moves only to a tested tip (bors' rule). Where main moved meanwhile (the old land, bin/land,
  * still pushes beside the door), nothing is pushed and the piece is taken again onto the new main.
  *
- *   node .github/workflows/door/close.mjs    with the pick's outputs, PARTS (the parts' verdict), REFUSED (what they told,
- *                                            door/refused.mjs), KEY (DOOR_KEY), GH_TOKEN
+ *   node .github/workflows/door/close.mjs    with the pick's outputs, REFUSES (its refusals), PARTS (the parts' verdict),
+ *                                            REFUSED (what they told, door/refused.mjs), KEY (DOOR_KEY), GH_TOKEN
  *
  * Then, while a marked request is left, it wakes the door: a run never carries a request, it takes the oldest.
  */
@@ -17,10 +17,11 @@ import { waiting } from './pick.mjs';
 import { TRIAL, standIn } from './turn.mjs';
 
 /* What the door does with a piece, from what it reads now: `drop` (closed, or its mark taken off), `again` (its branch
-   moved, or main did, while it was proven), `back` (with why), or `push`. */
-export function verdict({ pull, HEAD, MARK, conflict, parts, mainNow, MAIN }) {
+   moved, or main did, while it was proven), `back` (with why: the pick's refusals, W1.6, first), or `push`. */
+export function verdict({ pull, HEAD, MARK, conflict, parts, mainNow, MAIN, refuses = [] }) {
   if (pull.state !== 'open' || !pull.labels.some((l) => l.name === MARK)) return { act: 'drop', why: 'closed, or its mark was taken off' };
   if (pull.head.sha !== HEAD) return { act: 'again', why: `${pull.head.sha} was pushed while ${HEAD} was proven` };
+  if (refuses.length) return { act: 'back', why: 'the door refuses it', lines: refuses };
   const untaken = conflict.find((f) => f.startsWith('the door could not take it')); // pick's catch, not a file
   if (untaken) return { act: 'back', why: 'the door could not take it', lines: [untaken] };
   if (conflict.length) return { act: 'back', why: 'it conflicts with main', lines: conflict.map((f) => `conflict in ${f}`) };
@@ -44,7 +45,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const say = (body) => trial ? console.log(body) : api(`repos/${R}/issues/${N}/comments`, '-f', `body=${body}\n\n[The door's run](${S}/${R}/actions/runs/${RUN}), on ${HEAD.slice(0, 9)}`);
   const mainNow = () => git('ls-remote', 'origin', 'refs/heads/main').split('\t')[0];
   const run = () => {
-    const v = verdict({ pull: trial ? standIn(HEAD, MARK) : api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN });
+    const v = verdict({ pull: trial ? standIn(HEAD, MARK) : api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN, refuses: JSON.parse(process.env.REFUSES || '[]') });
     if (v.act === 'drop' || v.act === 'again') { console.log(`${v.act.toUpperCase()} #${N}: ${v.why}`); return v.act; }
     if (v.act === 'back') {
       const told = JSON.parse(process.env.REFUSED || '[]');

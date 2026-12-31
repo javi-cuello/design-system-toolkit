@@ -49,7 +49,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/door" && git archive door-live .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
           node "$RUNNER_TEMP/door/turn.mjs" --turn
 
-  pick: # no piece code: git and the API. No secret, no write
+  pick: # no piece code: git and the API, and the door's own tools for the refusals, at its ref (pick.mjs). No secret, no write
     needs: turn
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,16 +63,20 @@ jobs:
       at: ${{ steps.p.outputs.at }}
       sha: ${{ steps.p.outputs.sha }}
       conflict: ${{ steps.p.outputs.conflict }}
+      refused: ${{ steps.p.outputs.refused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: the door's code, at needs.turn.outputs.ref
-        run: mkdir -p "$RUNNER_TEMP/door" && git archive "${{ needs.turn.outputs.ref }}" .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
+      - name: the door's code and its tools, at needs.turn.outputs.ref
+        run: |
+          mkdir -p "$RUNNER_TEMP/door" && git archive "${{ needs.turn.outputs.ref }}" .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
+          mkdir -p "$RUNNER_TEMP/tree" && git archive "${{ needs.turn.outputs.ref }}" tools standards | tar -x -C "$RUNNER_TEMP/tree"
       - id: p
         env:
           GH_TOKEN: ${{ github.token }}
+          DOOR_TREE: ${{ runner.temp }}/tree # the door's own tools (turn.mjs TOOLS), never the checkout's
           TRIAL_BRANCH: ${{ needs.turn.outputs.mode == 'next' && 'door/next' || '' }}
         run: node "$RUNNER_TEMP/door/pick.mjs"
 
@@ -122,6 +126,7 @@ jobs:
       AT: ${{ needs.pick.outputs.at }}
       SHA: ${{ needs.pick.outputs.sha }}
       CONFLICT: ${{ needs.pick.outputs.conflict }}
+      REFUSES: ${{ needs.pick.outputs.refused }} # the door's refusals (pick.mjs, W1.6)
       # the parts' verdict, told by the check in parts (door/refused.mjs); its job's own result where it told none (a part never ran)
       PARTS: ${{ needs.parts-live.outputs.result || needs.parts-next.outputs.result || (needs.parts-live.result == 'skipped' && needs.parts-next.result || needs.parts-live.result) }}
       REFUSED: ${{ needs.parts-live.outputs.refused || needs.parts-next.outputs.refused }}
@@ -157,9 +162,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: the door's code, at needs.turn.outputs.live
-        run: mkdir -p "$RUNNER_TEMP/door" && git archive "${{ needs.turn.outputs.live }}" .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
+      - name: the door's code and its tools, at needs.turn.outputs.live
+        run: |
+          mkdir -p "$RUNNER_TEMP/door" && git archive "${{ needs.turn.outputs.live }}" .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
+          mkdir -p "$RUNNER_TEMP/tree" && git archive "${{ needs.turn.outputs.live }}" tools standards | tar -x -C "$RUNNER_TEMP/tree"
       - env:
           KEY: ${{ secrets.DOOR_KEY }}
           GH_TOKEN: ${{ github.token }}
+          DOOR_TREE: ${{ runner.temp }}/tree # the files the live door's tools run through (turn.mjs toolFiles)
         run: node "$RUNNER_TEMP/door/turn.mjs" --settle
