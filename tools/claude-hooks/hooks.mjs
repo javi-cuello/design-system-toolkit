@@ -41,6 +41,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { Worker, isMainThread } from 'node:worker_threads';
 import { stateDir, hasTranscript } from './state-dir.mjs';
 import { answer } from '../shared/output.mjs';
 
@@ -48,6 +49,19 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 // the toolkit as a message names it: where this checkout is, never a folder assumed (~ for the home folder)
 const SHOWN = TOOLKIT.startsWith(os.homedir() + path.sep) ? '~' + TOOLKIT.slice(os.homedir().length) : TOOLKIT;
 const mode = process.argv[2];
+/* A call is judged in a thread of its own while this one keeps the time. Claude Code stops a hook at its limit (15 s, settings.json)
+   and runs the call unjudged, with nothing said: on 28 and 29 December 2026 that was 3,816 of 45,643 calls, on a machine under load (report
+   f7bc6962). Before that limit the call is refused, to be made again. TOOLKIT_HOOK_SECONDS only shortens it, for the test. */
+const IN_TIME = Math.min(12, Number(process.env.TOOLKIT_HOOK_SECONDS) || 12);
+if (mode === 'edit' && isMainThread) await new Promise(() => {
+  const judge = new Worker(fileURLToPath(import.meta.url), { argv: process.argv.slice(2) });
+  judge.on('error', (e) => { console.error(e); process.exit(1); });
+  judge.on('exit', (code) => { clearTimeout(late); process.stdout.write('', () => process.exit(code)); }); // (once its answer is out: a full pipe takes it in parts)
+  const late = setTimeout(async () => {
+    await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not judged: the toolkit's gates had no answer in ${IN_TIME} s, the machine being under load, so this call was not run. Make the same call again; where it is refused so twice, wait a minute, or split a long command.` } });
+    process.exit(0);
+  }, Math.max(0, IN_TIME * 1000 - performance.now()));
+});
 // no git status a hook starts takes index.lock to refresh the index (git-status, "Background refresh"): one killed while it holds the lock leaves it, and every commit after fails.
 // git diff does not read this: beside a file touched and not changed it takes the lock all the same
 process.env.GIT_OPTIONAL_LOCKS = '0';

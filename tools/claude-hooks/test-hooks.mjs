@@ -19,6 +19,16 @@ process.env.TOOLKIT_PLANS_DIR = path.join(process.env.TOOLKIT_STATE_DIR, 'plans'
 process.on('exit', () => fs.rmSync(process.env.TOOLKIT_STATE_DIR, { recursive: true, force: true }));
 const run = (mode, payload) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), mode], { input: JSON.stringify(payload), encoding: 'utf8' });
 
+test('a call the gates have no answer for in time is refused, never let run unjudged (report f7bc6962)', () => {
+  const pre = { session_id: `test-late-${process.pid}`, cwd: TOOLKIT, tool_name: 'Bash', tool_input: { command: 'ls' } };
+  const at = (seconds) => spawnSync('node', [path.join(HERE, 'hooks.mjs'), 'edit'], { input: JSON.stringify(pre), encoding: 'utf8', env: { ...process.env, TOOLKIT_HOOK_SECONDS: seconds } });
+  const late = at('0.01'), said = JSON.parse(late.stdout || '{}').hookSpecificOutput || {};
+  assert.deepEqual([late.status, said.hookEventName, said.permissionDecision], [0, 'PreToolUse', 'deny']);
+  assert.match(said.permissionDecisionReason, /^Not judged: .* was not run\. Make the same call again/);
+  const known = at('');
+  assert.deepEqual([known.status, /Not judged/.test(known.stdout)], [0, false], 'one answered in time is answered as it was');
+});
+
 test('prompt hands over what stop kept, once, as context the user does not see', () => {
   const session_id = `test-${process.pid}-${Date.now()}`;
   const pending = path.join(process.env.TOOLKIT_STATE_DIR, `toolkit-pending-${session_id}`);
