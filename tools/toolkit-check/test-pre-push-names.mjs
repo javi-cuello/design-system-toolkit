@@ -14,6 +14,7 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'pre-push-names-'));
 let n = 0;
 // (the registered roots, a test's own: none unless a case writes them, never this machine's)
+delete process.env.CHECK_SAVING; // (the pre-push hook sets it on a branch's push; each case that wants it says so)
 process.env.TOOLKIT_ROUND_TRIP_ROOTS = join(tmp, 'no-roots-file');
 process.env.TOOLKIT_UNCLAIMED = join(tmp, 'unclaimed'); // (projects.cjs's unclaimed snapshots, never the home folder's)
 const ok = (name, cond, why = '') => { n++; assert.ok(cond, `${name}${why ? `\n${why}` : ''}`); console.log('ok  ' + name); };
