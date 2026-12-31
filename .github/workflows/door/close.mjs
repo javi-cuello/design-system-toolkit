@@ -45,7 +45,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const say = (body) => trial ? console.log(body) : api(`repos/${R}/issues/${N}/comments`, '-f', `body=${body}\n\n[The door's run](${S}/${R}/actions/runs/${RUN}), on ${HEAD.slice(0, 9)}`);
   const mainNow = () => git('ls-remote', 'origin', 'refs/heads/main').split('\t')[0];
   const run = () => {
-    if (trial) throw new Error("W1.4's planted break: this door version throws in its trial, so it must never take over");
     const v = verdict({ pull: trial ? standIn(HEAD, MARK) : api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN, refuses: JSON.parse(process.env.REFUSES || '[]') });
     if (v.act === 'drop' || v.act === 'again') { console.log(`${v.act.toUpperCase()} #${N}: ${v.why}`); return v.act; }
     if (v.act === 'back') {
