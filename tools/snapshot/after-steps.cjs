@@ -13,9 +13,10 @@ const stepsMs = () => +process.env.TOOLKIT_AFTER_STEPS_MS || 1800000;
    ended where it failed. It runs in a group of its own, killed whole past `timeout`, its pipes closed: a child
    that left the group and holds them keeps no one waiting. */
 const runStep = (step, repo, { env, timeout, held }) => new Promise((done) => {
-  const child = spawn(step.run, { cwd: repo, shell: true, env, detached: true });
-  let text = '', late = false;
-  const kill = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is gone */ } }, ended = held?.(kill);
+  // (held before it starts: a signal between the two ended the router and left the step running, report 7b3f1ea1)
+  let child, text = '', late = false;
+  const kill = () => { if (child?.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is gone */ } }, ended = held?.(kill);
+  child = spawn(step.run, { cwd: repo, shell: true, env, detached: true });
   const timer = setTimeout(() => { late = true; kill(); child.stdout.destroy(); child.stderr.destroy(); }, timeout);
   const end = (status) => {
     clearTimeout(timer); ended?.();

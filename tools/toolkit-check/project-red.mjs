@@ -165,10 +165,10 @@ function projectCommit(repo, args) {
    2026-12-11). A signal that ends this judge stops the group too. { code, out, error } */
 function runGroup(cmd, argv, { cwd, env, timeout }) {
   return new Promise((resolve) => {
-    let out = '', timedOut = false;
-    const c = spawn(cmd, argv, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const kill = () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } };
+    let c, out = '', timedOut = false;
+    const kill = () => { if (c?.pid) try { process.kill(-c.pid, 'SIGKILL'); } catch { /* gone */ } };
     const letGo = endsWithMe(kill);
+    c = spawn(cmd, argv, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeout);

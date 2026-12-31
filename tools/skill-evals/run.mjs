@@ -121,13 +121,14 @@ const TOOLKIT_COMMIT = execFileSync('git', ['-C', TOOLKIT, 'rev-parse', '--short
 // the agent run without blocking this process: with the context on, the site the agent's MCP asks is served from here
 const spawnAsync = (cmd, args, { timeout, ...o }) => new Promise((done) => {
   // its own process group, so a server the agent left running goes with it
-  const c = spawn(cmd, args, { ...o, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  const kill = (sig) => { try { process.kill(-c.pid, sig); } catch { /* gone */ } };
+  let c;
+  const kill = (sig) => { if (c?.pid) try { process.kill(-c.pid, sig); } catch { /* gone */ } };
+  // its own group no longer hears the terminal's Ctrl-C or its closing: an interrupted eval takes the agent with it, never leaves it spending
+  const letGo = endsWithMe(() => kill('SIGTERM'));
+  c = spawn(cmd, args, { ...o, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
   let stdout = '', stderr = '', error = null, timedOut = false, hard = null;
   c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
-  // its own group no longer hears the terminal's Ctrl-C or its closing: an interrupted eval takes the agent with it, never leaves it spending
-  const letGo = endsWithMe(() => kill('SIGTERM'));
   // a process that ignores SIGTERM is killed a minute later: a hung agent never holds the eval, or the site it serves
   const timer = setTimeout(() => { timedOut = true; kill('SIGTERM'); hard = setTimeout(() => kill('SIGKILL'), 60_000); hard.unref(); }, timeout);
   c.on('error', (e) => { error = e; });

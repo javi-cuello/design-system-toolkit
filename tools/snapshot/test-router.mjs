@@ -458,6 +458,14 @@ test('a step ends with the process that delivers, and one stopped after it print
   try { await serving(projectsDir, async ({ post }) => { const said = await (await post('/library', lib('E'))).text(); assert.match(said, /the required step "recorded" failed: stopped after 2 s/); }); } finally { delete process.env.TOOLKIT_AFTER_STEPS_MS; }
 });
 
+test('a step is tied to its runner before it starts, so a stop between the two leaves none running', async () => {
+  const { createRequire } = await import('node:module');
+  const { runSteps } = createRequire(import.meta.url)('./after-steps.cjs'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tied-')), mark = path.join(dir, 'began');
+  let began = null;
+  // (the runner is held here while a step already started would write its mark)
+  try { await runSteps([{ label: 'mark', run: 'echo > began' }], dir, { held: (kill) => { for (const t = Date.now(); Date.now() - t < ceiling(1500) && !fs.existsSync(mark);); began = fs.existsSync(mark); kill(); return () => {}; } }); assert.equal(began, false, 'the step ran before anything could end it'); assert.ok(fs.existsSync(mark), 'and it ran after'); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('a step\'s label is read as text, never as a pattern', async () => {
   const { createRequire } = await import('node:module');
   const { runSteps } = createRequire(import.meta.url)('./after-steps.cjs'), firsts = [];

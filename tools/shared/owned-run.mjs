@@ -33,6 +33,8 @@ const living = new Set(), endAll = () => {
 };
 const onSignal = Object.assign((sig) => { if (!process.listeners(sig).every((f) => f.yields)) return; endAll(); unhear(); process.kill(process.pid, sig); }, { yields: true });
 const unhear = () => { process.off('exit', endAll); for (const s of SIGNALS) process.off(s, onSignal); };
+/* `end` runs when this process ends or is stopped → what lets it go. Called before the child it ends is started, `end` finding none yet: a
+   signal between the two ends this process and leaves the child (report 7b3f1ea1). */
 export function endsWithMe(end) {
   if (!living.size) { process.on('exit', endAll); for (const s of SIGNALS) process.on(s, onSignal); }
   living.add(end);
@@ -41,10 +43,11 @@ export function endsWithMe(end) {
 /* A command in a process group of its own, awaited, killed past `timeout` or with this process, all it started with it:
    { status, stdout, stderr, over }, `over` where it ran past it. */
 export const runBeside = (file, args, { env = process.env, timeout }) => new Promise((resolve) => {
-  const c = spawn(file, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-  let stdout = '', stderr = '', over = false;
-  const kill = () => { for (const g of new Set([c.pid, ...groupsUnder(c.pid)])) try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } };
-  const timer = setTimeout(() => { over = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout), ended = endsWithMe(kill);
+  let c, stdout = '', stderr = '', over = false;
+  const kill = () => { if (c?.pid) for (const g of new Set([c.pid, ...groupsUnder(c.pid)])) try { process.kill(-g, 'SIGKILL'); } catch { /* the group is gone */ } };
+  const ended = endsWithMe(kill);
+  c = spawn(file, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const timer = setTimeout(() => { over = true; kill(); c.stdout.destroy(); c.stderr.destroy(); }, timeout);
   const end = (r) => { clearTimeout(timer); ended(); resolve({ stdout, stderr, over, ...r }); };
   c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
   c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
