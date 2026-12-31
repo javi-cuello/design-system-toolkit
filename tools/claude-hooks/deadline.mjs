@@ -17,6 +17,7 @@
  * in its transcript; a background call counts nothing. Only waits count: an agent that is
  * not waiting is bounded by the wall clock as before.
  */
+import { HEREDOC } from './heredoc.mjs';
 import fs from 'node:fs';
 import { callPrint, lockWaits } from '../shared/lock.mjs';
 import { transcriptLines } from './stop-items.mjs';
@@ -72,8 +73,8 @@ const isOwnPrompt = (row) => !row.isMeta && !row.isCompactSummary && !row.isVisi
    backquote left outside single quotes, or inside double quotes but not around a heredoc, still runs something. */
 export function windDownCommand(command) {
   let s = String(command || '');
-  // a heredoc: its body to the closing word runs nothing; `$(cat <<EOF … EOF)` is only that text
-  s = s.replace(/<<-?[ \t]*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, (m) => m.slice(0, m.indexOf('\n')).replace(/<<-?.*$/, '<<H'));
+  // a heredoc: its body to the closing word runs nothing, what follows the opener on its line does; `$(cat <<EOF … EOF)` is only that text
+  s = s.replace(HEREDOC, '<<H$2');
   s = s.replace(/\$\(\s*cat\s+<<H\s*\)/g, "''");
   // `git commit -F - <<EOF … EOF`: the heredoc is the message read from stdin, as the `$(cat <<EOF)` form above (report c8ca9ee7)
   s = s.replace(/(^|&&|;|\n)(\s*git(?:\s+-C\s+\S+)?\s+commit\b[^\n;&|<]*?\s(?:-F\s*-|--file(?:=|\s+)-)(?=\s|$)[^\n;&|<]*?)\s*<<H/g, '$1$2');

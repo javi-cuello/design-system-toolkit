@@ -37,27 +37,28 @@ const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)
    only the shell knows, a $( ) among its words) is found by its words, save where they are only mentioned: after an echo
    or a search, in a comment, or in the body of a here-doc, in a command that runs no shell (report ff47615e). A commit
    such a body runs through another language is not seen. Where one is found by its words, it is the first alone, and only
-   where none with a message was read before it. */
+   where none before it had a message in a flag of its own (-m, -F): what a row of flags says (-am) lets no later one by. */
 function commitsOf(command, cwd) {
   const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
-  const found = [], told = () => found.some((c) => messageOf(c) !== null); // (one with no message here, a bare amend, says nothing of the rest)
+  const found = [], told = () => found.some((c) => messageOf({ ...c, guessed: true }) !== null); // (one with no message here, a bare amend, says nothing of the rest)
+  let lost = false; // (one the reader could not place)
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
     const note = words.findIndex((w) => w.startsWith('#')), end = note < 0 ? words.length : note;
     for (const c of gitCalls(words, dir, at)) {
       if (c.sub !== 'commit' || c.at >= end) continue;
-      if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { if (!told()) found.length = 0; break read; }
+      if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { lost = true; break read; }
       found.push({ words: c.args, dir: c.dir, heredoc });
     }
   }
-  if (found.length && (!runs || told())) return found;
+  if (found.length && (told() || (!runs && !lost))) return found;
   const run = cmd.replace(HEREDOC, (doc, word, rest, body) => {
     const live = runs || (!/^<<-?\s*['"]/.test(doc) && /\$\(|`/.test(body)), end = doc.indexOf('\n');
     return live ? doc : doc.slice(0, end) + spaces(doc.slice(end));
   });
   const commented = (before) => /(?:^|\s)#[^'"]*$/.test(before.slice(before.lastIndexOf('\n') + 1).split(/[;&|()`]/).at(-1));
   const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+commit\b/g)].map((x) => x.index).find((i) => runs || (!mentioned(run.slice(0, i)) && !commented(run.slice(0, i)))) ?? -1;
-  if (at < 0) return [];
+  if (at < 0) return found;
   const [heredoc] = cmd.slice(at).matchAll(HEREDOC);
   const head = cmd.slice(at).replace(HEREDOC, '');
   const end = head.search(/\s(?:&&|\|\||;|\|)\s|\)\s*$/);
@@ -66,7 +67,8 @@ function commitsOf(command, cwd) {
   let dir = cwd;
   for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
   for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
-  return [{ words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : null, guessed: true }];
+  const its = { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : null, guessed: true };
+  return found.some((c) => c.words.join('\0') === its.words.join('\0')) ? found : [...found, its];
 }
 /* Why a `git commit --amend` would rewrite another session's commit, or null (report ebe00f9d: in a shared checkout an amend
    put one session's change under another's message, and it was pushed). HEAD is another's where its Claude-Session: line

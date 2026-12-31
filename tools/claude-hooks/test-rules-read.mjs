@@ -65,6 +65,7 @@ ok('…and one beside a mention is judged, its own message read',
 ok('each commit of a command is judged, the toolkit\'s after one elsewhere, and named where they are several', missing(`cd /tmp && git commit -m x; cd ${TK} && git commit -m y`)
   && rulesUnread(`${ruled('toolkit-standard §D 0')}; git commit -m "y"`, readD0(), TK, TK).join() === 'the commit "y": it has no Rules: trailer'
   && rulesUnread('git commit -m x && git commit -m y', readD0(), TK, TK).length === 2 && rulesUnread(`${ruled('toolkit-standard §D 0')}; git commit --amend --no-edit`, readD0(), TK, TK).length === 0);
+ok('…one with its message behind -am lets no later one by', rulesUnread('git commit -am "x\n\nRules: toolkit-standard §D 0"; git -C $NO_SUCH commit -m y', readD0(), TK, TK)?.some((x) => /no Rules: trailer/.test(x)));
 fs.writeFileSync(path.join(dir, 'bare'), 'x\n');
 ok('…and a message or a file closing a row of flags is read', ['git commit -am x', 'git commit -qamx', `git commit -aF ${path.join(dir, 'bare')}`].every((c) => missing(c))
   && rulesUnread('git commit -am "x\n\nRules: toolkit-standard §D 0"', readD0(), TK, TK).length === 0 && ['git commit -a', 'git commit -Cm', 'D=$(mktemp -d); cd "$D"; git init -q; git commit -qm one'].every((c) => unjudged(c)));
