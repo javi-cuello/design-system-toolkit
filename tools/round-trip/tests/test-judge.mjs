@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadCase } from './case.mjs';
-import { unpairedWords, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
+import { unpairedWords, moveField, checkGuess, checkRow, staleRulings, heldBy } from './m2-button.mjs';
 import { canon } from './case.mjs';
 import { FIGMA_NODES, CSS_PROPERTIES } from './outside.mjs';
 import { loadLists, uncovered } from './capabilities.mjs';
@@ -197,16 +197,39 @@ for (const l of layers) {
   else { bad++; console.log(`the tests' hash: gave ${JSON.stringify(hid)}`); }
   fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(away, { recursive: true, force: true });
 }
-/* 2d: a word spelled as CSS's own logical longhand that came back from Figma, and one that is a named loss, are taken;
-   one with neither a round-trip pair nor a named loss is refused by name. */
+/* 2d: a word spelled as CSS's own logical longhand whose look moves with the field its row names, a named loss and a word
+   whose every look the tests leave out are taken; each other shape is refused by name, one plant per refusal. */
 {
   const fields = new Set(Object.values(JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')).types).flatMap((t) => t.props));
-  const rows = [{ word: 'padding-inline-start', css: 'padding-inline-start', figma: 'paddingLeft' }, { word: 'outline', css: 'outline', figma: 'strokes' }];
-  const trip = (outline) => [{ word: 'padding-inline-start', home: 'contract.json#/facts/1', held: true, back: true, lost: null, named: false }, { word: 'outline', home: 'contract.json#/facts/2', held: false, back: false, lost: 'look', named: outline }];
-  const unmeasured = { word: 'row-gap', css: 'row-gap', figma: 'itemSpacing' };
-  const taken = unpairedWords(rows, trip(true), fields), refused = unpairedWords([...rows, unmeasured], trip(false), fields);
-  if (!taken.length && refused.length === 2 && refused[0].startsWith('outline: ') && refused[1].startsWith('row-gap: neither paired')) console.log(`2d: a CSS longhand paired and a named loss taken; refused: ${refused.join('; ')}`);
-  else { bad++; console.log(`2d: the paired and lost words gave ${JSON.stringify(taken)}; the unnamed loss gave ${JSON.stringify(refused)}`); }
+  const row = (word, figma) => ({ word, css: word, figma });
+  const look = (word, o = {}) => ({ word, home: `contract.json#/facts/${word}`, held: true, back: true, lost: null, named: false, fields: ['paddingLeft'], ...o });
+  const sound = [row('padding-inline-start', 'paddingLeft'), row('outline', 'strokes'), row('flex-grow', 'layoutGrow')];
+  const soundTrip = [look('padding-inline-start'), look('outline', { held: false, back: false, lost: 'look', named: true, fields: [] }), look('flex-grow', { held: false, back: false, fields: [] })];
+  const taken = unpairedWords(sound, soundTrip, fields);
+  if (!taken.length) console.log('2d: a longhand moving with its own field, a named loss and a word left out are taken');
+  else { bad++; console.log(`2d: the sound words gave ${JSON.stringify(taken)}`); }
+  const plants = [
+    ['a field no node has', row('padding-inline-start', 'paddingStart'), look('padding-inline-start'), 'names paddingStart, no Figma node field'],
+    ['a look that came back changed', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { back: false }), 'looks came back from Figma changed'],
+    ['a loss named nowhere', row('outline', 'strokes'), look('outline', { held: false, back: false, lost: 'look', fields: [] }), 'lost with no loss named at their home'],
+    ['a row naming no field whose look came back', row('padding-inline-start', null), look('padding-inline-start'), 'yet its row names no Figma field'],
+    ['the wrong field', row('padding-inline-start', 'paddingRight'), look('padding-inline-start'), 'names paddingRight, yet contract.json#/facts/padding-inline-start moves with paddingLeft'],
+    ['a look no field moves', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { fields: [] }), 'moves with no field moved alone'],
+    ['a word no look uses', row('row-gap', 'itemSpacing'), null, 'neither paired by a measured round trip nor a named loss (no look'],
+  ];
+  for (const [what, r, t, want] of plants) {
+    const got = unpairedWords([r], t ? [t] : [], fields);
+    if (got.length === 1 && got[0].startsWith(`${r.word}: `) && got[0].includes(want)) console.log(`2d refuses ${what}: ${got[0]}`);
+    else { bad++; console.log(`2d took or misnamed ${what}: ${JSON.stringify(got)}`); }
+  }
+  /* The probe gives each field a value of its own and unbinds it, so the wrong field cannot pass for the right one. */
+  const doc = { sets: [{ variants: [{ node: { type: 'FRAME', fields: { paddingLeft: 12, paddingRight: 12, layoutMode: 'HORIZONTAL', effects: [] }, bound: { paddingLeft: 'step/mid' }, children: [{ type: 'FRAME', fields: { effects: [{ type: 'DROP_SHADOW', color: '#00000033' }] } }] } }] }] };
+  const values = { FRAME: { layoutMode: ['NONE', 'HORIZONTAL'] } };
+  const at = (d) => d.sets[0].variants[0].node;
+  const l = moveField(doc, 'paddingLeft', 0, values), r2 = moveField(doc, 'paddingRight', 1, values), m = moveField(doc, 'layoutMode', 2, values), e = moveField(doc, 'effects', 3, values), none = moveField(doc, 'opacity', 4, values);
+  const ok = at(l).fields.paddingLeft !== at(r2).fields.paddingRight && at(l).fields.paddingRight === 12 && !at(l).bound.paddingLeft && at(m).fields.layoutMode === 'NONE' && at(e).fields.effects.length === 1 && at(e).fields.effects[0].color !== at(doc).children[0].fields.effects[0].color && none === null && at(doc).fields.paddingLeft === 12;
+  if (ok) console.log('2d\'s probe: each field moved alone to a value of its own, unbound; an empty list given one; a field no node holds left unmoved');
+  else { bad++; console.log(`2d's probe: ${JSON.stringify([at(l).fields, at(r2).fields, at(m).fields, at(e).fields, none])}`); }
 }
 /* No one library tells what is covered: a fake table and list of losses covering every entry of the three lists pass; one
    that misses a single entry, of the browser's list or of the button's, is refused naming it, and a loss with no reason, an entry left out with a placeholder and one
@@ -312,5 +335,5 @@ for (const l of layers) {
   if (hid.length >= 8 && !leaks.length && named && openFull) console.log(`ok: hidden plants named by id alone: ${hid.length} lines, none holds a why, word, place or path; open plants named in full`);
   else { bad++; console.log(`hidden plants named by id alone: NOT held (${hid.length} lines; leaking: ${JSON.stringify(leaks.slice(0, 2))}; all by id: ${named}; open in full: ${openFull})`); }
 }
-console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's paired, lost and unpaired words and the capabilities' missed entry judged`);
+console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's taken words, each refusal and its probe and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;
