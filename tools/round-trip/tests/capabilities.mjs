@@ -39,14 +39,15 @@ function htmlList() {
   return { names, version: `html-names.json of ${htmlNames().date || 'unread date'}` };
 }
 
-/* Every property (methods aside) of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode, mixins included:
-   { names, version } or { why }. */
+/* Every property (methods aside) of FrameNode, ComponentNode, ComponentSetNode, InstanceNode and TextNode, mixins included,
+   and every node field of any type figma-nodes.json holds (`fields`, what an unused row may name, uncovered):
+   { names, fields, version } or { why }. */
 function figmaList(file = NODE_SETS) {
   if (!fs.existsSync(file)) return { why: `no ${path.relative(ROOT, file)}` };
   const sets = readJson(file);
   const missing = NODES.filter((t) => !Array.isArray(sets.types?.[t]?.props));
   if (missing.length) return { why: `${path.basename(file)} holds no props for ${missing.join(', ')}` };
-  return { names: [...new Set(NODES.flatMap((t) => sets.types[t].props))].sort(), version: sets.typings };
+  return { names: [...new Set(NODES.flatMap((t) => sets.types[t].props))].sort(), fields: Object.values(sets.types).flatMap((t) => t.props ?? []), version: sets.typings };
 }
 
 /* The property names Chrome computes on a blank page's root: { names, version } or { why }. */
@@ -72,7 +73,7 @@ export async function loadLists() {
   if (html.why) return { why: html.why };
   const css = await browserLists();
   if (css.why) return { why: css.why };
-  return { figma: figma.names, css: css.names, button: [...aria.names, ...html.names], versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version, button: `${aria.version}, ${html.version}` } };
+  return { figma: figma.names, figmaFields: figma.fields, css: css.names, button: [...aria.names, ...html.names], versions: { figma: `figma-nodes.json, @figma/plugin-typings ${figma.version}`, css: css.version, button: `${aria.version}, ${html.version}` } };
 }
 
 /* A reason given for an entry: "<kind>: <words>" (REFERENCE.md, losses.json). An entry left out names one of these kinds; a
@@ -90,8 +91,11 @@ function reasonFault(why, out) {
 }
 
 /* Every entry neither held nor named, as "<list>: <name>", and each loss or leaving-out with no reason.
-   table: { rows: [{ word, css, figma, html }] }; losses: { losses: [{ list, name, why }], out: [{ list, name, why }] }. */
-export function uncovered(lists, table, losses) {
+   table: { rows: [{ word, css, figma, html }] }; losses: { losses: [{ list, name, why }], out: [{ list, name, why }] };
+   used: the words the contract's looks use. A row no look uses is measured by no round trip (2d judges only used words,
+   2b never reads the table), so it holds its names only when they are real: every Figma field it names a node field of
+   figma-nodes.json (lists.figmaFields, any node type) and every CSS property in the browser's list; else it holds none. */
+export function uncovered(lists, table, losses, used = new Set()) {
   const faults = [];
   const named = {};
   for (const kind of ['losses', 'out']) {
@@ -103,14 +107,15 @@ export function uncovered(lists, table, losses) {
     }
   }
   for (const [list, field] of Object.entries(LISTS)) {
-    const held = new Set(many(table?.rows).flatMap((r) => many(r?.[field])));
+    const real = (r) => used.has(r?.word) || (many(r?.figma).every((x) => (lists.figmaFields ?? lists.figma)?.includes(x)) && many(r?.css).every((x) => lists.css?.includes(x)));
+    const held = new Set(many(table?.rows).filter(real).flatMap((r) => many(r?.[field])));
     for (const n of lists[list] || []) if (!held.has(n) && !named[list]?.has(n)) faults.push(`${list}: ${n}`);
   }
   return faults;
 }
 
-/* The line milestone 2 prints beside its marks: "holds: …", "fails: <why>" or "not checked: <why>", with the counts and versions read. */
-export async function capabilitiesLine(few) {
+/* `used`: the words the contract's looks use (uncovered). The line milestone 2 prints beside its marks: "holds: …", "fails: <why>" or "not checked: <why>", with the counts and versions read. */
+export async function capabilitiesLine(few, used = new Set()) {
   const lists = await loadLists();
   if (lists.why) return `not checked: ${lists.why}`;
   const size = `figma ${lists.figma.length} (${lists.versions.figma}), css ${lists.css.length} (${lists.versions.css}), button ${lists.button.length} (${lists.versions.button})`;
@@ -119,6 +124,6 @@ export async function capabilitiesLine(few) {
   if (absent.length) return `fails: ${absent.join('; ')}, so none of the lists (${size}) is held`;
   let table, losses;
   try { table = readJson(want[0][1]); losses = readJson(want[1][1]); } catch (e) { return `fails: ${e.message}`; }
-  const gaps = uncovered(lists, table, losses);
+  const gaps = uncovered(lists, table, losses, used);
   return gaps.length ? `fails: ${gaps.length} entries neither held nor named (${size}): ${few(gaps)}` : `holds: every entry (${size}) is held, named as a loss or left out`;
 }

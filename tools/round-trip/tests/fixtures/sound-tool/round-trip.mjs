@@ -22,7 +22,10 @@
    `refheld` gives each set two BOOLEAN properties, Shown (default true) and Hidden (default false), writes each node's
    visible beside a reference to the one that matches it (references.visible), and reads a referenced visible from the
    property, never the node, so a show look moves only with its reference; `refstuck` writes so too and reads a
-   referenced show look back as carried, whatever its reference or field holds.
+   referenced show look back as carried, whatever its reference or field holds; `refdrop` writes so too and drops a
+   referenced show look whose reference no longer points where it was written to; `refsame` gives each set Shown and
+   Again, both BOOLEAN and true by default, and references only a shown node's visible, to Shown, so no reference can
+   move to a property of another default.
    Table plants edit the rows the stand-in writes by (TABLE_PLANTS), and `table --out <file>` writes them, so a copy of
    this folder holding them as its table.json is what the tests read: `aside` gives the font size no field, `stray` names
    tracking's field letterSpace, which no node has, `unsided` adds to padstart a property no browser takes, `mirror`
@@ -42,7 +45,7 @@ const write = (f, v) => { if (!fs.existsSync(path.dirname(f))) fs.mkdirSync(path
 const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const PLANT = process.env.ROUND_TRIP_PLANT || '';
 /* Every plant this stand-in knows; any other name is an error, so a case never goes red for a plant that planted nothing. */
-const PLANTS = ["aside", "axis", "badcss", "blamed", "badjson", "bare", "box", "collapse", "const", "cssnames", "drift", "echo", "extra", "fact", "held", "home", "mirror", "noat", "nocss", "nofile", "noread", "nosource", "nowrite", "one", "padding", "refheld", "refstuck", "refuse", "role", "spare", "stray", "swap2", "thincss", "trigger", "unmovable", "unnamed", "unsided", "warn"];
+const PLANTS = ["aside", "axis", "badcss", "blamed", "badjson", "bare", "box", "collapse", "const", "cssnames", "drift", "echo", "extra", "fact", "held", "home", "mirror", "noat", "nocss", "nofile", "noread", "nosource", "nowrite", "one", "padding", "refdrop", "refheld", "refsame", "refstuck", "refuse", "role", "spare", "stray", "swap2", "thincss", "trigger", "unmovable", "unnamed", "unsided", "warn"];
 if (PLANT && !PLANTS.includes(PLANT)) { console.error(`the stand-in knows no plant "${PLANT}": ${PLANTS.join(', ')}`); process.exit(2); }
 
 const args = process.argv.slice(2);
@@ -164,7 +167,7 @@ const ZERO_IS_NONE = new Set(['layoutGrow']);
 const listed = (field) => Object.values(NODES.values).find((v) => Array.isArray(v[field]))?.[field] ?? [];
 const variantOf = (when) => ({ ...(when?.prop ?? {}), ...(when?.state ? { state: when.state } : {}) });
 const rowOf = (word) => TABLE.rows.find((r) => r.word === word);
-const REF = ['refheld', 'refstuck'].includes(PLANT);
+const REF = ['refheld', 'refstuck', 'refdrop', 'refsame'].includes(PLANT);
 const SWAP = PLANT === 'swap2' ? { paddingLeft: 'paddingRight', paddingRight: 'paddingLeft' } : {};
 const fieldsOf = (word) => { const f = many(rowOf(word)?.figma).map((x) => SWAP[x] ?? x); return f.some((x) => PAINT.has(x)) ? [f.find((x) => PAINT.has(x))] : f; };
 function toFigma(facts) {
@@ -172,7 +175,7 @@ function toFigma(facts) {
   const sets = [];
   const nodeOf = (look) => {
     let set = sets.find((s) => s.contract === look.component);
-    if (!set) sets.push(set = { contract: look.component, name: look.component, properties: REF ? { Shown: { type: 'BOOLEAN', default: true }, Hidden: { type: 'BOOLEAN', default: false } } : {}, variants: [] });
+    if (!set) sets.push(set = { contract: look.component, name: look.component, properties: REF ? { Shown: { type: 'BOOLEAN', default: true }, ...(PLANT === 'refsame' ? { Again: { type: 'BOOLEAN', default: true } } : { Hidden: { type: 'BOOLEAN', default: false } }) } : {}, variants: [] });
     const variant = variantOf(look.when);
     let v = set.variants.find((x) => canon(x.variant) === canon(variant));
     if (!v) set.variants.push(v = { variant, node: { name: look.component, type: 'COMPONENT', part: 'root', visible: true, fields: {}, bound: {}, unitless: [], children: [] } });
@@ -190,7 +193,7 @@ function toFigma(facts) {
         else if (value !== 'none') list.push({ type: field === 'effects' ? 'DROP_SHADOW' : 'SOLID', word: look.word, color: m ? m[0] : '', css: m ? value.replace(m[0], '{c}') : value });
       } else if (field === 'visible') {
         node.visible = value !== 'none';
-        if (REF) node.references = { ...node.references, visible: node.visible ? 'Shown' : 'Hidden' };
+        if (REF && (PLANT !== 'refsame' || node.visible)) node.references = { ...node.references, visible: node.visible ? 'Shown' : 'Hidden' };
         if (node.visible) node.shown = value;
         if (/flex/.test(value)) node.fields.layoutMode = 'HORIZONTAL';
       } else if (tok) { node.fields[field] = ['unmovable', 'blamed'].includes(PLANT) && field === 'fontSize' ? String(t?.any ?? '0') : parseFloat(t?.any ?? '0'); node.bound[field] = tok.replace(/\./g, '/'); if (PLANT === 'blamed' && field === 'fontSize') { node.fields.width = parseFloat(t?.any ?? '0'); node.bound.width = node.bound[field]; } }
@@ -216,6 +219,7 @@ function fromFigma(doc, look) {
   if (PLANT === 'drift' && look.word === 'tracking') return said({ value: '-0.2px' });
   const ref = REF && field === 'visible' ? node.references?.visible : undefined;
   if (ref !== undefined && PLANT === 'refstuck') return look;
+  if (ref !== undefined && PLANT === 'refdrop' && ref !== (node.visible ? 'Shown' : 'Hidden')) return null;
   const has = ref !== undefined && set.properties?.[ref] ? set.properties[ref].default : node.fields && field in node.fields ? node.fields[field] : node[field];
   if (has === undefined) return null;
   if (PAINT.has(field)) {

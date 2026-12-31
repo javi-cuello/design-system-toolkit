@@ -236,7 +236,7 @@ for (const l of layers) {
      the table has no row for must still come back through a field of its row, so it fails by name. */
   {
     const unused = unpairedWords([row('row-gap', 'rowSpace')], [], fields, sides), rowless = unpairedWords([], [look('padding-inline-start')], fields, sides).faults;
-    if (!unused.faults.length && !unused.unmeasured.length) console.log('2d leaves a row no look uses to capabilities and 2b, even one naming no node field');
+    if (!unused.faults.length && !unused.unmeasured.length) console.log('2d leaves a row no look uses to the capabilities line, even one naming no node field');
     else { bad++; console.log(`2d judged a row no look uses: ${JSON.stringify(unused)}`); }
     if (rowless.length === 1 && rowless[0] === 'padding-inline-start: came back from Figma, yet the table has no row for it') console.log(`2d refuses a look whose word has no row: ${rowless[0]}`);
     else { bad++; console.log(`2d took or misnamed a look whose word has no row: ${JSON.stringify(rowless)}`); }
@@ -260,14 +260,18 @@ for (const l of layers) {
   const ok = at(l).fields.paddingLeft === markOf(0).n && at(r2).fields.paddingRight === markOf(1).n && at(l).fields.paddingRight === at(doc).fields.paddingRight && !at(l).bound.paddingLeft && modes.includes(at(m).fields.layoutMode) && at(m).fields.layoutMode !== base && at(e).fields.effects.length === 1 && at(e).fields.effects[0].color === markOf(3).hex && none === null && at(doc).fields.paddingLeft === 12 && !!font && canon(at(font).children[0].fields.fontName) === canon({ family: `Mark ${markOf(5).n}`, style: 'Medium' }) && seen.map((x) => x.marked).join() === 'true,true,false,true,true';
   if (ok) console.log('2d\'s probe: each field moved alone to its own mark, unbound; a word to another of its own values, unmarked; an empty list given one; a font\'s family to its own mark; a field no node holds left unmoved');
   else { bad++; console.log(`2d's probe: ${JSON.stringify([at(l).fields, at(r2).fields, at(m).fields, at(e).fields, none, font && at(font).children[0].fields, seen])}`); }
-  /* Swap 5: the probe moves a field's references alone: pointed at the set's next property of the same type, dropped
-     where none is left, its value and every other node untouched; null where no node references the field. */
+  /* Swap 5: the probe moves a field's references alone: pointed at the set's first other property of the same type whose
+     default differs (Again shares Shown's, so Hidden), its value and every other node untouched, and gives the doc where
+     the moved nodes hold that default in their own field; a reference with no such property is left as it was and its
+     field marked stuck (Label's TEXT has no other); null where no node's reference moved. */
   {
-    const rdoc = { sets: [{ properties: { Shown: { type: 'BOOLEAN' }, Label: { type: 'TEXT' }, Hidden: { type: 'BOOLEAN' } }, variants: [{ node: { type: 'FRAME', visible: true, fields: {}, references: { visible: 'Shown', characters: 'Label' }, children: [{ type: 'TEXT', fields: { opacity: 1 }, references: { visible: 'Hidden' } }] } }] }] };
-    const rs = {}, vis = moveField(rdoc, 'visible', 0, values, rs, 0, true), chars = moveField(rdoc, 'characters', 1, values, {}, 0, true), none = moveField(rdoc, 'opacity', 2, values, {}, 0, true);
-    const ok = !!vis && at(vis).references.visible === 'Hidden' && at(vis).children[0].references.visible === 'Shown' && at(vis).visible === true && at(vis).references.characters === 'Label'
-      && !!chars && !('characters' in at(chars).references) && at(chars).references.visible === 'Shown' && none === null && at(rdoc).references.visible === 'Shown';
-    if (ok) console.log('2d\'s probe moves a reference alone: to the next property of its type, dropped where none is left, null where no node has one');
+    const rdoc = { sets: [{ properties: { Shown: { type: 'BOOLEAN', default: true }, Label: { type: 'TEXT', default: 'Go' }, Again: { type: 'BOOLEAN', default: true }, Hidden: { type: 'BOOLEAN', default: false } }, variants: [{ node: { type: 'FRAME', visible: true, fields: {}, references: { visible: 'Shown', characters: 'Label' }, children: [{ type: 'TEXT', visible: false, fields: { opacity: 1 }, references: { visible: 'Hidden' } }] } }] }] };
+    const rs = {}, cs = {}, vis = moveField(rdoc, 'visible', 0, values, rs, 0, true), chars = moveField(rdoc, 'characters', 1, values, cs, 0, true), none = moveField(rdoc, 'opacity', 2, values, {}, 0, true);
+    const d = rs.direct && at(rs.direct);
+    const ok = !!vis && at(vis).references.visible === 'Hidden' && at(vis).children[0].references.visible === 'Shown' && at(vis).visible === true && at(vis).references.characters === 'Label' && !rs.stuck
+      && !!d && d.visible === false && !('visible' in d.references) && d.children[0].visible === true && !('visible' in d.children[0].references) && d.references.characters === 'Label'
+      && rs.renames.map((x) => `${x.from}>${x.to}`).join() === 'Shown>Hidden,Hidden>Shown' && chars === null && cs.stuck === true && none === null && at(rdoc).references.visible === 'Shown';
+    if (ok) console.log('2d\'s probe moves a reference alone: to the first property of its type with another default, the doc that property gives and each rename beside it, a reference with none left as it was and marked stuck, null where none moved');
     else { bad++; console.log(`2d's probe of references: ${JSON.stringify([vis && at(vis), chars && at(chars), none])}`); }
   }
   /* A look moves with a field only when the field's mark comes back exactly in it: a look that changed for another reason,
@@ -316,6 +320,12 @@ for (const l of layers) {
     const withOut = (why) => uncovered(lists, { rows }, { ...losses, out: [{ ...losses.out[0], why }, ...losses.out.slice(1)] });
     const vague = withOut('another kind: TBD'), unkinded = withOut('not a button'), odd = withOut('nice: it is not needed');
     const one = (l, w) => l.length === 1 && l[0].includes(w);
+    /* A row no look uses holds its names only when they are real: one naming a field figma-nodes.json lacks holds not even its
+       true CSS name, which the same row holds once a look uses its word. */
+    const spare = [...rows, { word: 'w2', css: gone, figma: 'zzNoField' }], outless = { ...losses, out: losses.out.filter((e) => !(e.list === 'css' && e.name === gone)) };
+    const fake = uncovered(lists, { rows: spare }, outless), usedFake = uncovered(lists, { rows: spare }, outless, new Set(['w2']));
+    if (fake.length === 1 && fake[0] === `css: ${gone}` && !usedFake.length) console.log(`ok: capabilities, an unused row naming a field figma-nodes.json lacks holds nothing: ${fake[0]}; used, it holds its CSS`);
+    else { bad++; console.log(`capabilities, an unused row naming a field figma-nodes.json lacks: NOT judged: unused gave ${JSON.stringify(fake.slice(0, 3))}, used gave ${JSON.stringify(usedFake.slice(0, 3))}`); }
     if (!whole.length && missed.length === 1 && missed[0] === `css: ${gone}` && missedButton.length === 1 && missedButton[0] === `button: ${lost}` && one(bare, 'with no reason') && one(vague, 'placeholder') && one(unkinded, 'not "<kind>: <words>"') && one(odd, 'the kind "nice"')) console.log(`capabilities: whole cover passes; a missed entry named: ${missed[0]}, ${missedButton[0]}; ${bare[0]}; ${vague[0]}; ${unkinded[0]}; ${odd[0]}`);
     else { bad++; console.log(`capabilities: whole cover named ${JSON.stringify(whole.slice(0, 3))}; missed entry gave ${JSON.stringify(missed.slice(0, 3))}, ${JSON.stringify(missedButton.slice(0, 3))}; no reason gave ${JSON.stringify(bare.slice(0, 3))}; placeholder gave ${JSON.stringify(vague)}; no kind gave ${JSON.stringify(unkinded)}; odd kind gave ${JSON.stringify(odd)}`); }
   }
@@ -451,6 +461,10 @@ for (const l of layers) {
     ['spare', tablePlant('spare'), { '2d': 'holds' }],
     ['refheld', { ROUND_TRIP_PLANT: 'refheld' }, { '2d': 'holds' }],
     ['refstuck', { ROUND_TRIP_PLANT: 'refstuck' }, { '2d': ['fails: ', 'show: names visible, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
+    /* A look that vanishes when its reference moves is no pairing: only the look the moved-to property gives pairs. */
+    ['refdrop', { ROUND_TRIP_PLANT: 'refdrop' }, { '2d': ['fails: ', 'show: names visible, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
+    /* A reference with no property of another default to move to is not measured, never an honest tool's red. */
+    ['refsame', { ROUND_TRIP_PLANT: 'refsame' }, { '2d': ['not checked: show: names visible, which the test cannot move in figma.json, so whether contract.json#/facts/', ' moves with it was not measured'] }],
     ['nobrowser', { CHROME: path.join(tmp, 'no-such-chrome') }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser did not start: ' }],
     ['brokenbrowser', { CHROME: broken }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser run broke: ' }],
   ];
@@ -472,7 +486,8 @@ for (const l of layers) {
     const crash = ![0, 1].includes(r.status) || /could not run/.test(r.out) || /\n\s+at .+:\d+:\d+\)?\n/.test(r.out) ? `exit ${r.status}${/could not run/.test(r.out) ? ', could not run' : ''}${/\n\s+at /.test(r.out) ? ', a stack' : ''}: ${(lines.find((l) => /could not run|Error/.test(l)) ?? '').slice(0, 160)}` : null;
     const off = Object.entries(marks).map(([id, want]) => {
       const line = lines.find((l) => l.startsWith(`${id} `)) ?? '', said = line.replace(/^[^:]*: /, '');
-      return ![].concat(want).every((w) => said.includes(w)) ? `${id} said "${said.slice(0, 220)}", not "${[].concat(want).join(' … ')}"` : null;
+      /* "holds" is the whole verdict, the line ending ": holds", never a word inside another verdict. */
+      return ![].concat(want).every((w) => (w === 'holds' ? /: holds$/.test(line) : said.includes(w))) ? `${id} said "${said.slice(0, 220)}", not "${[].concat(want).join(' … ')}"` : null;
     }).filter(Boolean);
     /* A fixed plant names its own fault on each mark it lists, and leaves neither mark holding. */
     if (fixed.includes(name)) { if (!Object.keys(marks).length) off.push('a fixed plant names no mark'); for (const id of ['2b', '2d']) { const line = lines.find((l) => l.startsWith(`${id} `)) ?? ''; if (/: holds$/.test(line) || !line) off.push(`${id} holds under a fixed plant`); } }
