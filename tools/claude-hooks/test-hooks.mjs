@@ -31,6 +31,9 @@ test('a call the gates have no answer for in time is refused, never let run unju
   assert.deepEqual([hung.status, said(hung).hookEventName, said(hung).permissionDecision], [0, 'PreToolUse', 'deny']);
   assert.match(said(hung).permissionDecisionReason, /^Not judged: .* was not run\. .*make the same call again/);
   assert.ok(hung.ms < 15000, `${hung.ms} ms: refused at its limit, not when git ends`);
+  // a judge killed by anyone gave no answer either (its git kills it here)
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nkill -9 $PPID\n', { mode: 0o755 });
+  assert.match(said(at('', `${bin}:${process.env.PATH}`)).permissionDecisionReason || '', /^Not judged: .* were stopped \(SIGKILL\)/);
   // near the limit one answer is printed, whichever comes first
   const whole = at(''), mine = said(whole).permissionDecisionReason || '';
   assert.doesNotMatch(mine, /Not judged/, 'one answered in time is answered as it was');

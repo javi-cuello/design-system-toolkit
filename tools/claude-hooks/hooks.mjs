@@ -61,7 +61,7 @@ if (mode === 'edit' && process.argv[3] !== '--judge') await new Promise(() => {
   const late = setTimeout(() => { judge.kill('SIGKILL'); refuse(`had no answer in ${IN_TIME} s`); }, Math.max(0, IN_TIME * 1000 - performance.now()));
   judge.stdout.on('data', (d) => out.push(d));
   judge.on('error', (e) => refuse(`could not start (${e.code || e.message})`));
-  judge.on('close', (code) => end(Buffer.concat(out), code ?? 1));
+  judge.on('close', (code, signal) => (signal ? refuse(`were stopped (${signal})`) : end(Buffer.concat(out), code)));
 });
 // no git status a hook starts takes index.lock to refresh the index (git-status, "Background refresh"): one killed while it holds the lock leaves it, and every commit after fails.
 // git diff does not read this: beside a file touched and not changed it takes the lock all the same
