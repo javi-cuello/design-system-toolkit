@@ -23,7 +23,7 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, gitCall, HEREDOC, MENTIONS, mentioned } from './gates.mjs';
+import { shellCommands, gitCall, gitCalls, HEREDOC, MENTIONS, mentioned } from './gates.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { spaces } from '../shared/strip.mjs';
 import { predates } from '../shared/gate-base.mjs';
@@ -39,10 +39,8 @@ export function commitOf(command, cwd) {
   const cmd = String(command || '');
   if (!/\bpushd\b/.test(cmd)) read: for (const { words, dir, at, heredoc } of shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
-    for (let g = 0; g < words.length && !words[g].startsWith('#'); g++) {
-      const c = gitCall(words, dir, at, g);
-      if (c?.sub === 'commit') { if (!c.dir) break read; return { words: c.args, dir: c.dir, heredoc }; }
-    }
+    const note = words.findIndex((w) => w.startsWith('#')), told = note < 0 ? words.length : note;
+    for (const c of gitCalls(words, dir, at)) if (c.sub === 'commit' && c.at < told) { if (!c.dir) break read; return { words: c.args, dir: c.dir, heredoc }; }
   }
   const run = cmd.replace(HEREDOC, (doc, word, rest, body, i) => {
     const quoted = /^<<-?\s*['"]/.test(doc), line = cmd.slice(cmd.lastIndexOf('\n', i) + 1, i) + rest;

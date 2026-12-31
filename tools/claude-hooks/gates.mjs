@@ -476,8 +476,12 @@ export const gitCall = (words, from, at, g = 0) => {
   if (!/^(?:\S*\/)?git$/.test(words[g] || '')) return null;
   let k = g + 1, dir = from;
   for (; /^-/.test(words[k] || ''); k++) if (/^(?:-[Cc]|--(?:git-dir|work-tree|namespace))$/.test(words[k])) { if (/^(?:-C|--git-dir)$/.test(words[k++])) dir = at(dir, words[k] || ''); } else if (words[k].startsWith('--git-dir=')) dir = at(dir, words[k].slice(10));
-  return { sub: words[k], args: words.slice(k + 1), dir };
+  return { sub: words[k], args: words.slice(k + 1), dir, at: g, end: k };
 };
+// …and each one among the words, in one pass: a word an option took starts none
+export function* gitCalls(words, from, at) {
+  for (let g = 0; g < words.length; g++) { const c = gitCall(words, from, at, g); if (c) { yield c; g = Math.max(g, c.end - 1); } }
+}
 /* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
    folder it runs in, null where only the shell knows it; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
 export function* shellCommands(cmd, cwd) {
@@ -673,7 +677,7 @@ const shellPushes = (cmd, cwd, repos, lands) => [...shellCommands(cmd, cwd)].fla
   if (MENTIONS.test(`${words[0]} `)) return [];
   const l = lands ? words.findIndex((w) => /bin\/land$|land\.mjs$/.test(w)) : -1, to = words[l + 1];
   if (l >= 0) return [dir && landDir([words[l], /^[^-<>\d]/.test(to || '') ? to : undefined], dir, repos)];
-  return words.flatMap((_, g) => { const c = gitCall(words, dir, at, g); return c?.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a)) ? [c.dir] : []; });
+  return [...gitCalls(words, dir, at)].filter((c) => c.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a))).map((c) => c.dir);
 });
 export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0; };
 /* The folder of each push in the command, a git push first, then a land, then a train, then those the shell reader
