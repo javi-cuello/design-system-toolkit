@@ -66,6 +66,7 @@ ok('no project is named', nameOf(['s_p', 'one', '/h/one']) === 's_p');
     const busy = short([500, 480, 450, 470, 120], []); ok('a short step slow twice in a row on a busy machine is run on, and let go by its shortest run (bcfefe8c)', busy.let_go === 's_a' && count(busy, 'h') === 5, JSON.stringify(busy));
     const truly = short(many(400), many(100)); ok('…and one truly slower here stays bad, its runs ended by their time', truly.let_go === '' && count(truly, 'h') === 13 && count(truly, 'b') === 1, JSON.stringify(truly));
     const noisy = short(many(400), [380, 390, 370, 100]); ok('…nor do slow runs on the base let it go: it is run on there too', noisy.let_go === '' && count(noisy, 'b') === 4, JSON.stringify(noisy));
+    const lines = again({ h: many(400), b: many(100) }, { unit: 1, list: '-\ts_a\n-\ts_a\tx\n' }); ok('…and one of two lines fills the time with both', count(lines, 'h') === 14, JSON.stringify(lines));
     ok('…and one that fails while run on stays as it was judged', short([500, 480, null], []).let_go === ''); }
   { const r = again({ h: [100], b: [null] }); ok('a suite within its new, shorter time here is let go, though its old whole run does not finish on the base (report 23a91ead)', r.let_go === 's_a' && r.ran === 'h:s_a', JSON.stringify(r)); }
   { const had = [process.env.TOOLKIT_STEP_STARTED, process.env.TOOLKIT_CHECK_STEP_CEILING_MS]; process.env.TOOLKIT_STEP_STARTED = String(Date.now() / 1000 - 1000); process.env.TOOLKIT_CHECK_STEP_CEILING_MS = '900000';

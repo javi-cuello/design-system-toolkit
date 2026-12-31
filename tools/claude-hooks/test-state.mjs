@@ -112,7 +112,21 @@ ok('a lock whose process is gone is taken over', A.run('sync').stdout.trim() ===
   ok('…and it is kept for the next session start to say', /a \[b\]\.md/.test(JSON.parse(fs.readFileSync(path.join(A.state, 'state-sync.json'), 'utf8')).left));
   ok('…and with that alone changed there is nothing to sync', A.run('sync', '--if-changed').stdout.trim() === 'nothing to sync');
   sh(SA, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the plan again\n\nHand: the lead', '--', ':(literal)plans/a [b].md'); r = A.run('sync', '--if-changed');
-  ok('…and once its hand commits it, it goes out', r.stdout.trim() === 'synced' && !sh(SA, 'status', '--porcelain') && sh(SA, 'rev-list', '--count', '@{u}..HEAD') === '0', r.stdout + r.stderr); }
+  ok('…and once its hand commits it, it goes out', r.stdout.trim() === 'synced' && !sh(SA, 'status', '--porcelain') && sh(SA, 'rev-list', '--count', '@{u}..HEAD') === '0', r.stdout + r.stderr);
+  // renamed by git or by hand, or removed: left whole
+  const st = () => sh(SA, 'status', '--porcelain'), clean = () => { sh(SA, 'reset', '-q', '--hard'); sh(SA, 'clean', '-qfd'); }, moved = path.join(SA, 'plans', ' moved.md');
+  for (const [how, go] of [['git mv', () => sh(SA, 'mv', 'plans/a [b].md', 'plans/ moved.md')], ['a rename by hand', () => fs.renameSync(plan, moved)], ['a removal', () => fs.rmSync(plan)]]) {
+    go(); fs.appendFileSync(free, `${how}\n`); const was = sh(SA, 'rev-parse', 'HEAD'); r = A.run('sync');
+    ok(`…${how} of it is left, and the rest synced`, r.status === 0 && sh(SA, 'diff', '--name-only', was, 'HEAD') === 'plans/free.md' && /a \[b\]\.md/.test(r.stdout) && st() !== '', `${r.stdout}${r.stderr}\n${st()}`); clean(); }
+  // the other machine changed it too: a clean merge keeps its hand, and a change waiting here says what it holds up
+  const as = (dir, who) => sh(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', `the plan by ${who}\n\nHand: ${who}`), E = machine('fifth'), ten = (a, b) => `${a}\n${'line\n'.repeat(10)}${b}\n`;
+  fs.writeFileSync(plan, ten(1, 1)); as(SA, 'the lead'); A.run('sync'); E.run('init', remote); const SE = E.env.TOOLKIT_SHARED_REPO, planE = path.join(SE, 'plans', 'a [b].md');
+  fs.writeFileSync(planE, ten(1, 2)); as(SE, 'the lead'); E.run('sync'); fs.writeFileSync(plan, ten(2, 1)); as(SA, 'the lead'); A.run('sync');
+  ok('(the two were merged)', /^state: merge/.test(sh(SA, 'log', '-1', '--format=%s')) && fs.readFileSync(plan, 'utf8') === ten(2, 2));
+  fs.writeFileSync(plan, ten(3, 2)); r = A.run('sync'); ok('…a merge does not take its hand away', /left for the hand/.test(r.stdout) && st() === 'M "plans/a [b].md"', `${r.stdout}\n${st()}`);
+  E.run('sync'); fs.writeFileSync(planE, ten(2, 4)); as(SE, 'the lead'); fs.writeFileSync(path.join(SE, 'plans', 'other.md'), 'x\n'); E.run('sync'); r = A.run('sync');
+  ok('…changed on the other machine too, the sync says whose commit its work waits for, never "synced"', r.status === 1 && /stays out until plans\/a \[b\]\.md/.test(r.stdout) && fs.readFileSync(plan, 'utf8') === ten(3, 2), r.stdout + r.stderr);
+  as(SA, 'the lead'); r = A.run('sync'); ok('…and once committed both come together', r.status === 0 && fs.readFileSync(plan, 'utf8') === ten(3, 4) && fs.existsSync(path.join(SA, 'plans', 'other.md')) && !st(), r.stdout + r.stderr); }
 
 // a memory link someone pointed elsewhere is said, never replaced; a project's row is never rewritten
 const D = machine('fourth'); fs.mkdirSync(path.join(D.projects, 'alpha')); sh(path.join(D.projects, 'alpha'), 'init', '-q'); sh(path.join(D.projects, 'alpha'), 'remote', 'add', 'origin', 'git@elsewhere:alpha.git');

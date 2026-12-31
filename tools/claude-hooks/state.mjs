@@ -22,8 +22,9 @@
  * forward by a fast-forward, which git refuses, losing nothing, where a file changed since the commit (the review of
  * 2026-12-08: a rebase's abort dropped a line appended while it waited). That file catches up at the next sync.
  *
- * A file whose last commit names its author in a `Hand: <who>` line is that author's to commit: a sync leaves its change
- * where it is, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under the machine's name).
+ * A file whose last commit names its author in a `Hand: <who>` line is that author's to commit: a sync leaves its change,
+ * its removal or its new name where it is, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under
+ * the machine's name). Where the other machine changed that file too, its work stays out until the hand commits, and is said.
  *
  * The session hooks sync in the background (hooks.mjs): at start, and at a stop that changed something or left
  * something unpushed. A sync that could not finish leaves its reason in state-sync.json beside the plans, and the next
@@ -48,9 +49,9 @@ const ATTRS = [`${LOG} merge=union`, `${LIST} merge=union`];
 
 /* A git call; a sync's stops after a minute, so a hung network never holds the lock. A clone has no limit: a project's
    repo can take minutes (a 240 MB one was cut off at 60 s, its error empty). */
-const git = (args, cwd = repoDir(), timeout = 60000) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(cwd) });
-  return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() || (r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : '') };
+const git = (args, cwd = repoDir(), timeout = 60000, { env, input } = {}) => {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, input, env: { ...createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(cwd), ...env } });
+  return { ok: r.status === 0, raw: r.stdout || '', out: `${r.stdout || ''}${r.stderr || ''}`.trim() || (r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : '') };
 };
 const last = (out) => out.split('\n').filter(Boolean).pop() || '';
 const isRepo = () => fs.existsSync(path.join(repoDir(), '.git'));
@@ -157,19 +158,36 @@ const branch = () => git(['rev-parse', '--abbrev-ref', 'HEAD']).out || 'main';
 /* Commits here the remote lacks, as the last fetch saw it; any doubt (no remote branch yet) counts as some. */
 const unpushed = () => { const r = git(['rev-list', '--count', `origin/${branch()}..HEAD`]); return r.ok ? Number(r.out) : (git(['rev-parse', '-q', '--verify', 'HEAD']).ok ? 1 : 0); };
 
-/* The changed files a sync leaves to the hand their last commit names. */
-const handKept = () => git(['diff', '--name-only', '-z', 'HEAD']).out.split('\0').filter((f) => f && git(['log', '-1', '--format=%(trailers:key=Hand,valueonly)', '--', `:(top,literal)${f}`]).out);
+/* What changed here since the last commit, staged or not, new files too → { left, ours }: the files a sync leaves to the hand
+   their last commit names (a merge names none and is passed over; one renamed is left under both names), and those it commits.
+   Read through an index of its own, so what a session staged stays as it was. */
+function changed() {
+  const own = path.join(repoDir(), '.git', `toolkit-sync-index.${process.pid}`), env = { GIT_INDEX_FILE: own }, left = [], ours = [];
+  try {
+    try { fs.copyFileSync(path.join(repoDir(), '.git', 'index'), own); } catch { /* a new repo has none */ }
+    const add = git(['add', '-A'], undefined, undefined, { env }), diff = git(['diff', '--cached', '--name-status', '-M', '-z'], undefined, undefined, { env });
+    if (!add.ok || !diff.ok) return { failed: last((add.ok ? diff : add).out) };
+    const said = diff.raw.split('\0');
+    while (said[0]) { const files = said.splice(0, /^R/.test(said[0]) ? 3 : 2).slice(1); (files.some(hand) ? left : ours).push(...files); }
+    return { left, ours };
+  } finally { fs.rmSync(own, { force: true }); }
+}
+const hand = (f) => { const r = git(['log', '-1', '--no-merges', '--format=%(trailers:key=Hand,valueonly)', '--', `:(top,literal)${f}`]); return r.ok && !!r.raw.trim(); };
 
 export function sync({ ifChanged = false } = {}) {
   if (!isRepo()) return { ok: true, said: 'no shared state repo: nothing to sync' };
   // at a stop: nothing changed here and nothing unpushed, so no network
-  const left = git(['rev-parse', '-q', '--verify', 'HEAD']).ok ? handKept() : [], rest = ['--', ':(top)', ...left.map((f) => `:(top,exclude,literal)${f}`)];
-  if (ifChanged && !git(['status', '--porcelain', ...rest]).out && !unpushed()) return { ok: true, said: 'nothing to sync' };
+  if (ifChanged && changed().ours?.length === 0 && !unpushed()) return { ok: true, said: 'nothing to sync' };
+  let found = {};
   const r = locked(() => {
     const repo = repoDir(), gitDir = path.join(repo, '.git');
     if (['rebase-merge', 'rebase-apply', 'MERGE_HEAD'].some((f) => fs.existsSync(path.join(gitDir, f)))) return { ok: false, said: `a rebase or merge is in progress in ${repo}: settle it by hand (git status there)` };
-    git(['add', '-A', ...rest]);
-    if (!git(['diff', '--cached', '--quiet', ...rest]).ok) { const c = git(['commit', '-q', '-m', `state: ${os.hostname()}`, ...rest]); if (!c.ok) return { ok: false, said: `commit failed: ${last(c.out)}` }; }
+    const { failed, ours } = found = changed(), named = (cmd, files) => git([...cmd, '--pathspec-from-file=-', '--pathspec-file-nul'], undefined, undefined, { env: { GIT_LITERAL_PATHSPECS: '1' }, input: files.join('\0') });
+    if (failed !== undefined) return { ok: false, said: `what changed could not be read: ${failed}` };
+    // (the files listed and no other: one a hand edits from here on is not among them. A removed one is no file to add, and the commit takes it out)
+    const here = ours.filter((f) => fs.lstatSync(path.join(repo, f), { throwIfNoEntry: false }));
+    const added = here.length ? named(['add'], here) : { ok: true }, c = added.ok && ours.length ? named(['commit', '-q', '-m', `state: ${os.hostname()}`], ours) : added;
+    if (!c.ok) return { ok: false, said: `commit failed: ${last(c.out)}` };
     if (!git(['remote']).out) return { ok: true, said: 'no remote: kept here' };
     const b = branch();
     const f = git(['fetch', '-q', 'origin']);
@@ -207,11 +225,14 @@ export function sync({ ifChanged = false } = {}) {
     if (behind) {
       // forward only; git refuses, losing nothing, where a session changed a file since the commit
       const ff = git(['merge', '-q', '--ff-only', target]);
+      const both = ff.ok ? [] : git(['diff', '--name-only', '--no-renames', '-z', 'HEAD', target]).raw.split('\0').filter((x) => found.left.includes(x));
+      if (both.length) return { ok: false, said: `the other machine's work stays out until ${both.join(', ')}, changed there too, is committed here by its hand` };
       if (!ff.ok) return { ok: true, said: 'synced; a file changed here during the sync catches up at the next one' };
     }
     return { ok: true, said: 'synced' };
   });
   if (!r) return { ok: true, said: 'another sync is running on this machine' };   // its result is the one kept
+  const { left = [] } = found;
   if (left.length) { r.left = `left for the hand its last commit names, to commit with its "Hand:" line: ${left.join(', ')}`; r.said += `; ${r.left}`; }
   try { fs.writeFileSync(lastFile(), JSON.stringify({ at: Date.now(), host: os.hostname(), ...r })); } catch { /* the result is still printed */ }
   return r;
