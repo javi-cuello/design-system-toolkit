@@ -37,7 +37,7 @@ const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)
    or a search, in a comment, or in the body of a here-doc, in a command that runs no shell (report ff47615e). A commit
    such a body runs through another language is not seen; of several, one is judged (report 24f3fe15). */
 export function commitOf(command, cwd) {
-  const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)\s*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
+  const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
   let silent = null; // (one with no message here, a bare amend: the next one's is judged)
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;

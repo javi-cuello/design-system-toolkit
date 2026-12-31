@@ -635,8 +635,9 @@ const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|
    and one a comment, an echo or a search only mentions is none (report ff47615e). A command with a backslash, a ${ }, a
    $(( )) or a quote in a comment, whose comments may be misread, is read whole: a mention held is better than a push missed. */
 export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg)\s/;
-// …and nothing is only mentioned where the command runs a shell, an eval or a source anywhere: the text may be what it reads
-export const RUNS_TEXT = /(?:^|[\s/|;&({])(?:(?:ba|z|da|k|fi)?sh|eval|source)(?![\w.-])|(?:^|[;&|({\n])\s*\.\s/;
+// …and nothing is only mentioned where the command runs a shell, an eval, a source, a ./script or what a $( )
+// prints, anywhere: the text may be what it reads
+export const RUNS_TEXT = /(?:^|[\s/|;&({])(?:(?:ba|z|da|k|fi)?sh|eval|source)(?![\w.-])|(?:^|[;&|({\n])[ \t]*(?:\.\s|\.\/|\$\()/;
 export const mentioned = (before) => MENTIONS.test(before.split(/[;&|()`\n]/).at(-1));
 const sends = (cmd, bare) => {
   const whole = RUNS_TEXT.test(cmd) || /\\|\$\{|\$\(\(|(?:^|\s)#[^\n]*['"`]/.test(cmd), text = whole ? bare : uncomment(bare);
