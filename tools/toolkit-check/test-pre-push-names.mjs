@@ -44,18 +44,20 @@ try {
   ok('a message naming a project in its body, written without its separator, is refused with its commit', r.status === 1 && /name a project/.test(r.stdout) && r.stdout.includes(named.slice(0, 7) + ' parity: fix'), r.stdout + r.stderr);
   r = push(clean, named);
   ok('a clean message passes', r.status === 0, r.stdout + r.stderr);
-  // a door/ branch is the door's to check, joined onto main (plan wow, W1.2): its messages are read, its tree is not checked here
-  // (the whole hook, its check a line that prints what it would check)
-  const CHECK = 'node "$REPO/tools/shared/check-cache.mjs" --commit "$REPO" "$TIP"', full = join(repo, '.githooks', 'pre-push-full');
+  // a door/ branch takes the quick check alone, the door running the whole one on it joined onto main (plan wow, W1.2):
+  // its messages are read as any branch's (the whole hook, its check a line that prints what it would check)
+  const CHECK = 'node "$REPO/tools/shared/check-cache.mjs" --commit "$REPO" "$TIP" $QUICK', full = join(repo, '.githooks', 'pre-push-full');
   assert.ok(hook.includes(CHECK), 'the hook checks each tip with check-cache.mjs');
-  writeFileSync(full, hook.replace(CHECK, 'echo "checked $TIP"'));
-  const toRef = (lsha, rsha, ref) => spawnSync('sh', [full], { cwd: repo, encoding: 'utf8', input: `refs/heads/x ${lsha} ${ref} ${rsha}\n`, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } });
+  writeFileSync(full, hook.replace(CHECK, 'echo "checked $TIP $QUICK"; [ "$TIP" != "${PLANT_RED:-}" ]'));
+  const toRef = (lsha, rsha, ref, env = {}) => spawnSync('sh', [full], { cwd: repo, encoding: 'utf8', input: `refs/heads/x ${lsha} ${ref} ${rsha}\n`, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects'), ...env } });
   r = toRef(clean, named, 'refs/heads/door/x');
-  ok('a push to a door/ branch says the door checks it and runs no check here', r.status === 0 && /door\/x: not checked here, the door checks it joined onto main/.test(r.stdout) && !/^checked /m.test(r.stdout), r.stdout + r.stderr);
+  ok('a push to a door/ branch takes the quick check alone', r.status === 0 && new RegExp(`^checked ${clean} --quick$`, 'm').test(r.stdout), r.stdout + r.stderr);
+  r = toRef(clean, named, 'refs/heads/door/x', { PLANT_RED: clean });
+  ok('…and a red quick check refuses it', r.status === 1 && /bin\/check --quick failed on/.test(r.stdout), r.stdout + r.stderr);
   r = toRef(named, base, 'refs/heads/door/x');
   ok('…and its messages are still read', r.status === 1 && /name a project/.test(r.stdout), r.stdout + r.stderr);
   r = toRef(clean, named, 'refs/heads/other');
-  ok('…while any other branch is checked', r.status === 0 && r.stdout.includes(`checked ${clean}`) && !/not checked here/.test(r.stdout), r.stdout + r.stderr);
+  ok('…while any other branch takes the whole check', r.status === 0 && new RegExp(`^checked ${clean} $`, 'm').test(r.stdout), r.stdout + r.stderr);
   // the hook reads the trailers too (messages-check.sh, the one entry): a glued trailer block is refused
   git('commit', '-q', '--allow-empty', '-m', 'glued\n\n- a change\nToolkit: tools/x.mjs');
   const gluedPush = git('rev-parse', 'HEAD');

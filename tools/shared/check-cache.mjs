@@ -7,7 +7,7 @@
  * lock, and again once the lock is held, so a run queued behind the same tree's run takes its answer.
  *
  *   node tools/shared/check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N]   bin/check's own entry
- *   node tools/shared/check-cache.mjs --commit <repo> <commit>       the pre-push check: that commit, as committed
+ *   node tools/shared/check-cache.mjs --commit <repo> <commit> [--quick]   the pre-push check: that commit, as committed (--quick: a door/ branch's)
  *
  * Reused only when the tree is clean (nothing modified, staged or untracked), its git tree id and the run's kind
  * (quick or full) match, a full green answering a quick ask, and the result is under MAX_AGE old. --no-fix and a --fix run that left the tree unchanged
@@ -137,10 +137,10 @@ async function runWith(repo, args, got, can, reads) {
    of it, so nothing uncommitted in any checkout (another session's half-written file) can turn it red or green. The
    record is asked in that worktree (run's own lookup), so the copies' key is the commit's own freezing code's, never
    the working tree's (PS2 re-review). */
-export async function atCommit(repo, rev) {
+export async function atCommit(repo, rev, quick = false) {
   try { execFileSync('git', ['-C', repo, 'rev-parse', `${rev}^{tree}`], { stdio: 'ignore' }); } catch { console.error(`check-cache: no commit ${rev}`); return 2; }
   const t = temp(repo, rev);
-  try { return await run(t.dir, ['--no-fix']); } finally { t.remove(); }
+  try { return await run(t.dir, quick ? ['--quick', '--no-fix'] : ['--no-fix']); } finally { t.remove(); }
 }
 
 /* What a red run says of itself in one line: its last line naming a failure, else its last line. */
@@ -151,12 +151,12 @@ export function redWhy(tail, args = []) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   if (process.argv[2] === '--commit') {
-    const [, , , repo, rev] = process.argv;
-    if (!repo || !rev) { console.error('usage: check-cache.mjs --commit <repo> <commit>'); process.exit(2); }
-    process.exitCode = await atCommit(path.resolve(repo), rev);
+    const [, , , repo, rev, more] = process.argv;
+    if (!repo || !rev || (more && more !== '--quick')) { console.error('usage: check-cache.mjs --commit <repo> <commit> [--quick]'); process.exit(2); }
+    process.exitCode = await atCommit(path.resolve(repo), rev, more === '--quick');
   } else {
   const [repo, ...args] = process.argv.slice(2);
-  if (!repo) { console.error('usage: check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N] | --commit <repo> <commit>'); process.exit(2); }
+  if (!repo) { console.error('usage: check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N] | --commit <repo> <commit> [--quick]'); process.exit(2); }
   const got = {};
   process.exitCode = await run(path.resolve(repo), args, got); // exitCode, not exit(): piped output still queued is written first
   // (a red run records itself, events.mjs: the Stop hook reads that, never a piped run's text; a land's own quick

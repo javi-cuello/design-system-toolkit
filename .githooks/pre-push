@@ -40,11 +40,11 @@ $REFS
 REFS_END
 LOG="$(git rev-parse --git-dir)/pre-push.log"
 # A door/ branch is a piece for the door (.github/workflows/door.yml), which runs the whole check in parts on it joined onto
-# main before main moves: checked here too, its push waited 35 minutes for a run the door repeats (plan wow, W1.2)
-printf '%s\n' "$REFS" | awk '$2 ~ /[^0]/ && $3 ~ /^refs\/heads\/door\// { print "pre-push: " substr($3, 12) ": not checked here, the door checks it joined onto main" }'
-for TIP in $(printf '%s\n' "$REFS" | awk '$2 ~ /[^0]/ && $3 !~ /^refs\/heads\/door\// { print $2 }' | sort -u); do
+# main before main moves: here it takes the quick check alone (the whole one waited 35 minutes for a run the door repeats,
+# and none at all sent the door a README over its words, plan wow W1.2). Any other branch, and main, take the whole check.
+printf '%s\n' "$REFS" | awk '$2 ~ /[^0]/ { print $2, ($3 ~ /^refs\/heads\/door\// ? "--quick" : "") }' | sort -u | while read -r TIP QUICK; do
   rm -f "$LOG.status"
-  { node "$REPO/tools/shared/check-cache.mjs" --commit "$REPO" "$TIP"; echo $? > "$LOG.status"; } 2>&1 | tee "$LOG"
-  [ "$(cat "$LOG.status")" = 0 ] || { echo "pre-push: bin/check failed on $(git log -1 --format='%h %s' "$TIP"), whole output in $LOG; push refused (git push --no-verify to override)"; exit 1; }
-done
+  { node "$REPO/tools/shared/check-cache.mjs" --commit "$REPO" "$TIP" $QUICK; echo $? > "$LOG.status"; } 2>&1 | tee "$LOG"
+  [ "$(cat "$LOG.status")" = 0 ] || { echo "pre-push: bin/check${QUICK:+ $QUICK} failed on $(git log -1 --format='%h %s' "$TIP"), whole output in $LOG; push refused (git push --no-verify to override)"; exit 1; }
+done || exit 1
 exit 0
