@@ -204,14 +204,15 @@ function huntAnswers(rest) {
     let json = null, end = 0;
     for (let i = rest.indexOf('}', from); open && !json && i >= 0; i = rest.indexOf('}', i + 1)) try { json = JSON.parse(rest.slice(from, i + 1).replace(/\s*\n\s*/g, ' ')); end = i + 1; } catch { /* not its last brace */ }
     const after = rest.slice(end).match(/^.*/)[0].replace(/<[^>]*>/g, '');
-    out.push({ json, keys: rest.slice(from, end).match(/"\w+"\s*:/g)?.length, tried: !!open, text: `Shortcuts${json ? rest.slice(0, end) + after : rest.match(/^\W*[\s\S]*?(?=\n\s*\n|\s*<\/|$)/)[0]}`,
+    out.push({ json, keys: rest.slice(from, end).match(KEY)?.length, tried: !!open, text: `Shortcuts${json ? rest.slice(0, end) + after : rest.match(/^\W*[\s\S]*?(?=\n\s*\n|\s*<\/|$)/)[0]}`,
       why: !json ? 'no whole JSON object follows the word' : /\p{L}/u.test(rest.slice(0, from).replace(/json/i, '') + after) ? 'words stand beside the JSON' : '' });
     rest = rest.slice(end);
   }
   return out;
 }
-const misfits = (o, keys, fits, where = '') => [...Object.keys(o ?? {}).filter((k) => !keys.includes(k)), ...keys.filter((k) => !fits(o?.[k]))].map((k) => `"${k}" is no key of the form, or is missing or empty${where}`);
-const ROW = { found: ['at', 'what', 'fix'], closed: ['at', 'what', 'by'] };
+// (a row that is no object lacks every key; its letters are none)
+const misfits = (o, keys, fits, where = '') => [...(o && typeof o === 'object' ? Object.keys(o) : []).filter((k) => !keys.includes(k)), ...keys.filter((k) => !fits(o?.[k]))].map((k) => `"${k}" is no key of the form, or is missing or empty${where}`);
+const KEY = /"\w+"\s*:/g, ROW = { found: ['at', 'what', 'fix'], closed: ['at', 'what', 'by'] };
 const fileOf = (ref) => ref.replace(/:\d+$/, '');
 // a file the change removed has its old lines alone
 const goneFrom = (repo, change, file) => !fs.existsSync(path.join(repo, file)) && [...change].some((l) => fileOf(l) === file), GONE = 'it is removed, so name one of its old lines';
@@ -242,9 +243,9 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     const { read, found, closed } = json;
     // (every fault is said at once: one told at a time costs a round each, report 3eaa3da4)
     const shape = misfits(json, ['read', 'found', 'closed'], Array.isArray);
-    if (shape.length) return shape.join('; ');
-    const wrong = Object.keys(ROW).flatMap((list) => json[list].flatMap((r, i) => misfits(r, ROW[list], word, ` in "${list}" row ${i + 1}`)));
-    if (!wrong.length && keys !== 3 + 3 * (found.length + closed.length)) wrong.push('a key stands twice in one object'); // (JSON.parse keeps the last alone)
+    if (![read, found, closed].every(Array.isArray)) return shape.join('; ');
+    const wrong = [...shape, ...Object.keys(ROW).flatMap((list) => json[list].flatMap((r, i) => misfits(r, ROW[list], word, ` in "${list}" row ${i + 1}`)))];
+    if (keys !== JSON.stringify(json).match(KEY).length) wrong.push('a key stands twice in one object'); // (JSON.parse keeps the last alone)
     if (![...read, ...found, ...closed].length) wrong.push('all three lists are empty');
     if (own) wrong.push(...read.filter((ref) => !word(ref) || !change.has(place(ref))).map((ref) => `"read" names ${JSON.stringify(ref)}, which is no line the change touched${word(ref) && goneFrom(repo, change, fileOf(place(ref))) ? `: ${GONE}` : ''}`));
     const rows = [...hunt.rows], done = [], taken = [];
@@ -254,6 +255,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     for (const c of closed.filter((r) => !misfits(r, ROW.closed, word).length && (own || path.isAbsolute(r.at)))) {
       const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
       if (!there.length && (!own || out(c))) continue;
+      if (!there.length && found.some((f) => misfits(f, ROW.found, word).length && word(f?.at) && place(f.at) === place(c.at) && f.what === c.what)) continue; // (its row was found here and is told of above)
       if (!there.length) { wrong.push(`"closed" names ${c.at}, "${c.what}", which is no row found`); continue; }
       const shut = settles(c.by.trim(), there.filter((r) => !r.closed));
       if (!shut && !own) continue;
