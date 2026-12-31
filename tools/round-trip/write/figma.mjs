@@ -1,15 +1,16 @@
 /* The Figma writer (stage-0-m2-button.md step 6): the contract as Figma's words, figma.json in the shape of the tests'
    REFERENCE.md (Figma's words): its tokens as variables in collections, and each component as a set of variants, every
    variant's layers with the Plugin API's own fields. It reads the contract and the table, and through figma-words.mjs
-   each word's Figma side; nothing else. A fact or a look with no Figma form is not written and is named in `losses`, in
-   toolkit-standard §D 15's shape ({ at, kind, why }); a contract the writer cannot place at all is refused by its place.
+   each word's Figma side; nothing else. A fact, or a part of one, with no Figma form is not written and is named in
+   `losses` at its home (contract.mjs, home), one gap per fact in toolkit-standard §D 15's shape ({ at, kind, why }), as
+   the CSS writer names its own; a contract the writer cannot place at all is refused by its place.
    Every contract of the start is a set, a contract another places (an icon, an avatar) too: the placing part is an
    instance of that set's component. An svg's parts are layers: a part with a path (`d`) is a VECTOR, the svg holding it
    a frame. The same contract gives the same bytes. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILE, readJson } from '../contract.mjs';
+import { FILE, home, readJson } from '../contract.mjs';
 import { at, faultList, grouped, rootsOf } from './css.mjs';
 import { SIZE_SCOPE, SVG_FIELD, WORDS, colourOf, lengthOf, svgRow, variableOf } from '../figma-words.mjs';
 
@@ -60,7 +61,7 @@ function visibilityPart(name, looks) {
    (currentColor) is a named loss. */
 function svgFields(attrs, node, holds, lose, rows) {
   for (const a of attrs) {
-    const v = String(a.value).trim(), no = (why) => lose(at(a.i), 'attribute', `${a.name} on ${a.part}: ${why}`);
+    const v = String(a.value).trim(), no = (why) => lose(a.i, 'attribute', `${a.name} on ${a.part}: ${why}`);
     if (a.name === 'viewBox' && holds) {
       const n = v.split(/[\s,]+/).map(Number);
       if (n.length === 4 && n[0] === 0 && n[1] === 0 && n[2] > 0 && n[3] > 0) node.viewBox = { size: [n[2], n[3]], text: v }; else no('a viewBox not at 0 0 has no field');
@@ -75,11 +76,28 @@ function svgFields(attrs, node, holds, lose, rows) {
   }
 }
 
+/* Why Figma's words hold no field for a fact of each kind the writer drops whole; one gap per such fact, at its home. */
+const WHOLE = {
+  role: "the element's role and its settings: no node field or object names a role (figma-nodes.json)",
+  spoken: 'the spoken name: no node field or object names an accessible name (figma-nodes.json)',
+  event: "what the component hands on: a Reaction's actions (figma-nodes.json objects.Action) move a prototype, play media or set a variable, and none calls the code",
+  file: "the made file's name: figma-nodes.json, the pinned typings, holds no field that names a code file",
+  unstated: "a fact left for a person to settle: not written yet, though an Annotation's label (figma-nodes.json objects.Annotation) is a note on a node",
+};
+/* The kinds of a component's facts the writer writes, whole or in part, each naming what of it is lost. */
+const WRITTEN = new Set(['component', 'option', 'part', 'text', 'placed', 'attribute', 'look', 'state']);
+/* A collection's own fields that a modes fact's keys are (VariableCollection: name, modes, defaultModeId). */
+const COLLECTION_HOLDS = new Set(['name', 'modes', 'default']);
+/* A component fact's fields a set holds: its name and description (PublishableMixin), its folder as its page and sections. */
+const SET_HOLDS = new Set(['name', 'description', 'folder']);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 /* → { figma, losses } or { faults }. */
 export function writeFigma(doc, rows) {
   const { faults, say } = faultList();
-  const losses = [];
-  const lose = (place, kind, why) => losses.push({ at: place, kind, why });
+  /* each fact's gaps, by its index: one loss per fact at its home, its reasons joined, each said once */
+  const gaps = new Map();
+  const lose = (i, kind, why) => { if (!gaps.has(i)) gaps.set(i, { kind, whys: [] }); const g = gaps.get(i); if (!g.whys.includes(why)) g.whys.push(why); };
   const { tokens, modes, icons, components, twice } = grouped(doc);
   for (const [place, why] of twice) say(place, why);
   const inherited = new Set(Object.entries(JSON.parse(fs.readFileSync(MDN, 'utf8'))).filter(([, p]) => p.inherited === true).map(([n]) => n));
@@ -89,7 +107,7 @@ export function writeFigma(doc, rows) {
 
   /* The variables: each token in its collection, its value by mode; a collection's modes are the modes fact's where it
      is the modes fact's, else the one `any`. */
-  const collections = {}, variables = {};
+  const collections = {}, variables = {}, tokenAt = new Map();
   for (const [t, f] of [...tokens].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     if (typeof f.collection !== 'string' || !f.collection) { say(at(f.i), `the token ${t} names no collection; take the start again`); continue; }
     if (t.split('.').some((s) => s.includes('/'))) { say(at(f.i, 'token'), `a step of ${t} holds /, Figma's group separator`); continue; }
@@ -99,7 +117,7 @@ export function writeFigma(doc, rows) {
     if (own && keys.includes(ANY)) { say(at(f.i, 'value'), `the token ${t} of the modes fact's collection holds a value for any mode`); continue; }
     collections[f.collection] = own ? { modes: modes.value.modes, default: modes.value.default } : { modes: [ANY], default: ANY };
     const type = f.value.type === 'color' ? 'COLOR' : f.value.type === 'dimension' ? 'FLOAT' : null;
-    if (!type) { lose(at(f.i), 'token', `a token of type ${f.value.type} has no Figma variable type written yet`); continue; }
+    if (!type) { lose(f.i, 'token', `a token of type ${f.value.type} has no Figma variable type written yet`); continue; }
     const values = {};
     let bad = null;
     for (const k of keys) {
@@ -107,9 +125,16 @@ export function writeFigma(doc, rows) {
       if (type === 'COLOR') { const c = colourOf(v); if (c.why || c.opacity !== 1) bad = c.why || 'a colour token with an alpha is not written yet'; else values[k] = c.color; }
       else { const n = lengthOf(v); if (n === null) bad = `${JSON.stringify(v)} is no length in px`; else values[k] = n; }
     }
-    if (bad) { lose(at(f.i, 'value'), 'token', bad); continue; }
+    if (bad) { lose(f.i, 'token', bad); continue; }
     variables[variableOf(t)] = { collection: f.collection, type, modes: values };
+    tokenAt.set(variableOf(t), f.i);
   }
+  /* the modes fact is its collection: its name, modes and default mode; any other field it states has none */
+  if (modes) {
+    if (!collections[modes.value.name]) lose(modes.i, 'modes', `no token is written in its collection ${modes.value.name}, so no collection holds its modes`);
+    for (const k of Object.keys(modes.value)) if (!COLLECTION_HOLDS.has(k)) lose(modes.i, 'modes', `its ${k}: a VariableCollection holds its name, its modes and its default mode (figma-nodes.json objects.VariableCollection), no ${k}`);
+  }
+  for (const x of icons) lose(x.i, 'icon', "an icon's import: Figma holds the component an instance places, never the code's import");
 
   const sets = [];
   for (const [id, c] of components) {
@@ -118,6 +143,13 @@ export function writeFigma(doc, rows) {
     const roots = rootsOf(c);
     if (roots.length !== 1) { say(`${FILE}: /facts`, `${id} has ${roots.length} root parts, not one`); continue; }
     const looks = c.look || [], states = c.state || [], parts = c.part || [];
+    for (const [kind, list] of Object.entries(c)) if (!WRITTEN.has(kind)) for (const f of list) lose(f.i, kind, WHOLE[kind] ?? `a fact of kind ${kind} is not written to Figma`);
+    for (const k of Object.keys(comp.value || {})) if (!SET_HOLDS.has(k)) lose(comp.i, 'component', `its ${k}: a set holds its name, description and folder, no ${k}`);
+    for (const p of parts) if (Object.hasOwn(p.value, 'element')) lose(p.i, 'part', `${p.part}'s element ${JSON.stringify(p.value.element)}: a layer's type is a NodeType (figma-nodes.json types), never an HTML element`);
+    for (const s of states) {
+      const gone = ['its own name', ...(s.is !== undefined ? ['its selector'] : []), ...(s.value.from !== undefined ? ['the option it follows'] : [])];
+      lose(s.i, 'state', `${s.name}: a VARIANT property holds one name per option, its Figma name ${s.value.figma}; ${gone.join(', ')} ${gone.length > 1 ? 'have' : 'has'} no field`);
+    }
     const axis = stateAxis(states);
     if (axis?.why) { say(at(states[0].i), axis.why); continue; }
     const followed = new Set(states.filter((s) => s.value.from).map((s) => s.value.from));
@@ -128,7 +160,7 @@ export function writeFigma(doc, rows) {
          property still holds the looks it brings, so the variants are not split by it */
       if (followed.has(o.name)) {
         if (v.type === 'boolean') properties[o.name] = { type: 'BOOLEAN', default: v.default, contract: o.name };
-        else lose(at(o.i), 'option', `an option of type ${v.type} that a state follows has no property of its own`);
+        else lose(o.i, 'option', `an option of type ${v.type} that a state follows has no property of its own`);
         continue;
       }
       if (v.type === 'enum') {
@@ -142,10 +174,12 @@ export function writeFigma(doc, rows) {
       } else if (v.type === 'string') {
         const shown = (c.text || []).find((t) => t.value.prop === o.name);
         const dflt = Object.hasOwn(v, 'default') ? v.default : v.sample;
-        if (!shown) lose(at(o.i), 'option', `the string option ${o.name} is shown by no part, so no text property holds it`);
+        const unheld = ['required', 'sample'].filter((k) => Object.hasOwn(v, k));
+        if (unheld.length) lose(o.i, 'option', `${o.name}'s ${unheld.join(' and ')}: a TEXT property holds one default string (ComponentPropertyDefinitions), not whether it is required or a sample`);
+        if (!shown) lose(o.i, 'option', `the string option ${o.name} is shown by no part, so no text property holds it`);
         else if (typeof dflt !== 'string') say(at(o.i, 'value'), `the text property ${o.name} needs a default, and the option states neither a default nor a sample`);
         else properties[o.name] = { type: 'TEXT', default: dflt, contract: o.name };
-      } else lose(at(o.i), 'option', `an option of type ${v.type} is not written yet`);
+      } else lose(o.i, 'option', `an option of type ${v.type} is not written yet`);
     }
     if (axis) { properties[axis.name] = { type: 'VARIANT', default: axis.rest, options: axis.options, contract: 'state', states: Object.fromEntries(states.map((st) => [axis.optionOf.get(st.name), st.name])) }; axes.push([axis.name, axis.options]); }
 
@@ -170,12 +204,16 @@ export function writeFigma(doc, rows) {
       if (l.when?.state && cb[axis?.name] !== axis?.optionOf.get(l.when.state)) return false;
       return true;
     };
-    for (const l of looks) for (const name of Object.keys(l.when?.prop || {})) if (properties[name]?.type === 'TEXT') lose(at(l.i, 'when'), 'look', `a look conditioned on the text option ${name}: Figma's variants do not hold it`);
+    for (const l of looks) for (const name of Object.keys(l.when?.prop || {})) if (properties[name]?.type === 'TEXT') lose(l.i, 'look', `a look conditioned on the text option ${name}: Figma's variants do not hold it`);
+    for (const l of looks) if (l.when?.state) lose(l.i, 'look', `${l.word} on ${l.part} under the state ${l.when.state}: the state property holds its Figma name, never the contract's name for the state`);
+    for (const t of c.text || []) if (properties[t.value.prop]?.type !== 'TEXT') lose(t.i, 'text', `${t.part} shows ${t.value.prop}, which no TEXT property holds`);
     const rank = (l) => [l.when?.state ? 1 + states.findIndex((s) => s.name === l.when.state) : 0, Object.keys(l.when?.prop || {}).length];
     const ordered = [...looks].sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || a.i - b.i; });
     const kids = (pid) => parts.filter((p) => p.value.parent === pid).sort((a, b) => a.value.order - b.value.order);
-    const lostLook = new Set();
-    const loseLook = (l, why) => { if (!lostLook.has(l.i)) { lostLook.add(l.i); lose(at(l.i), 'look', `${l.word}: ${why}`); } };
+    const loseLook = (l, why) => lose(l.i, 'look', `${l.word}: ${why}`);
+    /* the looks written in some variant, and those that moved a field in one: a look under a condition that never moves
+       one gives what the looks before it give, and a variant holds each field once */
+    const applied = new Set(), moved = new Set();
     const ctx = { tokens, defaultMode };
 
     const nodeOf = (p, cb, passed) => {
@@ -184,7 +222,7 @@ export function writeFigma(doc, rows) {
       const attrs = (c.attribute || []).filter((a) => a.part === pid);
       const type = isRoot ? 'COMPONENT' : text ? 'TEXT' : placed ? 'INSTANCE' : attrs.some((a) => a.name === 'd') ? 'VECTOR' : 'FRAME';
       const node = { name: pid, type, part: pid, visible: true, fields: {}, bound: {}, references: {}, children: [] };
-      if (attrs.length) svgFields(attrs, node, kids(pid).length > 0, cb === combos[0] ? lose : () => {}, rows);
+      if (attrs.length) svgFields(attrs, node, kids(pid).length > 0, lose, rows);
       if (placed) node.main = placed.value.component;
       if (text && properties[text.value.prop]?.type === 'TEXT') { node.fields.characters = properties[text.value.prop].default; node.references.characters = text.value.prop; }
       for (const [name, part] of hides) if (part === pid) { node.references.visible = name; node.visible = properties[name].default === true; }
@@ -196,6 +234,12 @@ export function writeFigma(doc, rows) {
         if (w.node === 'TEXT' && type !== 'TEXT') { if (!inherits(l.word)) loseLook(l, `it is a text's field, and ${pid} is no text`); return; }
         const r = w.put(l.value, ctx);
         if (r.why) return loseLook(l, r.why);
+        /* what the fields give back, by the reader's own way (figma-words.mjs get): a value they do not give again is lost */
+        const g = w.get(r.fields, r.bound || {});
+        if (g.why) loseLook(l, `the fields it is written to give no value back: ${g.why}`);
+        else if (g.v !== String(l.value).trim()) loseLook(l, `${JSON.stringify(String(l.value))} comes back ${JSON.stringify(g.v)}`);
+        applied.add(l.i);
+        if (Object.entries(r.fields).some(([k, v]) => !same(k === 'visible' ? node.visible : node.fields[k], v) || (k !== 'visible' && node.bound[k] !== r.bound?.[k]))) moved.add(l.i);
         /* a later look writes a field over an earlier one, its tie with it: a plain value leaves the field tied to nothing */
         for (const [k, v] of Object.entries(r.fields)) { if (k === 'visible') node.visible = v; else { node.fields[k] = v; delete node.bound[k]; } }
         Object.assign(node.bound, r.bound);
@@ -209,8 +253,8 @@ export function writeFigma(doc, rows) {
         node.pluginData = { viewBox: node.viewBox.text };
         delete node.viewBox;
         if (node.fields.width === undefined && node.fields.height === undefined) Object.assign(node.fields, { width: w, height: h });
-        if ((node.fields.width !== w || node.fields.height !== h) && cb === combos[0]) {
-          lose(at(attrs.find((a) => a.name === 'viewBox').i), 'attribute', `viewBox on ${pid}: its size differs from the layer's, and a frame holds one size`);
+        if (node.fields.width !== w || node.fields.height !== h) {
+          lose(attrs.find((a) => a.name === 'viewBox').i, 'attribute', `viewBox on ${pid}: its size differs from the layer's, and a frame holds one size`);
         }
       }
       return node;
@@ -224,7 +268,7 @@ export function writeFigma(doc, rows) {
       if (!s.value.by) continue;
       const t = TRIGGER[s.is ?? s.value.is];
       if (t && s.value.by === 'person') triggerOf.set(axis.optionOf.get(s.name), t);
-      else lose(at(s.i, 'value', 'by'), 'state', `${s.name}: who enters it (${s.value.by}) is held by no Reaction trigger`);
+      else lose(s.i, 'state', `${s.name}: who enters it (${s.value.by}) is held by no Reaction trigger`);
     }
     const variants = combos.map((cb) => {
       const node = nodeOf(roots[0], cb, new Map()), t = axis && triggerOf.get(cb[axis.name]);
@@ -234,6 +278,7 @@ export function writeFigma(doc, rows) {
     /* an inherited word on a part with no text below it reaches no Figma field */
     const texts = (pid) => kids(pid).some((k) => (c.text || []).some((t) => t.part === k.part) || texts(k.part));
     for (const l of looks) if (inherits(l.word) && WORDS[l.word]?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
+    for (const l of looks) if (l.when && applied.has(l.i) && !moved.has(l.i)) loseLook(l, `on ${l.part}, in every variant it holds in, the looks before it already give its value, and a variant holds each field once`);
     /* a component's folder is the page and the sections it stands in (PageNode, SectionNode), one per step of its path */
     const folder = typeof comp.value.folder === 'string' && comp.value.folder ? comp.value.folder.split('/') : [];
     const about = { ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}) };
@@ -248,7 +293,8 @@ export function writeFigma(doc, rows) {
   for (const [name, v] of Object.entries(variables)) {
     const got = [...(scopes.get(name) || [])];
     if (v.type === 'FLOAT' && got.length && !got.includes(null)) v.scopes = got.sort();
+    else if (v.type === 'FLOAT') lose(tokenAt.get(name), 'token', `${name}'s unit: it is tied to no field with a size scope (VariableScope), so Figma never says its number is in px`);
   }
-  losses.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const losses = [...gaps].sort(([a], [b]) => a - b).map(([i, g]) => ({ at: home(i), kind: g.kind, why: g.whys.join('; ') }));
   return { figma: { collections, variables, sets }, losses };
 }

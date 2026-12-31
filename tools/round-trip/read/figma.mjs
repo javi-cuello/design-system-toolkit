@@ -1,43 +1,17 @@
 /* The Figma reader (stage-0-m2-button.md step 6): figma.json back into the contract's facts, through the table and
-   figma-words.mjs alone. It reads only figma.json: a fact Figma holds no field for is not carried from the contract, it
-   is listed in `losses` by its kind, in toolkit-standard §D 15's shape ({ at, kind, why }), and so is a value Figma's
-   fields could have come from more than one contract value. Looks are read back from the variants: the default
+   figma-words.mjs alone. It reads only figma.json: a fact Figma holds no field for is not carried from the contract; the
+   writer named it at its home, and the read verb carries that beside these. What this reader cannot read, a value
+   Figma's fields could have come from more than one contract value among it, is in `losses` at its place in figma.json,
+   in toolkit-standard §D 15's shape ({ at, kind, why }). Looks are read back from the variants: the default
    variant's value is a look with no condition, and one that a single option changes is a look under that option. */
 import { SVG_FIELD, WORDS, sizeInPx, svgRow, tokenOf, wholeToken } from '../figma-words.mjs';
 import { fact, pointer } from '../contract.mjs';
 
 const FILE = 'figma.json';
 const here = (...k) => `${FILE}#${pointer(k)}`;
-/* The person's ruling (the round trip's session, 2026-12-30): what a component does towards its page and the files it is
-   made in are named losses on the Figma leg. The stage asks that every loss be named (stage-0.md:7, "with every loss it
-   makes named"; stage-0.md:87, nothing "lost without a word"), and keeping them in the file's shared plugin data is
-   outside this stage (draft-8-part-1.md:987). */
-const RULING = 'the ruling of 2026-12-30 (stage-0.md:7, stage-0.md:87; shared plugin data is outside this stage, draft-8-part-1.md:987)';
-/* Each kind of fact Figma's words hold no field for, and why: said whatever the contract held. */
-const KIND_LOSSES = [
-  ['file', `the made file's name: Figma names no code file; ${RULING}`],
-  ['event', `what the component hands on when pressed: Figma's layers hold no event; ${RULING}`],
-  ['role', `the element's role and its settings (type): Figma's layers hold no role; ${RULING}`],
-  ['attribute', `an element's attributes, and an svg's that no layer field holds (aria-hidden, currentColor); a path's d comes back in Figma's absolute spelling, its shape the same; ${RULING}`],
-  ['modes', `the attribute a page sets a mode by, and each mode's media query: a collection holds its modes alone; ${RULING}`],
-  ['spoken', 'the spoken name: no Figma field holds it'],
-  ['unstated', "a fact the hand left for a person to settle: Figma's words hold no such note"],
-  ['component', "the component's folder: a set holds its name and description, and no folder"],
-  ['part', "a part's element (button, span, svg): a layer is a frame, a text or an instance, never an element"],
-  ['state', "a state's own name, its selector and who enters it: the variant property holds only its option's Figma name"],
-  ['icon', "an icon's import path: Figma holds the component an instance places, never the code's import"],
-  ['token', "a dimension token's unit: a FLOAT variable holds a number and no unit, read as px only where its scopes name a size"],
-  ['option', 'a text option: a TEXT property holds one default, and not whether it is required, a default or a sample'],
-  ['look', `show: inline-flex or flex: auto layout holds the row, never whether its box is inline; ${RULING}`],
-  ['look', "a look a part passes down to its texts (colour, type): Figma holds it on each text, so it comes back at the highest part whose texts all hold it"],
-  ['look', 'a look under a state: the state property holds its Figma name, not the name of the state the contract gives'],
-  ['look', 'a look the others already give (the same value again under a narrower condition): the variants hold each value once'],
-  ['look', 'a length written 0 comes back 0px: a Figma field holds the number, not how it was written'],
-];
-
 /* figma.json → { facts, losses }. `rows` the table. */
 export function readFigma(doc, rows) {
-  const facts = [], losses = KIND_LOSSES.map(([kind, why]) => ({ at: `${FILE}: /`, kind, why }));
+  const facts = [], losses = [];
   const lose = (k, kind, why) => losses.push({ at: `${FILE}: ${pointer(k)}`, kind, why });
   /* the modes fact: the one collection with modes of its own (not the one `any`), its name, modes and default mode
      (VariableCollection.modes, defaultModeId, figma-nodes.json objects.VariableCollection) */
