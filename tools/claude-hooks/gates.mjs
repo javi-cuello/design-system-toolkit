@@ -638,7 +638,7 @@ const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|
 export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg)\s/;
 // …and nothing is only mentioned where the command runs a shell, an eval, a source, a ./script or what a $( )
 // prints, anywhere: the text may be what it reads
-export const RUNS_TEXT = /(?:^|[\s/|;&({])(?:(?:ba|z|da|k|fi)?sh|eval|source)(?![\w.-])|(?:^|[;&|({\n])[ \t]*(?:\.\s|\.\/|\$\()/;
+export const RUNS_TEXT = /(?:^|[\s/|;&({'"])(?:(?:ba|z|da|k|fi)?sh|\$\{?SHELL|eval|source)(?![\w.-])|(?:^|[;&|({\n])[ \t]*(?:\.\s|\.\/|\$\()/;
 export const mentioned = (before) => MENTIONS.test(before.split(/[;&|()`\n]/).at(-1));
 const sends = (cmd, bare) => {
   const whole = RUNS_TEXT.test(cmd) || /\\|\$\{|\$\(\(|(?:^|\s)#[^\n]*['"`]/.test(cmd), text = whole ? bare : uncomment(bare);
