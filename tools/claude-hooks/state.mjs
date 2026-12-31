@@ -25,7 +25,7 @@
  * A file whose last commit names its author in a `Hand: <who>` trailer is that author's to commit: a sync takes it out of
  * what it staged, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under the machine's name).
  * Where one is gone, the new files wait with it, since any of them may be its new name; moved over a file already here, its
- * text goes in under that file's name. Where the other machine changed one left here, or git cannot move this copy forward
+ * text goes in under that file's name; and one its hand removed is a new file, no one's, when it is made again. Where the other machine changed one left here, or git cannot move this copy forward
  * past it, that machine's work stays out until the hand commits, and is said. The log and projects.tsv are everyone's.
  *
  * The session hooks sync in the background (hooks.mjs): at start, and at a stop that changed something or left
@@ -52,7 +52,7 @@ const ATTRS = [`${LOG} merge=union`, `${LIST} merge=union`];
 /* A git call; a sync's stops after a minute, so a hung network never holds the lock. A clone has no limit: a project's
    repo can take minutes (a 240 MB one was cut off at 60 s, its error empty). */
 const git = (args, cwd = repoDir(), timeout = 60000) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(cwd) });
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 1 << 28, env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(cwd) });
   return { ok: r.status === 0, raw: r.stdout || '', out: `${r.stdout || ''}${r.stderr || ''}`.trim() || (r.error ? r.error.message : r.signal ? `stopped by ${r.signal}` : '') };
 };
 const last = (out) => out.split('\n').filter(Boolean).pop() || '';
@@ -224,7 +224,7 @@ export function sync({ ifChanged = false } = {}) {
       if (both.length) return { ok: false, said: `the other machine's work stays out until ${both.join(', ')}, changed there too, is committed here by its hand` };
       // forward only; git refuses, losing nothing, where a session changed a file since the commit
       const ff = git(['merge', '-q', '--ff-only', target]);
-      if (!ff.ok && left.length) return { ok: false, said: `the other machine's work stays out: git could not move this copy forward past what is left here (${ff.out.split('\n')[0]})` };
+      if (!ff.ok && left.length) return { ok: false, said: `the other machine's work stays out: git could not move this copy forward (${ff.out.split('\n').map((x) => x.trim()).filter((x) => x && x !== 'Aborting').join(' ')})` };
       if (!ff.ok) return { ok: true, said: 'synced; a file changed here during the sync catches up at the next one' };
     }
     return { ok: true, said: 'synced' };

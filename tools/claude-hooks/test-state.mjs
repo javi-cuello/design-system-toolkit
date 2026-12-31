@@ -134,13 +134,15 @@ ok('a lock whose process is gone is taken over', A.run('sync').stdout.trim() ===
   as(SA, 'the lead'); r = A.run('sync'); ok('…and once committed both come together', r.status === 0 && fs.readFileSync(plan, 'utf8') === ten(3, 4) && fs.existsSync(path.join(SA, 'plans', 'other.md')) && !st(), r.stdout + r.stderr);
   // a new file waiting beside a removed plan, where the other machine has a folder of that name; and a plan removed on both
   fs.rmSync(plan); fs.writeFileSync(path.join(SA, 'plans', 'e'), 'x\n'); E.run('sync'); fs.mkdirSync(path.join(SE, 'plans', 'e')); fs.writeFileSync(path.join(SE, 'plans', 'e', 'x'), 'x\n'); E.run('sync');
-  r = A.run('sync'); ok('…a file left in the way of the other machine\'s work is said, never "synced"', r.status === 1 && /could not move this copy forward/.test(r.stdout), r.stdout + r.stderr); fs.rmSync(path.join(SA, 'plans', 'e'));
+  r = A.run('sync'); ok('…a file left in the way of the other machine\'s work is said, never "synced"', r.status === 1 && /could not move this copy forward \(.*plans\/e/.test(r.stdout), r.stdout + r.stderr); fs.rmSync(path.join(SA, 'plans', 'e'));
   fs.rmSync(planE); as(SE, 'the lead'); E.run('sync'); r = A.run('sync'); ok('…one removed on both machines holds nothing up', r.status === 0 && !st() && fs.existsSync(path.join(SA, 'plans', 'e', 'x')), `${r.stdout}${r.stderr}\n${st()}`);
   // what main's own staging clears stays cleared: a change staged and undone, a file ignored but tracked, a folder replaced by a file
   const other = path.join(SE, 'plans', 'free.md'), sent = (name) => { const x = A.run('sync'); ok(`…${name} does not hold a sync up`, x.status === 0 && /^synced/.test(x.stdout) && !st() && sh(SA, 'rev-list', '--count', 'HEAD..@{u}') === '0', `${x.stdout}${x.stderr}\n${st()}`); };
   const was = fs.readFileSync(free, 'utf8'); E.run('sync'); fs.writeFileSync(other, 'from there\n'); E.run('sync'); fs.writeFileSync(free, 'staged\n'); sh(SA, 'add', '-A'); fs.writeFileSync(free, was); sent('a change staged and then undone');
   fs.writeFileSync(path.join(SA, '.gitignore'), 'free.md\n'); fs.writeFileSync(free, 'ignored, tracked\n'); sent('a tracked file that is ignored');
-  fs.mkdirSync(path.join(SA, 'plans', 'd')); fs.writeFileSync(path.join(SA, 'plans', 'd', 'x'), 'x\n'); A.run('sync'); fs.rmSync(path.join(SA, 'plans', 'd'), { recursive: true }); fs.writeFileSync(path.join(SA, 'plans', 'd'), 'x\n'); sent('a folder replaced by a file'); }
+  fs.mkdirSync(path.join(SA, 'plans', 'd')); fs.writeFileSync(path.join(SA, 'plans', 'd', 'x'), 'x\n'); A.run('sync'); fs.rmSync(path.join(SA, 'plans', 'd'), { recursive: true }); fs.writeFileSync(path.join(SA, 'plans', 'd'), 'x\n'); sent('a folder replaced by a file');
+  // (git's list of them is over 1 MB, what a call holds unless told)
+  const lots = path.join(SA, 'plans', 'n'.repeat(200)); fs.mkdirSync(lots); for (let i = 0; i < 2600; i++) fs.writeFileSync(path.join(lots, `${'m'.repeat(200)}${i}`), ''); sent('a list of new files over 1 MB'); }
 
 // a memory link someone pointed elsewhere is said, never replaced; a project's row is never rewritten
 const D = machine('fourth'); fs.mkdirSync(path.join(D.projects, 'alpha')); sh(path.join(D.projects, 'alpha'), 'init', '-q'); sh(path.join(D.projects, 'alpha'), 'remote', 'add', 'origin', 'git@elsewhere:alpha.git');
