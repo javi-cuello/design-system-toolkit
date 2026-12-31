@@ -42,8 +42,8 @@ function commitsOf(command, cwd) {
   const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
   const found = [], told = () => found.some((c) => messageOf({ ...c, guessed: true }) !== null); // (one with no message here, a bare amend, says nothing of the rest)
   let lost = false; // (one the reader could not place)
-  // a here-doc no line closes is fed whole, to the command's end
-  const open = /(?<!<)<<(?!<)[^\n]*\n([^]*)$/.exec(cmd.replace(HEREDOC, ''))?.[1] ?? null;
+  // a commit's own here-doc that no line closes is fed whole, to the command's end
+  const open = /\bcommit\b[^\n;|&]*(?<!<)<<(?!<)[^\n]*\n([^]*)$/.exec(cmd.replace(HEREDOC, ''))?.[1] ?? null;
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
     const note = words.findIndex((w) => w.startsWith('#')), end = note < 0 ? words.length : note;
