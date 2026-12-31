@@ -7,10 +7,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { transcripts, ownersOf, unreadLine, lastWrites, commitOwner, signsWith, worktreeOwner } from './owners.mjs';
-import { commitPaths } from './stop-items.mjs';
+import { commitPaths, written } from './stop-items.mjs';
+import { shellParts } from './loose-ends.mjs';
+import { target } from './refusals.mjs';
+import { inlineScript } from './gates.mjs';
 
 // what a commit took, as the house writes it (git commit -- <paths>), from a cd, with -C, or none named
 assert.deepEqual(commitPaths('git commit -q -m "x -- y" -- a.md tools/b.mjs', '/r'), ['/r/a.md', '/r/tools/b.mjs'], 'the paths after --');
+// report d5191156: a line that sets a variable of the closing word's name ended the here-doc, and the rest was read as shell
+{ const doc = (head, inside) => `${head} <<'E'\nE = 1\n${inside}\nE\nls`, name = 'a here-doc ends at its closing word, not at a variable of that name, for each hook that reads one';
+  assert.deepEqual(written({ name: 'Bash', input: { command: doc('cat > a.py', 'x > b.mjs') } }, '/w'), ['/w/a.py'], name);
+  assert.deepEqual(commitPaths(doc('cat', 'git commit -m x -- b.mjs'), '/w'), [], name);
+  assert.deepEqual(shellParts(doc('cat', 'git branch y'), '/w').map((p) => p.text), ['cat', 'ls'], name);
+  assert.equal(target({ name: 'Bash', input: { command: doc('cat', 'a word') } }), target({ name: 'Bash', input: { command: doc('cat', 'another') } }), name);
+  assert.equal(inlineScript(doc('cat', 'python3 - <<X')), false, name);
+  // what stands after the opener on its line is the command's own
+  assert.deepEqual(written({ name: 'Bash', input: { command: "cat <<'E' > a.py\nx\nE" } }, '/w'), ['/w/a.py'], name);
+  console.log(`ok ${name}`); }
 assert.deepEqual(commitPaths('cd /r/sub && git commit -- a.md', '/x'), ['/r/sub/a.md'], 'against a leading cd');
 assert.deepEqual(commitPaths('git -C /r commit -m x -- a.md; ls', '/x'), ['/r/a.md'], 'against -C, the next command not read');
 assert.deepEqual(commitPaths('git commit -am x', '/r'), [], 'a commit naming no path says nothing');

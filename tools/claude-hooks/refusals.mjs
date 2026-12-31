@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stateDir, appendJsonl } from './state-dir.mjs';
+import { HEREDOC } from './heredoc.mjs';
 
 // 10 minutes: the window the person's ruling of 2026-12-19 sets for an agent's whole run is 15 (deadline.mjs), so a
 // retry of the same call past two thirds of it is new work, not a reworded retry
@@ -24,7 +25,7 @@ export const gateOf = (reason) => (GATES.find(([, re]) => re.test(String(reason)
 // the call's target: the file an edit names, an agent's type, or a command with every quoted string and heredoc body dropped
 export function target(call) {
   const i = call?.input || {};
-  if (call?.name === 'Bash') return String(i.command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '<<').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""').replace(/\s+/g, ' ').trim();
+  if (call?.name === 'Bash') return String(i.command || '').replace(HEREDOC, '<<').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""').replace(/\s+/g, ' ').trim();
   if (call?.name === 'Agent' || call?.name === 'Task') return `agent:${i.subagent_type || ''}`;
   return String(i.file_path || i.notebook_path || '');
 }

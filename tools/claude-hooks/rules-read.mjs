@@ -23,7 +23,8 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, gitCall, gitCalls, HEREDOC, MENTIONS, RUNS_TEXT, mentioned } from './gates.mjs';
+import { shellCommands, gitCall, gitCalls, MENTIONS, RUNS_TEXT, mentioned } from './gates.mjs';
+import { HEREDOC } from './heredoc.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { spaces } from '../shared/strip.mjs';
 import { predates } from '../shared/gate-base.mjs';
@@ -31,33 +32,32 @@ import { predates } from '../shared/gate-base.mjs';
 // a command's words, quotes taken off; a quoted word may span lines
 const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)].map((m) => m[1] ?? (m[2] !== undefined ? m[2].replace(/\\(["\\$`])/g, '$1') : m[3]));
 
-/* the first git commit the command runs: its words, the folder it runs in, and the heredoc fed to it. As the shell reader
-   sees it; one it does not see, place or read whole (inside quotes, behind pushd, a loop's or a read's variable, a folder
+/* The git commits the command runs, in order: each one's words, the folder it runs in, and the heredoc fed to it. As the
+   shell reader sees them; one it does not see, place or read whole (inside quotes, behind pushd, a loop's or a read's variable, a folder
    only the shell knows, a $( ) among its words) is found by its words, save where they are only mentioned: after an echo
    or a search, in a comment, or in the body of a here-doc, in a command that runs no shell (report ff47615e). A commit
-   such a body runs through another language is not seen; of several, one is judged (report 24f3fe15). */
-export function commitOf(command, cwd) {
+   such a body runs through another language is not seen. Where one is found by its words, it is the first alone, and only
+   where none with a message was read before it. */
+function commitsOf(command, cwd) {
   const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
-  let silent = null; // (one with no message here, a bare amend: the next one's is judged)
+  const found = [], told = () => found.some((c) => messageOf(c) !== null); // (one with no message here, a bare amend, says nothing of the rest)
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
     if (MENTIONS.test(`${words[0]} `)) continue;
-    const note = words.findIndex((w) => w.startsWith('#')), told = note < 0 ? words.length : note;
+    const note = words.findIndex((w) => w.startsWith('#')), end = note < 0 ? words.length : note;
     for (const c of gitCalls(words, dir, at)) {
-      if (c.sub !== 'commit' || c.at >= told) continue;
-      if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { silent = null; break read; }
-      const its = { words: c.args, dir: c.dir, heredoc };
-      if (messageOf(its) !== null) return its;
-      silent ||= its;
+      if (c.sub !== 'commit' || c.at >= end) continue;
+      if (!c.dir || /[$<>]$/.test(c.args.at(-1) || '')) { if (!told()) found.length = 0; break read; }
+      found.push({ words: c.args, dir: c.dir, heredoc });
     }
   }
-  if (silent && !runs) return silent;
+  if (found.length && (!runs || told())) return found;
   const run = cmd.replace(HEREDOC, (doc, word, rest, body) => {
     const live = runs || (!/^<<-?\s*['"]/.test(doc) && /\$\(|`/.test(body)), end = doc.indexOf('\n');
     return live ? doc : doc.slice(0, end) + spaces(doc.slice(end));
   });
   const commented = (before) => /(?:^|\s)#[^'"]*$/.test(before.slice(before.lastIndexOf('\n') + 1).split(/[;&|()`]/).at(-1));
   const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+commit\b/g)].map((x) => x.index).find((i) => runs || (!mentioned(run.slice(0, i)) && !commented(run.slice(0, i)))) ?? -1;
-  if (at < 0) return null;
+  if (at < 0) return [];
   const [heredoc] = cmd.slice(at).matchAll(HEREDOC);
   const head = cmd.slice(at).replace(HEREDOC, '');
   const end = head.search(/\s(?:&&|\|\||;|\|)\s|\)\s*$/);
@@ -66,7 +66,7 @@ export function commitOf(command, cwd) {
   let dir = cwd;
   for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
   for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
-  return { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : null };
+  return [{ words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : null, guessed: true }];
 }
 /* Why a `git commit --amend` would rewrite another session's commit, or null (report ebe00f9d: in a shared checkout an amend
    put one session's change under another's message, and it was pushed). HEAD is another's where its Claude-Session: line
@@ -95,18 +95,20 @@ export function amendsAnother(command, cwd, own = process.env.CLAUDE_CODE_BRIDGE
   }
   return null;
 }
-/* the message git would write, or null where it cannot be seen */
-export function messageOf(c) {
+/* the message git would write, or null where it cannot be seen; -m and -F also close a row of flags that take no word
+   (-am), read only where the shell reader placed the commit: a folder guessed from the words is often a throwaway repo's
+   (`cd "$D"`), and there no more is asked than was (24f3fe15: 8 of 3,718 real commands, 2026-12-31) */
+function messageOf(c) {
   const ms = [];
   let file = null;
   for (let i = 0; i < c.words.length; i++) {
-    const a = c.words[i];
+    const a = c.words[i], [, flag, its] = (c.guessed ? /^-([mF])([^]*)$/ : /^-[aeinopqsvz]*([mF])([^]*)$/).exec(a) || [];
     if (a === '--') break;
-    if (a === '-m' || a === '--message') ms.push(c.words[++i] ?? '');
-    else if (/^-m./.test(a)) ms.push(a.slice(2));
+    if (a === '--message' || (flag === 'm' && !its)) ms.push(c.words[++i] ?? '');
+    else if (flag === 'm') ms.push(its);
     else if (a.startsWith('--message=')) ms.push(a.slice(10));
-    else if (a === '-F' || a === '--file') file = c.words[++i];
-    else if (/^-F./.test(a)) file = a.slice(2);
+    else if (a === '--file' || (flag === 'F' && !its)) file = c.words[++i];
+    else if (flag === 'F') file = its;
     else if (a.startsWith('--file=')) file = a.slice(7);
   }
   if (ms.length) return ms.map((m) => (/^\$\(cat\s*\)$/.test(m) && c.heredoc !== null ? c.heredoc : m)).join('\n\n'); // (-m "$(cat <<E …)" is its here-doc)
@@ -121,7 +123,7 @@ export function trailersOf(message, key) {
   return r.stdout.split('\n').filter((l) => l.includes(':') && l.slice(0, l.indexOf(':')).trim().toLowerCase() === key.toLowerCase()).map((l) => l.slice(l.indexOf(':') + 1).trim());
 }
 /* the commit's own checkout: the worktree it runs in, else the main one; null where the commit is not the toolkit's */
-export function checkoutOf(c, toolkit) {
+function checkoutOf(c, toolkit) {
   const home = unworktree(toolkit), dir = real(c.dir);
   if (unworktree(dir) !== home && !unworktree(dir).startsWith(home + path.sep)) return null;
   const wt = dir.match(/^(.*\/\.claude\/worktrees\/[^/]+)(?:\/|$)/);
@@ -130,14 +132,17 @@ export function checkoutOf(c, toolkit) {
 const lineAt = (text, i) => text.slice(0, i).split('\n').length;
 
 export function rulesUnread(command, transcript, toolkit, cwd = process.cwd()) {
-  const c = commitOf(command, cwd);
-  if (!c) return null;
-  const root = checkoutOf(c, toolkit);
-  if (!root) return null;
-  const message = messageOf(c);
-  if (message === null) return null;
-  const out = check(message, transcript, root);
-  if (out.length && predates(root, 'tools/claude-hooks/rules-read.mjs')) out.warnOnly = true;
+  return judgeEach(command, cwd, toolkit, 'tools/claude-hooks/rules-read.mjs', ({ message, root }) => check(message, transcript, root));
+}
+/* What `judge` finds wrong with the toolkit commits of a command whose message the hook can see ({ c, message, root }), or
+   null where it has none. A finding is said by its commit's first line where there are several. Warn-only where each
+   commit with a finding is on a branch begun before `gate` landed; else those alone are left out. */
+export function judgeEach(command, cwd, toolkit, gate, judge) {
+  const seen = commitsOf(command, cwd).map((c) => ({ c, message: messageOf(c), root: checkoutOf(c, toolkit) })).filter((x) => x.root && x.message !== null);
+  if (!seen.length) return null;
+  const all = seen.flatMap((x) => { const said = judge(x); return said.length ? [{ old: predates(x.root, gate), said: seen.length < 2 ? said : said.map((t) => `the commit "${x.message.trim().split('\n')[0].slice(0, 60)}": ${t}`) }] : []; });
+  const held = all.filter((x) => !x.old), out = (held.length ? held : all).flatMap((x) => x.said);
+  if (all.length && !held.length) out.warnOnly = true;
   return out;
 }
 

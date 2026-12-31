@@ -14,6 +14,7 @@
 import path from 'node:path';
 import { expandHome } from '../shared/real-path.mjs';
 import { hasTranscript } from './state-dir.mjs';
+import { HEREDOC } from './heredoc.mjs';
 
 /* One key per thing a session can answer: each uncommitted or user-facing
    file on its own, every other line whole. */
@@ -108,7 +109,7 @@ export async function ownFiles(transcript) {
    -C's folder, a leading `cd`'s, or the call's own. A commit naming none (`-a`, the index) says nothing here. */
 export function commitPaths(command, cwd) {
   // a heredoc's or a quoted message's text is no path, a ` -- ` inside it included (a quoted path is lost: said nothing)
-  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const cmd = String(command || '').replace(HEREDOC, '$2').replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
   const cd = (cmd.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1];
   const base = cd ? path.resolve(cwd, expandHome(cd)) : cwd;
   const out = [];
@@ -191,7 +192,7 @@ export function written(c, cwd) {
   const input = c.input || {};
   // a Read names a file too; only the editing tools write one
   if (c.name !== 'Bash') return ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(c.name) ? [input.file_path || input.notebook_path].filter(Boolean) : [];
-  const cmd = String(input.command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '');
+  const cmd = String(input.command || '').replace(HEREDOC, '$2');
   const base = (cmd.match(/^\s*cd\s+([^\s;&|]+)\s*&&/) || [])[1] || cwd;
   const out = [...cmd.matchAll(/(?:^|[^<0-9&])>>?\s*([^\s;&|()]+)/g)].map((m) => m[1]);
   for (const m of cmd.matchAll(/\bsed\s+-i\b[^;&|]*?\s([^\s;&|]+)\s*(?:[;&|]|$)/g)) out.push(m[1]);

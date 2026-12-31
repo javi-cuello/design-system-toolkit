@@ -19,6 +19,7 @@
  * done; it looks.
  * Half of the toolkit's commits since 1 Sep fall under the line.
  */
+import { HEREDOC } from './heredoc.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -59,7 +60,7 @@ const FLAGS = String.raw`(?:\s+-[^\s<]*)*?`;
 export const INLINE_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s+(?:-[A-Za-z]*[cep]|--eval|-)(?=[\s'"]|$)`, 'm');
 const HEREDOC_SCRIPT = new RegExp(INTERP + FLAGS + String.raw`\s*<<(?!<)|<<(?!<)[^\n|]*\|\s*` + INTERP_NAME + FLAGS + String.raw`\s*(?:$|[;&|>])`, 'm');
 // the command's own lines: each heredoc body dropped, its opening line kept, quoted text emptied
-const ownLines = (cmd) => String(cmd || '').replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*)\n[\s\S]*?\n\2\b/g, '$1').replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
+const ownLines = (cmd) => String(cmd || '').replace(HEREDOC, (doc) => doc.slice(0, doc.indexOf('\n'))).replace(/'[^'\n]*'|"[^"\n]*"/g, "''");
 export const inlineScript = (cmd) => INLINE_SCRIPT.test(bareShell(cmd || '')) || HEREDOC_SCRIPT.test(ownLines(cmd));
 // Bookkeeping that a change of any size carries; counting it made every
 // skill edit "full" (version, changelog, cases).
@@ -406,10 +407,6 @@ function where(raw, repos) {
   return { repo, rel: path.relative(repo, file), file, worktree: m[1] };
 }
 
-/* A here-doc, from its << to the end of its body: opener's word, the rest of its line, the body. A line that sets a
-   variable of the word's name (python's `E = 1` under <<E) does not end it: the rest was read as shell. A here-string
-   (<<<) opens none. */
-export const HEREDOC = /(?<!<)<<(?!<)-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\1\b(?![ \t]*=)/g;
 // a bare command with its comments blanked, every offset kept
 const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
 /* What a shell command writes, read strictly: quoted text and heredoc bodies

@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { HEREDOC } from './heredoc.mjs';
 import * as STAGES from './stages.mjs';
 import { ruled, rulingLines } from './rulings.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
@@ -689,7 +690,7 @@ export function stateFindings(state, open, wrote) {
    says `git branch x` makes no branch), split at && || ; | and newlines, a `cd <dir>` part moving the folder for those
    after it. */
 export function shellParts(command, cwd) {
-  const cmd = String(command || '').replace(/<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\1\b/g, '')
+  const cmd = String(command || '').replace(HEREDOC, '$2')
     .replace(/'([^'\s$`]+)'|"([^"\s$`\\]+)"/g, (_, a, b) => a ?? b).replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
   let dir = cwd;
   const out = [];

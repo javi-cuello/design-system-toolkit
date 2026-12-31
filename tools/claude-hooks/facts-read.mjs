@@ -16,10 +16,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { commitOf, messageOf, trailersOf, checkoutOf } from './rules-read.mjs';
+import { judgeEach, trailersOf } from './rules-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { KINDS, trailerIds } from '../shared/facts.mjs';
-import { predates } from '../shared/gate-base.mjs';
 
 /* each entry's lines in a store's text: id → [from, to], the entry's braces included, and `fact`, the line its fact's
    text is on (JSON.stringify keeps a string on one line) */
@@ -42,15 +41,12 @@ const headIds = (root, store, rev) => {
 };
 
 export function factsUnread(command, transcript, toolkit, cwd = process.cwd()) {
-  const c = commitOf(command, cwd);
-  if (!c) return null;
-  const root = checkoutOf(c, toolkit);
-  if (!root) return null;
-  const message = messageOf(c);
-  if (message === null) return null;
+  return judgeEach(command, cwd, toolkit, 'tools/claude-hooks/facts-read.mjs', ({ c, message, root }) => factsOf(c, message, root, transcript));
+}
+function factsOf(c, message, root, transcript) {
   const out = [];
   // the commit's parent: HEAD, or HEAD's own where it amends HEAD (a fact the amended commit added is still fed)
-  const parent = /(^|\s)--amend\b/.test(String(command)) ? 'HEAD^' : 'HEAD';
+  const parent = c.words.includes('--amend') ? 'HEAD^' : 'HEAD';
   for (const kind of Object.values(KINDS)) {
     const values = trailersOf(message, kind.trailer);
     if (!values.length) continue;
@@ -78,6 +74,5 @@ export function factsUnread(command, transcript, toolkit, cwd = process.cwd()) {
       }
     }
   }
-  if (out.length && predates(root, 'tools/claude-hooks/facts-read.mjs')) out.warnOnly = true;
   return out;
 }

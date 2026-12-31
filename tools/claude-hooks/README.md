@@ -100,6 +100,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |
 | `standards-read.mjs` | which rules govern a file |
 | `opened.mjs` | what a session has read |
+| `heredoc.mjs` | where a here-doc ends |
 | `knowledge-read.mjs`, `facts-read.mjs` | commit gates: unread knowledge pages, facts |
 | `rules-read.mjs` | the `Rules:` and amend gate |
 | `stop-items.mjs` | hands each open item over once |
@@ -108,7 +109,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `state-dir.mjs` | where plans and gate state live |
 | `stages.mjs` | a staged plan's stage table, current stage, logged exits and order (`stageOrder`) |
 | `impact.mjs` | who reads the files a change touches |
-| `reports.mjs` | the reports projects file for the toolkit to fix (`bin/report`) |
+| `reports.mjs` | the reports projects file (`bin/report`) |
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `gates-bench.mjs`, `hook-answers.mjs` | what suites share |
