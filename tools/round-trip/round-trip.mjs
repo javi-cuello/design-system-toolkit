@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILE, load, save } from './contract.mjs';
+import { FILE, home, load, save } from './contract.mjs';
 import { take } from './take.mjs';
 import { tableFaults } from './table.mjs';
 import { writeCss } from './write/css.mjs';
@@ -106,7 +106,12 @@ function main(argv) {
   } else c = load(path.resolve(pos[0]));
   if (c.faults) return refuse(c.faults);
   if (verb === 'check') return 0;
-  if (verb === 'facts') { console.log(JSON.stringify({ facts: c.doc.facts.filter((f) => f.kind !== 'unknown' && f.kind !== 'icon') })); return 0; }
+  /* Each fact listed with its home, its place in the contract (contract.mjs, home): the place a loss names it by. */
+  if (verb === 'facts') {
+    const at = (f, i) => ({ ...f, home: home(i) });
+    console.log(JSON.stringify({ facts: c.doc.facts.map(at).filter((f) => f.kind !== 'unknown' && f.kind !== 'icon') }));
+    return 0;
+  }
   if (verb === 'write') {
     if (!opt.out || !['figma', 'css'].includes(opt.to)) return broken('write <dir> --to figma or css --out <o>');
     const rows = tableRows(opt);
