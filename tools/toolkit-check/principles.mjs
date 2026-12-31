@@ -244,6 +244,7 @@ export function worse(before, after, { was = Object.keys(before), has = () => tr
 }
 
 const TIMED = 'H3'; // its items are times kept of runs before this one: read again now where they are this tree's alone
+const stepOf = (item) => item.what ?? `s_suite ${item.file}`; // (slower() of step-times.mjs names a suite by its file)
 /* Each step over its time here and not in the tree this came from is run again now, here first, then on the other where still over, and let go where it is no slower here (notSlower). */
 function settle(root, dir, before, after, tell) {
   const items = after[TIMED]?.items, then = before[TIMED]?.items;
@@ -252,8 +253,8 @@ function settle(root, dir, before, after, tell) {
   if (!over.length) return;
   link(mainOf(root), dir, null);
   const list = execFileSync(path.join(root, 'bin/check'), ['--list'], { cwd: root, encoding: 'utf8', env: { ...process.env, TOOLKIT_LOCK_HELD: '1' }, maxBuffer: 1 << 26 });
-  const fine = notSlower(over.map((i) => i.what), { here: root, there: dir, isNew: (name) => !then.some((i) => i.what === name), list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
-  for (const i of over) if (fine.includes(i.what)) Object.assign(i, { bad: 0, ranAgain: true });
+  const fine = notSlower(over.map(stepOf), { here: root, there: dir, isNew: (name) => !then.some((i) => stepOf(i) === name), list, record: JSON.parse(fs.readFileSync(path.join(root, RECORD), 'utf8')), tell: (l) => tell(`${TIMED}: ${l}`) });
+  for (const i of over) if (fine.includes(stepOf(i))) Object.assign(i, { bad: 0, ranAgain: true });
 }
 /* The reports as they stand now, read by every count of this run: one opened or closed meanwhile (any session's) would
    be this change's doing. → what puts it back. */

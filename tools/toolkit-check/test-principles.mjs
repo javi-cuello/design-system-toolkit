@@ -193,9 +193,10 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
   green('a counter changed that lets nothing go needs no reason');
   ok('…and nothing is said', !/changed counter/.test(run('--check').out), () => run('--check').out);
   back();
-  { // a step over its kept time, run again and cleared, is no fault a changed counter lets go (a land was refused for one, 2026-12-25)
+  { // (each named as slower() of step-times.mjs names a suite, by its file: named otherwise here, no real suite was ever run again, 2026-12-31)
+    // a step over its kept time, run again and cleared, is no fault a changed counter lets go (a land was refused for one, 2026-12-25)
     const at = git('rev-parse', 'HEAD'), TIMES = `import fs from 'node:fs'; import path from 'node:path'; const root = process.argv[process.argv.indexOf('--root') + 1];
-console.log(JSON.stringify([{ file: 'bin/check', what: 's_suite tools/t.mjs', bad: Number(fs.existsSync(path.join(root, 'late'))) }, ...(fs.existsSync(path.join(root, 'added')) ? [{ file: 'bin/check', what: 's_suite tools/u.mjs', bad: 1 }] : [])]));`;
+console.log(JSON.stringify([{ file: 'tools/t.mjs', bad: Number(fs.existsSync(path.join(root, 'late'))) }, ...(fs.existsSync(path.join(root, 'added')) ? [{ file: 'tools/u.mjs', bad: 1 }] : [])]));`;
     put('standards/toolkit-standard.md', md([COUNTER.replace('A1', 'H3'), TEST]).replace('**A · Derived', '**H · Derived')); put('tools/count.mjs', TIMES);
     put('tools/toolkit-check/step-times.json', JSON.stringify({ margin: 1, steps: { 's_suite tools/t.mjs': 5000 } }));
     put('bin/check', `#!/bin/sh\n[ "$1" = --list ] && printf '1\\ts_suite\\ttools/t.mjs\\n'\nexit 0\n`); chmodSync(join(root, 'bin/check'), 0o755);
