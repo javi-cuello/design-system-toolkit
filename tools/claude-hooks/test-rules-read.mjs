@@ -55,6 +55,18 @@ try {
 ok('a branch begun before the gate landed is told warn-only, as gate-base.mjs reads it; a commit with nothing wrong is not',
   Boolean(rulesUnread(ruled('x'), readD0(), TK, TK).warnOnly) === predates(TK, 'tools/claude-hooks/rules-read.mjs')
   && !rulesUnread(ruled('toolkit-standard §D 0'), readD0(), TK, TK).length);
+// report ff47615e, 2026-12-30: a here-doc whose text named a commit was refused for a missing Rules: trailer
+const missing = (c, cwd = TK) => rulesUnread(c, readD0(), TK, cwd)?.join() === 'it has no Rules: trailer', unjudged = (c, cwd = TK) => rulesUnread(c, transcript(), TK, cwd) === null;
+ok('a commit only mentioned is none: in an echo, a search, a comment, a here-doc body, one whose line begins with its closing word',
+  ['echo "git commit -m x"', 'echo git commit -m x', 'grep -n git commit -m x a.mjs', 'ls # git commit -m x', "node - <<'E'\n// git commit -m x\nE", "python3 - <<'E'\nE = 1\n# git commit -m x\nE"].every((c) => unjudged(c)));
+ok('…and one beside a mention is judged, its own message read',
+  ['echo git commit && git commit -m x', "node - <<'E'\nE = \"it's\ngit commit\nE\ngit commit -m x", "T=$'a judge\\'s'\ngit commit -m x", 'if true; then git commit -m x; fi'].every((c) => missing(c)));
+ok('a cd in a subshell ends with it', missing(`cd ${TK} && (cd /tmp && ls); git commit -m x`, '/tmp') && unjudged(`cd /tmp && (cd ${TK} && ls); git commit -m x`));
+fs.writeFileSync(path.join(dir, 'msg'), 'x\n\nRules: toolkit-standard §D 0\n');
+ok('the message is the one its own here-doc or its -F file holds, a variable in the path read',
+  rulesUnread("cat <<'A' > n.txt\nx\nA\ngit commit -F - <<'B'\nx\n\nRules: toolkit-standard §D 0\nB", readD0(), TK, TK).length === 0
+  && rulesUnread("git commit -m \"$(cat <<'B'\nx\n\nRules: toolkit-standard §D 0\nB\n)\"", readD0(), TK, TK).length === 0
+  && rulesUnread(`S=${dir}; git commit -F "$S/msg"`, readD0(), TK, TK).length === 0 && rulesUnread(`S=${dir}; git commit -F "$S/msg"`, transcript(), TK, TK).length === 1);
 // report ebe00f9d, 2026-12-29: an amend put one session's change under the message of another's commit, and it was pushed
 { Object.assign(process.env, { TOOLKIT_TRANSCRIPTS: dir, CLAUDE_CODE_SESSION_ID: 'me' }); // (a made-up folder of logs, never this session's)
   const { amendsAnother } = await import('./rules-read.mjs'), repo = path.join(dir, 'shared'), URL = 'Claude-Session: https://claude.ai/code/';

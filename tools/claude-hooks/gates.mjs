@@ -406,12 +406,17 @@ function where(raw, repos) {
   return { repo, rel: path.relative(repo, file), file, worktree: m[1] };
 }
 
+/* A command with each here-doc's body taken out, kept in `docs` when one is given, its number marked where it was fed. It ends at a line that is its
+   word alone: one that only begins with it (python's `E = 1` under <<E) ended it early, and the rest was read as shell. */
+const undoc = (cmd, docs) => String(cmd || '').replace(/(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:([\s\S]*?)\n)??\t*\2(?=\r?\n|$)/g, (_, q, w, rest, body = '') => (docs ? ` \0${docs.push(body) - 1}\0 ` : '') + rest);
+// a bare command with its comments blanked, every offset kept
+const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
 /* What a shell command writes, read strictly: quoted text and heredoc bodies
    removed first, so code inside them (a `=>`, an awk `$2>400`) is never a
    target. stop-items' written() is looser on purpose; a gate that refuses
    cannot be. A write it cannot see (a script's own open()) is found on disk
    after the call (scriptWrites). */
-export const bareShell = (cmd) => String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2')
+export const bareShell = (cmd) => undoc(cmd)
   .replace(/(\bcd[ \t]+)(['"])([^'"$`\s;&|()]+)\2/g, '$1$3').replace(/'[^']*'|"[^"]*"/g, "''");
 /* Whether a shell call only reads: every command in it (split at ; & | and line ends, a leading `cd` and VAR=value
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
@@ -424,24 +429,28 @@ const GIT_READS = /^(status|diff|log|show|rev-parse|rev-list|cherry|merge-base|l
    took 453 ms, each one more doubling it), and every Bash, Edit and Stop hook waited on it. */
 const PLAIN = /^(?:[A-Za-z0-9_./:@%+,=~^-]|'[^'\n]*'|"[^"$`\\!\n]*")+$/;
 /* A command's parts and words as the shell reads them: split at ; & | and line ends outside quotes only; each word
-   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( and ) a part of its own. Null where a
+   { raw, text } (text: its quotes taken off), and with `brackets` each unquoted ( and ) a part of its own and a comment left out. Null where a
    quote is left open. */
 function shellParts(cmd, { brackets = false } = {}) {
   const parts = [[]];
-  let word = null, q = null;
+  let word = null, q = null, ansi = false;
   const end = () => { if (word) parts[parts.length - 1].push(word); word = null; };
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
+    // ($'…': a backslash is read in it, so \' does not close it)
+    if (ansi) { word.raw += ch; if (ch === "'") ansi = false; else if (ch === '\\' && i + 1 < cmd.length) { const c = cmd[++i]; word.raw += c; word.text += { n: '\n', t: '\t' }[c] ?? (/[\\'"?]/.test(c) ? c : `\\${c}`); } else word.text += ch; continue; }
+    if (!q && ch === "'" && /(?:^|[^\\])\$$/.test(word?.raw || '')) { word.raw += ch; word.text = word.text.slice(0, -1); ansi = true; continue; }
     // (a backslash takes the next character as it is; in double quotes only one of these)
     if (ch === '\\' && q !== "'" && (q ? /["\\$`]/ : /[^\n]/).test(cmd[i + 1] || '')) { word ||= { raw: '', text: '' }; word.raw += ch + cmd[i + 1]; word.text += cmd[++i]; continue; }
     if (q) { if (ch === q) q = null; else word.text += ch; word.raw += ch; continue; }
     if (ch === "'" || ch === '"') { word ||= { raw: '', text: '' }; word.raw += ch; q = ch; continue; }
     if (/[;&|\n]/.test(ch)) { end(); parts.push([]); continue; }
+    if (brackets && /#/.test(ch) && !word) { while (i + 1 < cmd.length && cmd[i + 1] !== '\n') i++; continue; } // a comment, to its line's end
     if (brackets && /[()]/.test(ch)) { end(); parts.push([{ raw: ch, text: ch }], []); continue; }
     if (/\s/.test(ch)) { end(); continue; }
     word ||= { raw: '', text: '' }; word.raw += ch; word.text += ch;
   }
-  if (q) return null;
+  if (q || ansi) return null;
   end();
   return parts.filter((p) => p.length);
 }
@@ -467,22 +476,25 @@ export function scratchWipe(cmd, cwd) {
   return null;
 }
 /* Each command of a shell line but a cd: { words, dir, at }, its words as the shell splits them, what only leads in to it left out; the
-   folder it runs in, null where only the shell knows it; and `at(dir, to)`, a path from there, null alike. */
+   folder it runs in, null where only the shell knows it; `at(dir, to)`, a path from there, null alike; and `heredoc`, the text fed to it, or null. */
 export function* shellCommands(cmd, cwd) {
-  const text = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2').replace(/\\\r?\n/g, ' ');
+  // (each here-doc's body is held aside, its place in the words marked)
+  const docs = [], mark = /\0(\d+)\0/g;
+  const text = undoc(String(cmd || '').replace(/\0/g, ''), docs).replace(/\\\r?\n/g, ' ');
   let vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
   let dir = cwd; const outer = [];
-  // (an apostrophe in a comment leaves a quote open: read again with the comments off)
-  for (const p of shellParts(text, { brackets: true }) || shellParts(text.replace(/(^|\s)#[^\n]*/g, '$1'), { brackets: true }) || []) {
+  for (const q of shellParts(text, { brackets: true }) || []) {
+    const fed = q.flatMap((w) => [...w.text.matchAll(mark)].map((m) => docs[m[1]])), p = q.map((w) => ({ raw: w.raw.replace(mark, ''), text: w.text.replace(mark, '') })).filter((w) => w.raw);
+    if (!p.length) continue;
     if (p[0].raw === '(') { outer.push([dir, { ...vars }]); continue; }
     if (p[0].raw === ')') { if (outer.length) [dir, vars] = outer.pop(); continue; }
     const words = (p[0].raw === '{' ? p.slice(1) : p).map((w) => full(w.text));
     for (const w of words) { const set = w.match(/^(\w+)=(.*)$/s); if (set) vars[set[1]] = set[2]; else if (w !== 'export') break; }
     const first = words.findIndex((w) => !LAND_LEAD.test(w) && !/^(?:sudo|command)$/.test(w)), its = words.slice(Math.max(0, first));
     if (its[0] === 'cd') { const to = its.slice(1).find((a) => !/^-./.test(a)); dir = to === '-' ? null : at(dir, to ?? os.homedir()); }
-    else yield { words: its, dir, at };
+    else yield { words: its, dir, at, heredoc: fed.at(-1) ?? null };
   }
 }
 export function readOnlyShell(cmd) {
@@ -555,7 +567,7 @@ export function shellWrites(cmd, cwd) {
   // (another repo's path, a name with spaces) is still read, and code inside
   // quotes still never is (2026-10-30 review)
   const held = [];
-  const bare = String(cmd || '').replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\1\b/g, '$2')
+  const bare = undoc(cmd)
     .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
   return inDirs(bare, cwd, word).flatMap((p) => writesIn(p.text, p.dir, held, word));
@@ -565,7 +577,7 @@ export function shellWrites(cmd, cwd) {
    (`cd "$D"`) is read as `cwd`, and so is every relative cd after it, until an absolute one: a write is then never
    placed in a folder it may not be in. Offsets are `bare`'s own: what is blanked keeps its length. */
 function inDirs(bare, cwd, word = (t) => t) {
-  const text = bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length)).replace(/\(\)\s*\{[^}]*/g, (b) => b.replace(/\bcd(?=\s)/g, '::'));
+  const text = uncomment(bare).replace(/\(\)\s*\{[^}]*/g, (b) => b.replace(/\bcd(?=\s)/g, '::'));
   const parts = [], outer = [];
   let dir = cwd, last = cwd, lost = false, from = 0;
   const cut = (at) => { parts.push({ text: text.slice(from, at), dir, from }); from = at; };
@@ -610,9 +622,16 @@ function writesIn(bare, base, held, word) {
   return files.filter((f) => f && !/^(\/dev\/|&)|\$/.test(f) && /[\w.-]/.test(f)).map((f) => path.resolve(base, expandHome(f)));
 }
 // git (by any path), its own options (-C dir, -c k=v, --git-dir x, --no-pager, -p), then push; a dry run sends nothing
-const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|\n]*)/;
-// the first push in the command that sends: a dry run beside it, or a -n in a comment or on the next line, is not its own (report ff47615e)
-const sends = (bare) => [...bare.matchAll(new RegExp(PUSH, 'g'))].find((m) => !/\s(?:--dry-run|-n)(?![\w-])/.test(m[2].replace(/\s#.*$/, '')));
+const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|(\n]*)/;
+/* Every push in the command that sends: a dry run beside it, or a -n in a comment or on the next line, is not its own,
+   and one a comment, an echo or a search only mentions is none (report ff47615e). A command with a backslash, whose
+   quotes bareShell may misread, is read whole: a mention held is better than a push missed. */
+export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg)\s/;
+const sends = (cmd, bare) => {
+  const whole = /\\/.test(cmd), text = whole ? bare : uncomment(bare);
+  return [...text.matchAll(new RegExp(PUSH, 'g'))].filter((m) => !/\s(?:--dry-run|-n)(?![\w-])/.test(m[2].replace(/\s#.*$/, ''))
+    && (whole || !MENTIONS.test(text.slice(0, m.index + m[0].indexOf('git')).split(/[;&|(`\n]/).at(-1))));
+};
 // bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
 const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+(?!\d*[<>])([^\s;&|()<>-][^\s;&|()<>]*))?/; // (a redirect is no branch: `bin/land 2>&1` was read as the tree "2>")
 // bin/train ready marks a front for the train, and bin/train run lands the batch (tools/shared/train.mjs): the same review holds both
@@ -643,16 +662,27 @@ const landSends = (seg, escaped) => {
   return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
-export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; return !!sends(b); };
-/* The repo a push sends: its -C folder, else where the command runs. */
-const pushDir = (cmd, cwd, repos = []) => { const bare = bareShell(cmd); if (TRAIN.test(bare) && !sends(bare) && !bare.match(LAND)) return shellDir(bare, cwd, bare.match(TRAIN).index); const l = bare.match(LAND); if (l && !sends(bare)) { const d = shellDir(bare, cwd, l.index); if (!l[1]) return d;
+export const isPush = (cmd) => { const b = bareShell(cmd); if (landsIn(cmd, b) || TRAIN.test(b)) return true; return sends(cmd, b).length > 0; };
+/* The folder of each push in the command, a git push first, then a land, then a train: its -C folder, else where it runs. */
+const pushDirs = (cmd, cwd, repos = []) => {
+  const bare = bareShell(cmd), all = (re) => [...bare.matchAll(new RegExp(re, 'g'))], of = (m) => { const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
+  const dirs = [...sends(cmd, bare).map(of), ...(landsIn(cmd, bare) ? all(LAND).map((l) => landDir(l, shellDir(bare, cwd, l.index), repos)) : []), ...all(TRAIN).map((t) => shellDir(bare, cwd, t.index))];
+  return dirs.length ? dirs : [of()];
+};
+const pushDir = (...a) => pushDirs(...a)[0];
+// the repos a command's pushes send, each once; undefined where one is no known repo's
+const pushRepos = (cmd, cwd, repos) => [...new Set(pushDirs(cmd, cwd, repos).map((d) => where(d, repos)?.repo))];
+// the tree a bin/land run in `d` lands: `d` itself, or the one its argument names
+const landDir = (l, d, repos) => {
+    if (!l[1]) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
     if (fs.existsSync(asPath) || /^[/~.]/.test(l[1])) return asPath;
     // a branch name: the worktree git has it checked out in, else its work name's folder under the main checkout
     const wl = spawnSync('git', ['-C', d, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' });
     let at = null; for (const x of (wl.status === 0 ? wl.stdout : '').split('\n')) { if (x.startsWith('worktree ')) at = x.slice(9); else if (x === `branch refs/heads/${l[1]}`) return at; }
     const home = repos.filter((r) => d === r || d.startsWith(r + path.sep)).sort((a, b) => b.length - a.length)[0] || d.replace(/\/\.claude\/worktrees\/.*$/, '');
-    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, '')); } const m = sends(bare); const c = (m?.[1] || '').match(/-C\s+(\S+)/); return path.resolve(shellDir(bare, cwd, m?.index ?? null), expandHome(c ? c[1] : '.')); };
+    return path.join(home, '.claude', 'worktrees', l[1].replace(/^worktree-/, ''));
+};
 
 /* The one tree a command ships, or null where it may ship another's work: a closed form, one bare bin/land or one git
    push of the tree's own branch, from the folder it runs in or a plain absolute path; no config that sends more than
@@ -1513,9 +1543,9 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   if (planned) keepPromise(plan, keep);
   inherit(st, session, repos, cwd);
   // a push carries the work out of reach of the review: unreviewed full-size work stays home
-  if (call.name === 'Bash' && isPush(call.input?.command)) {
-    // only the pushed repo's work: unreviewed work elsewhere does not hold this one back
-    const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo;
+  const sent = call.name === 'Bash' && isPush(call.input?.command) ? pushRepos(call.input.command, cwd, repos) : [];
+  for (const repo of sent) {
+    // only the pushed repos' work, each on its own: unreviewed work elsewhere does not hold this one back
     // another session's unreviewed work left uncommitted in this repo is measured with this one's, and named
     const all = plus(plus(st.since, st.unread), st.inherited);
     const files = Object.fromEntries(Object.entries(all.files).filter(([f]) => repo && where(f, repos)?.repo === repo));
@@ -1530,9 +1560,9 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       return `Not pushed: ${why}, and full-size work is reviewed once per batch, before it leaves the machine (toolkit-standard §D 13).${list} ${s.full ? `Run the checks, then fresh read-only reviewers (Explore, never a fork, "review" in the description) on the diff (${reviewDiff(repo, repos)}) and the plan at ${planPath(session)}, one area each, each also asked for the exit sweep's hacks and loose ends (toolkit-standard §D 28), which a diff alone hides. Fix what is real, Mediums and Lows too (or name them under Open: with what blocks them); repeat until no new High, then push. End with "Measure:" (before → after), "Toolkit:", "Open:" and "Docs:" lines.${rulesBrief(repo, Object.keys(files), repos)}${isToolkit(repo) ? movesBrief(plan, section(planText || '', 'Measure')) : ''}${principlesBrief()}` : 'Wait for its report, fix what is real, then push.'}${rootNote(st, repo)}${theirs(st, session)}${compound(call)}`;
     }
   }
-  if (call.name === 'Bash' && isPush(call.input?.command)) {
+  for (const repo of sent) {
     // the review that lets this repo's work through answered every principle (the person, 2026-12-23)
-    const repo = where(pushDir(call.input.command, cwd, repos), repos)?.repo, said = st.principles?.[repo], list = principleList();
+    const said = st.principles?.[repo], list = principleList();
     const gaps = said ? principleGaps(said.got, { trees: [repo], stages: openStages(planText, plan) }, list) : [], hunt = said?.hunt ? huntOwed(said.hunt, repo) : '';
     if (said && (gaps.length || !list.length || hunt)) {
       const two = isToolkit(repo) ? owing(st, shipsAlone(call.input.command, cwd, repos, st)) : [];
@@ -1542,17 +1572,17 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
       return list.length ? `Not pushed: the review of ${repo} answered ${list.length - gaps.length} of the ${list.length} principles (toolkit-standard §D 0):\n${gaps.map((g) => `  ${g.id} · ${g.name}: ${g.why}`).join('\n')}\nAsk its reviewer again (SendMessage), or a fresh one whose prompt names it, for these alone, then push. Each answer is a line of its own, its paths from ${repo} or whole: ${ANSWER}. One not met is fixed first, or a report is opened for it, from that repo: ${REPORT_HOW}${two.length ? `\nNor these two, of the reviewer of ${owers(st, shipsAlone(call.input.command, cwd, repos, st))}, each at a file:line the change touched (${NOTHING}):\n${setQuestions(two)}` : ''}${hunt && `\nAnd ${hunt}`}` : `Not pushed: ${NO_LIST}`;
     }
   }
-  if (call.name === 'Bash' && isPush(call.input?.command) && isToolkit(where(pushDir(call.input.command, cwd, repos), repos)?.repo)) {
+  if (sent.some(isToolkit)) {
     // the piece's own promise is judged here as at its close; one closed was judged there
     const piece = !sub && planText !== null && pieceOf(plan), goal = piece ? section(planText, 'Goal') : '';
-    const owed = piece ? movesOwed(plan, { text: planText, measure: section(planText, 'Measure'), budget: section(planText, 'Budget'), landed: LANDED.test(goal) && outcomeLines(goal) !== piece.outcomes, root: where(pushDir(call.input.command, cwd, repos), repos).repo }) : [];
+    const owed = piece ? movesOwed(plan, { text: planText, measure: section(planText, 'Measure'), budget: section(planText, 'Budget'), landed: LANDED.test(goal) && outcomeLines(goal) !== piece.outcomes, root: sent.find(isToolkit) }) : [];
     if (owed.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);
       return `Not pushed: the plan at ${plan} owes ${owed.join('; ')} (toolkit-standard §D 13).`;
     }
     const alone = shipsAlone(call.input.command, cwd, repos, st), left = owing(st, alone);
-    if (call.id && !left.length) (st.pushes ||= {})[call.id] = { repo: where(pushDir(call.input.command, cwd, repos), repos).repo, alone: !!alone }; // as judged before it ran: after it, the tree may be gone
+    if (call.id && !left.length) (st.pushes ||= {})[call.id] = { repo: sent[0] || '', alone: !!alone }; // as judged before it ran: after it, the tree may be gone
     if (left.length) {
       if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; }
       save(session, st);

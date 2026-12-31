@@ -745,10 +745,16 @@ test('push gate: unreviewed full-size work is not pushed; reviewed or small work
   s.clean();
   for (const c of ['git push --dry-run', 'git push -n origin main', 'git push -n # then send', 'git push --dry-run; git push -n']) assert.equal(isPush(c), false, `sends nothing: ${c}`);
   for (const c of ['git push --dry-run && git push', 'git push -n; git -C /x push', 'git push origin main # -n', 'git push\nls -n']) assert.equal(isPush(c), true, `a real push in it: ${c}`);
+  // a push only named is none; one beside its mention, or behind quotes the reader may misread, still is (report ff47615e)
+  for (const c of ['echo git push', 'grep -rn git push docs', 'ls # then git push', "cat > a.py <<'E'\nE = 1\ngit push\nE", 'printf git push | cat']) assert.equal(isPush(c), false, `a mention: ${c}`);
+  for (const c of ['echo done && git push', 'echo git push $(git push)', 'echo a | xargs git push', '# later\ngit push', String.raw`echo "a \" b # c" && git push`, 'echo hi\ngit push', 'env echo; git push', "cat <<'E'\nE = \"\nE\ngit push"]) assert.equal(isPush(c), true, `a push beside a mention: ${c}`);
   const elsewhere = repo();
   const o = session([user('build it'), edit('a.mjs', 200)]);
   assert.equal(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: 'p3', name: 'Bash', input: { command: `git -C ${elsewhere} push` } }, TOOLKIT), null, "another repo's push is not held back");
   assert.match(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: 'p5', name: 'Bash', input: { command: `git -C ${elsewhere} push -n && git push` } }, TOOLKIT), /^Not pushed/, 'the push that sends is the one judged, not a dry run before it');
+  // two repos in one command: each is judged, in either order, in a cd or a -C, a land too
+  for (const [k, c] of [`git -C ${elsewhere} push && git push`, `git push; git -C ${elsewhere} push`, `(cd ${elsewhere} && git push); git push`, `git -C ${elsewhere} push && bin/land`].entries()) assert.match(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: `two${k}`, name: 'Bash', input: { command: c } }, TOOLKIT) || 'let through', /^Not pushed/, c);
+  assert.equal(planGate(o.id, o.file, [TOOLKIT, elsewhere], { id: 'two9', name: 'Bash', input: { command: `(cd ${elsewhere} && git push); git -C ${elsewhere} push` } }, TOOLKIT), null, 'two pushes of the repo that owes nothing');
   o.clean(); fs.rmSync(elsewhere, { recursive: true, force: true });
   const launched = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'r9', content: 'Async agent launched successfully.' }] } };
   const r = session([user('build it'), edit('a.mjs', 200), withId(review(), 'r9'), launched]);
