@@ -13,7 +13,7 @@ import { loadLists, uncovered } from './capabilities.mjs';
 import { ariaRoles } from '../../shared/kb-facts.mjs';
 import { reachesAnswers, testsHidden } from '../exit.mjs';
 import { accessFaults, accessFacts } from './m1-button.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { judge, tokenOf, ALIGN, cssAlign, figmaMode } from './judge.mjs';
 
@@ -202,17 +202,18 @@ for (const l of layers) {
    the browser's own (physicalSides), so a mapping mirrored both ways, written and read the same wrong side, is refused. */
 {
   const NODES = JSON.parse(fs.readFileSync(FIGMA_NODES, 'utf8')), fields = new Set(Object.values(NODES.types).flatMap((t) => t.props));
-  const measured = await physicalSides(['padding-inline-start', 'padding-inline-end', 'padding-block', 'border-start-start-radius', 'flex-grow']);
+  const measured = await physicalSides(['padding-inline-start', 'padding-inline-end', 'padding-block', 'border-start-start-radius', 'flex-grow', 'line-height', 'min-width', 'max-width']);
   const sides = measured.sides ?? {};
-  const wantSides = { 'padding-inline-start': ['left'], 'padding-inline-end': ['right'], 'padding-block': ['bottom', 'top'], 'border-start-start-radius': ['top-left'], 'flex-grow': [] };
+  const wantSides = { 'padding-inline-start': ['left'], 'padding-inline-end': ['right'], 'padding-block': ['bottom', 'top'], 'border-start-start-radius': ['top-left'], 'flex-grow': [], 'line-height': [], 'min-width': ['width'], 'max-width': ['width'] };
   if (measured.why || canon(sides) !== canon(wantSides)) { bad++; console.log(`2d's sides in left-to-right horizontal: ${measured.why ?? canon(sides)}`); }
   else console.log(`2d's sides, measured in the browser: ${canon(sides)}`);
   const row = (word, figma) => ({ word, css: word, figma });
   const look = (word, o = {}) => ({ word, home: `contract.json#/facts/${word}`, held: true, back: true, lost: null, named: false, fields: ['paddingLeft'], ...o });
-  const sound = [row('padding-inline-start', 'paddingLeft'), row('outline', 'strokes'), row('flex-grow', 'layoutGrow')];
-  const soundTrip = [look('padding-inline-start'), look('outline', { held: false, back: false, lost: 'look', named: true, fields: [] }), look('flex-grow', { held: false, back: false, fields: [] })];
-  const taken = unpairedWords(sound, soundTrip, fields, sides);
-  if (!taken.length) console.log('2d: a longhand moving with its own field, a named loss and a word left out are taken');
+  /* line-height pairs with lineHeight: an axis is the browser's, never the word height in a name. */
+  const sound = [row('padding-inline-start', 'paddingLeft'), row('outline', 'strokes'), row('flex-grow', 'layoutGrow'), row('line-height', 'lineHeight'), row('min-width', 'minWidth')];
+  const soundTrip = [look('padding-inline-start'), look('outline', { held: false, back: false, lost: 'look', named: true, fields: [] }), look('flex-grow', { held: false, back: false, fields: [] }), look('line-height', { fields: ['lineHeight'] }), look('min-width', { fields: ['minWidth'] })];
+  const taken = unpairedWords(sound, soundTrip, fields, sides).faults;
+  if (!taken.length) console.log('2d: a longhand moving with its own field, a named loss, a word left out, line-height with lineHeight and min-width with minWidth are taken');
   else { bad++; console.log(`2d: the sound words gave ${JSON.stringify(taken)}`); }
   const plants = [
     ['a field no node has', row('padding-inline-start', 'paddingStart'), look('padding-inline-start'), 'names paddingStart, no Figma node field'],
@@ -224,11 +225,23 @@ for (const l of layers) {
     ['a side not measured', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start'), 'was not measured', {}],
     ['a look no field moves', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { fields: [] }), 'moves with no field whose own value came back'],
     ['a word no look uses', row('row-gap', 'itemSpacing'), null, 'neither paired by a measured round trip nor a named loss (no look'],
+    ['a field whose axis was not measured', row('min-width', 'maxWidth'), look('min-width', { fields: ['maxWidth'] }), 'yet where max-width acts in left-to-right horizontal was not measured', { ...sides, 'max-width': null }],
+    ['an axis its CSS does not move', row('line-height', 'minHeight'), look('line-height', { fields: ['minHeight'] }), 'names minHeight (height), yet in left-to-right horizontal line-height moves no axis', { ...sides, 'min-height': ['height'] }],
   ];
   for (const [what, r, t, want, s = sides] of plants) {
-    const got = unpairedWords([r], t ? [t] : [], fields, s);
+    const got = unpairedWords([r], t ? [t] : [], fields, s).faults;
     if (got.length === 1 && got[0].startsWith(`${r.word}: `) && got[0].includes(want)) console.log(`2d refuses ${what}: ${got[0]}`);
     else { bad++; console.log(`2d took or misnamed ${what}: ${JSON.stringify(got)}`); }
+  }
+  /* A field the test cannot move (report 8ddffaa0) excuses only the looks no measured field moves, never its row: a look
+     that moves with another field is still the tool's fault, and an excused look leaves the row not measured, not holding. */
+  {
+    const r = row('font-size', ['fontSize', 'lineHeight']), free = look('font-size', { fields: [] }), other = look('font-size', { home: 'contract.json#/facts/other', fields: ['itemSpacing'] });
+    const mixed = unpairedWords([r], [free, other], fields, sides, ['fontSize']), alone = unpairedWords([r], [free], fields, sides, ['fontSize']);
+    const ok = mixed.faults.length === 1 && mixed.faults[0].includes('contract.json#/facts/other moves with itemSpacing') && !mixed.faults[0].includes(free.home)
+      && !alone.faults.length && alone.unmeasured.length === 1 && alone.unmeasured[0].includes(`whether ${free.home} moves with it was not measured (report 8ddffaa0`);
+    if (ok) console.log(`2d excuses only the looks a field it cannot move may move: ${mixed.faults[0]}; ${alone.unmeasured[0]}`);
+    else { bad++; console.log(`2d's excuse for a field it cannot move: ${JSON.stringify({ mixed, alone })}`); }
   }
   /* The probe gives each field a value of its own and unbinds it, so the wrong field cannot pass for the right one: each
      moved value is the probe's own mark (markOf), and a word is another of figma-nodes.json's own values for the field. */
@@ -243,7 +256,7 @@ for (const l of layers) {
      or holds the mark inside a longer number, is not paired; one that went is paired only where a look of its own word now
      holds the mark; a word's move, which has no mark, pairs by any change. */
   const mk = markOf(0), was = canon('12px');
-  const moves = [['the mark back', `${mk.n}px`, true, true], ['an incidental change', '13px', true, false], ['the mark inside a longer number', `1${mk.n}px`, true, false], ['the look gone', undefined, true, false], ['the look gone into its kin, which holds the mark', undefined, true, true, [`${mk.n}px`]], ['the look gone, its kin without the mark', undefined, true, false, ['13px']], ['a word moved, the look changed', '13px', false, true], ['a word moved, the look the same', '12px', false, false]];
+  const moves = [['the mark back', [`${mk.n}px`], true, true], ['an incidental change', ['13px'], true, false], ['the mark inside a longer number', [`1${mk.n}px`], true, false], ['the look gone', [undefined], true, false], ['the look gone into its kin, which holds the mark', [undefined], true, true, [`${mk.n}px`]], ['the look gone, its kin without the mark', [undefined], true, false, ['13px']], ['a word moved to each other value, each back unlike the rest', ['13px', '14px'], false, true], ['a word moved, the look the same', ['12px'], false, false], ['a word moved, the look gone', [undefined], false, false], ['a word moved, one value for two', ['13px', '13px'], false, false]];
   if (holdsMark(undefined, mk) !== false) { bad++; console.log('2d\'s mark held by a value that went (undefined)'); }
   const off = moves.filter(([, now, marked, want, kin]) => movesWith(was, now, marked, mk, kin) !== want).map(([w]) => w);
   if (off.length) { bad++; console.log(`2d's pairing by the mark misjudged: ${off.join('; ')}`); }
@@ -359,6 +372,93 @@ for (const l of layers) {
   const openFull = open.some((l) => l.includes(SECRET)) && open.some((l) => l.includes(PLACE));
   if (hid.length >= 8 && !leaks.length && named && openFull) console.log(`ok: hidden plants named by id alone: ${hid.length} lines, none holds a why, word, place or path; open plants named in full`);
   else { bad++; console.log(`hidden plants named by id alone: NOT held (${hid.length} lines; leaking: ${JSON.stringify(leaks.slice(0, 2))}; all by id: ${named}; open in full: ${openFull})`); }
+}
+/* Marks 2b and 2d judged whole: m2-button.mjs run on the sound stand-in (fixtures/sound-tool) with one plant at a time,
+   so each fault either mark gives is shown by a run through the whole test, never by calling its function. A plant is the
+   stand-in's (ROUND_TRIP_PLANT, its header), run from a copy of the stand-in holding the planted table as its table.json
+   where the plant is one of its table's, or a browser that does not start or breaks once started (CHROME). Each run must exit 0 or 1, print no stack and never "could
+   not run", and each mark it names must say what it is listed with; the four fixed plants of every swap (frozen.json:
+   echo, swap2, const, unmovable) must each say their own fault on the marks they list, never "not checked" for a fault,
+   and leave neither mark holding. */
+{
+  const tests = path.dirname(fileURLToPath(import.meta.url)), standin = path.join(tests, 'fixtures', 'sound-tool', 'round-trip.mjs');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-whole-'));
+  /* A table plant: a copy of the stand-in holding the table it plants (its `table --out`), the case linked beside it as
+     test-sound.mjs's copies do. */
+  const tablePlant = (name) => {
+    const dir = path.join(tmp, name, 'fixtures', 'sound-tool');
+    fs.cpSync(path.dirname(standin), dir, { recursive: true });
+    fs.symlinkSync(path.join(tests, 'cases'), path.join(tmp, name, 'cases'));
+    const r = spawnSync(process.execPath, [standin, 'table', '--out', path.join(dir, 'table.json')], { env: { ...process.env, ROUND_TRIP_PLANT: name }, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`the stand-in wrote no table for the plant ${name}: ${r.stdout}${r.stderr}`);
+    return { ROUND_TRIP_PLANT: name, ROUND_TRIP_TOOL: path.join(dir, 'round-trip.mjs') };
+  };
+  /* A browser that opens DevTools' version page and nothing else, so the launch succeeds and the first page fails. */
+  const broken = path.join(tmp, 'broken-chrome.cjs');
+  fs.writeFileSync(broken, `#!${process.execPath}\nconst fs = require('node:fs'), http = require('node:http');\nconst dir = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice(16);\nconst s = http.createServer((q, r) => { if (q.url === '/json/version') { r.setHeader('content-type', 'application/json'); r.end('{}'); } else { r.statusCode = 500; r.end('planted'); } });\ns.listen(0, '127.0.0.1', () => fs.writeFileSync(dir + '/DevToolsActivePort', s.address().port + '\\n/devtools/browser/planted\\n'));\nsetTimeout(() => process.exit(0), 120000);\n`);
+  fs.chmodSync(broken, 0o755);
+  const fixed = ['echo', 'swap2', 'const', 'unmovable'];
+  /* [plant, its env, what each mark says]: a mark's text, or each of a list, is held as a part of its line. */
+  const whole = [
+    ['sound', {}, { '2b': 'not checked: both sides read back the same; the values: ', '2d': 'holds' }],
+    ['nowrite', { ROUND_TRIP_PLANT: 'nowrite' }, { '2b': 'fails: write --to figma exited 1: planted', '2d': 'fails: the Figma round trip did not run (2b says why), so no word is paired' }],
+    ['nofile', { ROUND_TRIP_PLANT: 'nofile' }, { '2b': 'fails: write --to figma wrote no figma.json' }],
+    ['badjson', { ROUND_TRIP_PLANT: 'badjson' }, { '2b': 'fails: figma.json does not parse: ' }],
+    ['bare', { ROUND_TRIP_PLANT: 'bare' }, { '2b': 'fails: figma.json holds none of the Plugin API fields ' }],
+    ['cssnames', { ROUND_TRIP_PLANT: 'cssnames' }, { '2b': 'fails: figma.json holds CSS names as keys: background-color' }],
+    ['nocss', { ROUND_TRIP_PLANT: 'nocss' }, { '2b': 'write --to css wrote no .css file' }],
+    ['badcss', { ROUND_TRIP_PLANT: 'badcss' }, { '2b': 'the CSS does not parse: go-button.css: 1 { left open' }],
+    ['thincss', { ROUND_TRIP_PLANT: 'thincss' }, { '2b': 'the CSS declares none of ' }],
+    ['noread', { ROUND_TRIP_PLANT: 'noread' }, { '2b': 'fails: read --from figma exited 1: planted' }],
+    ['nosource', { ROUND_TRIP_PLANT: 'nosource' }, { '2b': 'fails: figma read back: facts exited 1' }],
+    ['extra', { ROUND_TRIP_PLANT: 'extra' }, { '2b': 'fails: figma read back 0 facts lost and 1 not in the contract: ' }],
+    ['refuse', { ROUND_TRIP_PLANT: 'refuse' }, { '2b': 'refused 20 figma.json with one field moved: visible: exited 1' }],
+    ['unnamed', { ROUND_TRIP_PLANT: 'unnamed' }, { '2b': "fails: figma's read names no loss at the home of ", '2d': ' looks lost with no loss named at their home: ' }],
+    ['padding', { ROUND_TRIP_PLANT: 'padding' }, { '2b': 'fails: the values: web component: fails' }],
+    ['drift', { ROUND_TRIP_PLANT: 'drift' }, { '2b': 'fails: figma read back 1 facts lost and 1 not in the contract: ', '2d': 'fails: 1 of 23 words: tracking: 1 looks came back from Figma changed: ' }],
+    ['collapse', { ROUND_TRIP_PLANT: 'collapse' }, { '2d': ['cross: names counterAxisAlignItems, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
+    ['echo', { ROUND_TRIP_PLANT: 'echo' }, { '2b': 'fails: read --from figma reads back the same looks whatever figma.json holds: no field moved alone in it changed a look read back', '2d': 'moves with no field whose own value came back' }],
+    /* Without Figma 2b cannot see swap2, const or unmovable (README's mark 2b): each asserts its own fault on 2d alone. */
+    ['swap2', { ROUND_TRIP_PLANT: 'swap2' }, { '2d': ['fails: ', 'padstart: names paddingLeft, yet contract.json#/facts/', ' moves with paddingRight'] }],
+    ['const', { ROUND_TRIP_PLANT: 'const' }, { '2d': ['fails: ', 'textsize: names fontSize, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
+    ['unmovable', { ROUND_TRIP_PLANT: 'unmovable' }, { '2d': ['not checked: textsize: names fontSize, which the test cannot move in figma.json, so whether contract.json#/facts/', " moves with it was not measured (report 8ddffaa0: a field the test cannot move is not measured, never the tool's fault, never passing)"] }],
+    /* A field the test cannot move excuses no look a measured field moves: blamed reads the font size from width. */
+    ['blamed', { ROUND_TRIP_PLANT: 'blamed' }, { '2d': ['fails: ', 'textsize: names fontSize, yet contract.json#/facts/', ' moves with width'] }],
+    ['aside', tablePlant('aside'), { '2d': 'textsize: came back from Figma, yet its row names no Figma field' }],
+    ['stray', tablePlant('stray'), { '2d': 'tracking: names letterSpace, no Figma node field' }],
+    ['unsided', tablePlant('unsided'), { '2d': 'padstart: names paddingLeft, yet where zz-planted acts in left-to-right horizontal was not measured' }],
+    ['mirror', tablePlant('mirror'), { '2d': 'padstart: names paddingRight (right), yet in left-to-right horizontal padding-inline-start, padding-left moves left' }],
+    ['axis', tablePlant('axis'), { '2d': 'across: names height (height), yet in left-to-right horizontal inline-size moves width' }],
+    ['spare', tablePlant('spare'), { '2d': 'seethrough: neither paired by a measured round trip nor a named loss (no look of the contract uses it' }],
+    ['nobrowser', { CHROME: path.join(tmp, 'no-such-chrome') }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser did not start: ' }],
+    ['brokenbrowser', { CHROME: broken }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser run broke: ' }],
+  ];
+  const runOne = ([name, extra]) => new Promise((done) => {
+    const env = { ...process.env, ROUND_TRIP_TOOL: standin, ROUND_TRIP_HIDDEN: path.join(tmp, 'no-hidden'), ...extra };
+    delete env.ROUND_TRIP_PROJECT;
+    if (!extra.ROUND_TRIP_PLANT) delete env.ROUND_TRIP_PLANT;
+    const child = spawn(process.execPath, [path.join(tests, 'm2-button.mjs')], { env });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+    const cap = setTimeout(() => child.kill('SIGKILL'), 300000);
+    child.on('close', (status) => { clearTimeout(cap); done({ status, out }); });
+  });
+  const results = new Array(whole.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => { while (next < whole.length) { const i = next++; results[i] = await runOne(whole[i]); } }));
+  whole.forEach(([name, , marks], i) => {
+    const r = results[i], lines = r.out.split('\n');
+    const crash = ![0, 1].includes(r.status) || /could not run/.test(r.out) || /\n\s+at .+:\d+:\d+\)?\n/.test(r.out) ? `exit ${r.status}${/could not run/.test(r.out) ? ', could not run' : ''}${/\n\s+at /.test(r.out) ? ', a stack' : ''}: ${(lines.find((l) => /could not run|Error/.test(l)) ?? '').slice(0, 160)}` : null;
+    const off = Object.entries(marks).map(([id, want]) => {
+      const line = lines.find((l) => l.startsWith(`${id} `)) ?? '', said = line.replace(/^[^:]*: /, '');
+      return ![].concat(want).every((w) => said.includes(w)) ? `${id} said "${said.slice(0, 220)}", not "${[].concat(want).join(' … ')}"` : null;
+    }).filter(Boolean);
+    /* A fixed plant names its own fault on each mark it lists, and leaves neither mark holding. */
+    if (fixed.includes(name)) { if (!Object.keys(marks).length) off.push('a fixed plant names no mark'); for (const id of ['2b', '2d']) { const line = lines.find((l) => l.startsWith(`${id} `)) ?? ''; if (/: holds$/.test(line) || !line) off.push(`${id} holds under a fixed plant`); } }
+    if (crash || off.length) { bad++; console.log(`2b and 2d whole, plant ${name}: NOT judged: ${crash ?? off.join('; ')}`); }
+    else console.log(`ok: 2b and 2d whole, plant ${name}: ${Object.entries(marks).map(([id]) => (lines.find((l) => l.startsWith(`${id} `)) ?? '').replace(/^(\S+)[^:]*: /, '$1 ').slice(0, 140)).join('; ')}`);
+  });
+  fs.rmSync(tmp, { recursive: true, force: true });
 }
 console.log(bad ? `test-judge: ${bad} fake(s) misjudged` : `test-judge: the sound fake passed in silence; ${plants.length} plants each named; the token answers held to the start; ${rows.length} part alignments read; ${layers.length + 1} Figma modes read; the planted read, 2d's taken words, each refusal and its probe and the capabilities' missed entry judged`);
 process.exitCode = bad ? 1 : 0;
