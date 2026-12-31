@@ -193,6 +193,9 @@ fs.writeFileSync(path.join(again.repo, 'extra.txt'), 'a failure main has mended\
 assert.equal(step(again, { TOOLKIT_CHECK_BASE: old }).code, 1, 'nor does an older commit excuse a branch what main has mended since');
 git(again.repo, 'reset', '-q', '--hard', 'HEAD^'); fs.writeFileSync(path.join(again.repo, 'extra.txt'), 'a failure main has mended\n');
 assert.equal(step(again, { TOOLKIT_CHECK_BASE: old }).code, 1, 'nor work uncommitted at main\'s tip');
+git(again.repo, 'add', '-A'); git(again.repo, 'commit', '-qm', 'it is back on main'); git(again.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+assert.equal(step(again, { TOOLKIT_CHECK_BASE: old }).code, 0, 'at main\'s tip the same commit is a base');
+assert.equal(step(again, { TOOLKIT_CHECK_BASE: git(again.repo, 'commit-tree', `${old}^{tree}`, '-p', old, '-m', 'another line') }).code, 1, 'and one beside it, that main does not hold, is none');
 
 // What is taken out of a line is a build log's own noise, never a value a step finds.
 const { lines } = await import(pathToFileURL(JUDGE).href);

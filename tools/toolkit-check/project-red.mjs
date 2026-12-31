@@ -3,7 +3,8 @@
  * A project-data step's red, judged: the one owner of whether a red read from a project's own data is this change's or
  * the project's (bin/check-lib.sh project_bad calls it from the per-project steps). The step is run again, alone, on
  * main's toolkit over the same project: this tree's merge base with origin/main (else main), as the stored-specs and
- * offline Figma steps take it, which in bin/land's integration worktree is main before the batch. Checked out in a
+ * offline Figma steps take it, which in bin/land's integration worktree is main before the batch; at main's own tip, the
+ * commit TOOLKIT_CHECK_BASE names (mergeBase). Checked out in a
  * temporary worktree with the main checkout's installs linked (worktree.mjs temp), run as `bin/check --step`.
  *
  *   Red there too, with the same failure lines: the project's own red. Said, naming the
@@ -62,8 +63,8 @@ const KEEP_DAYS = 14;
 const mergeBase = (repo) => {
   const usual = tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main'), given = process.env.TOOLKIT_CHECK_BASE;
   if (given === undefined || !usual || usual !== tryGit(repo, 'rev-parse', 'HEAD') || tryGit(repo, 'status', '--porcelain')) return usual;
-  const base = given && tryGit(repo, 'merge-base', usual, given);
-  return base === usual ? '' : base;
+  const base = given && tryGit(repo, 'rev-parse', '--verify', `${given}^{commit}`);
+  return base && base !== usual && base === tryGit(repo, 'merge-base', usual, base) ? base : ''; // (one on another line would stand for where it forked, an older main)
 };
 const sha1 = (x) => createHash('sha1').update(x).digest('hex');
 /* The frozen root this step judges in (bin/check-lib.sh judged_in: TOOLKIT_PROJECTS_ROOT, a trial.cjs freeze, given as
