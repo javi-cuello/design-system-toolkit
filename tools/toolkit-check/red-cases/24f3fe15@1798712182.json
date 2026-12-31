@@ -1,0 +1,7 @@
+{
+ "report": "24f3fe15",
+ "at": 1798712182,
+ "test": "tools/claude-hooks/test-rules-read.mjs",
+ "case": "each commit of a command is judged, the toolkit's after one elsewhere, and named where they are several",
+ "red": "2026-12-31"
+}
