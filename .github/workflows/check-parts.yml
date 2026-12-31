@@ -56,7 +56,9 @@ jobs:
           AT: ${{ inputs.at }}
           N: ${{ inputs.n }}
           SHA: ${{ inputs.sha }}
-        run: node .github/workflows/door/join.mjs
+        run: | # the door's own join.mjs (this workflow's commit, its door-live or door-next), never main's checkout's
+          git show "${{ job.workflow_sha }}:.github/workflows/door/join.mjs" > "$RUNNER_TEMP/join.mjs"
+          node "$RUNNER_TEMP/join.mjs"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # exact, as every dependency is: '22' took whatever a runner had cached, and a runner
@@ -101,7 +103,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/refused"
           : > "$RUNNER_TEMP/refused/${{ matrix.part }}"
           if [ "${{ steps.check.outcome }}" = success ]; then exit 0; fi
-          if [ -f "$RUNNER_TEMP/check.out" ]; then node .github/workflows/door/refused.mjs "part ${{ matrix.part }}" < "$RUNNER_TEMP/check.out" > "$RUNNER_TEMP/refused/${{ matrix.part }}"
+          git show "${{ job.workflow_sha }}:.github/workflows/door/refused.mjs" > "$RUNNER_TEMP/refused.mjs" # the door's own, never the piece's
+          if [ -f "$RUNNER_TEMP/check.out" ]; then node "$RUNNER_TEMP/refused.mjs" "part ${{ matrix.part }}" < "$RUNNER_TEMP/check.out" > "$RUNNER_TEMP/refused/${{ matrix.part }}"
           else printf 'part %s\n  its check did not run (%s): a step before it failed\n' "${{ matrix.part }}" "${{ steps.check.outcome }}" > "$RUNNER_TEMP/refused/${{ matrix.part }}"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() && inputs.sha != '' }}
@@ -141,7 +144,9 @@ jobs:
           AT: ${{ inputs.at }}
           N: ${{ inputs.n }}
           SHA: ${{ inputs.sha }}
-        run: node .github/workflows/door/join.mjs
+        run: | # the door's own join.mjs (this workflow's commit, its door-live or door-next), never main's checkout's
+          git show "${{ job.workflow_sha }}:.github/workflows/door/join.mjs" > "$RUNNER_TEMP/join.mjs"
+          node "$RUNNER_TEMP/join.mjs"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           # exact, as every dependency is: '22' took whatever a runner had cached, and a runner
@@ -167,7 +172,9 @@ jobs:
       - name: what the door is told
         id: told
         if: ${{ !cancelled() && inputs.sha != '' }}
-        run: node .github/workflows/door/refused.mjs --gather "$RUNNER_TEMP/told" "${{ steps.whole.outcome }}" 10 # the matrix's parts
+        run: | # the door's own refused.mjs (this workflow's commit, its door-live or door-next), never the piece's
+          git show "${{ job.workflow_sha }}:.github/workflows/door/refused.mjs" > "$RUNNER_TEMP/refused.mjs"
+          node "$RUNNER_TEMP/refused.mjs" --gather "$RUNNER_TEMP/told" "${{ steps.whole.outcome }}" 10 # the matrix's parts
       - name: the run's turn, from its start to here
         if: ${{ !cancelled() }}
         env:

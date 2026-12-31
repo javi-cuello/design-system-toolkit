@@ -10,10 +10,11 @@
  * Then, while a marked request is left, it wakes the door: a run never carries a request, it takes the oldest.
  */
 import { execFileSync } from 'node:child_process';
-import { realpathSync, writeFileSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gitIn, join } from './join.mjs';
+import { gitIn, join, pushWithKey } from './join.mjs';
 import { waiting } from './pick.mjs';
+import { TRIAL, standIn } from './turn.mjs';
 
 /* What the door does with a piece, from what it reads now: `drop` (closed, or its mark taken off), `again` (its branch
    moved, or main did, while it was proven), `back` (with why), or `push`. */
@@ -38,26 +39,24 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const git = gitIn('.');
   const gh = (...a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1e9 }), api = (...a) => JSON.parse(gh('api', ...a) || 'null');
   const plain = (s) => String(s).replaceAll('`', "'").slice(0, 400); // inside a fence: names nobody, renders nothing
-  const say = (body) => api(`repos/${R}/issues/${N}/comments`, '-f', `body=${body}\n\n[The door's run](${S}/${R}/actions/runs/${RUN}), on ${HEAD.slice(0, 9)}`);
+  const trial = N === TRIAL; // a new door's test change (turn.mjs): no request to answer, the settle tells its piece
+  const unmark = () => trial || gh('api', '-X', 'DELETE', `repos/${R}/issues/${N}/labels/${MARK}`);
+  const say = (body) => trial ? console.log(body) : api(`repos/${R}/issues/${N}/comments`, '-f', `body=${body}\n\n[The door's run](${S}/${R}/actions/runs/${RUN}), on ${HEAD.slice(0, 9)}`);
   const mainNow = () => git('ls-remote', 'origin', 'refs/heads/main').split('\t')[0];
   const run = () => {
-    const v = verdict({ pull: api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN });
+    const v = verdict({ pull: trial ? standIn(HEAD, MARK) : api(`repos/${R}/pulls/${N}`), HEAD, MARK, conflict: JSON.parse(process.env.CONFLICT || '[]'), parts: PARTS, mainNow: mainNow(), MAIN });
     if (v.act === 'drop' || v.act === 'again') { console.log(`${v.act.toUpperCase()} #${N}: ${v.why}`); return v.act; }
     if (v.act === 'back') {
       const told = JSON.parse(process.env.REFUSED || '[]');
       const lines = v.lines || (told.length ? told : failedLines(api(`repos/${R}/actions/runs/${RUN}/jobs?per_page=100`).jobs));
       say(answer(v.why, lines.map(plain), MARK));
-      gh('api', '-X', 'DELETE', `repos/${R}/issues/${N}/labels/${MARK}`);
+      unmark();
       return console.log(`BACK #${N}: ${v.why}\n${lines.join('\n')}`);
     }
     const made = join(process.env);
     if (made.sha !== SHA) throw new Error(`joined to ${made.sha || `a conflict in ${made.conflict}`}, proven was ${SHA}`);
-    // GitHub's own list of its host keys, over TLS; the key stays in an agent's memory, never in a file
-    // under the runner's own temp, never the piece's tree, where a folder or a link named hosts would stop the write
-    const hosts = `${process.env.RUNNER_TEMP || '/tmp'}/door-hosts`;
-    writeFileSync(hosts, gh('api', 'meta', '--jq', '.ssh_keys[]|"github.com "+.'));
     try {
-      execFileSync('bash', ['-c', 'eval "$(ssh-agent)" >/dev/null; ssh-add -q -; GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$HOSTS" git -c core.hooksPath=/dev/null push -q "git@github.com:$GITHUB_REPOSITORY.git" "$SHA:refs/heads/main"; x=$?; ssh-agent -k >/dev/null; exit $x'], { input: `${KEY.trim()}\n`, stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env, HOSTS: hosts } });
+      pushWithKey(KEY, `${SHA}:refs/heads/main`);
     } catch (e) {
       if (mainNow() !== MAIN) { console.log(`AGAIN #${N}: main moved while the door pushed`); return 'again'; }
       throw e;
@@ -71,7 +70,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     process.exitCode = 1;
     console.log(`BACK #${N}: the door failed: ${e.message}`);
     // the label first, on its own: a comment that fails must not leave the piece to be picked again
-    try { gh('api', '-X', 'DELETE', `repos/${R}/issues/${N}/labels/${MARK}`); } catch (f) { console.log(`and its label stayed on: ${f.message}`); }
+    try { unmark(); } catch (f) { console.log(`and its label stayed on: ${f.message}`); }
     try { say(`**Not merged: the door failed on it.** Ask again with the label \`${MARK}\` once it is mended.\n\n\`\`\`text\n${plain(e.message)}\n\`\`\``); } catch (f) { console.log(`and its answer failed too: ${f.message}`); }
   }
   const pulls = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${R}/pulls?state=open&base=main&per_page=100`)).flat();

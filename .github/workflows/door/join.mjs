@@ -10,7 +10,7 @@
  * (door-trial r3: the same push into a plain folder was accepted).
  */
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // (hooks off: a piece's hooks never run in the door's jobs)
@@ -29,6 +29,15 @@ export function join({ MAIN, HEAD, AT, N }, dir = '.') {
     return { conflict: files.split('\n') };
   }
   return { sha: git('rev-parse', 'HEAD') };
+}
+
+/* Pushes refspecs with the door's key (DOOR_KEY, a write deploy key; never GITHUB_TOKEN, whose push starts no workflow on
+   main): GitHub's own list of its host keys, over TLS, under the runner's own temp, never the piece's tree, where a folder
+   or a link named hosts would stop the write; the key stays in an agent's memory, never in a file. */
+export function pushWithKey(key, ...refspecs) {
+  const hosts = `${process.env.RUNNER_TEMP || '/tmp'}/door-hosts`;
+  writeFileSync(hosts, execFileSync('gh', ['api', 'meta', '--jq', '.ssh_keys[]|"github.com "+.'], { encoding: 'utf8' }));
+  execFileSync('bash', ['-c', 'eval "$(ssh-agent)" >/dev/null; ssh-add -q -; GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$HOSTS" git -c core.hooksPath=/dev/null push -q "git@github.com:$GITHUB_REPOSITORY.git" "$@"; x=$?; ssh-agent -k >/dev/null; exit $x', 'push', ...refspecs], { input: `${key.trim()}\n`, stdio: ['pipe', 'inherit', 'inherit'], env: { ...process.env, HOSTS: hosts } });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {

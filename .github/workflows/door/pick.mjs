@@ -4,12 +4,14 @@
  *
  *   node .github/workflows/door/pick.mjs     in the checkout, with GITHUB_REPOSITORY, MARK, GITHUB_OUTPUT and GH_TOKEN
  *
+ * With TRIAL_BRANCH set (a new door's trial, turn.mjs), it takes that branch's tip instead of a request.
  * Its outputs: n, main, head, at, sha (empty on a conflict) and conflict (a JSON list of files); none where nothing waits.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gitIn, join } from './join.mjs';
+import { TRIAL } from './turn.mjs';
 
 /* The requests the door takes, oldest first: open, onto main, marked, and from a branch of this repository (a fork's
    branch is not ours to run). */
@@ -21,7 +23,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const { GITHUB_REPOSITORY: R, MARK, GITHUB_OUTPUT } = process.env, git = gitIn('.');
   const out = (o) => { for (const [k, v] of Object.entries(o)) appendFileSync(GITHUB_OUTPUT, `${k}=${v}\n`); };
   const pulls = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${R}/pulls?state=open&base=main&per_page=100`], { encoding: 'utf8', maxBuffer: 1e9 })).flat();
-  const list = waiting(pulls, R, MARK);
+  // a new door's trial (turn.mjs) is this run's only piece: its marker commit on its branch, under the stand-in number
+  const list = process.env.TRIAL_BRANCH ? [{ number: TRIAL, head: { sha: git('ls-remote', 'origin', `refs/heads/${process.env.TRIAL_BRANCH}`).split('\t')[0] } }] : waiting(pulls, R, MARK);
   console.log(`waiting: ${list.map((p) => `#${p.number}`).join(' ') || 'none'}`);
   git('fetch', '-q', 'origin', 'main');
   const MAIN = git('rev-parse', 'FETCH_HEAD');

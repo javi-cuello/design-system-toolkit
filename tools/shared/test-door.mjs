@@ -13,6 +13,7 @@ import { waiting } from '../../.github/workflows/door/pick.mjs';
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
 import { ended } from './ship.mjs';
+import { touchesDoor, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
 import { held } from './door-time.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), FLOWS = path.join(ROOT, '.github/workflows');
@@ -95,16 +96,40 @@ try {
   assert.deepEqual(ended({ pull: { ...open, state: 'closed' }, comments: [], since, mark: 'ship' }), { end: 'closed' }, 'closed unmerged: done, said');
   console.log('ok ship');
 
+  // turn: a new door takes over only once its own code has landed a test change (W1.4)
+  assert.equal(touchesDoor(['README.md', '.github/workflows/door/close.mjs']), true, "a door script is the door");
+  assert.equal(touchesDoor(['.github/workflows/check-parts.yml']), true, 'so is the check in parts');
+  assert.equal(touchesDoor(['.github/workflows/door.yml']), true, "door.yml, the shell, live on its merge, is still tried, so a broken one is told");
+  assert.equal(touchesDoor(['tools/x.mjs', '.github/workflows/check.yml']), false, 'the rest is no door');
+  assert.deepEqual(turnOf({ live: 'a1', next: 'b2' }), { mode: 'next', ref: 'b2' }, 'a candidate: this run is its trial');
+  assert.deepEqual(turnOf({ live: 'a1', next: 'a1' }), { mode: 'live', ref: 'a1' }, 'door-next at door-live: no candidate (both tags always stand)');
+  assert.throws(() => turnOf({ live: 'a1', next: null }), /must both be tagged/, 'a missing tag is said, never run around');
+  assert.equal(settleOf({ mode: 'next', landed: true }).act, 'move', 'its trial landed: door-live moves to it');
+  assert.equal(settleOf({ mode: 'next', landed: false }).act, 'drop', 'its trial did not land: it is dropped, door-live stays');
+  assert.equal(settleOf({ mode: 'next', landed: false, moved: true }).act, 'again', 'main moved while it was proven: taken again, not dropped');
+  assert.equal(settleOf({ mode: 'live', landed: true, files: ['.github/workflows/door/pick.mjs'] }).act, 'try', 'a door piece landed: its code is tried next');
+  assert.equal(settleOf({ mode: 'live', landed: true, files: ['README.md'] }).act, 'none', 'any other piece: nothing turns');
+  assert.equal(settleOf({ mode: 'live', landed: false, files: ['.github/workflows/door/pick.mjs'] }).act, 'none', 'a door piece sent back: nothing turns');
+  assert.deepEqual(verdict({ pull: standIn('m1', 'ship'), HEAD: 'm1', MARK: 'ship', conflict: [], parts: 'success', mainNow: 'M', MAIN: 'M' }), { act: 'push' }, "the trial's stand-in request is closed like any piece");
+  console.log('ok turn');
+
   // the workflow: the parts are check-parts.yml's, called with the pick's facts; no job that runs piece code holds a secret
   const door = fs.readFileSync(path.join(FLOWS, 'door.yml'), 'utf8'), parts = fs.readFileSync(path.join(FLOWS, 'check-parts.yml'), 'utf8');
-  const jobs = Object.fromEntries(door.slice(door.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z]+:)/).slice(1).map((b) => [/^ {2}([a-z]+):/.exec(b)[1], b]));
-  assert.deepEqual(Object.keys(jobs), ['pick', 'parts', 'close'], "three jobs: the reader is W1.8's, not here");
-  assert.match(jobs.parts, /uses: \.\/\.github\/workflows\/check-parts\.yml/, "the parts are the toolkit's own check in parts");
+  const jobs = Object.fromEntries(door.slice(door.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z-]+:)/).slice(1).map((b) => [/^ {2}([a-z-]+):/.exec(b)[1], b]));
+  assert.deepEqual(Object.keys(jobs), ['turn', 'pick', 'parts-live', 'parts-next', 'close', 'settle'], "the turn, the piece's three steps with the parts at either door, and the settle: the reader is W1.8's, not here");
+  assert.match(jobs['parts-live'], /uses: [\w.-]+\/[\w.-]+\/\.github\/workflows\/check-parts\.yml@door-live\n/, 'the live parts are check-parts.yml at door-live');
+  assert.match(jobs['parts-next'], /uses: [\w.-]+\/[\w.-]+\/\.github\/workflows\/check-parts\.yml@door-next\n/, "a trial's at door-next");
+  const same = (job, m) => job.replaceAll(`door-${m}`, 'D').replaceAll(`parts-${m}`, 'X').replaceAll(`'${m}'`, "'M'");
+  assert.equal(same(jobs['parts-live'], 'live'), same(jobs['parts-next'], 'next'), 'the two differ only in their door');
+  for (const job of ['pick', 'close']) assert.match(jobs[job], /node "\$RUNNER_TEMP\/door\/[a-z]+\.mjs"/, `${job} runs the door's code at the turn's ref, never main's`);
+  assert.match(jobs.settle, /node "\$RUNNER_TEMP\/door\/turn\.mjs" --settle/, 'the settle runs the live door\'s turn.mjs');
+  for (const f of fs.readdirSync(path.join(FLOWS, 'door'))) if (f !== 'turn.mjs') assert.doesNotMatch(fs.readFileSync(path.join(FLOWS, 'door', f), 'utf8'), /refs\/tags|door-live|door-next/, `${f}: only turn.mjs moves the door's tags`);
+  jobs.parts = jobs['parts-live'];
   const given = [...jobs.parts.matchAll(/^ {6}([a-z]+): \$\{\{ needs\.pick\.outputs\.\1 \}\}$/gm)].map((m) => m[1]).sort();
   const takes = [...parts.slice(parts.indexOf('workflow_call:'), parts.indexOf('\npermissions:')).matchAll(/^ {6}([a-z]+): \{ type: string, required: true \}$/gm)].map((m) => m[1]).sort();
   assert.deepEqual(given, takes, 'the door gives check-parts every fact it takes, each from the pick');
   assert.ok(given.length === 5, 'main, head, at, n and sha');
-  for (const [name, text] of Object.entries(jobs)) if (name !== 'close') assert.doesNotMatch(text, /secrets\.|environment:/, `${name}: no secret, no environment`);
+  for (const [name, text] of Object.entries(jobs)) if (!['close', 'settle', 'parts'].includes(name)) assert.doesNotMatch(text, /secrets\.|environment:/, `${name}: no secret, no environment`);
   assert.doesNotMatch(parts, /secrets\.|environment:/, 'nor the check in parts');
   assert.match(jobs.close, /KEY: \$\{\{ secrets\.DOOR_KEY \}\}/, 'the close merges with the door key');
   assert.doesNotMatch(door + parts, /contents: write|self-hosted/, 'no job may push with GITHUB_TOKEN, none runs on a self-hosted machine');
@@ -119,7 +144,9 @@ try {
   assert.match(parts, /refused: \{ value: '\$\{\{ jobs\.whole\.outputs\.refused \}\}' \}/, 'the check in parts gives its refused: list');
   const n = /part: \[([\d, ]+)\]/.exec(parts)[1].split(',').length;
   assert.match(parts, new RegExp(`--gather "\\$RUNNER_TEMP/told" "\\$\\{\\{ steps\\.whole\\.outcome \\}\\}" ${n} `), 'whole gathers every one of the matrix\'s parts');
-  assert.match(jobs.close, /PARTS: \$\{\{ needs\.parts\.outputs\.result \|\| needs\.parts\.result \}\}/, "the close takes the parts' verdict, their job's result where they told none");
-  assert.match(jobs.close, /REFUSED: \$\{\{ needs\.parts\.outputs\.refused \}\}/, 'and their list');
+  assert.match(jobs.close, /PARTS: \$\{\{ needs\.parts-live\.outputs\.result \|\| needs\.parts-next\.outputs\.result \|\| \(needs\.parts-live\.result == 'skipped' && needs\.parts-next\.result \|\| needs\.parts-live\.result\) \}\}/, "the close takes the parts' verdict at either door, their job's result where they told none");
+  assert.match(jobs.close, /REFUSED: \$\{\{ needs\.parts-live\.outputs\.refused \|\| needs\.parts-next\.outputs\.refused \}\}/, 'and their list');
+  assert.doesNotMatch(parts, /node \.github\/workflows\/door\//, "check-parts runs the door's own scripts, never the piece's tree's");
+  assert.match(parts, /git show "\$\{\{ job\.workflow_sha \}\}:\.github\/workflows\/door\/refused\.mjs"/, 'taken from its own commit');
   console.log('ok the workflow');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
