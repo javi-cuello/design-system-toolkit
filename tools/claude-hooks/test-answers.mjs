@@ -124,6 +124,9 @@ heardAs('every fault of an answer is told at once, and a removed file asks for i
   for (const why of ['"note" is no key', 'a key stands twice', '"read" names "a.mjs:9"']) assert.ok(twice.includes(why), `${why}\n→ ${twice}`);
   assert.match(owed(hunted(['a.mjs:1'], ['a sleep'])), /:\n {2}- "at" is no key[^\n]*"what" is no key[^\n]*"fix" is no key/, 'a row that is a string lacks its keys, and its letters are no keys');
   assert.doesNotMatch(owed(hunted(['a.mjs:1'], [{ at: 'a.mjs:2', what: 'a copy' }], [{ at: 'a.mjs:2', what: 'a copy', by: 'a.mjs:2' }])), /no row found/, 'found there, only not whole');
+  const hunt = {}; hearHunt(hunt, FOUND, dir, ['r1'], ['r1']); // (another tree's reviewer: its "read" is not judged, its form is)
+  hearHunt(hunt, hunted([{ file: 'x.mjs:1' }], [], [{ at: `${dir}/a.mjs:1`, what: 'the timeout is raised', by: 'withdrawn: it is fine really' }]), dir, [], ['r1']);
+  assert.match(huntOwed(hunt, dir), /left 1 shortcut/);
   const gone = () => fs.rmSync(path.join(dir, 'b.mjs'));
   assert.match(owed(NONE, gone), /- b\.mjs \(it is removed, so name one of its old lines\)/);
   put('base\n', 'b.mjs'); assert.match(owed(gone, hunted(['a.mjs:1', 'b.mjs:7'])), /"read" names "b\.mjs:7", which is no line the change touched: it is removed/);
