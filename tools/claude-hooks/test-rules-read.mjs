@@ -60,11 +60,13 @@ const missing = (c, cwd = TK) => rulesUnread(c, readD0(), TK, cwd)?.join() === '
 ok('a commit only mentioned is none: in an echo, a search, a comment, a here-doc body, one whose line begins with its closing word',
   ['echo "git commit -m x"', 'echo git commit -m x', 'grep -n git commit -m x a.mjs', 'ls # git commit -m x', "node - <<'E'\n// git commit -m x\nE", "python3 - <<'E'\nx\nE = 1\n# git commit -m x\nE"].every((c) => unjudged(c)));
 ok('…and one beside a mention is judged, its own message read',
-  ['echo git commit && git commit -m x', "node - <<'E'\nx\nE = \"it's\ngit commit\nE\ngit commit -m x", 'x="$(git commit -m x)"', 'x=`git commit -m x`', "sh -c 'git commit -m x'", "bash <<'E'\ngit commit -m x\nE", 'x="$(git commit -m "fix the thing")"', "/bin/bash -c 'git commit -m x'", 'git -C `pwd` commit -m x', "T=$'a judge\\'s'\ngit commit -m x", 'if true; then git commit -m x; fi'].every((c) => missing(c)));
+  ['echo git commit && git commit -m x', "node - <<'E'\nx\nE = \"it's\ngit commit\nE\ngit commit -m x", 'x="$(git commit -m x)"', 'x=`git commit -m x`', "sh -c 'git commit -m x'", "bash <<'E'\ngit commit -m x\nE", 'x="$(git commit -m "fix the thing")"', "/bin/bash -c 'git commit -m x'", 'git -C `pwd` commit -m x', "cat <<'E' | bash\ngit commit -m x\nE", 'cat << E\n$(git commit -m x)\nE', 'X=$(echo a) git commit -m x', "T=$'a judge\\'s'\ngit commit -m x", 'if true; then git commit -m x; fi'].every((c) => missing(c)));
+ok('a commit in a folder only the shell knows is not taken for one here', unjudged('git -C /p/$r commit -m x'));
 ok('a cd in a subshell ends with it, and a pushd is one', missing(`pushd ${TK} && git commit -m x`, '/tmp') && missing(`cd ${TK} && (cd /tmp && ls); git commit -m x`, '/tmp') && unjudged(`cd /tmp && (cd ${TK} && ls); git commit -m x`));
 fs.writeFileSync(path.join(dir, 'msg'), 'x\n\nRules: toolkit-standard §D 0\n');
 ok('the message is the one its own here-doc or its -F file holds, a variable in the path read',
-  rulesUnread("cat <<'A' > n.txt\nx\nA\ngit commit -F - <<'B'\nx\n\nRules: toolkit-standard §D 0\nB", readD0(), TK, TK).length === 0
+  rulesUnread("pushd . && git commit -F - <<'B'\nx\nB = 1\n\nRules: toolkit-standard §D 0\nB", readD0(), TK, TK).length === 0
+  && rulesUnread("cat <<'A' > n.txt\nx\nA\ngit commit -F - <<'B'\nx\n\nRules: toolkit-standard §D 0\nB", readD0(), TK, TK).length === 0
   && rulesUnread("git commit -m \"$(cat <<'B'\nx\n\nRules: toolkit-standard §D 0\nB\n)\"", readD0(), TK, TK).length === 0
   && rulesUnread(`S=${dir}; git commit -F "$S/msg"`, readD0(), TK, TK).length === 0 && rulesUnread(`S=${dir}; git commit -F "$S/msg"`, transcript(), TK, TK).length === 1);
 // report ebe00f9d, 2026-12-29: an amend put one session's change under the message of another's commit, and it was pushed
