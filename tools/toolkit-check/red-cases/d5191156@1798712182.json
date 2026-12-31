@@ -1,0 +1,7 @@
+{
+ "report": "d5191156",
+ "at": 1798712182,
+ "test": "tools/claude-hooks/test-owners.mjs",
+ "case": "a here-doc ends at its closing word, not at a variable of that name, for each hook that reads one",
+ "red": "2026-12-31"
+}
