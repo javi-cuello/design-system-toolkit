@@ -1099,7 +1099,8 @@ function record(st, line, repos, sub) {
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) a.by.push(c.id);
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
-      const all = plus(plus(st.since, sift(st.unread, read)), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
+      // (lines waiting unread too, save a tree's that is gone: nobody can answer for it)
+      const all = plus(plus(st.since, sift(st.unread, (f) => read(f) && fs.existsSync(where(f, repos)?.repo || ''))), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
         if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
@@ -1177,7 +1178,8 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
    check had rewritten and the session had restored (20 Nov 2026). */
 function restored(st, repos) {
   const files = Object.keys({ ...st.since.files, ...st.unread.files });
-  for (const r of Object.keys(st.from)) if (!files.some((f) => f.startsWith(r + path.sep))) delete st.from[r];
+  const waiting = new Set(files.map((f) => where(f, repos)?.repo)); // (a worktree's lines are its own, not the checkout's whose folder holds it)
+  for (const r of Object.keys(st.from)) if (!waiting.has(r)) delete st.from[r];
   if (!files.length) return;
   const open = dirty(files);
   const byRepo = {};

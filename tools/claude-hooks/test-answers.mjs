@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { answered, counter, hearHunt, huntOwed, judged, movesOf, principleAnswers, principleList } from './moves.mjs';
 import { isReview, reviewLaunch } from './gates.mjs';
-import { TOOLKIT, fixes, gitIn, hunted, realCount, realTouched, row, touched } from './gates-bench.mjs';
+import { TOOLKIT, gitIn, hunted, realCount, realTouched, row, touched } from './gates-bench.mjs';
 
 test('an answer on a principle or a class ends where the hunt\'s begins', () => {
   const [a] = principleList(), hunt = hunted(['gone dir/x.mjs:3']);

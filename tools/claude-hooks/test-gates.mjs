@@ -1902,6 +1902,19 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   assert.deepEqual([std().unread.files[path.join(B, 'y.mjs')], std().principles[B]], [200, undefined]);
   fs.appendFileSync(d.file, [withId(review({ prompt: `Review ${B}` }), 'vd2'), checkResult('vd2', 'No High.')].map((x) => JSON.stringify(x)).join('\n') + '\n');
   assert.match(String(planGate(d.id, d.file, REPOS, { id: 'l16', name: 'Bash', input: { command: `cd ${B} && bin/land` } }, TOOLKIT)), /^Not pushed: the review of \S+-two-b answered 0 of the 10 principles/);
+  // …but a tree since removed, whose lines wait there, opens none: nobody can answer for it
+  const v = session([user('build it'), lined(A, 'a.mjs', 200), ...about(A, 've1'), lined(gone, 'g.mjs', 200)]), stv = () => JSON.parse(fs.readFileSync(statePath(v.id), 'utf8'));
+  fs.writeFileSync(planPath(v.id), REMEASURED);
+  assert.equal(stopGate(v.id, v.file, REPOS, `${DONE}\nDocs: right.`), null);
+  assert.equal(stv().unread.files[path.join(gone, 'g.mjs')], 200);
+  fs.appendFileSync(v.file, JSON.stringify(withId(review({ prompt: `Review ${B}` }), 've2')) + '\n');
+  advance(v.id, v.file, REPOS);
+  assert.deepEqual([stv().principles[gone], stv().answers[gone], stv().unread.files], [undefined, undefined, {}]);
+  // a repo's first edit goes with its last waiting line, whatever a worktree inside its folder still holds
+  fs.writeFileSync(statePath(v.id), JSON.stringify({ ...stv(), since: { files: { [path.join(B, 'z.mjs')]: 5 }, wide: [] }, from: { [TOOLKIT]: '2026-12-30T10:00:00.000Z', [B]: '2026-12-30T10:00:00.000Z' } }));
+  advance(v.id, v.file, REPOS);
+  assert.deepEqual(Object.keys(stv().from), [B]);
+  v.clean();
   d.clean();
   // a state main's code saved is read: its one time is every tree's
   const o = session([user('build it'), lined(A, 'a.mjs', 200)]);
