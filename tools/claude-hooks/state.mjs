@@ -22,10 +22,11 @@
  * forward by a fast-forward, which git refuses, losing nothing, where a file changed since the commit (the review of
  * 2026-12-08: a rebase's abort dropped a line appended while it waited). That file catches up at the next sync.
  *
- * A file whose last commit names its author in a `Hand: <who>` line is that author's to commit: a sync takes it out of what
- * it staged, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under the machine's name). Where
- * one is gone, the new files wait with it, since any of them may be its new name. Where the other machine changed one left
- * here, that machine's work stays out until the hand commits, and is said.
+ * A file whose last commit names its author in a `Hand: <who>` trailer is that author's to commit: a sync takes it out of
+ * what it staged, says so, and commits the rest (report 1f0ab622: a guarded plan file went in under the machine's name).
+ * Where one is gone, the new files wait with it, since any of them may be its new name; moved over a file already here, its
+ * text goes in under that file's name. Where the other machine changed one left here, or git cannot move this copy forward
+ * past it, that machine's work stays out until the hand commits, and is said. The log and projects.tsv are everyone's.
  *
  * The session hooks sync in the background (hooks.mjs): at start, and at a stop that changed something or left
  * something unpushed. A sync that could not finish leaves its reason in state-sync.json beside the plans, and the next
@@ -159,13 +160,15 @@ const branch = () => git(['rev-parse', '--abbrev-ref', 'HEAD']).out || 'main';
 /* Commits here the remote lacks, as the last fetch saw it; any doubt (no remote branch yet) counts as some. */
 const unpushed = () => { const r = git(['rev-list', '--count', `origin/${branch()}..HEAD`]); return r.ok ? Number(r.out) : (git(['rev-parse', '-q', '--verify', 'HEAD']).ok ? 1 : 0); };
 
-// (a merge names no hand and is passed over)
-const hand = (f) => { const r = git(['log', '-1', '--no-merges', '--format=%(trailers:key=Hand,valueonly)', '--', `:(top,literal)${f}`]); return r.ok && !!r.raw.trim(); };
-/* The staged files that are a hand's to commit. Read from the index, so an edit made after the staging is in neither. */
+/* The staged files that are a hand's to commit. Read from the index, so an edit made after the staging is in neither. A new
+   file has no last commit to ask, and a merge names no hand and is passed over. A git that fails here throws: a hand not
+   read is never "none". */
 function handKept() {
-  const said = git(['diff', '--cached', '--name-status', '--no-renames', '-z']).raw.split('\0'), all = [];
+  const read = (args) => { const r = git(args); if (!r.ok) throw new Error(`whose the changed files are could not be read, nothing was committed: ${last(r.out)}`); return r.raw; };
+  const hand = (f) => f !== LOG && f !== LIST && !!read(['log', '-1', '--no-merges', '--format=%(trailers:key=Hand,valueonly)', '--', `:(top,literal)${f}`]).trim();
+  const said = read(['diff', '--cached', '--name-status', '--no-renames', '-z']).split('\0'), all = [];
   while (said[0]) all.push(said.splice(0, 2));
-  const kept = all.filter(([, f]) => hand(f)), gone = kept.some(([how]) => how === 'D');
+  const kept = all.filter(([how, f]) => how !== 'A' && hand(f)), gone = kept.some(([how]) => how === 'D');
   return all.filter((x) => kept.includes(x) || (gone && x[0] === 'A')).map(([, f]) => f);
 }
 
@@ -178,7 +181,7 @@ export function sync({ ifChanged = false } = {}) {
     const repo = repoDir(), gitDir = path.join(repo, '.git');
     if (['rebase-merge', 'rebase-apply', 'MERGE_HEAD'].some((f) => fs.existsSync(path.join(gitDir, f)))) return { ok: false, said: `a rebase or merge is in progress in ${repo}: settle it by hand (git status there)` };
     git(['add', '-A']);
-    left = handKept();
+    try { left = handKept(); } catch (e) { return { ok: false, said: e.message }; }
     if (left.length) { const out = git(['reset', '-q', '--', ...left.map((f) => `:(top,literal)${f}`)]); if (!out.ok) return { ok: false, said: `could not leave ${left.join(', ')} to its hand: ${last(out.out)}` }; }
     if (!git(['diff', '--cached', '--quiet']).ok) { const c = git(['commit', '-q', '-m', `state: ${os.hostname()}`]); if (!c.ok) return { ok: false, said: `commit failed: ${last(c.out)}` }; }
     if (!git(['remote']).out) return { ok: true, said: 'no remote: kept here' };
@@ -216,16 +219,18 @@ export function sync({ ifChanged = false } = {}) {
       if (!p.ok) return { ok: false, said: `the push was refused (${last(p.out)}): kept here, synced next time` };
     }
     if (behind) {
-      const both = left.length ? git(['diff', '--name-only', '--no-renames', '-z', 'HEAD', target]).raw.split('\0').filter((x) => left.includes(x)) : [];
+      // (one the other machine removed is git's to judge: gone here too, both agree)
+      const both = left.length ? git(['diff', '--name-only', '--no-renames', '--diff-filter=d', '-z', 'HEAD', target]).raw.split('\0').filter((x) => left.includes(x)) : [];
       if (both.length) return { ok: false, said: `the other machine's work stays out until ${both.join(', ')}, changed there too, is committed here by its hand` };
       // forward only; git refuses, losing nothing, where a session changed a file since the commit
       const ff = git(['merge', '-q', '--ff-only', target]);
+      if (!ff.ok && left.length) return { ok: false, said: `the other machine's work stays out: git could not move this copy forward past what is left here (${ff.out.split('\n')[0]})` };
       if (!ff.ok) return { ok: true, said: 'synced; a file changed here during the sync catches up at the next one' };
     }
     return { ok: true, said: 'synced' };
   });
   if (!r) return { ok: true, said: 'another sync is running on this machine' };   // its result is the one kept
-  if (left.length) { r.left = `left for the hand its last commit names, to commit with its "Hand:" line: ${left.join(', ')}`; r.said += `; ${r.left}`; }
+  if (left.length) { r.left = `left for the hand its last commit names, to commit with its "Hand:" trailer: ${left.join(', ')}`; r.said += `; ${r.left}`; }
   try { fs.writeFileSync(lastFile(), JSON.stringify({ at: Date.now(), host: os.hostname(), ...r })); } catch { /* the result is still printed */ }
   return r;
 }
