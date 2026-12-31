@@ -76,7 +76,7 @@ export function unpairedWords(rows, trip, fields, sides = {}) {
 }
 /* The physical side a name says, as its words in order (`top-left` for topLeftRadius or border-top-left-radius), or null. */
 const SIDES = new Set(['left', 'right', 'top', 'bottom']);
-export function sideOf(name) {
+function sideOf(name) {
   const w = String(name).replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().split('-').filter((x) => SIDES.has(x));
   return w.length ? [w.join('-')] : null;
 }
