@@ -81,7 +81,7 @@ const WHOLE = {
   role: "the element's role and its settings: no node field or object names a role (figma-nodes.json)",
   spoken: 'the spoken name: no node field or object names an accessible name (figma-nodes.json)',
   event: "what the component hands on: a Reaction's actions (figma-nodes.json objects.Action) move a prototype, play media or set a variable, and none calls the code",
-  file: "the made file's name: figma-nodes.json, the pinned typings, holds no field that names a code file",
+  file: "the made file's name: a node's dev resource (addDevResourceAsync, figma-nodes.json) holds a name only beside its url, and the contract states no url for the made file",
   unstated: "a fact left for a person to settle: not written yet, though an Annotation's label (figma-nodes.json objects.Annotation) is a note on a node",
 };
 /* The kinds of a component's facts the writer writes, whole or in part, each naming what of it is lost. */
