@@ -238,8 +238,10 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   // a row first said in an answer refused on its form keeps the tree it was said at, so the line that fixes it closes it, said again by a review known then: a later one found it anew (1853edf7)
   hunt.refused ||= [];
   const first = (f) => hunt.refused.find((r) => r.at === place(f.at) && r.what === f.what && by.every((id) => r.known.includes(id)));
-  const own = by.length > 0, out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
-  const take = ({ json, keys }) => {
+  // (the same whole answer of one reviewer is one message twice, and finds nothing anew, save what they said again in an answer since sent back; any other finds its rows in the tree as it is)
+  const own = by.length > 0, twice = (a) => own && (hunt.heard ||= []).some((h) => h.text === a.text && h.by.some((id) => by.includes(id))), out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
+  const take = (a) => {
+    const { json, keys } = a, again = twice(a);
     const { read, found, closed } = json;
     // (every fault is said at once: one told at a time costs a round each, report 3eaa3da4)
     const shape = misfits(json, ['read', 'found', 'closed'], Array.isArray);
@@ -250,11 +252,19 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     if (![...read, ...found, ...closed].length) wrong.push('all three lists are empty');
     if (own) wrong.push(...read.filter((ref) => !word(ref) || !change.has(place(ref))).map((ref) => `"read" names ${JSON.stringify(ref)}, which is no line the change touched${word(ref) && goneFrom(repo, change, fileOf(place(ref))) ? `: ${GONE}` : ''}`));
     const rows = [...hunt.rows], done = [], taken = [];
-    // (a message is delivered twice: the same row is one)
-    for (const f of found.filter((r) => !misfits(r, ROW.found, word).length && here(r))) if (!rows.some((r) => r.at === place(f.at) && r.what === f.what && r.fix === f.fix)) { rows.push({ ...f, at: place(f.at), was: (own && first(f)?.was) || tree() }); taken.push(first(f)); }
+    // (found again, an open row is as new as this finding, and a closed one is open anew; in an answer that closes it too it is told as what was found)
+    for (const f of found.filter((r) => !misfits(r, ROW.found, word).length && here(r))) {
+      const at = place(f.at), is = rows.filter((r) => r.at === at && r.what === f.what && r.fix === f.fix), held = is.find((r) => !r.closed);
+      if (is.length && (!own || (again && !first(f)) || closed.some((c) => word(c?.at) && place(c.at) === at && c.what === f.what))) continue;
+      const anew = { ...f, at, was: (own && first(f)?.was) || tree() };
+      if (held) rows[rows.indexOf(held)] = anew; else rows.push(anew);
+      taken.push(first(f));
+    }
     // (another tree's reviewer closes a row it names by its whole path; one that does not stand leaves the row open, and it is listed at that tree's push)
     for (const c of closed.filter((r) => !misfits(r, ROW.closed, word).length && (own || path.isAbsolute(r.at)))) {
-      const there = rows.filter((r) => r.at === place(c.at) && r.what === c.what); // (two rows can stand at one line)
+      const same = (r) => r.at === place(c.at) && r.what === c.what, kept = own && !rows.some((r) => !r.closed && same(r)) && hunt.refused.findLast(same); // (said again by a later reviewer, it stood then)
+      if (kept) rows.push({ at: kept.at, what: kept.what, fix: kept.fix, was: kept.was }); // (found in an answer that was refused, and fixed since: b59d0232)
+      const there = rows.filter(same); // (two rows can stand at one line)
       if (!there.length && (!own || out(c))) continue;
       if (!there.length && found.some((f) => misfits(f, ROW.found, word).length && word(f?.at) && place(f.at) === place(c.at) && f.what === c.what)) continue; // (its row was found here and is told of above)
       if (!there.length) { wrong.push(`"closed" names ${c.at}, "${c.what}", which is no row found`); continue; }
@@ -263,15 +273,23 @@ export function hearHunt(hunt, text, repo, by, all, report) {
       if (!shut) wrong.push(`"${c.by}" does not close ${c.at}: it is no line changed since the row was heard, no open "report <id>", and no "withdrawn: <why>" of three words or more`);
       done.push(...there);
     }
+    // (a finding of an answer sent back is never lost without a word)
+    const mine = (r) => r.by?.some((id) => by.includes(id)), named = (r) => [...found, ...closed].some((x) => word(x?.at) && place(x.at) === r.at && x.what === r.what);
+    for (const r of hunt.refused) if (mine(r) && !named(r)) wrong.push(`"found" of a refused answer held ${r.at}, "${r.what}", which this one leaves out: say it again in "found", or its end in "closed"`);
     if (wrong.length) return wrong.join('; ');
     for (const r of done) r.closed = true;
-    hunt.refused = hunt.refused.filter((r) => !taken.includes(r));
+    // (a reviewer launched since answers for the one sent back: what that one found and nobody named stays open, as a row)
+    const after = (r) => own && !mine(r) && !by.some((id) => r.known.includes(id));
+    for (const r of hunt.refused) if (after(r) && !named(r)) rows.push({ at: r.at, what: r.what, fix: r.fix, was: r.was });
+    hunt.refused = hunt.refused.filter((r) => !taken.includes(r) && !mine(r) && !after(r) && !done.some((d) => d.at === r.at && d.what === r.what));
     Object.assign(hunt, { rows }, own && { said: true, read: [...new Set([...hunt.read, ...read.map((ref) => fileOf(place(ref)))])] });
     return '';
   };
   for (const a of heard) {
     a.why ||= take(a);
-    if (own && a.why && Array.isArray(a.json?.found)) hunt.refused.push(...a.json.found.filter((f) => !misfits(f, ROW.found, word).length && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, was: tree(), known: [...all] })));
+    if (own && !a.why && !twice(a)) hunt.heard.push({ text: a.text, by });
+    // (each row that says where and what, its fix missing or not; the same message twice adds none)
+    if (own && a.why && Array.isArray(a.json?.found) && !hunt.odd.some((o) => o.text === a.text && o.by.some((id) => by.includes(id)))) hunt.refused.push(...a.json.found.filter((f) => word(f?.at) && word(f.what) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, fix: word(f.fix) ? f.fix : 'not said', was: tree(), by, known: [...all] })));
   }
   if (!by.length) return;
   const whole = heard.some((a) => !a.why), odd = heard.filter((a) => a.why && (a.tried || !whole));
