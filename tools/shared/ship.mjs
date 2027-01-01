@@ -154,13 +154,14 @@ function read(name, run) {
   const got = readPiece({ root, base, head: sha, ask: run('git', 'log', '--format=%B', `${base}..HEAD`), prior: next.prior || null });
   const end = lookOf({ ...got, prior: next.prior || null });
   for (const f of end.reports) {
-    // (exit 3: reports sit on that file; this find is filed beside them, joins the one open at its line, or reopens the
-    // one settled there, report 337b35fa: a fault back on a mended line is that report again, never dropped)
+    // (exit 3: reports sit on that file; this find is filed beside them, leaves the one open at its line as it is, or
+    // reopens the one settled there, report 337b35fa: a fault back on a mended line is that report again, never dropped)
     const file = (extra = []) => spawnSync(path.join(root, 'bin', 'report'), [...reportArgs(f, name), ...extra], { encoding: 'utf8' });
     let r = file();
     const at = r.status === 3 ? filedAt(r.stderr, reportArgs(f, name)[2]) : null;
     if (r.status === 3 && !at) r = file(['--new']);
     else if (at?.status === 'settled') r = file(['--same', at.id]);
+    else if (at) { console.log(`bin/ship: a find beyond the piece is ${at.id}'s, open already: ${f.file}:${f.line}`); continue; }
     console.log(r.error || (r.status && r.status !== 3) ? `bin/ship: a find beyond the piece was not reported (${r.error?.message || String(r.stderr).trim()}): ${f.file}:${f.line} ${f.why}` : String(r.stdout || r.stderr).trim());
   }
   console.log(`door/${name}: read in ${got.seconds} s, ${got.faults.length} find(s), ${end.returned.length} on its own lines`);
