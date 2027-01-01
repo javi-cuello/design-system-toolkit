@@ -126,7 +126,7 @@ const m2Unit = run(UNIT);
    wider, the wrong value m1's Figma leg must name. */
 const EXPECTED = JSON.parse(fs.readFileSync(path.join(HERE, 'cases', 'go-button', 'expected.json'), 'utf8'));
 const FACTS = JSON.parse(fs.readFileSync(path.join(HERE, 'cases', 'go-button', 'facts.json'), 'utf8'));
-function standInFigma({ wider = false } = {}) {
+function standInFigma({ wider = false, pinned = false } = {}) {
   const rgb = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255, a: 1 });
   const variables = {}, idOf = (t) => `V:${t}`;
   for (const c of EXPECTED.cases) for (const [mode, answers] of Object.entries(c.values)) for (const a of Object.values(answers)) {
@@ -163,7 +163,7 @@ function standInFigma({ wider = false } = {}) {
       letterSpacing: { unit: 'PIXELS', value: L['B.letterSpacing'].value }, fills: paint(L['B.colour']), textCase: { none: 'ORIGINAL', uppercase: 'UPPER' }[L['B.case'].value], textDecoration: { none: 'NONE', underline: 'UNDERLINE' }[L['B.underline'].value],
     }, bound(Object.entries({ fontSize: L['B.size'], lineHeight: L['B.lineHeight'], letterSpacing: L['B.letterSpacing'] })), { refs: { characters: 'wording#1:0' } });
     const line = node('VECTOR', { fills: paint(L['C.fill']), strokes: paint(L['C.stroke']), strokeWeight: L['C.strokeWidth'].value }, bound(Object.entries({ strokeWeight: L['C.strokeWidth'] })));
-    const caret = node('INSTANCE', { width: L['C.size'].value, height: L['C.size'].value }, {}, { refs: { visible: 'caret#1:1' }, main: { id: 'stand-in:caret', name: 'Caret icon', set: null }, children: [line] });
+    const caret = node('INSTANCE', { width: L['C.size'].value, height: L['C.size'].value }, {}, { refs: { visible: 'caret#1:1' }, main: { id: 'stand-in:caret', name: 'Caret icon', set: null }, children: [line], ...(pinned && { explicit: { 'C:mode': 'M:light' } }) });
     root.children = [label, caret];
     variants.set(key, { variant: v, node: root });
   }
@@ -176,7 +176,7 @@ function standInFigma({ wider = false } = {}) {
   };
 }
 const figmaFile = (name, opts) => { const f = path.join(TMP, `${name}.json`); fs.writeFileSync(f, JSON.stringify(standInFigma(opts))); return f; };
-const figmaRuns = Promise.all([run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma') }), run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma-wider', { wider: true }) })]);
+const figmaRuns = Promise.all([run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma') }), run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma-wider', { wider: true }) }), run('m1-button.mjs', { ROUND_TRIP_PROJECT: 'stand-in', ROUND_TRIP_FIGMA: figmaFile('figma-pinned', { pinned: true }) })]);
 
 const [m1, m2, m1Padding, m2Fact, m2Unsourced, m1Warn, m2Unnamed, m2Held, m2Role, m2Trigger, m2One, m2Home, m2NoAt] = await Promise.all([run('m1-button.mjs'), run('m2-button.mjs'), run('m1-button.mjs', { ROUND_TRIP_PLANT: 'padding' }), run('m2-button.mjs', { ROUND_TRIP_PLANT: 'fact' }), UNSOURCED ? run('m2-button.mjs', { ROUND_TRIP_TOOL: UNSOURCED }) : null, run('m1-button.mjs', { ROUND_TRIP_PLANT: 'warn' }), ...['unnamed', 'held', 'role', 'trigger', 'one', 'home', 'noat'].map((p) => run('m2-button.mjs', { ROUND_TRIP_PLANT: p }))]);
 
@@ -224,12 +224,14 @@ want(m2.code === 1, `m2 sound exits ${m2.code}, never 0 while Figma and the pict
 
 /* m1's Figma leg on the stand-in Figma: the sound drawing is judged with nothing wrong, only the ring and the caret's
    path not checked (no Figma field holds them as the answer gives them); one variant's end padding drawn 1px wider fails
-   the leg, named. */
+   the leg, named; a caret instance that sets the mode to light itself keeps its vector light on the dark reading (the nearest
+   wins), so the caret's stroke is named wrong there. */
 {
-  const [sound, wider] = await figmaRuns;
+  const [sound, wider, pinned] = await figmaRuns;
   const s = sound.line('figma:'), w = wider.line('figma:');
   want(/^figma: not checked: strong s rest · light · A\.ring\.width: Figma has no field for an outline/.test(s) && !/fails/.test(sound.out.split('\n').filter((l) => /^ {4}/.test(l) && /· /.test(l)).join('\n')), `m1, the stand-in Figma drawn sound: ${s.slice(0, 160)}`);
   want(/^figma: fails: strong s rest · light · A\.pad\.right: wrong value, 10 where the answer is 9/.test(w), `m1, one variant's end padding drawn 1px wider in the stand-in Figma: ${w.slice(0, 160)}`);
+  want(/strong s rest · dark · C\.stroke: wrong value, "#fdfcfb" where the answer is "#1a1715"/.test(pinned.out), `m1, the caret instance set to light in the stand-in Figma: ${pinned.line('figma:').slice(0, 160)}`);
 }
 
 /* One fault planted in the stand-in's output, and the named leg or mark fails. */

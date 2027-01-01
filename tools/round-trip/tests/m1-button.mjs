@@ -499,8 +499,10 @@ function figmaReadings(kase, answer) {
       if (at.unread) { for (const k of Object.keys(c.values[mode])) r[k] = { unread: modeCol ? at.unread : 'not read: no variable collection holds a light and a dark mode' }; reading[c.name][mode] = r; continue; }
       const own = at.mode === mode, to = Object.keys(names).find((id) => names[id] === mode);
       if (!own && (!to || modeCol in A.explicit)) continue;
-      /* the modes a layer is read in: its own, or the other mode where it does not set the collection itself */
-      const modesOf = (n) => (!own && !(modeCol in n.explicit) ? { ...n.modes, [modeCol]: to } : null);
+      /* the modes a layer is read in: its own, or the other mode where neither it nor a layer between it and the variant sets the
+         collection (the nearest wins, so a caret instance set to light keeps its vector light on a dark page) */
+      const chain = (n, from = A) => { if (from === n) return [n]; for (const k of from.children || []) { const c = chain(n, k); if (c) return [from, ...c]; } return null; };
+      const modesOf = (n) => (!own && !(chain(n) || [n]).some((k) => modeCol in k.explicit) ? { ...n.modes, [modeCol]: to } : null);
       const field = (n, f, alt) => { const id = n.bound[f] ?? (alt && n.bound[alt]), m = id && modesOf(n), raw = n.fields[f] ?? (alt ? n.fields[alt] : undefined); return { value: m ? resolve(id, m) ?? raw : raw, ...(id && V[id] && { tie: V[id].name }) }; };
       const paintOf = (n, f) => {
         const list = (n.fields[f] || []).filter((p) => p.visible && p.opacity > 0);
