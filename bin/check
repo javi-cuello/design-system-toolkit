@@ -476,7 +476,7 @@ s_specs() {
     esac
     # (the base this run judges from, TOOLKIT_CHECK_BASE at main's own tip: gate-base.mjs checkBase, its one owner; a value
     # that judges nothing there fails the step)
-    if ! BASE=$(node tools/shared/gate-base.mjs --check-base 2>&1); then bad "$BASE"; return 0; fi
+    if ! BASE=$(node tools/shared/gate-base.mjs --check-base 2>&1); then project_bad "stored specs: $label: $BASE"; return 0; fi
     # (if/else, never `&& { …; grep; } ||`: that took grep's exit, and a clean store with nothing to list said ok, then
     # FAIL; tools/snapshot/test-check-specs.cjs runs this body)
     if OUT=$(node tools/snapshot/check-specs.cjs "$d" ${BASE:+--against "$BASE" --label "$label"} 2>&1); then
