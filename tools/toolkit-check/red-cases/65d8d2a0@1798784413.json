@@ -1,0 +1,8 @@
+{
+ "report": "65d8d2a0",
+ "at": 1798784413,
+ "test": "tools/toolkit-check/test-outside-lists-count.mjs",
+ "case": "beside a list only the counter reads, our words are no stale line (report 65d8d2a0)",
+ "red": "2027-01-01",
+ "code": "tools/toolkit-check/test-outside-lists.mjs"
+}

@@ -33,10 +33,11 @@ bin/closing                                            # what is open across the
 | `main-guards.mjs` | Every script's "am I being run" guard works through a symlink and on import; no exit cuts JSON. |
 | `project-names.sh` | The project names the toolkit may never carry, as one regex. |
 | `messages-named.sh` | The commits of a range whose messages name a project. |
-| `trailers-unread.mjs` | The commits of a range with a trailer line git does not read. |
-| `knowledge-unread.mjs` | The commits of a range that touch a toolkit interface file without naming their knowledge pages. |
-| `facts-unread.mjs` | The commits of a range that rest on Figma or the browser and name no facts. |
-| `messages-check.sh` | The message scans, the one entry bin/check, bin/land and both git hooks (commit-msg, pre-push) call. |
+| `trailers-unread.mjs` | A range's commits with a trailer line git does not read. |
+| `knowledge-unread.mjs` | A range's commits to interface files that name no knowledge page. |
+| `facts-unread.mjs` | A range's commits that rest on Figma or the browser and name no facts. |
+| `rules-unproved.mjs` | A range's commits that give a rule an unproven check. |
+| `messages-check.sh` | The message scans' one entry, for bin/check, bin/land and both git hooks. |
 | `personal-info.mjs` | No tracked file carries a personal detail. |
 | `research-index.mjs` | `research/index.html` lists every article in `research/`, in step with its text. |
 | `review.md` | What the fourteen-day independent review checks (§D 11), point by point. |

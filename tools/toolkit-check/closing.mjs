@@ -356,6 +356,27 @@ export function ciMain(repo, ask = (args) => execFileSync('gh', args, { cwd: rep
   return runs.some((r) => r.event === 'push') ? { green: true } : { unread: `none of the last ${read} runs is a push's check that passed` };
 }
 
+/* A command beside the pass → { err, stdout, stderr, status }, `timeout` ms at most. The limit is kept here, not by execFile: the pass
+   stands still while it reads a repo, and execFile's timer, late, threw away the answer of a child long done and called it exit 0. So at the
+   limit the loop turns first: an end that waited is heard, with all it said; a child still running is stopped. The pipes are let go in both
+   cases, since a process a child left behind may hold them open. */
+export const later = (cmd, args, { timeout, ...opts }) => new Promise((res) => {
+  let slow = false;
+  const child = execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => {
+    clearTimeout(timer);
+    // (one stopped has no answer, whatever it ended with: a command that takes the stop and ends at 0 said half of it)
+    if (slow) { const why = `no answer in ${timeout / 1000} s`; return res({ err: new Error(why), stdout: '', stderr: why, status: null }); }
+    res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 });
+  });
+  const atLimit = (had) => setImmediate(() => {
+    const got = child.stdout.bytesRead + child.stderr.bytesRead, ended = child.exitCode !== null || child.signalCode !== null;
+    if (ended && got > had) return atLimit(got);
+    if (!ended) { slow = true; child.kill(); }
+    child.stdout.destroy(); child.stderr.destroy();
+  });
+  const timer = setTimeout(atLimit, timeout, -1);
+});
+
 if ((process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url)) && process.argv.includes('--queue')) {
   const contract = createRequire(import.meta.url)('../snapshot/projects.cjs');
   const repos = [['toolkit', TOOLKIT], ...contract.repos().filter((r) => fs.existsSync(r.dir)).map((r) => [r.name, r.dir])];
@@ -415,7 +436,6 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
   /* The slow reads run beside the sequential ones, started now and awaited where each is said: every project's gate plan
      (a node process each, 10 s at most, so a project's hanging config never holds the hook past its own timeout) and
      main's CI (a network call), which in sequence cost 5 s of the hook's 20. */
-  const later = (cmd, args, opts) => new Promise((res) => execFile(cmd, args, { encoding: 'utf8', ...opts }, (err, stdout, stderr) => res({ err, stdout: stdout || '', stderr: stderr || '', status: err ? (typeof err.code === 'number' ? err.code : null) : 0 })));
   const listed = contract.projects().list, withRepo = new Set(listed.filter((p) => p.repo).map((p) => p.name));
   // an archived project (snapshot-standard 18) is no longer designed or built: its parity run owes nothing, so its facts are
   // not read; its repo's own state (uncommitted, unpushed, a gate its commits fail) is still said

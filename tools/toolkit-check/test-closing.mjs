@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { facing, repoState, upstreamLines, fetchDue, markFetch, fetchFailed, tracedCases, pluginsChanged, stillNamed, sessionsOwed, ciMain, pass, plansOwed } from './closing.mjs';
 import { folderName } from '../memory-check/check.mjs';
@@ -205,8 +205,19 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     assert.ok(!said.some((l) => /^shelf: parity/.test(l)), 'an archived project\'s parity facts are not read: ' + said.join(' | '));
     assert.ok(said.some((l) => /^broken: parity facts not read: snapshot\.config\.json is not readable JSON/.test(l)), 'the broken project\'s file is named, on a line of its own: ' + said.join(' | '));
     assert.ok(said.includes('fine: 1 uncommitted: a.txt'), 'the repo after it is still listed: ' + said.join(' | '));
+    // (1 January: on a busy machine four projects' gates "could not be planned: exit 0", their answers long given)
+    const PATH = process.env.PATH, shim = path.join(top, 'shim'), heard = [];
+    fs.mkdirSync(shim); fs.writeFileSync(path.join(shim, 'gh'), `#!/bin/sh\necho '[{"workflowName":"w","conclusion":"failure","status":"completed","headSha":"abcdef123","createdAt":"2027-01-01T00:00:00Z","event":"push"}]'\n`, { mode: 0o755 });
+    try { process.env.PATH = `${shim}:${PATH}`; await pass([['toolkit', fine]], { brief: true, contract, out: (l) => { if (!heard.length) spawnSync('sleep', ['4.3']); heard.push(l); }, err: () => {} }); } finally { process.env.PATH = PATH; }
+    assert.ok(heard.some((l) => /main's CI is red: w failed/.test(l)), 'an answer given in time is heard, however late this process turns to it: ' + heard.join(' | '));
     assert.equal(open, said.filter((l) => /^(broken|fine|shelf): /.test(l) && !/: removed \d/.test(l)).length, 'every line said is counted open');
   } finally { fs.rmSync(top, { recursive: true, force: true }); }
+}
+{ // a command past its limit is stopped and said, and a process it left behind holding its pipes holds nothing up
+  const { later } = await import('./closing.mjs'); // (here and not above: the code before it, where the case over this one is seen red, has none)
+  const t0 = Date.now(), slow = await later('sh', ['-c', 'trap "exit 0" TERM; echo half; sleep 20 & wait'], { timeout: 300 }), left = await later('sh', ['-c', 'echo whole; sleep 20 & exit 0'], { timeout: 300 });
+  assert.deepEqual([slow.status, slow.stdout, slow.stderr, left.status, left.stdout, left.stderr], [null, '', 'no answer in 0.3 s', 0, 'whole\n', ''], 'one still running has no answer; one that ended has its own');
+  assert.ok(Date.now() - t0 < 10000, 'neither waits for what the command left behind');
 }
 { // PS6 review: other machines' wip branches are said every session while any exists, from the daily review's list,
   // with its age; never their names, never a line once the list is empty

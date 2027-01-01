@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { CSS_WIDE, isElement, isAttribute } from '../shared/web-names.mjs';
 import { ok, counted } from '../shared/fixtures/checks.mjs';
 import css from '../component-contract/css-properties.json' with { type: 'json' };
+import { read as counter } from './outside-lists.mjs'; // (the counter, which imports this reader: each asks the other inside a function alone)
 
 // the code of a script as tokens: strings, regexes, words and marks, each with where it starts; comments apart
 export function tokens(src) {
@@ -166,10 +167,12 @@ export function outside(src, { found, comments } = lists(src)) {
     return { ...x, line: src.slice(0, x.at).split('\n').length, sourced: by.some((c) => publicPage(c.text)), own: by.find((c) => ours(c.text) === same(x.words)) || null };
   });
 }
-// the lines of the allowances that let nothing through: no reason, or no list beside them holding just those words
+// the lines of the allowances that let nothing through: no reason, or no list beside them holding just those words, one that only the
+// counter (outside-lists.mjs) reads included: there an allowance lets a list through where taking it out is one fault more (report 65d8d2a0)
+const faults = (src) => counter(src).reduce((n, x) => n + x.bad, 0), said = (src, c, text) => faults(src.slice(0, c.at) + text.replaceAll('https:', '') + src.slice(c.to)); // (its addresses taken out on both sides: one settles the list by itself, whatever the words say)
 export function stale(src, read = lists(src), out = outside(src, read)) {
   const used = new Set(out.map((x) => x.own && x.own.at));
-  return read.comments.filter((c) => OURS.test(c.text) && !used.has(c.at)).map((c) => src.slice(0, c.at).split('\n').length);
+  return read.comments.filter((c) => OURS.test(c.text) && !used.has(c.at) && (ours(c.text) === null || said(src, c, c.text.replace('our words (', '(')) <= said(src, c, c.text))).map((c) => src.slice(0, c.at).split('\n').length);
 }
 export const scripts = (root) => execFileSync('git', ['ls-files', '--', 'tools'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/(^|\/)(vendor|node_modules|fixtures|dist)\//.test(f) && !/(^|\/)test-[^/]*$/.test(f));
 

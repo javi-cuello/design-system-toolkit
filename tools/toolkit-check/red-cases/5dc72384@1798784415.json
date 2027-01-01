@@ -1,0 +1,7 @@
+{
+ "report": "5dc72384",
+ "at": 1798784415,
+ "test": "tools/toolkit-check/test-rules-unproved.mjs",
+ "case": "a rule added with a check and no report is named, and refused, at the one entry every gate calls (report 5dc72384)",
+ "red": "2027-01-01"
+}
