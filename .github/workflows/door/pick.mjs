@@ -35,8 +35,20 @@ export const badName = (ref) => (NAME.test(ref || '') ? '' : `its branch ${ref} 
 /* Its size, refused: commits over main past COMMITS_MAX, lines changed past LINES_MAX (a squash of a big branch too). */
 export const tooBig = (commits, lines) => [
   ...(commits > COMMITS_MAX ? [`${commits} commits over main, over ${COMMITS_MAX}: split it`] : []),
-  ...(lines > LINES_MAX ? [`${lines} lines changed, over ${LINES_MAX}: split it`] : []),
+  ...(lines > LINES_MAX ? [`${lines} lines changed, over ${LINES_MAX}: split it (a file a script writes counts apart where it says so: says-generated.mjs)`] : []),
 ];
+/* Its lines changed from `base` to `head`, added and taken away, and the files left out of them: each whose text at `head`
+   says it is generated (says-generated.mjs saysGenerated, the door's own), which C3 then judges at the door's full check,
+   so a false claim is refused there (report 1e13283f). A binary file counts nothing, as numstat gives it. */
+export function linesChanged(git, base, head, saysGenerated) {
+  const show = (f) => { try { return git('show', `${head}:${f}`); } catch { return ''; } }; // (gone at head: says nothing)
+  let lines = 0; const generated = [];
+  for (const entry of git('diff', '--numstat', '-z', '--no-renames', base, head).split('\0').filter(Boolean)) {
+    const [added, taken, ...rest] = entry.split('\t'), file = rest.join('\t');
+    if (saysGenerated(file, show(file))) generated.push(file); else lines += (Number(added) || 0) + (Number(taken) || 0);
+  }
+  return { lines, generated };
+}
 /* Its commits that another open request or door/* branch also holds (`others`: [{ name, commits }]), a line each. */
 export const sharedWith = (mine, others) => mine.flatMap((c) => others.filter((o) => o.commits.includes(c)).map((o) => `commit ${c.slice(0, 10)} is also in ${o.name}`));
 /* Why its request is refused for want of the line that says what it asks, or ''. */
@@ -67,8 +79,8 @@ export const refusalsOf = ({ branch, body, commits, lines, shared, unrecorded: f
 export async function toolsAt(tree) {
   if (!tree) throw new Error("no tree of the door's own tools (DOOR_TREE)");
   const at = (f) => import(pathToFileURL(path.join(tree, f)).href);
-  const [{ fresh }, redFirst, { raisedIn, numbersOf }] = await Promise.all([at(TOOLS.worktree), at(TOOLS.redFirst), at(TOOLS.widened)]);
-  return { fresh, redFirst, raisedIn, numbersOf };
+  const [{ fresh }, redFirst, { raisedIn, numbersOf }, { saysGenerated }] = await Promise.all([at(TOOLS.worktree), at(TOOLS.redFirst), at(TOOLS.widened), at(TOOLS.saysGenerated)]);
+  return { fresh, redFirst, raisedIn, numbersOf, saysGenerated };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -81,10 +93,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   git('fetch', '-q', 'origin', 'main');
   const MAIN = git('rev-parse', 'FETCH_HEAD');
   /* What the door refuses of a piece before its join, a line each (refusalsOf, less its unrecorded fixes, read on the join). */
-  const before = (p, HEAD, { fresh, ...tools }) => {
+  const before = (p, HEAD, { fresh, saysGenerated, ...tools }) => {
     const base = git('merge-base', MAIN, HEAD), mine = fresh('.', HEAD);
     if (!mine) throw new Error(`git could not read ${p.head.ref}'s own commits`);
-    const lines = git('diff', '--numstat', '--no-renames', base, HEAD).split('\n').filter(Boolean).reduce((n, l) => n + l.split('\t').slice(0, 2).reduce((a, x) => a + (Number(x) || 0), 0), 0);
+    const { lines, generated } = linesChanged(git, base, HEAD, saysGenerated);
+    if (generated.length) console.log(`#${p.number} counts apart what says it is generated: ${generated.join(', ')}`);
     const doors = git('ls-remote', 'origin', 'refs/heads/door/*').split('\n').filter(Boolean).map((l) => l.split('\t')).map(([sha, ref]) => ({ name: ref.replace('refs/heads/', ''), sha }));
     const others = [...pulls.filter((q) => q.number !== p.number).map((q) => ({ name: `#${q.number}`, sha: q.head.sha })), ...doors.filter((d) => d.name !== p.head.ref)]
       .filter((o, i, all) => all.findIndex((x) => x.sha === o.sha) === i)
