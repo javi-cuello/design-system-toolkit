@@ -53,20 +53,27 @@ try {
   assert.match(off.stderr, /the door proved 0{40}/);
   console.log('ok join');
 
-  // bin/ship's read starts at the nearest door/* tip under the piece (a stacked piece), else at main's merge-base
+  // bin/ship's read starts at the nearest door/* tip under the piece that this clone's reader passed (a stacked piece),
+  // else at main's merge-base: a tip pushed by hand, deleted or moved since is no base, so its lines are read again
   {
     const sd = clone('stack'), s = scratchRepo(sd), tip = () => s.git('rev-parse', 'HEAD');
     const commit = (f) => { s.put(f, `${f}\n`); s.git('add', '-A'); s.git('commit', '-qm', f); return tip(); };
-    const base = () => ship.readBase?.((...a) => s.git(...a), 'b');
+    const doors = () => s.git('fetch', '-q', '--prune', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
+    const base = (passed) => ship.readBase?.((...a) => s.git(...a), 'b', passed);
     s.git('checkout', '-qb', 'b', MAIN);
-    assert.equal(base(), MAIN, 'a piece on main alone is read from its merge-base');
-    const A = commit('part-a.txt'); s.git('push', '-q', 'origin', 'HEAD:door/a'); commit('part-b.txt');
-    s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
-    assert.equal(base(), A, 'a piece stacked on a waiting door/ piece is read from that piece\'s tip');
-    s.git('push', '-q', 'origin', 'HEAD:door/b'); commit('part-b2.txt'); s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
-    assert.equal(base(), A, 'its own earlier push is no base: every commit of its own is read');
-    s.git('push', '-q', 'origin', `${MAIN0}:refs/heads/door/old`); s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
-    assert.equal(base(), A, 'a door/ tip already under main is farther than the nearest, so never the base');
+    assert.equal(base([]), MAIN, 'a piece on main alone is read from its merge-base');
+    const A = commit('part-a.txt'); s.git('push', '-q', 'origin', 'HEAD:door/a'); commit('part-b.txt'); doors();
+    assert.equal(base([A]), A, "a piece stacked on a door/ piece whose read passed here is read from that piece's tip");
+    assert.equal(base([]), MAIN, 'a door/ tip no read here passed (pushed by hand, or from another machine) is no base');
+    s.git('push', '-q', 'origin', 'HEAD:door/b'); const B = tip(); commit('part-b2.txt'); doors();
+    assert.equal(base([A, B]), A, 'its own earlier push is no base: every commit of its own is read');
+    s.git('push', '-q', 'origin', `${MAIN0}:refs/heads/door/old`); doors();
+    assert.equal(base([A, B, MAIN0]), A, 'a door/ tip already under main is farther than the nearest, so never the base');
+    s.git('push', '-q', '-f', 'origin', `${MAIN}:refs/heads/door/a`); doors();
+    assert.equal(base([A, B, MAIN0]), MAIN, 'a base moved since its read is no base: the part below is read again');
+    s.git('push', '-q', 'origin', `${A}:refs/heads/door/a`); doors(); s.git('push', '-q', 'origin', ':door/a'); doors();
+    assert.equal(base([A, B, MAIN0]), MAIN, 'nor a base deleted since');
+    assert.throws(() => ship.readBase((...a) => (a[0] === 'merge-base' && a[1] === '--is-ancestor' ? (() => { throw Object.assign(new Error('bad object'), { status: 128 }); })() : s.git(...a)), 'b', [A, B, MAIN0]), /bad object/, "git failing is said, never read as 'not under'");
   }
 
   // pick: the oldest open request onto main that carries the mark and comes from a branch of this repository

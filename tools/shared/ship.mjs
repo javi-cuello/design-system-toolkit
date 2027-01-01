@@ -115,15 +115,21 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
 }
 
-/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip under HEAD but its own (`git` gives
-   what git said, trimmed, after origin's door branches are fetched). A piece stacked on another that waits is read from
-   that one's tip, so it never reads the part below again; the door refuses it as shared until that part merges. */
-export function readBase(git, name) {
-  const own = `refs/remotes/origin/door/${name}`, under = (c) => { try { git('merge-base', '--is-ancestor', c, 'HEAD'); return true; } catch { return false; } };
+/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip under HEAD, not its own, that this
+   clone's reader passed (`passed`: the commits read() recorded as passed; `git` gives what git said, trimmed, and throws
+   with its exit status, after origin's door branches are fetched). A piece stacked on another that waits is read from
+   that one's tip, so it never reads the part below again; a tip no read of this clone passed (pushed by hand, or from
+   another machine) is no base, so its lines are read here. */
+export function readBase(git, name, passed = []) {
+  const own = `refs/remotes/origin/door/${name}`, head = git('rev-parse', 'HEAD');
+  const under = (c) => { try { git('merge-base', '--is-ancestor', c, 'HEAD'); return true; } catch (e) { if (e.status === 1) return false; throw e; } };
   const tips = git('for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes/origin/door/').split('\n').filter(Boolean).map((l) => l.split(' '))
-    .filter(([ref, sha]) => ref !== own && sha !== git('rev-parse', 'HEAD') && under(sha)).map(([, sha]) => sha);
+    .filter(([ref, sha]) => ref !== own && sha !== head && passed.includes(sha) && under(sha)).map(([, sha]) => sha);
   return [git('merge-base', 'origin/main', 'HEAD'), ...tips].map((c) => ({ c, n: Number(git('rev-list', '--count', `${c}..HEAD`)) })).sort((a, b) => a.n - b.n)[0].c;
 }
+
+/* The commits whose read passed in this clone, a line each in door-read/passed beside the records (`at`, a record's path). */
+const passedIn = (at) => { try { return fs.readFileSync(path.join(path.dirname(at), 'passed'), 'utf8').split('\n').filter(Boolean); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } }; // (none passed yet)
 
 /* The one reader, before the door is asked: exits 1 with its finds, or returns, the finds beyond the piece reported. Its record
    stands in the clone's git folder, door-read/<name>.json, so each worktree of the clone sees it. Not held yet: a new name, a
@@ -134,7 +140,7 @@ function read(name, run) {
   // drops a merged one's deleted branch)
   run('git', 'fetch', '-q', '--prune', 'origin', 'main', '+refs/heads/door/*:refs/remotes/origin/door/*');
   // (the record keys the tree, so an amend that changes nothing is no new version)
-  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = readBase((...a) => run('git', ...a), name);
+  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = readBase((...a) => run('git', ...a), name, passedIn(at));
   let record = null; try { record = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* never read */ }
   const next = nextRead(record, tree);
   if (next.act === 'refuse') { console.log(`door/${name}: not read, ${next.why}`); process.exit(1); }
@@ -149,7 +155,7 @@ function read(name, run) {
     console.log(r.error || (r.status && r.status !== 3) ? `bin/ship: a find beyond the piece was not reported (${r.error?.message || String(r.stderr).trim()}): ${f.file}:${f.line} ${f.why}` : String(r.stdout || r.stderr).trim());
   }
   console.log(`door/${name}: read in ${got.seconds} s, ${got.faults.length} find(s), ${end.returned.length} on its own lines`);
-  if (end.end === 'pass') { fs.rmSync(at, { force: true }); return; }
+  if (end.end === 'pass') { fs.rmSync(at, { force: true }); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.appendFileSync(path.join(path.dirname(at), 'passed'), `${sha}\n`); return; }
   fs.mkdirSync(path.dirname(at), { recursive: true });
   fs.writeFileSync(at, JSON.stringify({ head: tree, returned: end.returned, refused: end.end === 'refuse' }, null, 1));
   console.log(`door/${name}: ${end.end === 'refuse' ? 'refused at its one look: cut it smaller, as a piece of a new name' : 'returned once: mend these, commit, and ship again'}`);
