@@ -74,6 +74,7 @@ const COUNT = `import fs from 'node:fs'; const r = process.argv[process.argv.ind
 
   // the reader
   ok('each number is its script\'s, with its total and its commit', new RegExp(`A1  1 of 3 +marks left\\n +- +by a test +A mark is said\\ncounted at ${git('rev-parse', '--short', 'HEAD')}$`, 'm').test(run().out), () => run().out);
+  ok('a number says how many of its items are recorded, not proven', table(list([COUNTER]), { A1: { n: 1, of: 3, items: [{ file: 'a', bad: 1 }, { file: 'b', bad: 0, recorded: 'figma, 2026-12-31' }, { file: 'c', bad: 0 }] } })[1].includes('1 of 3; 1 recorded, not proven'));
   const lines = table(list([COUNTER, TEST, NONE]), { A1: { why: 'boom' } });
   ok('a principle is a heading with no number, and each part says its own', lines[0] === 'A  Derived' && /^ {3}A1  not measured: boom +marks left$/.test(lines[1]) && /by a test +A mark is said$/.test(lines[2]) && /no check \(S3\) +0 word lists$/.test(lines[3]), lines.join('\n'));
 

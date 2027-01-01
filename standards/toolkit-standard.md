@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.150.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.151.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -938,6 +938,8 @@ A weight drops a level for a source not checked, a study on other users or anoth
 *Open:* still written by hand though a source determines them: a description's Behaviour and Composition lists in a language other than English (`skills/figma-component-descriptions/scripts/sections.mjs` writes en-GB and en-US, and refuses another); no project's context document names one (the six read on 2026-12-17), so a language's sentences are written when a project first does. Generated since 2.19.1, each leaving only the gaps it names: the markup of a Kirby repo (`to-markup.mjs --framework kirby`), the Sass entry's components list (frontend-build `scripts/sass-entry.mjs`), figma-file-diff's and figma-variable-audit's tables (each skill's `scripts/report.mjs`; a differing style's values since 2.94.1), the components audit's fix queue (`tools/figma-audit/fix-queue.mjs`), the doc generator's verify step (`scripts/verify.js`), the contrast matrix's hexes from a ramp (`scripts/read-ramp-hexes.js`), tokens-examples' rows (`tokens-mapping.js` rows mode) and context-capture's S1 and S3 (`scripts/pass-s1-collections.js`, `pass-s3-styles.js`).
 
 *Why:* a written copy of what a source determines is a fork of that source. Two runs write it differently, nothing proves either is right, and the next change to the source reaches it only when someone remembers. A generator is right or wrong once, for every project, and a `--check` diff proves which.
+
+A file holding what a live program answered (Figma, a release of Chrome) can be made again by no run: its head says `"recorded": { by, on, from, checkedBy }`, and it is counted as recorded, not proven. *Checked:* `tools/toolkit-check/test-generated-now.mjs` "a recording is an item that is not bad".
 
 *Evidence:* maintainer-decreed 2026-10-29. The token stylesheets (`tools/tokens/build.mjs`, over `tools/tokens/build-tokens.mjs`) and each component's CSS (`tools/component-contract/to-code.mjs`, with `selfCheck` replaying every combination) are generated from the snapshot and diffed by `--check`, and are the outputs no review has had to argue over. A component's markup, which its contract also determines (parts, slots, props, roles), was still written by an agent per build, so two builds of one contract could differ; that was found while planning the contract editor's Push to code. skill-standard §A clause G's evidence is the same lesson inside skills.
 
