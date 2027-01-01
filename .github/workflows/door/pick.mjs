@@ -58,8 +58,8 @@ export function boundBeside(files, { raisedIn, numbersOf }) {
 /* Why a change to the door is refused, or '': the door (turn.mjs touchesDoor: its scripts, door.yml, check-parts.yml)
    changes in a piece of its own, its suite beside it, so its trial tries the door alone. Its tools are not held so: a fix
    to one carries its own test. */
-const SUITE = 'tools/shared/test-door.mjs', RED_CASE = /^tools\/toolkit-check\/red-cases\/[0-9a-f]{8}@\d+\.json$/; // (a fix's red record, red-first.mjs --prove, rides with it)
-export const doorBeside = (files) => (touchesDoor(files) && files.some((f) => f !== SUITE && !RED_CASE.test(f) && !touchesDoor([f]))
+const SUITE = 'tools/shared/test-door.mjs', RED_CASE = /^tools\/toolkit-check\/red-cases\/[0-9a-f]{8}@\d+\.json$/; // (a fix's red record, red-first.mjs --prove, rides with it where it adds it: `added`, never one it edits or takes away)
+export const doorBeside = (files, added = []) => (touchesDoor(files) && files.some((f) => f !== SUITE && !(RED_CASE.test(f) && added.includes(f)) && !touchesDoor([f]))
   ? `it changes the door (${files.filter((f) => touchesDoor([f])).join(', ')}) beside other files: the door changes in a piece of its own, its suite (${SUITE}) with it` : '');
 /* Every refusal of a piece, a line each; none, it is taken. */
 export const refusalsOf = ({ branch, body, commits, lines, shared, unrecorded: fixes, bound, door }) => [badName(branch), ...tooBig(commits, lines), ...shared, noAsk(body), ...fixes, bound, door].filter(Boolean);
@@ -96,7 +96,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }).filter(Boolean);
     const show = (at, f) => { try { return git('show', `${at}:${f}`); } catch { return ''; } };
     const files = git('diff', '--name-only', '--no-renames', base, HEAD).split('\n').filter(Boolean).map((file) => ({ file, before: show(base, file), after: show(HEAD, file) }));
-    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), door: doorBeside(files.map((f) => f.file)) } };
+    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), door: doorBeside(files.map((f) => f.file), git('diff', '--name-only', '--no-renames', '--diff-filter=A', base, HEAD).split('\n').filter(Boolean)) } };
   };
   for (const p of list) {
     const HEAD = p.head.sha, N = p.number, AT = Math.floor(Date.now() / 1000);
