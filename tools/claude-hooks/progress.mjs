@@ -35,21 +35,32 @@ function named(said) {
 }
 /* A milestone's name: its text to the end of the first clause. The plan writes the whole of the work in that cell. */
 const nameOf = (text) => text.split(/[.:;](?=\s|$)/)[0].trim();
-/* The milestones of the phase `id`: the rows whose number starts with it, of each table headed "No. | Milestone".
-   Its Done cell is a count, an ISO date, evidence after it or none, or "done" (100%), or "no", "not started" or nothing (0%).
-   Any other text there has no bar, and is named as unread. A table with no Done column says neither.
-   A row numbered under another (W1.2.1, W1.2a) is its sub-item, shown while that one is in work. */
-function milestonesOf(text, id) {
-  const all = [], unread = [];
+/* The rows of each milestone table in a text, the one owner of what heads one and how a milestone is numbered: a table whose first
+   row is "No. | Milestone" (met further down another table, it starts none: report 0886ce67). Each row is { l, c, head, no, id }:
+   its line, its cells, the table's head in lower case, its number unmarked, and that number's match of MILESTONE_ID, or null. */
+const MILESTONE_ID = /^([A-Z]{1,3})\d+[a-z]?(\.\w+)*$/;
+function milestoneRows(text) {
+  const out = [];
   let head = null;
   for (const l of shownText(text).split('\n').map((x) => x.trim())) {
     if (!l.startsWith('|')) { head = null; continue; }
     const c = l.replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((x) => x.trim().replace(/\\\|/g, '|'));
     if (!head) { head = /^no\.?$/i.test(c[0]) && /^milestone$/i.test(c[1] || '') ? c.map((x) => x.toLowerCase()) : []; continue; }
     const no = c[0].replace(/[*`]/g, '');
+    if (head.length) out.push({ l, c, head, no, id: MILESTONE_ID.exec(no) });
+  }
+  return out;
+}
+/* The milestones of the phase `id`: the rows whose number starts with it, of each table headed "No. | Milestone".
+   Its Done cell is a count, an ISO date, evidence after it or none, or "done" (100%), or "no", "not started" or nothing (0%).
+   Any other text there has no bar, and is named as unread. A table with no Done column says neither.
+   A row numbered under another (W1.2.1, W1.2a) is its sub-item, shown while that one is in work. */
+function milestonesOf(text, id) {
+  const all = [], unread = [];
+  for (const { l, c, head, no, id: isId } of milestoneRows(text)) {
     // (a task among the milestones is named; another phase's milestone is that phase's to show)
-    if (head.length && !/^[A-Z]{1,3}\d+[a-z]?(\.\w+)*$/.test(no) && !/^[\s:-]*$/.test(no)) { unread.push(`${l.slice(0, 80)} (no milestone's id)`); continue; }
-    if (!head.length || !no.startsWith(`${id}.`)) continue;
+    if (!isId && !/^[\s:-]*$/.test(no)) { unread.push(`${l.slice(0, 80)} (no milestone's id)`); continue; }
+    if (!no.startsWith(`${id}.`)) continue;
     // (a "|" inside a cell moves the ones after it: its Done would be read from another column)
     if (c.length > head.length || !c[1]) { unread.push(l.slice(0, 80)); continue; }
     const at = (name) => (head.includes(name) ? c[head.indexOf(name)] || '' : null), done = at('done'), said = done?.replace(/[*`]/g, '').trim(), n = said?.match(COUNT);
@@ -113,13 +124,8 @@ export function progressOf(text) {
    letters its milestones are numbered under (W1.1 makes W a phase's letters, so "## Q4 review" is no phase). */
 function phasesIn(doc) {
   const text = shownText(doc), letters = new Set(), seen = new Set();
-  let inside = false; // (the letters are read from milestone tables alone, headed "No. | Milestone": a version table's V1.2 makes no phase)
-  for (const l of text.split('\n').map((x) => x.trim())) {
-    if (!l.startsWith('|')) { inside = false; continue; }
-    if (/^\|\s*no\.?\s*\|\s*milestone\s*\|/i.test(l)) { inside = true; continue; }
-    const m = inside && l.match(/^\|[ \t]*[*`]*([A-Z]{1,3})\d+[a-z]?\.\w/);
-    if (m) letters.add(m[1]);
-  }
+  // (the letters are read from milestones alone, as milestonesOf reads them: a version table's V1.2 makes no phase, report 0886ce67)
+  for (const { id } of milestoneRows(doc)) if (id?.[2]) letters.add(id[1]);
   // (written "### R0 Setup", "### R0: Setup", "## P0. Setup" or "### **R1** Next")
   return [...text.matchAll(/^#{2,4}[ \t]+[*_`]*([A-Z]{1,3})(\d+[a-z]?)[*_`]*[.:]?(?:[ \t]+(.*))?$/gm)].filter(([, l, n]) => letters.has(l) && !seen.has(l + n) && seen.add(l + n)).map(([, l, n, name = '']) => ({ id: l + n, name: name.trim() }));
 }

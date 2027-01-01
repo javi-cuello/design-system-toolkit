@@ -102,6 +102,10 @@ for (const at of ['**Source:** ', '- Source: ', '**Source**: ']) { const r = sho
 { const r = show(`# Plan\n\n${ROWS}\n### W1\n\n| No. | Milestone |\n|---|---|\n| W1.1 | A step |\n| W1.1.1 | A part |\n`);
   tried('a table with no Done column still shows a milestone\'s sub-items', r, () => cellsIn(tablesIn(r)[1]).map((c) => c[0]).join('|') === 'W1.1 A step|└ W1.1.1 A part'); }
 
+// report 0886ce67: a milestone header met inside another table starts none
+{ const r = show('# Plan\n\n## Progress\n- W0, 0 of 1: Ready | 0% |\n\n## Notes\n\n| Item | Notes |\n|---|---|\n| a | b |\n| No. | Milestone |\n| V1.2 | old |\n\n## V2 Release\n');
+  tried('a "No. | Milestone" row inside another table gives no phase letters', r, () => r.status === 0 && cellsIn(tablesIn(r)[0]).map((c) => c[0]).join('|') === 'W0 Ready'); }
+
 // the one look of 2026-12-31: headings as plans write them, a version table, the plan's milestones beside the Source's phases, a lost Source
 { fs.writeFileSync(path.join(tmp, 'whole', 'forms.md'), '# Master\n\n| Version | Date |\n|---|---|\n| V1.2 | old |\n\n## V2 Release\n\n### P0: Setup\n\n| No. | Milestone | Done |\n|---|---|---|\n| P0.1 | First | done |\n\n## P1. The mechanics\n\n### **P2** Next\n');
   const r = show('# Plan\nSource: ~/x/plans/whole/forms.md\n\n## Progress\n- P1, 0 of 1: The mechanics | 0% |\n\n## Milestones\n\n### P1\n\n| No. | Milestone | Done |\n|---|---|---|\n| P1.1 | Own | |\n');
