@@ -449,7 +449,7 @@ for (const l of layers) {
     ['extra', { ROUND_TRIP_PLANT: 'extra' }, { '2b': 'fails: figma read back 0 facts lost and 1 not in the contract: ' }],
     ['refuse', { ROUND_TRIP_PLANT: 'refuse' }, { '2b': 'refused 20 figma.json with one field moved: visible: exited 1' }],
     ['unnamed', { ROUND_TRIP_PLANT: 'unnamed' }, { '2b': "fails: figma's read names no loss at the home of ", '2d': ' looks lost with no loss named at their home: ' }],
-    ['padding', { ROUND_TRIP_PLANT: 'padding' }, { '2b': 'fails: the values: web component: fails' }],
+    ['padding', { ROUND_TRIP_PLANT: 'padding' }, { '2b': ['fails: the values: ', 'web component: fails: strong m rest · light · A.pad.right: wrong value, 17 where the answer is 16'] }],
     ['drift', { ROUND_TRIP_PLANT: 'drift' }, { '2b': 'fails: figma read back 1 facts lost and 1 not in the contract: ', '2d': 'fails: 1 of 23 words: tracking: 1 looks came back from Figma changed: ' }],
     ['collapse', { ROUND_TRIP_PLANT: 'collapse' }, { '2d': ['cross: names counterAxisAlignItems, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
     ['echo', { ROUND_TRIP_PLANT: 'echo' }, { '2b': 'fails: read --from figma reads back the same looks whatever figma.json holds: no field moved alone in it changed a look read back', '2d': 'moves with no field whose own value came back' }],
