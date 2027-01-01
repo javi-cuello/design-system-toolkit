@@ -57,6 +57,7 @@ outside-lists.mjs    lists of outside facts typed in code
 traced-values.mjs    values a converter writes from no source field
 same-body.mjs        functions with one body in two files
 generated-now.mjs    generated files unlike what their generator writes
+says-generated.mjs   what a file says of itself that makes it generated (C3 and the door read it)
 name-branches.mjs    converter branches that ask for a design's name
 red-first.mjs        fixes with no case red before them (red-cases/)
                      --prove runs a case on both sides of its fix
