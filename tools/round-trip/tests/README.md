@@ -38,14 +38,14 @@ The 103 facts, how each is read in both places, and the interface the builder mu
 - **2a every fact has a home**: each fact of `facts.json` is in the tool's contract, as its `facts` verb lists it.
 - **2b written to Figma's words and to CSS, read back the same, values holding**: each side reads back what it can hold (`extra`). Each fact it cannot hold is a loss named at its home (`unnamed`). Every answer of `expected.json` holds on milestone 1's readings (`padding`). Without Figma, of the fixed plants only `echo` turns it red.
 - **2c a planted wrong row of the table is caught**: the tool refuses each planted row and names it.
-- **2d each word pairs with a Figma field**: it judges only words the looks use (`spare`). Moved alone to its own value, the field moves its look or its loss is named (`swap2`). A look a property reference carries pairs only when moving the reference changes it (`refheld`, `refstuck`).
+- **2d each word pairs with a Figma field**: a row no look uses holds its names only when Figma and Chrome know each one (`spare`). Moved alone, the field moves its look or its loss is named (`swap2`). Moving a look's reference gives the new property's look (`refheld`, `refdrop`). A reference with nowhere to move is not measured (`refsame`).
 - 2d's measure: a row's side or axis is what its CSS moves in the browser (`axis`). A field the test cannot move excuses, as "not checked", only looks no measured field moves (`unmovable`, `blamed`). No round trip is no pairing (`nowrite`).
 - **2e a person writes and edits a contract with the tool and is told what is wrong**: a scripted session.
 - **2f a fact without its source stops the tool**: the whole start stops, not the one field (the masterplan's no-guess rule). Guesses the hand hides, on no list, are stopped too. An unknown word in a hand-written contract is refused by its place and named, and the rest goes round.
 - decides: whether the contract holds the button's every fact both ways, so milestone 1 may build on it. A no counts a miss.
-- time: the tool's runs are not timed yet; 0.03 s without it (2026-12-29, stopping at the plan's rules).
+- time: the tool's runs are not timed yet; 0.03 s without it (2026-12-29).
 - How the tool is kept from the answers, and the marks held: [REFERENCE.md](REFERENCE.md#how-the-marks-are-held).
-- leaves out: the alert; React's leg of test-judge.mjs; pictures (milestone 3's); the hidden plants (2c and 2f say "not checked" without them).
+- leaves out: the alert; React's leg of test-judge.mjs; pictures (milestone 3's); the hidden plants (below).
 
 ## Milestone 1
 

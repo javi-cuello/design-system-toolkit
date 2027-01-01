@@ -91,7 +91,8 @@ export function unpairedWords(rows, trip, fields, sides = {}, unmoved = []) {
 }
 /* The rows 2d judges (swap 5 of 2026-12-31): one per word the contract's looks use, in the trip's order, the table's row
    for it, or a row naming nothing where the table has none, so its looks must each come back through no field, which
-   fails, or be a named loss. A row no look uses is not 2d's: no round trip measures it, and capabilities and 2b hold it. */
+   fails, or be a named loss. A row no look uses is not 2d's: no round trip measures it, 2b never reads the table, and
+   the capabilities line counts it only where its names are real (capabilities.mjs, uncovered). */
 const judgedRows = (rows, trip) => [...new Set(trip.map((t) => t.word))].map((w) => rows.find((r) => r.word === w) ?? { word: w, figma: null, css: null, none: true });
 /* Where a name says it acts: its physical side, as its words in order (`top-left` for topLeftRadius or
    border-top-left-radius), or null. An axis is never read from a name's words (lineHeight is no height): only the
@@ -164,24 +165,46 @@ export const movesWith = (was, now, marked, mark, kin = []) => (!marked ? now.le
    whether a word was moved, so movedLooks moves it to each other value in turn; `held`: whether any node holds the field
    at all, so a field held in no form it can move is told apart from one no node holds. `pick`: which of a word's other
    values it takes, the first by default. `ref` (swap 5 of 2026-12-31): move instead, and alone, the field's reference
-   on every node that has one (`references.<field>`, a component property of its set): pointed at the set's next
-   property of the same type, or dropped where it has none, so a look the reference carries changes when the read
-   follows it; null when no node references the field. */
+   on every node that has one (`references.<field>`, a component property of its set): pointed at the set's first other
+   property of the same type whose default differs from the one it pointed at, so a look the reference carries changes
+   when the read follows it; null when no node's reference could so move. `seen.direct` then gets the doc as the
+   reference would leave it if followed: each moved node's reference taken off and its own field given that property's
+   default, the look the property gives (movedLooks); `seen.renames`, each set's move as { component, from, to }, the
+   properties' contract options (else their Figma names), for a look whose condition names the property it followed.
+   A node whose reference has no such property moves nothing, never dropped (an honest read would then follow nothing),
+   and `seen.stuck` is set: the field is one the test cannot move. Without `ref`, such a node's own field is not moved
+   either, so a look a stuck reference carries never pairs through the node's field and stays not checked. */
+/* The property a reference to `was` moves to (moveField's `ref`): the set's first other property of the same type whose
+   default differs; undefined where none does, the reference stuck. */
+const otherProp = (props, was) => {
+  const type = props[was]?.type;
+  return Object.keys(props).find((k) => k !== was && type !== undefined && props[k]?.type === type && 'default' in props[k] && canon(props[k].default) !== canon(props[was]?.default));
+};
 export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = false) {
   const copy = JSON.parse(JSON.stringify(doc)), { n, hex } = markOf(i);
   seen.marked = false; seen.word = false; seen.held = false;
   let moved = false, sample;
   if (ref) {
-    const point = (node, props) => {
+    seen.stuck = false; seen.renames = [];
+    let set;
+    const direct = JSON.parse(JSON.stringify(doc));
+    const point = (node, twin, props) => {
       if (!node || typeof node !== 'object') return;
       if (node.references && typeof node.references === 'object' && field in node.references) {
-        const was = node.references[field], type = props[was]?.type, other = Object.keys(props).find((k) => k !== was && type !== undefined && props[k]?.type === type);
-        if (other === undefined) delete node.references[field]; else node.references[field] = other;
-        moved = true;
+        const was = node.references[field], other = otherProp(props, was);
+        if (other === undefined) seen.stuck = true;
+        else {
+          node.references[field] = other; moved = true;
+          const from = props[was]?.contract ?? was, to = props[other].contract ?? other;
+          if (!seen.renames.some((x) => x.component === set.contract && x.from === from)) seen.renames.push({ component: set.contract, from, to });
+          delete twin.references[field];
+          if (twin.fields && field in twin.fields) twin.fields[field] = props[other].default; else twin[field] = props[other].default;
+        }
       }
-      many(node.children).forEach((c) => point(c, props));
+      many(node.children).forEach((c, j) => point(c, many(twin.children)[j], props));
     };
-    for (const set of many(copy.sets)) for (const v of many(set.variants)) point(v.node, set.properties && typeof set.properties === 'object' ? set.properties : {});
+    many(copy.sets).forEach((one, s) => { set = one; many(one.variants).forEach((v, j) => point(v.node, direct.sets[s].variants[j].node, one.properties && typeof one.properties === 'object' ? one.properties : {})); });
+    if (moved) seen.direct = direct;
     return moved ? copy : null;
   }
   const find = (node) => { if (!node || sample) return; const v = node.fields?.[field]; if (Array.isArray(v) && v.length) sample = v; many(node.children).forEach(find); };
@@ -197,8 +220,11 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
     if (v && typeof v === 'object' && typeof v.family === 'string') return { ...v, family: `Mark ${n}` };
     return undefined;
   };
-  const walk = (node) => {
+  const walk = (node, props) => {
     if (!node || typeof node !== 'object') return;
+    /* A node whose field a reference with nowhere to move carries is left as it is: an honest read follows the
+       reference, so moving the node's own field there would pair the look through a path the read never takes. */
+    if (node.references && typeof node.references === 'object' && field in node.references && otherProp(props, node.references[field]) === undefined) { seen.held = true; many(node.children).forEach((c) => walk(c, props)); return; }
     for (const holder of [node.fields, node]) {
       if (!holder || !(field in holder) || (holder === node && node.fields && field in node.fields)) continue;
       seen.held = true;
@@ -209,9 +235,9 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
       if (typeof w === 'string') seen.word = true;
       if (node.bound) delete node.bound[field];
     }
-    many(node.children).forEach(walk);
+    many(node.children).forEach((c) => walk(c, props));
   };
-  for (const set of many(copy.sets)) for (const v of many(set.variants)) walk(v.node);
+  for (const set of many(copy.sets)) for (const v of many(set.variants)) walk(v.node, set.properties && typeof set.properties === 'object' ? set.properties : {});
   return moved ? copy : null;
 }
 /* The fields each look of the Figma read moves with (2d): every Figma field the table names is moved alone in a copy of
@@ -219,8 +245,12 @@ export function moveField(doc, field, i, values, seen = {}, pick = 0, ref = fals
    mark exactly (holdsMark), so a look that changed for another reason is not paired; a word is moved to each other value
    figma-nodes.json lists for it in turn and a yes-or-no flipped, and a look moves with it when each comes back unlike the
    look before and unlike each other (movesWith); and the field's references are moved alone (moveField's `ref`), a look
-   moving with the field when that move changes it, so a look a reference carries pairs only through it. A look is its value and its token, so a token's look that only loses its
-   token is a change, and one that keeps it is none.
+   moving with the field when that move changes it to the very look read where the node's own field holds the moved-to
+   property's default, or, for a look whose condition names the property followed, gives it back the same under that
+   condition naming the new property and never under the old, so a look a reference carries pairs only through it, and
+   never by vanishing or scrambling; a reference with no property of a differing default to move to counts its field as
+   unmoved (report 8ddffaa0). A look is its value and its token, so a token's look that only loses its token is a
+   change, and one that keeps it is none.
    `dir`: the written folder; `base`: the read-back's facts; `names`: the Figma fields to move, from the table's rows and
    figma-nodes.json; `keyOf`: a look's key without its value, or null; `run`: the tool (a stand-in in test-judge.mjs).
    → { fields: key → [field…], refused: ["<field>: <why>"], unmoved: [field…], same }: unmoved, the fields figma.json
@@ -245,25 +275,43 @@ export function movedLooks(dir, base, names, keyOf, run = tool) {
       reads.push({ got, marked: seen.marked });
       if (!seen.word) break;
     }
-    /* The field's references moved alone: a look pairs with the field when that move changes it. */
-    let byRef = null;
-    const doc3 = moveField(doc, field, i, NODES.values, {}, 0, true);
+    /* The field's references moved alone, and the same nodes holding in their own field what the property now pointed
+       at gives: a look pairs with the field when, after the move, it is there and is that look (as a field's move needs
+       its exact mark back), so a read that drops or scrambles a look when a reference moves pairs nothing. */
+    let byRef = null, given = null;
+    const seenRef = {}, doc3 = moveField(doc, field, i, NODES.values, seenRef, 0, true);
+    if (seenRef.stuck && !unmoved.includes(field)) unmoved.push(field);
     if (doc3) {
-      const o = scratch(`move-${field}-ref`), back = path.join(scratch(`move-${field}-ref-read`), 'contract');
-      copyDir(dir, o);
-      writeJson(path.join(o, 'figma.json'), doc3);
-      const r = run(['read', o, '--from', 'figma', '--out', back]);
-      const got = r.code === 0 ? factsOf(back, null) : { why: `exited ${r.code}` };
-      if (got.why) { refused.push(`${field} (its references moved): ${got.why}`); return; }
-      byRef = new Map(got.raw.map((f) => [keyOf(f), lookOf(f)]).filter(([k]) => k));
+      const readOf = (d, tag, what) => {
+        const o = scratch(`move-${field}-${tag}`), back = path.join(scratch(`move-${field}-${tag}-read`), 'contract');
+        copyDir(dir, o);
+        writeJson(path.join(o, 'figma.json'), d);
+        const r = run(['read', o, '--from', 'figma', '--out', back]);
+        const got = r.code === 0 ? factsOf(back, null) : { why: `exited ${r.code}` };
+        if (got.why) { refused.push(`${field} (${what}): ${got.why}`); return null; }
+        return new Map(got.raw.map((f) => [keyOf(f), lookOf(f)]).filter(([k]) => k));
+      };
+      byRef = readOf(doc3, 'ref', 'its references moved');
+      if (!byRef) return;
+      given = readOf(seenRef.direct, 'given', 'its field given what its moved reference points to');
+      if (!given) return;
     }
     if (!reads.length && !byRef) return;
     moves++;
     const mark = markOf(i), now = reads.map(({ got }) => new Map(got.raw.map((f) => [keyOf(f), lookOf(f)]).filter(([k]) => k)));
     const kin = (f) => reads[0].got.raw.filter((g) => g.kind === f.kind && g.component === f.component && g.part === f.part && g.word === f.word).map((g) => g.value);
     for (const [k, v] of was) {
-      const after = now.map((m) => m.get(k)), refMoved = !!byRef && canon(byRef.get(k) ?? null) !== v;
-      if (after.some((x) => canon(x ?? null) !== v) || refMoved) changed = true;
+      const after = now.map((m) => m.get(k)), refChanged = !!byRef && canon(byRef.get(k) ?? null) !== v;
+      /* What the property now pointed at gives: a look whose condition names the property its reference followed comes
+         back, the same, under the same condition naming the new one, and no longer under the old (the reference is the
+         condition); any other comes back where it was, as the read of the node holding that property's default gives. */
+      const f = of.get(k), rn = byRef && f?.when?.prop && seenRef.renames.find((x) => x.component === f.component && x.from in f.when.prop);
+      let refMoved = false;
+      if (rn) {
+        const { [rn.from]: was2, ...rest } = f.when.prop, k2 = keyOf({ ...f, when: { ...f.when, prop: { ...rest, [rn.to]: was2 } } });
+        refMoved = !byRef.has(k) && byRef.has(k2) && canon(byRef.get(k2)) === v;
+      } else refMoved = refChanged && byRef.has(k) && given.has(k) && canon(byRef.get(k)) === canon(given.get(k));
+      if (after.some((x) => canon(x ?? null) !== v) || refChanged) changed = true;
       if ((reads.length && movesWith(v, after, reads[0].marked, mark, kin(of.get(k)))) || refMoved) fields.set(k, [...(fields.get(k) ?? []), field]);
     }
   });
@@ -968,7 +1016,7 @@ if (process.argv[1] && (() => { try { return pathToFileURL(fs.realpathSync(proce
   say(`m2 button: ${held} of ${MARKS.length} marks hold`);
   MARKS.forEach(([id, words], i) => say(`${id} ${words}: ${results[i].say}`));
   /* By the plan's rule that no one library tells what is covered: each entry of Figma's, the browser's and the button's lists held, named as a loss or left out (REFERENCE.md). */
-  say(`capabilities: ${await capabilitiesLine(few)}`);
+  say(`capabilities: ${await capabilitiesLine(few, new Set(many(beside.trip).map((t) => t.word)))}`);
   /* The picture of each mode is milestone 3's comparer's; until it exists this test never holds. */
   say('pictures: not checked: milestone 3\'s comparer does not exist yet');
   /* Beside the marks: the plan's runtime rules due at milestone 2. Any of them red keeps the milestone from holding. */
