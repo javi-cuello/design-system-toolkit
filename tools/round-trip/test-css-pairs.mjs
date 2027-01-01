@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { tripOf, loadTrips, loadBrowser, browserCasesOf, tripsSummed, casesOf, TRIP_LOST } from './trips.mjs';
 import { fieldsToProbe, probeScript, pairsFile, joined, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
 import { tableFaults } from './table.mjs';
-import { generate, sourceFaults, givenRow, physical, reach } from './table-sources.mjs';
+import { generate, sourceFaults, givenRow, physical, reach, expand, loadSources } from './table-sources.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { take } from './take.mjs';
@@ -131,5 +131,29 @@ test('a shorthand\'s word and its longhand\'s own row stated for one part under 
     assert.deepEqual(over.length, 1, over.join('\n'));
     assert.match(over[0], /\/looks\/1\/set\/padding-block-start: .*#\/looks\/0\/set\/padding-block .*paddingTop/);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+test('expand gives each longhand the value its shorthand gives it where webref\'s syntax is one value per longhand, and says nothing where it is not', () => {
+  const web = loadSources().web;
+  assert.deepEqual([...expand('padding', '1px 2px 3px', web)], [['padding-top', '1px'], ['padding-right', '2px'], ['padding-bottom', '3px'], ['padding-left', '2px']]);
+  assert.deepEqual([...expand('padding-inline', '{a.b} calc(1px + 2px)', web)], [['padding-left', '{a.b}'], ['padding-right', 'calc(1px + 2px)']]);
+  assert.equal(expand('gap', '1px 2px', web), null);
+  assert.equal(expand('padding-block', '1px 2px 3px', web), null);
+});
+test('a shorthand and its longhand agree when the shorthand gives that longhand the longhand\'s value, whatever the whole strings; a real disagreement is still refused', () => {
+  const rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const clash = (set1, set2) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'take-agree-'));
+    try {
+      const c = path.join(tmp, 'contracts'); fs.mkdirSync(c);
+      const doc = { form: 1, id: 'x', name: 'X', folder: 'x', parts: [{ id: 'root', element: 'div' }], looks: [{ part: 'root', set: set1 }, { part: 'root', set: set2 }] };
+      fs.writeFileSync(path.join(c, 'X.contract.json'), JSON.stringify(doc));
+      return take(tmp, rows).faults.filter((f) => /Figma holds one/.test(f));
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  };
+  assert.deepEqual(clash({ 'padding-block': '8px 4px' }, { 'padding-block-start': '8px' }), []);
+  assert.deepEqual(clash({ 'padding-block': '4px 8px' }, { 'padding-block-end': '8px' }), []);
+  const real = clash({ 'padding-block': '8px 4px' }, { 'padding-block-start': '6px' });
+  assert.equal(real.length, 1, real.join('\n'));
+  assert.match(real[0], /padding-block-start "6px" and \S+ "8px 4px" at .*#\/looks\/0\/set\/padding-block .*paddingTop/);
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

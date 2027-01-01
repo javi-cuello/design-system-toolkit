@@ -9,7 +9,7 @@ import { ariaRoles } from '../shared/kb-facts.mjs';
 import { clashOf, clashSaid } from '../shared/web-names.mjs';
 import { fileURLToPath } from 'node:url';
 import { fact, FORM, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
-import { reach, loadSources } from './table-sources.mjs';
+import { reach, expand, loadSources } from './table-sources.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -579,8 +579,8 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
   const skip = new Set([...refused, ...queried].map((r) => pointer(r.at)));
   /* Each word a look sets, with its place, part, condition and value: two words whose CSS reaches one longhand
      (webref's, table-sources.mjs reach) and whose rows own one Figma field (pad-block and padding-block-start, both
-     padding-top and paddingTop), set on one part under one condition to different values, would leave Figma one of
-     them, chosen by neither: refused, naming both places. */
+     padding-top and paddingTop), set on one part under one condition to different values for a longhand both reach,
+     would leave Figma one of them, chosen by neither: refused, naming both places. */
   const web = loadSources().web;
   const said = [];
   looks.forEach((l, i) => {
@@ -622,14 +622,20 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
       if (gone.length) { bad(vat, `the token ${gone.join(', ')} is not there`); continue; }
       const whole = refs.length === 1 && v === `{${refs[0]}}`;
       put(vat, { kind: 'look', component: id, part: l.part, when, word, ...(whole ? { token: refs[0] } : {}) }, v, src(vat));
-      said.push({ vat, word, part: l.part, when: JSON.stringify(when), v, reached: new Set(reach(css, web)) });
+      said.push({ vat, word, css, part: l.part, when: JSON.stringify(when), v, reached: new Set(reach(css, web)), gives: expand(css, v, web) });
     }
   });
   said.forEach((a, i) => {
     for (const b of said.slice(i + 1)) {
-      if (a.word === b.word || a.part !== b.part || a.when !== b.when || a.v === b.v || ![...a.reached].some((x) => b.reached.has(x))) continue;
+      const both = [...a.reached].filter((x) => b.reached.has(x));
+      if (a.word === b.word || a.part !== b.part || a.when !== b.when || !both.length) continue;
+      /* The two agree where each gives every longhand they share the same value (expand), whatever their whole values;
+         where webref's syntax does not say what one gives, only one same whole value agrees, and the fault names it. */
+      const blind = [a, b].filter((s) => !s.gives).map((s) => s.css);
+      if (blind.length ? a.v === b.v : both.every((x) => a.gives.get(x) === b.gives.get(x))) continue;
       const shared = [...(fieldsOf.get(a.word) ?? [])].filter((f) => fieldsOf.get(b.word)?.has(f));
-      if (shared.length) bad(b.vat, `${b.word} ${JSON.stringify(b.v)} and ${a.word} ${JSON.stringify(a.v)} at ${place(a.vat)} both set ${shared.join(', ')} of ${a.part} under one condition, to different values, and Figma holds one; state it once`);
+      const why = blind.length ? `; webref's syntax for ${blind.join(' and ')} is not one value per longhand, so what it gives each is not known` : '';
+      if (shared.length) bad(b.vat, `${b.word} ${JSON.stringify(b.v)} and ${a.word} ${JSON.stringify(a.v)} at ${place(a.vat)} both set ${shared.join(', ')} of ${a.part} under one condition, to different values, and Figma holds one; state it once${why}`);
     }
   });
   /* A state, or a value of an option past its default, that no look is conditioned on changes nothing: it may rightly, so
