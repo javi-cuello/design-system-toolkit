@@ -45,11 +45,12 @@ export function turnOf({ live, next }) {
   return next !== live ? { mode: 'next', ref: next } : { mode: 'live', ref: live };
 }
 
-/* After the close: a trial that landed moves door-live; one whose main moved while it was proven is taken again (the
-   close's own "again"); one that did not land otherwise is dropped; a door piece the live door landed is tried next;
+/* After the close: a trial that landed moves door-live; one the close said "again" of (main moved while it was proven
+   or pushed) is taken again; one that did not land otherwise is dropped, a failed close included, even where main moved
+   beside it (report 75797eff: main moving alone is no close's "again"); a door piece the live door landed is tried next;
    anything else turns nothing. */
-export function settleOf({ mode, landed, moved = false, files = [], tools = [] }) {
-  if (mode === 'next') return { act: landed ? 'move' : moved ? 'again' : 'drop' };
+export function settleOf({ mode, landed, closed = '', files = [], tools = [] }) {
+  if (mode === 'next') return { act: landed ? 'move' : closed === 'again' ? 'again' : 'drop' };
   return { act: landed && touchesDoor(files, tools) ? 'try' : 'none' };
 }
 
@@ -57,7 +58,7 @@ export function settleOf({ mode, landed, moved = false, files = [], tools = [] }
 export const standIn = (head, mark) => ({ state: 'open', labels: [{ name: mark }], head: { sha: head } });
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
-  const { GITHUB_REPOSITORY: R, GITHUB_SERVER_URL: S, GITHUB_RUN_ID: RUN, GITHUB_OUTPUT, MODE, MAIN, SHA, N, KEY, WAKE } = process.env;
+  const { GITHUB_REPOSITORY: R, GITHUB_SERVER_URL: S, GITHUB_RUN_ID: RUN, GITHUB_OUTPUT, MODE, MAIN, SHA, N, KEY, WAKE, CLOSED } = process.env;
   delete process.env.KEY;
   const git = gitIn('.'), remote = (ref) => git('ls-remote', 'origin', ref).split('\t')[0] || null;
   // a tag's commit, peeled: an annotated tag's own id is not its commit's
@@ -78,10 +79,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     let landed = false;
     try { if (proof) { git('merge-base', '--is-ancestor', proof, mainNow); landed = true; } } catch { /* not on main */ }
     const files = landed ? git('diff', '--name-only', MAIN, SHA).split('\n').filter(Boolean) : [];
-    // moved: the trial was proven on a main that is no longer main's tip, the close's "again" (a pick that never ran has no MAIN)
     // the files the live door's tools run through, in their tree (DOOR_TREE, door.yml)
     const tools = landed && MODE !== 'next' ? await toolFiles(process.env.DOOR_TREE) : [];
-    const { act } = settleOf({ mode: MODE, landed, moved: Boolean(MAIN && SHA && mainNow !== MAIN), files, tools });
+    const { act } = settleOf({ mode: MODE, landed, closed: CLOSED, files, tools }); // (CLOSED: the close's end, door.yml)
     console.log(`settle: ${act}`);
     if (act === 'move' || act === 'drop') {
       // the piece a trial tries is named in its marker's subject

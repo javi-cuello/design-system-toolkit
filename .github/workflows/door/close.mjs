@@ -10,7 +10,7 @@
  * Then, while a marked request is left, it wakes the door: a run never carries a request, it takes the oldest.
  */
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gitIn, join, pushWithKey } from './join.mjs';
 import { waiting } from './pick.mjs';
@@ -74,6 +74,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     try { unmark(); } catch (f) { console.log(`and its label stayed on: ${f.message}`); }
     try { say(`**Not merged: the door failed on it.** Ask again with the label \`${MARK}\` once it is mended.\n\n\`\`\`text\n${plain(e.message)}\n\`\`\``); } catch (f) { console.log(`and its answer failed too: ${f.message}`); }
   }
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `end=${end}\n`); // the settle reads it: a trial is taken again only on this "again"
   const pulls = JSON.parse(gh('api', '--paginate', '--slurp', `repos/${R}/pulls?state=open&base=main&per_page=100`)).flat();
   // the next run takes the oldest marked piece: wake it when that is another piece, or this one asked again because
   // main moved; this piece still first for any other reason (its label's removal failed) waits for the hourly run

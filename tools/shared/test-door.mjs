@@ -217,7 +217,9 @@ try {
   assert.throws(() => turnOf({ live: 'a1', next: null }), /must both be tagged/, 'a missing tag is said, never run around');
   assert.equal(settleOf({ mode: 'next', landed: true }).act, 'move', 'its trial landed: door-live moves to it');
   assert.equal(settleOf({ mode: 'next', landed: false }).act, 'drop', 'its trial did not land: it is dropped, door-live stays');
-  assert.equal(settleOf({ mode: 'next', landed: false, moved: true }).act, 'again', 'main moved while it was proven: taken again, not dropped');
+  assert.equal(settleOf({ mode: 'next', landed: false, closed: '', moved: true }).act, 'drop', 'a close that failed beside a main that moved is dropped, not taken again (report 75797eff)');
+  assert.equal(settleOf({ mode: 'next', landed: false, closed: 'again' }).act, 'again', 'the close said again (main moved while it was proven): taken again, not dropped');
+  assert.equal(settleOf({ mode: 'next', landed: false, closed: 'back' }).act, 'drop', 'a trial sent back is dropped');
   assert.equal(settleOf({ mode: 'live', landed: true, files: ['.github/workflows/door/pick.mjs'] }).act, 'try', 'a door piece landed: its code is tried next');
   assert.equal(settleOf({ mode: 'live', landed: true, files: ['README.md'] }).act, 'none', 'any other piece: nothing turns');
   assert.equal(settleOf({ mode: 'live', landed: true, files: ['tools/shared/count.mjs'], tools: ['tools/shared/count.mjs'] }).act, 'try', "a piece changing a file the door's tools run through: tried next");

@@ -1,0 +1,7 @@
+{
+ "report": "75797eff",
+ "at": 1798820942,
+ "test": "tools/shared/test-door.mjs",
+ "case": "a close that failed beside a main that moved is dropped",
+ "red": "2027-01-01"
+}
