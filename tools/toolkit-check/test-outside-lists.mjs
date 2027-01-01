@@ -21,7 +21,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CSS_WIDE, isElement, isAttribute } from '../shared/web-names.mjs';
-import { slashes, tokenAt } from '../shared/strip.mjs';
+import { code, slashes, tokenAt } from '../shared/strip.mjs';
 import { ok, counted } from '../shared/fixtures/checks.mjs';
 import css from '../component-contract/css-properties.json' with { type: 'json' };
 import { read as counter } from './outside-lists.mjs'; // (the counter, which imports this reader: each asks the other inside a function alone)
@@ -40,9 +40,9 @@ export function tokens(src) {
   };
   for (let i = 0; i < src.length;) {
     const c = src[i], until = (e, n) => (e < 0 ? src.length : e + n);
-    if (/\s/.test(c)) { i++; continue; }
+    if (/\s/.test(c)) { if (c === '\n') at.saw(c); i++; continue; } // (a line's end is a mark to the judge: a `!` that opens a line is no value's)
     if ((c === '#' && i === 0) || (c === '/' && src[i + 1] === '/')) { const to = until(src.indexOf('\n', i), 0); comments.push({ at: i, to, text: src.slice(i, to) }); i = to; continue; }
-    if (c === '/' && src[i + 1] === '*') { const to = until(src.indexOf('*/', i + 2), 2); comments.push({ at: i, to, text: src.slice(i, to) }); i = to; continue; }
+    if (c === '/' && src[i + 1] === '*') { const to = until(src.indexOf('*/', i + 2), 2); comments.push({ at: i, to, text: src.slice(i, to) }); if (src.slice(i, to).includes('\n')) at.saw('\n'); i = to; continue; }
     if (c === "'" || c === '"') { let j = i + 1; while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1; put({ kind: 'string', text: src.slice(i + 1, j), at: i, to: j + 1 }); i = j + 1; continue; }
     if (c === '`' || (c === '}' && nest[nest.length - 1] === '`')) {
       if (c === '}') { nest.pop(); put({ kind: 'mark', text: ')', at: i, to: i + 1 }); }
@@ -188,6 +188,12 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   if (!process.argv.includes('--count')) {
     // (2026-12-24: a regex after a condition's `)` was read as a division, and the backtick in it opened a template that turned text and code round)
     const misread = tokens("if (a.if(x) / 2) y; if (f(x)) /`/.test(s); for await (const l of x) /`/.test(l);\n// one\nconst t = `\n// words\n`;\n// two"), texts = misread.comments.map((c) => c.text).join();
+    const told = (src) => tokens(src).out.map((x) => `${x.kind} ${x.text}`).join(', '), after = "; const d = 'e';", rest = ', mark ;, word const, word d, mark =, string e, mark ;';
+    const opens = (gap) => told(`a = b()${gap}!/'/.test(c)${after}`);
+    ok('a regex after a ! that opens a line is a regex, its quote opening no string, be the line ended by itself, a comment or in one', ['\n', ' // c\n', ' /* c\n */ '].every((gap) => opens(gap).includes("mark !, regex ', mark .") && opens(gap).endsWith(rest)), opens('\n'));
+    const bare = code("a = b() /* c\n */ !/'/.test(c); // d");
+    ok('…for strip.mjs too: the comment after that regex is no code', bare === "a = b() \n !/'/.test(c); ", bare);
+    ok('…and a ! right after a value, on its line, is TypeScript\'s: the / divides', !told(`a = b()! / c / 2${after}`).includes('regex') && told(`a = b()! / c / 2${after}`).endsWith(rest), told(`a = b()! / c / 2${after}`));
     ok("a regex right after a condition is a regex: a backtick in it opens no template, and a template's words are no comment", texts === '// one,// two' && misread.out.filter((x) => x.kind === 'regex').map((x) => x.text).join() === '`,`', texts);
     const kinds = (s) => tokens(s).out.map((x) => x.kind).join(' '), TOLD = { "f(.../'/[Symbol.split](b), 'q')": ['regex', 1], "i++ / 2, 'q'": ['string', 0], "this.#in / 2, 'q'": ['string', 0], "\u00e9in / 2, 'q'": ['string', 0], "`${a}` / 2, 'q'": ['string', 0] }, off = Object.entries(TOLD).filter(([s, [, n]]) => (kinds(s).match(/regex/g) || []).length !== n || !kinds(s).includes('string'));
     ok('…and a spread, a ++ and a private name are told whole, so what follows is read for what it is', !off.length, off.map(([s]) => [s, kinds(s)]));

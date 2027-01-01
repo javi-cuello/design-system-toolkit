@@ -1,0 +1,7 @@
+{
+ "report": "38712935",
+ "at": 1798830810,
+ "test": "tools/toolkit-check/test-outside-lists.mjs",
+ "case": "…for strip.mjs too: the comment after that regex is no code",
+ "red": "2027-01-01"
+}
