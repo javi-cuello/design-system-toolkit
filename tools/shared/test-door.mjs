@@ -96,7 +96,15 @@ try {
     assert.match(said('(acmeweb)|(other)', doorNames.shaOf?.('(acmeweb)')) || '', /projects have moved since .* run bin\/door-names/, 'a pattern moved since is said');
     assert.equal(said('', doorNames.shaOf?.('(?!)')), '', 'no private projects is the pattern that matches nothing, and says nothing once set');
     assert.doesNotMatch([said('(acmeweb)', ''), said('(acmeweb)', 'x')].join(' '), /acmeweb/, 'the pattern is never printed');
-    const got = spawnSync(process.execPath, ['-e', "import('./door-names.mjs').then(m=>console.log(m.namesCheck()))"], { cwd: path.dirname(fileURLToPath(import.meta.url)), env: { ...process.env, PATH: '/usr/bin:/bin' }, encoding: 'utf8' }).stdout;
+    // (node on PATH, and a gh first on it that fails as a missing one would: a CI runner has a real gh in /usr/bin)
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'no-gh-'));
+    let got = '';
+    try {
+      fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+      fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho "gh: not on this machine" >&2\nexit 127\n', { mode: 0o755 });
+      got = spawnSync(process.execPath, ['-e', "import('./door-names.mjs').then(m=>console.log(m.namesCheck()))"], { cwd: path.dirname(fileURLToPath(import.meta.url)), env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' }).stdout;
+    } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+    assert.match(got || '', /could not be checked \(.*gh/, 'the check reaches gh, missing here');
     assert.match(got || '', /could not be checked/, 'a machine without gh is told the check could not run, and bin/ship goes on');
   }
 

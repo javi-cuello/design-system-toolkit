@@ -23,9 +23,11 @@ export const namesSaid = (pattern, recorded) => (!String(recorded || '').trim()
   : recorded.trim() === shaOf(pattern) ? '' : "the projects have moved since the door's private names were set: run bin/door-names, or a new project's name passes the door");
 const gh = (...a) => execFileSync('gh', a, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
 const repo = () => gh('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner');
-/* DOOR_NAMES_SHA, or '' when it was never set (gh says "not found"). */
-const recorded = (r) => { try { return gh('variable', 'get', 'DOOR_NAMES_SHA', '--env', 'door', '--repo', r); } catch (e) { if (/not found/i.test(String(e.stderr))) return ''; throw e; } };
-const pattern = () => execFileSync(path.join(ROOT, 'tools/toolkit-check/project-names.sh'), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+/* DOOR_NAMES_SHA, or '' when it was never set (gh says the variable "was not found"; a missing environment or no access
+   is an error, said). */
+const recorded = (r) => { try { return gh('variable', 'get', 'DOOR_NAMES_SHA', '--env', 'door', '--repo', r); } catch (e) { if (/was not found/i.test(String(e.stderr))) return ''; throw e; } };
+// (its errors are never repeated: they can name a private project's folder)
+const pattern = () => { try { return execFileSync(path.join(ROOT, 'tools/toolkit-check/project-names.sh'), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { throw new Error(`project-names.sh failed (exit ${e.status ?? e.code}), its words not repeated here`); } };
 /* The line bin/ship says before it asks the door, or ''; a check that cannot run is said, never a stop. */
 export const namesCheck = () => { try { return namesSaid(pattern(), recorded(repo())); } catch (e) { return `the door's private names could not be checked (${String(e.stderr || e.message).trim().split('\n')[0]})`; } };
 
@@ -35,7 +37,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (flag === '--set' && !rest.length) {
       const p = pattern(), held = p.trim() || NONE, r = repo(); // (no private projects here: a pattern that matches nothing, so the door judges and takes)
       execFileSync('gh', ['secret', 'set', 'DOOR_NAMES', '--env', 'door', '--repo', r], { input: held, stdio: ['pipe', 'ignore', 'pipe'] });
-      gh('variable', 'set', 'DOOR_NAMES_SHA', '--env', 'door', '--repo', r, '--body', shaOf(p));
+      try { gh('variable', 'set', 'DOOR_NAMES_SHA', '--env', 'door', '--repo', r, '--body', shaOf(p)); } catch (e) { throw new Error(`DOOR_NAMES was set but its sha was not (${String(e.stderr || e.message).trim().split('\n')[0]}): run bin/door-names again`); }
       console.log(`bin/door-names: DOOR_NAMES set on ${r}'s door environment, its sha beside it`);
     } else if (flag === '--check' && !rest.length) {
       const said = namesSaid(pattern(), recorded(repo()));
