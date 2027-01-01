@@ -1,0 +1,7 @@
+{
+ "report": "f6fcb0e4",
+ "at": 1798765895,
+ "test": "tools/claude-hooks/test-hooks-loop.mjs",
+ "case": "a turn whose closing checks were cut short is told so, with the one they were at, and held once (report f6fcb0e4)",
+ "red": "2027-01-01"
+}

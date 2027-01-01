@@ -1,0 +1,7 @@
+{
+ "report": "2a38db2b",
+ "at": 1798765897,
+ "test": "tools/skill-evals/test-eval.mjs",
+ "case": "an eval stopped while it grades ends the server it started (report 2a38db2b)",
+ "red": "2027-01-01"
+}

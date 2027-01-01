@@ -1,0 +1,7 @@
+{
+ "report": "58576cad",
+ "at": 1798765896,
+ "test": "tools/shared/test-import-closure.mjs",
+ "case": "a module a string, a template's text or a regex only quotes is not followed, and the code beside it is (report 58576cad)",
+ "red": "2027-01-01"
+}
