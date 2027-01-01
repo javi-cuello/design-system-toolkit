@@ -1,8 +1,9 @@
 {
   "name": "toolkit-round-trip",
   "private": true,
-  "description": "React, react-dom and TypeScript, which the round trip's tests load from this folder to compile each made .tsx and render it on the server (the tests' REFERENCE.md, under make). TypeScript stays at 6: its 7 exports no transpileModule from its main module. Test-only: the tool imports none of them.",
+  "description": "React, react-dom and TypeScript, which the round trip's tests load from this folder to compile each made .tsx and render it on the server (the tests' REFERENCE.md, under make). TypeScript stays at 6: its 7 exports no transpileModule from its main module. @webref/css, pinned, whose css.json test-css-pairs.mjs makes css-longhands.json and css-initials.json from again and compares whole (toolkit-standard §D 23, principle C3). Test-only: the tool imports none of them.",
   "devDependencies": {
+    "@webref/css": "8.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "6.0.3"

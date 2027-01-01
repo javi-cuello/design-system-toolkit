@@ -1,0 +1,1062 @@
+{
+ "about": "Written by trips.mjs --record from the Desktop Bridge's answers to trips.mjs --script, never by hand: Figma's raw answer for each case, the fields read back from the node and node.getCSSAsync() in answers before 2026-12-31's (read by no measure), each answer summed by the plugin code.",
+ "recorded": {
+  "by": "tools/round-trip/trips.mjs",
+  "on": "2026-12-31",
+  "from": "figma",
+  "checkedBy": "tools/round-trip/test-css-pairs.mjs \"trips.json holds every case of the table, each answer the one Figma summed\""
+ },
+ "figmaApi": "1.0.0",
+ "removed": 65,
+ "answers": [
+  {
+   "sum": "891f35f5",
+   "results": {
+    "[\"FRAME\",{\"visible\":false}]": {
+     "back": {
+      "visible": false
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "flex-shrink": "0"
+     }
+    },
+    "[\"FRAME\",{\"layoutMode\":\"HORIZONTAL\",\"counterAxisSizingMode\":\"AUTO\"}]": {
+     "back": {
+      "layoutMode": "HORIZONTAL",
+      "counterAxisSizingMode": "AUTO"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"layoutMode\":\"NONE\"}]": {
+     "back": {
+      "layoutMode": "NONE"
+     },
+     "css": {
+      "width": "100px",
+      "height": "100px"
+     }
+    },
+    "[\"FRAME\",{\"counterAxisAlignItems\":\"CENTER\"}]": {
+     "back": {
+      "counterAxisAlignItems": "CENTER"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "center"
+     }
+    },
+    "[\"FRAME\",{\"counterAxisAlignItems\":\"MIN\"}]": {
+     "back": {
+      "counterAxisAlignItems": "MIN"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"counterAxisAlignItems\":\"MAX\"}]": {
+     "back": {
+      "counterAxisAlignItems": "MAX"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-end"
+     }
+    },
+    "[\"FRAME\",{\"counterAxisAlignItems\":\"BASELINE\"}]": {
+     "back": {
+      "counterAxisAlignItems": "BASELINE"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "baseline"
+     }
+    },
+    "[\"FRAME\",{\"primaryAxisAlignItems\":\"CENTER\"}]": {
+     "back": {
+      "primaryAxisAlignItems": "CENTER"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "justify-content": "center",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"primaryAxisAlignItems\":\"MIN\"}]": {
+     "back": {
+      "primaryAxisAlignItems": "MIN"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"primaryAxisAlignItems\":\"MAX\"}]": {
+     "back": {
+      "primaryAxisAlignItems": "MAX"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "justify-content": "flex-end",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"primaryAxisAlignItems\":\"SPACE_BETWEEN\"}]": {
+     "back": {
+      "primaryAxisAlignItems": "SPACE_BETWEEN"
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "justify-content": "space-between",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"itemSpacing\":7}]": {
+     "back": {
+      "itemSpacing": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "gap": "7px"
+     }
+    },
+    "[\"FRAME\",{\"paddingTop\":7,\"paddingBottom\":7}]": {
+     "back": {
+      "paddingTop": 7,
+      "paddingBottom": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding": "7px 0",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"paddingTop\":7,\"paddingBottom\":3}]": {
+     "back": {
+      "paddingTop": 7,
+      "paddingBottom": 3
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding": "7px 0 3px 0",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"paddingLeft\":7}]": {
+     "back": {
+      "paddingLeft": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding-left": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"paddingRight\":7}]": {
+     "back": {
+      "paddingRight": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding-right": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"strokeWeight\":1,\"strokes\":[{\"type\":\"SOLID\",\"color\":\"#123456\"}]}]": {
+     "back": {
+      "strokeWeight": 1,
+      "strokes": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "border": "1px solid #123456"
+     }
+    },
+    "[\"FRAME\",{\"strokes\":[{\"type\":\"SOLID\",\"color\":\"#123456\"}]}]": {
+     "back": {
+      "strokes": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "border": "1px solid #123456"
+     }
+    },
+    "[\"FRAME\",{\"cornerRadius\":7}]": {
+     "back": {
+      "cornerRadius": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "border-radius": "7px"
+     }
+    },
+    "[\"FRAME\",{\"fills\":[{\"type\":\"SOLID\",\"color\":\"#123456\"}]}]": {
+     "back": {
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "background": "#123456"
+     }
+    }
+   }
+  },
+  {
+   "sum": "95d56ac6",
+   "results": {
+    "[\"FRAME\",{\"fills\":[{\"type\":\"SOLID\",\"color\":\"#123456\",\"opacity\":0.2}]}]": {
+     "back": {
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 0.20000000298023224,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "background": "rgba(18, 52, 86, 0.20)"
+     }
+    },
+    "[\"FRAME\",{\"fills\":[{\"type\":\"SOLID\",\"color\":\"#000000\",\"opacity\":0}]}]": {
+     "back": {
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": "#000000",
+        "opacity": 0,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "background": "rgba(0, 0, 0, 0.00)"
+     }
+    },
+    "[\"FRAME\",{\"effects\":[{\"type\":\"DROP_SHADOW\",\"color\":\"#123456\",\"offset\":{\"x\":1,\"y\":2},\"radius\":3,\"spread\":4,\"visible\":true,\"blendMode\":\"NORMAL\"}]}]": {
+     "back": {
+      "effects": [
+       {
+        "type": "DROP_SHADOW",
+        "color": "#123456",
+        "offset": {
+         "x": 1,
+         "y": 2
+        },
+        "radius": 3,
+        "spread": 4,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "box-shadow": "1px 2px 3px 4px #123456"
+     }
+    },
+    "[\"FRAME\",{\"effects\":[]}]": {
+     "back": {
+      "effects": []
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"TEXT\",{\"fills\":[{\"type\":\"SOLID\",\"color\":\"#123456\"}]}]": {
+     "back": {
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {
+      "color": "#123456",
+      "font-family": "Inter",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal"
+     }
+    },
+    "[\"TEXT\",{\"fontName\":{\"family\":\"Inter\"}}]": {
+     "back": {
+      "fontName": {
+       "family": "Inter"
+      }
+     },
+     "css": {
+      "color": "#000",
+      "font-family": "Inter",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal"
+     }
+    },
+    "[\"TEXT\",{\"fontSize\":7}]": {
+     "back": {
+      "fontSize": 7
+     },
+     "css": {
+      "color": "#000",
+      "font-family": "Inter",
+      "font-size": "7px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal"
+     }
+    },
+    "[\"TEXT\",{\"fontWeight\":600}]": {
+     "error": "no setter for property"
+    },
+    "[\"TEXT\",{\"lineHeight\":{\"value\":7,\"unit\":\"PIXELS\"}}]": {
+     "back": {
+      "lineHeight": {
+       "unit": "PIXELS",
+       "value": 7
+      }
+     },
+     "css": {
+      "color": "#000",
+      "font-family": "Inter",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "7px /* 58.333% */"
+     }
+    },
+    "[\"TEXT\",{\"letterSpacing\":{\"value\":7,\"unit\":\"PIXELS\"}}]": {
+     "back": {
+      "letterSpacing": {
+       "unit": "PIXELS",
+       "value": 7
+      }
+     },
+     "css": {
+      "color": "#000",
+      "font-family": "Inter",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal",
+      "letter-spacing": "7px"
+     }
+    },
+    "[\"FRAME\",{\"layoutGrow\":0}]": {
+     "back": {
+      "layoutGrow": 0
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"layoutGrow\":1}]": {
+     "back": {
+      "layoutGrow": 1
+     },
+     "css": {
+      "display": "flex",
+      "height": "100px",
+      "align-items": "flex-start",
+      "flex": "1 0 0"
+     }
+    },
+    "[\"FRAME\",{\"width\":7}]": {
+     "back": {
+      "width": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "7px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"height\":7}]": {
+     "back": {
+      "height": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"VECTOR\",{\"fills\":[{\"type\":\"SOLID\",\"color\":\"#123456\",\"opacity\":1,\"visible\":true,\"blendMode\":\"NORMAL\"}]}]": {
+     "back": {
+      "fills": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"fills\":[]}]": {
+     "back": {
+      "fills": []
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokes\":[{\"type\":\"SOLID\",\"color\":\"#123456\",\"opacity\":1,\"visible\":true,\"blendMode\":\"NORMAL\"}]}]": {
+     "back": {
+      "strokes": [
+       {
+        "type": "SOLID",
+        "color": "#123456",
+        "opacity": 1,
+        "visible": true,
+        "blendMode": "NORMAL"
+       }
+      ]
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokes\":[]}]": {
+     "back": {
+      "strokes": []
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeWeight\":2}]": {
+     "back": {
+      "strokeWeight": 2
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeCap\":\"NONE\"}]": {
+     "back": {
+      "strokeCap": "NONE"
+     },
+     "css": {}
+    }
+   }
+  },
+  {
+   "sum": "1c252506",
+   "results": {
+    "[\"VECTOR\",{\"strokeCap\":\"ROUND\"}]": {
+     "back": {
+      "strokeCap": "ROUND"
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeCap\":\"SQUARE\"}]": {
+     "back": {
+      "strokeCap": "SQUARE"
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeJoin\":\"MITER\"}]": {
+     "back": {
+      "strokeJoin": "MITER"
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeJoin\":\"ROUND\"}]": {
+     "back": {
+      "strokeJoin": "ROUND"
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeJoin\":\"BEVEL\"}]": {
+     "back": {
+      "strokeJoin": "BEVEL"
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"dashPattern\":[4,2]}]": {
+     "back": {
+      "dashPattern": [
+       4,
+       2
+      ]
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"dashPattern\":[]}]": {
+     "back": {
+      "dashPattern": []
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"strokeMiterLimit\":4}]": {
+     "back": {
+      "strokeMiterLimit": 4
+     },
+     "css": {}
+    },
+    "[\"VECTOR\",{\"vectorPaths\":[{\"windingRule\":\"NONZERO\",\"data\":\"M 0 0 L 7 7 Z\"}]}]": {
+     "back": {
+      "vectorPaths": [
+       {
+        "windingRule": "NONZERO",
+        "data": "M 0 0 L 7 7 L 0 0 Z"
+       }
+      ]
+     },
+     "css": {}
+    },
+    "[\"FRAME\",{\"opacity\":0.5}]": {
+     "back": {
+      "opacity": 0.5
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start",
+      "opacity": "0.5"
+     }
+    },
+    "[\"FRAME\",{\"paddingBottom\":7}]": {
+     "back": {
+      "paddingBottom": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding-bottom": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"paddingTop\":7}]": {
+     "back": {
+      "paddingTop": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "padding-top": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"minWidth\":7}]": {
+     "back": {
+      "minWidth": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "min-width": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"maxWidth\":7}]": {
+     "back": {
+      "maxWidth": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "7px",
+      "height": "100px",
+      "max-width": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"minHeight\":7}]": {
+     "back": {
+      "minHeight": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "min-height": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{\"maxHeight\":7}]": {
+     "back": {
+      "maxHeight": 7
+     },
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "7px",
+      "max-height": "7px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"FRAME\",{}]": {
+     "back": {},
+     "css": {
+      "display": "flex",
+      "width": "100px",
+      "height": "100px",
+      "align-items": "flex-start"
+     }
+    },
+    "[\"TEXT\",{}]": {
+     "back": {},
+     "css": {
+      "color": "#000",
+      "font-family": "Inter",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal"
+     }
+    }
+   }
+  },
+  {
+   "sum": "1882bd72",
+   "results": {
+    "[\"TEXT\",{\"fontName\":{\"family\":\"Roboto\"}}]": {
+     "back": {
+      "fontName": {
+       "family": "Roboto"
+      }
+     },
+     "css": {
+      "color": "#000",
+      "font-family": "Roboto",
+      "font-size": "12px",
+      "font-style": "normal",
+      "font-weight": "400",
+      "line-height": "normal"
+     }
+    }
+   }
+  },
+  {
+   "sum": "8957c1bd",
+   "results": {
+    "[\"TEXT\",{\"fontWeight\":600}]": {
+     "back": {
+      "fontWeight": 600
+     }
+    }
+   }
+  }
+ ],
+ "browser": {
+  "about": "Written by trips.mjs --browser from Chrome's answers, never by hand: for each sample on each CSS property of a row, whether the element takes it, its computed value, and the computed value of that set again.",
+  "measured": "2026-12-31",
+  "chrome": "Google Chrome 160.0.8195.44",
+  "results": {
+   "FRAME display: none": {
+    "specified": true,
+    "computed": "none",
+    "again": "none"
+   },
+   "FRAME display: flex": {
+    "specified": true,
+    "computed": "flex",
+    "again": "flex"
+   },
+   "FRAME display: block": {
+    "specified": true,
+    "computed": "block",
+    "again": "block"
+   },
+   "FRAME align-items: center": {
+    "specified": true,
+    "computed": "center",
+    "again": "center"
+   },
+   "FRAME align-items: start": {
+    "specified": true,
+    "computed": "start",
+    "again": "start"
+   },
+   "FRAME align-items: end": {
+    "specified": true,
+    "computed": "end",
+    "again": "end"
+   },
+   "FRAME align-items: baseline": {
+    "specified": true,
+    "computed": "baseline",
+    "again": "baseline"
+   },
+   "FRAME justify-content: center": {
+    "specified": true,
+    "computed": "center",
+    "again": "center"
+   },
+   "FRAME justify-content: start": {
+    "specified": true,
+    "computed": "start",
+    "again": "start"
+   },
+   "FRAME justify-content: end": {
+    "specified": true,
+    "computed": "end",
+    "again": "end"
+   },
+   "FRAME justify-content: space-between": {
+    "specified": true,
+    "computed": "space-between",
+    "again": "space-between"
+   },
+   "FRAME gap: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME column-gap: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-block: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-block: 7px 3px": {
+    "specified": true,
+    "computed": "7px 3px",
+    "again": "7px 3px"
+   },
+   "FRAME padding-inline-start: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-left: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-inline-end: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-right: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME border: 1px solid #123456": {
+    "specified": true,
+    "computed": "1px solid rgb(18, 52, 86)",
+    "again": "1px solid rgb(18, 52, 86)"
+   },
+   "FRAME border-color: #123456": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86)",
+    "again": "rgb(18, 52, 86)"
+   },
+   "FRAME border-radius: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME background-color: #123456": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86)",
+    "again": "rgb(18, 52, 86)"
+   },
+   "FRAME background-color: rgba(18, 52, 86, 0.2)": {
+    "specified": true,
+    "computed": "rgba(18, 52, 86, 0.2)",
+    "again": "rgba(18, 52, 86, 0.2)"
+   },
+   "FRAME background-color: transparent": {
+    "specified": true,
+    "computed": "rgba(0, 0, 0, 0)",
+    "again": "rgba(0, 0, 0, 0)"
+   },
+   "FRAME box-shadow: #123456 1px 2px 3px 4px": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86) 1px 2px 3px 4px",
+    "again": "rgb(18, 52, 86) 1px 2px 3px 4px"
+   },
+   "FRAME box-shadow: none": {
+    "specified": true,
+    "computed": "none",
+    "again": "none"
+   },
+   "TEXT color: #123456": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86)",
+    "again": "rgb(18, 52, 86)"
+   },
+   "TEXT font-family: Inter": {
+    "specified": true,
+    "computed": "Inter",
+    "again": "Inter"
+   },
+   "TEXT font-family: Roboto": {
+    "specified": true,
+    "computed": "Roboto",
+    "again": "Roboto"
+   },
+   "TEXT font-weight: 600": {
+    "specified": true,
+    "computed": "600",
+    "again": "600"
+   },
+   "TEXT font-size: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "TEXT line-height: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "TEXT letter-spacing: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME flex: none": {
+    "specified": true,
+    "computed": "0 0 auto",
+    "again": "0 0 auto"
+   },
+   "FRAME flex: 1 0 auto": {
+    "specified": true,
+    "computed": "1 0 auto",
+    "again": "1 0 auto"
+   },
+   "FRAME inline-size: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME width: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME block-size: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME height: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "VECTOR fill: #123456": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86)",
+    "again": "rgb(18, 52, 86)"
+   },
+   "VECTOR fill: none": {
+    "specified": true,
+    "computed": "none",
+    "again": "none"
+   },
+   "VECTOR stroke: #123456": {
+    "specified": true,
+    "computed": "rgb(18, 52, 86)",
+    "again": "rgb(18, 52, 86)"
+   },
+   "VECTOR stroke: none": {
+    "specified": true,
+    "computed": "none",
+    "again": "none"
+   },
+   "VECTOR stroke-width: 2": {
+    "specified": true,
+    "computed": "2px",
+    "again": "2px"
+   },
+   "VECTOR stroke-linecap: butt": {
+    "specified": true,
+    "computed": "butt",
+    "again": "butt"
+   },
+   "VECTOR stroke-linecap: round": {
+    "specified": true,
+    "computed": "round",
+    "again": "round"
+   },
+   "VECTOR stroke-linecap: square": {
+    "specified": true,
+    "computed": "square",
+    "again": "square"
+   },
+   "VECTOR stroke-linejoin: miter": {
+    "specified": true,
+    "computed": "miter",
+    "again": "miter"
+   },
+   "VECTOR stroke-linejoin: round": {
+    "specified": true,
+    "computed": "round",
+    "again": "round"
+   },
+   "VECTOR stroke-linejoin: bevel": {
+    "specified": true,
+    "computed": "bevel",
+    "again": "bevel"
+   },
+   "VECTOR stroke-dasharray: 4 2": {
+    "specified": true,
+    "computed": "4px, 2px",
+    "again": "4px, 2px"
+   },
+   "VECTOR stroke-dasharray: none": {
+    "specified": true,
+    "computed": "none",
+    "again": "none"
+   },
+   "VECTOR stroke-miterlimit: 4": {
+    "specified": true,
+    "computed": "4",
+    "again": "4"
+   },
+   "FRAME opacity: 0.5": {
+    "specified": true,
+    "computed": "0.5",
+    "again": "0.5"
+   },
+   "FRAME padding-block-end: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-bottom: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-block-start: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME padding-top: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "VECTOR d: M 0 0 L 7 7 Z": {
+    "specified": true,
+    "computed": "path(\"M 0 0 L 7 7 Z\")",
+    "again": "path(\"M 0 0 L 7 7 Z\")"
+   },
+   "FRAME min-width: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME max-width: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   },
+   "FRAME min-height: 7px": {
+    "specified": true,
+    "computed": "7px",
+    "again": "7px"
+   }
+  }
+ }
+}
