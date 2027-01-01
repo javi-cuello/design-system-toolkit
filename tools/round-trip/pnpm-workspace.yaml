@@ -1,1 +1,6 @@
 pnpmfile: ../shared/pnpmfile.cjs
+# css-tree, @webref/css's peer, is never installed: the tests read only its css.json, and others' tools are never installed (the round trip's masterplan).
+autoInstallPeers: false
+peerDependencyRules:
+  ignoreMissing:
+    - css-tree

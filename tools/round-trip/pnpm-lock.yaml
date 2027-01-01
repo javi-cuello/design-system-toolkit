@@ -1,7 +1,7 @@
 lockfileVersion: '9.0'
 
 settings:
-  autoInstallPeers: true
+  autoInstallPeers: false
   excludeLinksFromLockfile: false
 
 pnpmfileChecksum: sha256-mWax8shFJv4oXDPS+n3AkQV/wWfJ7vpDgkL5RLbPw9g=
@@ -10,6 +10,9 @@ importers:
 
   .:
     devDependencies:
+      '@webref/css':
+        specifier: 8.8.4
+        version: 8.8.4
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -21,6 +24,11 @@ importers:
         version: 6.0.3
 
 packages:
+
+  '@webref/css@8.8.4':
+    resolution: {integrity: sha512-LPQjIPnD+ThecXKrFfebxj3nwRyCGo1u/ktvqrXu3UzBnyrYG8+dhdvp2cx43XE/K+n5rkC7zHbpWDm49GQZjw==}
+    peerDependencies:
+      css-tree: ^3.2.1
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
@@ -40,6 +48,8 @@ packages:
     hasBin: true
 
 snapshots:
+
+  '@webref/css@8.8.4': {}
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:
