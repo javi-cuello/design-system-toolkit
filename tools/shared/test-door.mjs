@@ -87,6 +87,10 @@ try {
   assert.match(doorBeside(['.github/workflows/door.yml', 'tools/x.mjs']), /changes the door/, 'and door.yml beside one');
   assert.equal(doorBeside(['.github/workflows/door.yml', '.github/workflows/door/pick.mjs', 'tools/shared/test-door.mjs']), '', 'the door alone, its own suite with it, is taken');
   assert.equal(doorBeside(['README.md', 'tools/x.mjs']), '', 'a piece that leaves the door alone is taken');
+  const record = `tools/toolkit-check/red-cases/1e13283f@${Date.UTC(2027, 0, 1) / 1000}.json`;
+  assert.equal(doorBeside(['.github/workflows/door/pick.mjs', 'tools/shared/test-door.mjs', record], [record]), '', "a door fix's red record it adds rides with it");
+  assert.match(doorBeside(['.github/workflows/door/pick.mjs', record], []), /changes the door/, '…but not one it edits or takes away');
+  assert.match(doorBeside(['.github/workflows/door/pick.mjs', 'tools/toolkit-check/red-cases/x.mjs']), /changes the door/, '…and nothing else in that folder');
   assert.deepEqual(refusalsOf({ branch: 'door/a', body: bodyOf('a'), commits: 1, lines: 10, shared: [], unrecorded: [], bound: '', door: '' }), [], 'a piece with none of them is taken');
   assert.equal(refusalsOf({ branch: 'x', body: '', commits: 5, lines: 10, shared: ['s'], unrecorded: ['u'], bound: 'b', door: 'd' }).length, 7, 'each refusal a line of its own');
   // the tools the refusals run are the door's own, from its ref's tree, and a change to any file they run through is the door
