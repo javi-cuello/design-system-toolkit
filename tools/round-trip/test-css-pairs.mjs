@@ -248,4 +248,18 @@ test('a user-agent rule\'s !important is its priority, inherit in a shorthand en
   assert.equal(got['padding-block'].value, null);
   assert.match(got['padding-block'].source, /internal, no CSS value: not stated/);
 });
+test('inherit or unset with !important declares nothing either', () => {
+  const rule = (value) => [{ rule: { origin: 'user-agent', style: { cssProperties: [{ name: 'display', value }], shorthandEntries: [] } } }];
+  assert.deepEqual(declaredOf(rule('inherit !important'), ['display'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('UNSET'), ['display'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('none !important'), ['display'], 'ua'), { display: { value: 'none', important: true, source: 'ua' } });
+});
+test('border joins its three entries only where each declares, at one priority', () => {
+  const rule = (w, st, c) => [{ rule: { origin: 'user-agent', style: { cssProperties: [], shorthandEntries: [{ name: 'border-width', value: w }, { name: 'border-style', value: st }, { name: 'border-color', value: c }] } } }];
+  assert.deepEqual(declaredOf(rule('inherit !important', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('INHERIT', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('2px !important', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.value, '2px solid red');
+  assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.important, true);
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
