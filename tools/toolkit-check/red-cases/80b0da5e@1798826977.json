@@ -1,0 +1,7 @@
+{
+ "report": "80b0da5e",
+ "at": 1798826977,
+ "test": "tools/shared/test-door.mjs",
+ "case": "a piece stacked on a door/ piece that waits",
+ "red": "2027-01-01"
+}
