@@ -1,0 +1,7 @@
+{
+ "report": "4adefe19",
+ "at": 1798840263,
+ "test": "tools/shared/test-door.mjs",
+ "case": "which file is a red record is asked of red-first.mjs's recordOf, never a pattern of the door's own",
+ "red": "2027-01-01"
+}
