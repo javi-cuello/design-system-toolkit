@@ -43,6 +43,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stateDir, hasTranscript } from './state-dir.mjs';
 import { answer } from '../shared/output.mjs';
+import { treeOf } from '../shared/owned-run.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // the toolkit as a message names it: where this checkout is, never a folder assumed (~ for the home folder)
@@ -51,14 +52,23 @@ const mode = process.argv[2];
 /* A call is judged in a process of its own while this one keeps the time and alone prints. Claude Code stops a hook at the limit its
    settings give (README.md) and runs the call unjudged, with nothing said: on 28 and 29 December 2026 that was 3,816 of 45,643 calls
    (report f7bc6962). Before that limit the judge is killed and the call refused, to be made again: a thread could not be, while it waits
-   on a git that hangs. TOOLKIT_HOOK_SECONDS only shortens the time, for the test. */
-const IN_TIME = Math.min(12, Number(process.env.TOOLKIT_HOOK_SECONDS) || 12);
-if (mode === 'edit' && process.argv[3] !== '--judge') await new Promise(() => {
-  const judge = spawn(process.execPath, [fileURLToPath(import.meta.url), 'edit', '--judge'], { stdio: ['inherit', 'pipe', 'inherit'] }), out = [];
+   on a git that hangs. A turn's end is kept the same way: its checks cut short are said, with the one they were at, and hold the turn
+   once (report f6fcb0e4), only where the gates hold one. TOOLKIT_HOOK_SECONDS only shortens the time, for the test. */
+const LIMITS = { edit: 12, stop: 27 }, IN_TIME = Math.min(LIMITS[mode] || 0, Number(process.env.TOOLKIT_HOOK_SECONDS) || Infinity);
+if (IN_TIME && process.argv[3] !== '--judge') await new Promise(() => {
+  // (a stop's message is read here too: one that follows a block is never held again)
+  const asked = mode === 'stop' ? fs.readFileSync(0) : null, again = () => { try { return !!JSON.parse(asked).stop_hook_active; } catch { return true; } };
+  const judge = spawn(process.execPath, [fileURLToPath(import.meta.url), mode, '--judge'], { stdio: [asked ? 'pipe' : 'inherit', 'pipe', 'inherit', 'pipe'] }), out = [];
+  let step = 'starting'; judge.stdio[3].on('data', (d) => { step = String(d).trim().split('\n').pop(); });
+  if (asked) { judge.stdin.on('error', () => { /* it ended first, which "close" tells */ }); judge.stdin.end(asked); }
   let over = false;
   const end = (text, code) => { if (over) return; over = true; clearTimeout(late); process.stdout.write(text, () => process.exit(code)); };
-  const refuse = (why) => end(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not judged: the toolkit's gates ${why}, so this call was not run. That is most often a machine under load: make the same call again. Refused so twice, wait a minute, or split a long command; refused still, tell the person.` } })}\n`, 0);
-  const late = setTimeout(() => { judge.kill('SIGKILL'); refuse(`had no answer in ${IN_TIME} s`); }, Math.max(0, IN_TIME * 1000 - performance.now()));
+  // what the judge was running ends with it, asked first, so a git lets its lock go; what it detached (the shared state's sync) runs on
+  const stop = () => { const [me, ...under] = treeOf(judge.pid); judge.kill('SIGKILL'); for (const p of under) if (p.group === me.group) try { process.kill(p.pid, 'SIGTERM'); } catch { /* it ended */ } };
+  const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY, here = () => { try { return inEcosystem(JSON.parse(asked).cwd || process.cwd()); } catch { return false; } };
+  const unread = (why) => { const said = `The checks at this turn's end ${why}, at: ${step}. What it and those after it would have said is unread: run bin/closing and read it.`; return !here() ? {} : off || again() ? { systemMessage: said } : { decision: 'block', reason: said }; };
+  const refuse = (why) => end(`${JSON.stringify(asked ? unread(why) : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not judged: the toolkit's gates ${why}, so this call was not run. That is most often a machine under load: make the same call again. Refused so twice, wait a minute, or split a long command; refused still, tell the person.` } })}\n`, 0);
+  const late = setTimeout(() => { stop(); refuse(`had no answer in ${IN_TIME} s`); }, Math.max(0, IN_TIME * 1000 - performance.now()));
   judge.stdout.on('data', (d) => out.push(d));
   judge.on('error', (e) => refuse(`could not start (${e.code || e.message})`));
   judge.on('close', (code, signal) => (signal ? refuse(`were stopped (${signal})`) : end(Buffer.concat(out), code)));
@@ -66,6 +76,8 @@ if (mode === 'edit' && process.argv[3] !== '--judge') await new Promise(() => {
 // no git status a hook starts takes index.lock to refresh the index (git-status, "Background refresh"): one killed while it holds the lock leaves it, and every commit after fails.
 // git diff does not read this: beside a file touched and not changed it takes the lock all the same
 process.env.GIT_OPTIONAL_LOCKS = '0';
+// what a turn's end is at, told to the process that keeps its time
+const at = (step) => { if (process.argv[3] === '--judge') try { fs.writeSync(3, `${step}\n`); } catch { /* nobody keeps the time */ } };
 const STARTED = Date.now();
 let payload = {};
 try { payload = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { process.exit(0); }
@@ -535,6 +547,7 @@ if (mode === 'brief') {
 /* The review and feedback gates (gates.mjs) judge the session's edits, not its
    folder, so they run before the folder test. */
 if (mode === 'stop') {
+  at('the system\'s checker and the memory files');
   // the system's checker over the code this session wrote and left uncommitted, before the gates, so a gated
   // turn is checked too, and on a stop that follows a block, so a fix is read; each finding blocks once (its key
   // kept per session, which is what ends the loop), and a check that fails never blocks
@@ -555,6 +568,7 @@ if (mode === 'stop') {
   }
   // a gate that throws is said once (a stop after a block passes), never swallowed as a pass
   let reason;
+  at('the review gate');
   try {
     const { stopGate } = await import('./gates.mjs');
     reason = stopGate(payload.session_id, payload.transcript_path, ecosystemDirs(), payload.last_assistant_message, payload.cwd || process.cwd(), !!payload.stop_hook_active);
@@ -568,6 +582,7 @@ if (mode === 'stop') {
   // green step at once, unfinished work too, saying what is left). Once a turn; never another session's paths.
   if (!payload.stop_hook_active && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
     let loose = {};
+    at('your own uncommitted edits');
     try {
       const { ownUncommitted } = await import('./stop-items.mjs');
       loose = await ownUncommitted(payload.transcript_path, ecosystemDirs());
@@ -591,6 +606,7 @@ if (mode === 'stop') {
 async function looseEnds(said = '') {
   if (process.env.TOOLKIT_LOOSE === 'off' || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return;
   let found = null, note = said;
+  at('this turn\'s last message');
   const seenFile = path.join(os.tmpdir(), `toolkit-loose-${payload.session_id || 'none'}`);
   try {
     if (!hasTranscript(fs, payload.transcript_path)) return;
@@ -642,8 +658,9 @@ let prev = '';
 if (mode === 'start' && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY) {
   try { const e = await import('./economy.mjs'); const p = e.predecessor({ dir: stateDir(), sessionId: payload.session_id, pid: e.claudePid() }); if (payload.source === 'clear') prev = p; } catch { /* plans listed as any other session's */ }
 }
+if (mode === 'stop') at('the closing pass');
 // (TOOLKIT_CLOSING=off: the tests', which ask a start's or stop's own lines and spawned the real closing pass, up to 20 s, each run)
-const r = process.env.TOOLKIT_CLOSING === 'off' ? { status: 0, stdout: '' } : spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, 28000 - (Date.now() - STARTED))) });
+const r = process.env.TOOLKIT_CLOSING === 'off' ? { status: 0, stdout: '' } : spawnSync('node', [path.join(TOOLKIT, 'tools/toolkit-check/closing.mjs'), '--brief'], { encoding: 'utf8', timeout: Math.max(1000, Math.min(20000, ((LIMITS[mode] || 30) - 2) * 1000 - (Date.now() - STARTED))) });
 // a closing pass that failed or ran out of time has said nothing, which is not "nothing open"
 const items = r.status === 0 ? (r.stdout || '').trim() : `the closing pass did not finish (${r.error ? r.error.message : `exit ${r.status}`}): run bin/closing and read it`;
 const open = items && !/^nothing the script can see is open$/.test(items);

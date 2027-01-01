@@ -95,3 +95,22 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   out = hook('edit', push);
   assert.ok(!denied(out) && !/failed/.test(out.stdout), 'reviewed work is pushed: ' + out.stdout);
 });
+
+test('a turn whose closing checks were cut short is told so, with the one they were at, and held once (report f6fcb0e4)', (t) => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'test-late-stop-')); t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
+  const git = (body) => fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const stop = (seconds, more = {}, env = {}) => { const t0 = performance.now(), r = spawnSync(process.execPath, [path.join(HERE, 'hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id: `test-late-stop-${process.pid}`, cwd: TOOLKIT, ...more }), encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TOOLKIT_HOOK_SECONDS: seconds, TOOLKIT_CLOSING: '', ...env } }); return { ...r, ms: performance.now() - t0, said: JSON.parse(r.stdout || '{}') }; };
+  const pids = path.join(bin, 'pids'), alive = () => fs.readFileSync(pids, 'utf8').trim().split('\n').filter((p) => { try { process.kill(Number(p), 0); return true; } catch { return false; } });
+  git(`echo $$ >> '${pids}'; exec sleep 40`);
+  const late = stop('3');
+  assert.equal(late.status, 0);
+  assert.equal(late.said.decision, 'block', late.stdout + late.stderr);
+  assert.match(late.said.reason, /^The checks at this turn's end had no answer in 3 s, at: (?!starting)[^.]+\. .*run bin\/closing/);
+  assert.ok(late.ms < 20000, `${late.ms} ms: told at its limit`);
+  for (const t0 = Date.now(); alive().length && Date.now() - t0 < 5000;) spawnSync('sleep', ['0.05']);
+  assert.deepEqual(alive(), [], 'what it was running ended with it');
+  const after = stop('3', { stop_hook_active: true });
+  assert.ok(!after.said.decision, 'a stop after a block is never held again');
+  assert.match(stop('3', {}, { TOOLKIT_GATES: 'off' }).stdout, /^\{"systemMessage":"The checks at this turn's end/, 'said, and not held, where the gates are off');
+  assert.equal(stop('0.01', { cwd: bin }).stdout.trim(), '{}', 'and nothing is said of a folder that is no project\'s');
+});
