@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.149.1** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.150.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -60,7 +60,9 @@ Each rule ends with one of two markers, and a rule without either is refused, ne
 - `*Checked:*` names what fails or warns when the rule is broken. It opens with pairs, `` `path` "string" `` or `` `path` `symbol` ``, joined by `;`; each is verified: the file exists and its code, comments removed, still holds the string; a skill's file must be a test `bin/check` runs, or say in its header what runs it (`@runs:`), since a script a session pastes checks nothing on its own. The first thing that is not a pair ends them, and what follows is prose that checks nothing, so a string meant as a check carries its own path; a `;` promises a pair, so what follows one is a pair or is refused, and a string holds no double quote. Comment removal is per file type and best effort: a regex literal holding a lone quote, or a quote inside a shell comment, can defeat it. A grammar rather than a reading of prose, because four review rounds each found a prose list the reading missed.
 - `*Reviewed:*` names the moment a person or agent reads it, and opens, like `*Checked:*`, with the pair that names the file prompting that reading, so the moment is concrete: a step of the closing pass (`bin/closing`), an audit skill's step, a check's warning.
 
-A judgement rule says so; a tool reporting on one is advisory and stays out of any blocking gate. How many there are may only fall (`G1`, §D 0): a new rule comes with a check seen red, and what cannot have one is advice, cited by nothing.
+A judgement rule says so; a tool reporting on one is advisory and stays out of any blocking gate. How many there are may only fall (`G1`, §D 0): a new rule comes with a check seen red, and what cannot have one is advice, cited by nothing. The commit that gives a rule its `*Checked:*` names the report the rule mends (`Report: <id>`), so that check's red run is kept as a fix's is (`red-first.mjs`); one of words alone names a report whose red run is on record already.
+
+*Checked:* `tools/toolkit-check/test-rules-unproved.mjs` "a rule added with a check and no report is named".
 
 *Why:* an unenforced rule is obeyed by whoever remembers it. Three standards marked enforcement three different ways, and one in a separate file, so a moved check left its rule claiming coverage nobody gave. "Not yet translated" sat in a contract for a fortnight as a permanent exemption until its reasons became a closed list with a gate, and a waiver model with no staleness check gathered 109 dead waivers in one repo.
 
