@@ -305,5 +305,10 @@ else if (verb === 'table') {
   const own = new Map(OWN.rows.map((r) => [r.word, r]));
   const wrong = TABLE.rows.map((r, i) => (own.has(r.word) && canon(own.get(r.word)) !== canon(r) ? `table.json: /rows/${i}: the row ${r.word} is not the sound one` : null)).filter(Boolean);
   if (wrong.length) refuse(wrong);
-} else if (verb === 'draw') refuse(['the stand-in draws nothing: it has no Figma']);
+} else if (verb === 'draw') {
+  /* It has no Figma: drawn.json names the sets of the stand-in Figma test-sound.mjs writes (m1-button.mjs reads that file, ROUND_TRIP_FIGMA). */
+  if (!flag('--project') || !flag('--out')) refuse(['draw <dir> --project <label> --out <o>']);
+  contract(path.resolve(args[1]));
+  write(path.join(path.resolve(flag('--out')), 'drawn.json'), { file: 'stand-in', sets: [{ contract: 'c_caret_icon', node: 'stand-in:caret' }, { contract: 'c_go_button', node: 'stand-in:go' }] });
+}
 else { console.log(`the stand-in knows no verb ${verb}`); process.exit(2); }
