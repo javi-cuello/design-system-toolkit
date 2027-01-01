@@ -1,0 +1,7 @@
+{
+ "report": "690282ee",
+ "at": 1798820389,
+ "test": "tools/shared/test-door.mjs",
+ "case": "names never set are said, with the command",
+ "red": "2027-01-01"
+}
