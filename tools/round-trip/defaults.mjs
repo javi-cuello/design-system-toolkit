@@ -59,11 +59,16 @@ const BORDER = read(HERE, 'css-longhands.json').properties.border.longhands;
    inherit or unset declares nothing, in a longhand or a shorthand entry; !important is the declaration's priority, kept
    as `important`, never its value; a value Chrome marks internal (-internal-auto-base(...)) is no CSS value: not stated,
    named under `internal`, with no value. */
+/* A declared text as its value and priority; `none` where it declares nothing (inherit or unset, CSS keywords, case-blind). */
+function declared(raw) {
+  const value = String(raw).replace(/\s*!\s*important\s*$/i, '').trim();
+  return { value, important: /!\s*important\s*$/i.test(String(raw)), none: /^(inherit|unset)$/i.test(value) };
+}
 export function declaredOf(rules, names, source) {
   const set = {};
   const put = (n, raw, src = source) => {
-    if (/^(inherit|unset)$/.test(raw.trim())) return;
-    const value = raw.replace(/\s*!\s*important\s*$/i, ''), important = value !== raw ? { important: true } : {};
+    const d = declared(raw), value = d.value, important = d.important ? { important: true } : {};
+    if (d.none) return;
     set[n] = /-internal-/.test(value) ? { value: null, internal: value, ...important, source: `${src}, a value Chrome marks internal, no CSS value: not stated` } : { value, ...important, source: src };
   };
   for (const m of rules.filter((x) => x.rule.origin === 'user-agent')) {
@@ -76,8 +81,9 @@ export function declaredOf(rules, names, source) {
       if (by) set[d.name] = { value: null, shorthand: by.name, source: `${source}, its ${by.name} shorthand, a system keyword Chrome does not report` };
     }
     for (const n of names) if (own(n)) put(n, own(n));
-    const parts = BORDER.map(own);
-    if (names.includes('border') && parts.every(Boolean) && !parts.some((x) => /^(inherit|unset)$/.test(x))) put('border', parts.join(' '), `${source}, its ${BORDER.slice(0, -1).join(', ')} and ${BORDER.at(-1)}`);
+    /* border from its three entries, each read as put reads one: joined only where all three declare, at one priority */
+    const parts = BORDER.map(own).map((x) => (x ? declared(x) : null));
+    if (names.includes('border') && parts.every((x) => x && !x.none) && new Set(parts.map((x) => x.important)).size === 1) put('border', parts.map((x) => x.value).join(' ') + (parts[0].important ? ' !important' : ''), `${source}, its ${BORDER.slice(0, -1).join(', ')} and ${BORDER.at(-1)}`);
   }
   return set;
 }
