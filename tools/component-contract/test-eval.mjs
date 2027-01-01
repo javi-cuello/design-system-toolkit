@@ -3,7 +3,7 @@
 import { sourceOf } from './source-of.mjs';
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -365,12 +365,14 @@ ok('a component measured since the accept is held until accepted; one that came 
     const { importClosure } = await import('../shared/import-closure.mjs'), entry = [path.join(tools, 'component-contract', 'from-code.mjs')];
     const whole = importClosure(entry), less = importClosure(entry, new Set(NOT_READING.map((x) => path.join(tools, x))));
     ok('the reader hash leaves out exactly the run gates, each one from-code reaches, and nothing reached only through them', JSON.stringify(whole.filter((f) => !less.includes(f)).map((f) => path.relative(tools, f)).sort()) === JSON.stringify([...NOT_READING].sort()));
-    const files = NOT_READING.map((x) => path.join(tools, x)), was = files.map((f) => fs.readFileSync(f)), before = readerCode();
-    try { files.forEach((f, i) => fs.writeFileSync(f, Buffer.concat([was[i], Buffer.from('\n// changed\n')]))); ok('a change to the lock, the write guard, its green tags, the run\'s base, the closure walk or what only they reach leaves the reader hash as it was', NOT_READING.length === 11 && readerCode() === before); }
-    finally { files.forEach((f, i) => fs.writeFileSync(f, was[i])); }
-    const v = path.join(tools, 'parity', 'values.mjs'), vw = fs.readFileSync(v);
-    try { fs.writeFileSync(v, Buffer.concat([vw, Buffer.from('\n// changed\n')])); ok('a change to code a reading runs through still moves the reader hash', readerCode() !== before); }
-    finally { fs.writeFileSync(v, vw); } }
+    // (in a copy of the closure, never the live files: a suite beside this one loaded one as it was written, and died; the door went red on it twice, 2027-01-01)
+    const copy = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'reader-code-'))), inCopy = (f) => path.join(copy, 'tools', path.relative(tools, f)), touch = (x) => fs.appendFileSync(path.join(copy, 'tools', x), '\n// changed\n');
+    try {
+    for (const f of whole) { fs.mkdirSync(path.dirname(inCopy(f)), { recursive: true }); fs.copyFileSync(f, inCopy(f)); }
+    const { readerCode } = await import(pathToFileURL(inCopy(entry[0])).href), before = readerCode();
+    NOT_READING.forEach(touch); ok('a change to the lock, the write guard, its green tags, the run\'s base, the closure walk or what only they reach leaves the reader hash as it was', NOT_READING.length === 11 && readerCode() === before);
+    touch('parity/values.mjs'); ok('a change to code a reading runs through still moves the reader hash', readerCode() !== before);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); } }
   // a land that touches only the drawer (to-figma, the offline twin, the cloud drawing) moves no reading from code (report c7d05be0)
   { const { importClosure } = await import('../shared/import-closure.mjs');
     const here = path.dirname(new URL(import.meta.url).pathname), reads = importClosure([path.join(here, 'from-code.mjs')]).map((f) => path.basename(f));
