@@ -1,0 +1,7 @@
+{
+ "report": "8e1aea7c",
+ "at": 1798762373,
+ "test": "tools/shared/test-trial.mjs",
+ "case": "copy: one another clone made or shares, or whose clone is not said, is kept: its branch is not this clone's to call gone (report 8e1aea7c)",
+ "red": "2027-01-01"
+}

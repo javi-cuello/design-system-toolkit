@@ -65,6 +65,7 @@ source-matches.mjs   tests of a tool's source, not its result
 code-size.mjs        code files over 100 KB
 step-times.mjs       steps slower than step-times.json says
                      --record writes it, --keep adds one run
+                     --record --only writes one step's line
                      --durations names other times
 unused-exports.mjs   exports nothing imports
                      --unread lists the imports it could not follow

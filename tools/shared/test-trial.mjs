@@ -198,13 +198,19 @@ try {
 
   // the copy: every repo the project's paths lie in, its routing pointed at the copy, and only the routing block's repo
   // (beside it, a copy of a branch since deleted, a hand-named copy with no mark, and one of a branch still live: S62)
-  const trialDir = path.join(tmp, 'temp', 'trial'), mk2 = (n, b) => { fs.mkdirSync(path.join(trialDir, n), { recursive: true }); if (b) fs.writeFileSync(path.join(trialDir, n, '.trial-branch'), b); };
-  mk2('worktree-gone', 'worktree-gone'); mk2('hand-named'); mk2('main', 'main'); mk2('shared', 'gone-a\nmain\n'); mk2('HEAD');
+  const trialDir = path.join(tmp, 'temp', 'trial'), mk2 = (n, b) => { fs.mkdirSync(path.join(trialDir, n), { recursive: true }); if (b) { const ls = b.trim().split('\n'); fs.writeFileSync(path.join(trialDir, n, '.trial-branch'), ls.map((l) => `${l.split('\t')[0]}\n`).join('')); if (b.includes('\t')) fs.writeFileSync(path.join(trialDir, n, '.trial-clones'), b); } };
+  const mine = fs.realpathSync(spawnSync('git', ['-C', path.dirname(trialCjs), 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).stdout.trim()), beside = path.join(fs.realpathSync(tmp), 'another-clone', '.git');
+  fs.mkdirSync(path.dirname(beside)); git(path.dirname(beside), 'init', '-q', '-b', 'its-branch'); git(path.dirname(beside), 'commit', '-q', '--allow-empty', '-m', 'x');
+  mk2('worktree-gone', `worktree-gone\t${mine}\n`); mk2('hand-named'); mk2('main', `main\t${mine}\n`); mk2('shared', `gone-a\t${mine}\nmain\t${mine}\n`); mk2('HEAD');
+  mk2('anothers', `its-branch\t${beside}\n`); mk2('both', `gone-a\t${mine}\nits-branch\t${beside}\n`); mk2('older', 'gone-b\n');
+  mk2('over-in-both', `gone-a\t${mine}\ngone-a\t${beside}\n`); mk2('no-clone', `gone-a\t${beside}-deleted\n`);
   const c = node([trialCjs, 'copy', 'pc']);
   const root = (c.stdout.match(/^TOOLKIT_PROJECTS_ROOT=(.*)$/m) || [])[1];
+  ok('copy: one another clone made or shares, or whose clone is not said, is kept: its branch is not this clone\'s to call gone (report 8e1aea7c)', ['anothers', 'both', 'older'].every((d) => fs.existsSync(path.join(trialDir, d))), fs.readdirSync(trialDir));
+  ok('copy: one whose branches are gone, each from its own clone, is removed; one whose clone does not answer is kept', !fs.existsSync(path.join(trialDir, 'over-in-both')) && fs.existsSync(path.join(trialDir, 'no-clone')), fs.readdirSync(trialDir));
   ok('copy: a marked copy whose branch is gone is removed; an unmarked one and a live branch\'s are kept', c.status === 0 && !fs.existsSync(path.join(trialDir, 'worktree-gone')) && fs.existsSync(path.join(trialDir, 'hand-named')) && fs.existsSync(path.join(trialDir, 'main')), fs.readdirSync(trialDir));
   ok('copy: a copy two branches wrote is kept while either lives; a detached HEAD\'s, unmarked, is kept', fs.existsSync(path.join(trialDir, 'shared')) && fs.existsSync(path.join(trialDir, 'HEAD')), fs.readdirSync(trialDir));
-  ok('copy: a branch\'s copy is marked with its branch, once however often it copies', root && node([trialCjs, 'copy', 'pc']).status === 0 && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x\n', said(c));
+  ok('copy: a branch\'s copy is marked with its branch, and its clone beside it, once however often it copies', root && [0, 1].every(() => node([trialCjs, 'copy', 'pc']).status === 0) && fs.readFileSync(path.join(root, '.trial-branch'), 'utf8') === 'trial-x\n' && fs.readFileSync(path.join(root, '.trial-clones'), 'utf8') === `trial-x\t${mine}\n`, said(c));
   { let from = null; try { from = JSON.parse(fs.readFileSync(path.join(root, '.trial-sources.json'), 'utf8')).pc; } catch { /* none written */ }
     ok('copy: the projects root each label was copied from is recorded beside the mark (bin/train ready holds the copy to it)', !!from && from !== root && fs.existsSync(path.join(from, 'pc', 'figma-design-system')), String(from)); }
   const copied = root && fs.readFileSync(path.join(root, 'pc', 'figma-design-system', 'design-system-context.md'), 'utf8');

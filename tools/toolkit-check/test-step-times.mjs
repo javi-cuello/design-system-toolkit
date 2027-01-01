@@ -98,6 +98,17 @@ try {
   fs.writeFileSync(kept, '{"s_a":50,"s_b":6}');
   run('--record');
   ok('--record adds and drops, and moves no time', JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).steps) === '{"s_a":10,"s_b":6}');
+  { const was = { margin: 1, spread: { s_z: 4, s_gone: 3 }, steps: { s_z: 2, s_gone: 1 } }, now = () => JSON.parse(fs.readFileSync(path.join(root, RECORD)));
+    fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [12, 2]) })); write(was);
+    const r = run('--record', '--only', 's_b');
+    ok('--record --only adds the one step named, and leaves every other line as it stands (report f42decb0)', r.status === 0 && JSON.stringify(now()) === '{"margin":1,"spread":{"s_z":4,"s_gone":3},"steps":{"s_b":6,"s_z":2,"s_gone":1}}', () => r.stderr + JSON.stringify(now()));
+    write({ margin: 1, steps: { s_z: 2, s_b: 9 } }); run('--record', '--only', 's_b');
+    ok('a step already in the record keeps its line and its time', JSON.stringify(now().steps) === '{"s_z":2,"s_b":9}', () => JSON.stringify(now()));
+    write(was); const none = [run('--record', '--only', 's_typo'), run('--record', '--only')];
+    ok('a step not listed, or none named, is refused and nothing is written (report f42decb0)', none.every((x) => x.status === 2 && /no step of bin\/check --list/.test(x.stderr)) && JSON.stringify(now()) === JSON.stringify(was), () => JSON.stringify(none));
+    fs.writeFileSync(kept, '{"s_a":50}'); const late = run('--record', '--only', 's_b');
+    ok('a step with no kept time yet is refused, and told to be run first (report f42decb0)', late.status === 2 && /s_b has no kept time/.test(late.stderr) && JSON.stringify(now()) === JSON.stringify(was), () => late.stderr);
+    fs.writeFileSync(kept, '{"s_a":50,"s_b":6}'); write({ margin: 1, steps: { s_a: 10, s_b: 6 } }); }
   fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [12, 2]) })); run('--record');
   const spread = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, RECORD))).spread), first = spread();
   fs.writeFileSync(kept, JSON.stringify({ s_a: 50, s_b: 6, ...runsOf([10, 1], [90, 2]) })); run('--record');
