@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
+import { converterOf, svgConverter, FIELD_WORDS } from './figma-words.mjs';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok: ${name}`); } catch (e) { failed++; console.log(`FAIL: ${name}: ${e.message}`); } };
@@ -64,5 +65,26 @@ test('css-pairs-raw.json holds one answer per probed type, each the one Figma su
       for (const [f, r] of Object.entries(got)) assert.ok(r.set <= r.tried, `${ty}.${f} set more often than tried`);
     }
   }
+});
+test('svgConverter maps an svg attribute\'s one field both ways, and gives none for a row with no svg field', () => {
+  const cap = svgConverter({ word: 'stroke-linecap', css: 'stroke-linecap', figma: 'strokeCap' });
+  assert.deepEqual(cap.samples, ['butt', 'round', 'square']);
+  assert.deepEqual(cap.put('round'), { bound: {}, fields: { strokeCap: 'ROUND' } });
+  assert.match(cap.put('wide').why, /wide has no StrokeCap/);
+  assert.deepEqual(cap.get({ strokeCap: 'NONE' }), { v: 'butt' });
+  assert.deepEqual(cap.get({}), { why: 'nothing read' });
+  assert.deepEqual(svgConverter({ word: 'dash', css: 'stroke-dasharray', figma: 'dashPattern' }).put('4 2'), { bound: {}, fields: { dashPattern: [4, 2] } });
+  assert.equal(svgConverter({ word: 'see', css: 'opacity', figma: 'opacity' }), undefined);
+  assert.equal(svgConverter({ word: 'two', css: 'stroke', figma: ['strokes', 'fills'] }), undefined);
+});
+test('each field of FIELD_WORDS has its own converter, which writes that field alone and reads its sample back; a field outside it has none', () => {
+  assert.ok(FIELD_WORDS.includes('paddingTop') && FIELD_WORDS.includes('opacity'));
+  for (const field of FIELD_WORDS) {
+    const c = converterOf({ word: 'w', css: 'x', figma: field });
+    const put = c.put(c.samples[0], {});
+    assert.deepEqual(Object.keys(put.fields), [field], field);
+    assert.deepEqual(c.get(put.fields, put.bound), { v: c.samples[0] }, field);
+  }
+  assert.equal(converterOf({ word: 'w', css: 'x', figma: 'rotation' }), undefined);
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

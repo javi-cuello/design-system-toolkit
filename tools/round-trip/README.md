@@ -23,9 +23,9 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `write/css.mjs` | the CSS writer: tokens as custom properties (typed by `@property`), a rule for each mode and state, a class per part. It reads the contract and the table alone, and its `losses.json` names each fact it does not hold |
 | `css-words.mjs` | the CSS side's own spellings, shared by its writer and reader |
 | `write/figma.mjs` | the Figma writer, `figma.json`: tokens as variables in collections, each component as a set of variants. A placed icon is a set too |
-| `figma-words.mjs` | each word's Figma fields, both ways, from the Plugin API's own fields |
-| `draw/plugin.mjs` | the drawer: `figma.json` as plugin code making the page, the variables and each set. It reads no node it did not make. An unsettled icon key (report 029cc500) and the read-only text weight are named losses |
-| `read/figma.mjs`, `read/css.mjs` | the readers: `figma.json` or the stylesheet back into facts. What the writer could not carry comes from its `losses.json`, each gap at its fact's home. What the reader cannot read is a loss at its place |
+| `figma-words.mjs` | each word's Figma fields, both ways, from the Plugin API's own fields. A fact left for a person to settle goes on its set as an Annotation |
+| `draw/plugin.mjs` | the drawer: `figma.json` as plugin code making the page, the variables and each set. It reads no node it did not make |
+| `read/figma.mjs`, `read/css.mjs` | the readers: `figma.json` or the stylesheet back into facts. A gap the writer left or the reader cannot read is a loss at its fact's home |
 | `write/make.mjs` | the React and web component writers: a `.tsx` and a custom element's module per component, and `made.json` |
 | `test-make.mjs` | holds the React writer's attribute names to the installed react-dom |
 | `table.json` | the one table: each neutral word with its CSS and its Figma field |

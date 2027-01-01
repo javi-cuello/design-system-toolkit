@@ -37,10 +37,11 @@ export function lengthOf(v) {
 /* A length written back: Figma's layout fields hold pixels (plugin-api.d.ts, "in pixels" on each), so `<n>px`. */
 const px = (n) => `${n}px`;
 const hex2 = (n) => n.toString(16).padStart(2, '0');
-/* An alpha as a byte, where the byte holds it exactly; null where it does not. */
+/* An alpha as a byte, where the byte holds it exactly; null where it does not. Figma keeps a paint's opacity as a 32-bit
+   float (0.2 set reads back 0.20000000298023224, trips.json), so a byte is held to within a float's step. */
 function alphaByte(a) {
   const b = Math.round(a * 255);
-  return Math.abs(b / 255 - a) < 1e-9 ? b : null;
+  return Math.abs(b / 255 - a) < 1e-7 ? b : null;
 }
 /* The shortest decimal of a byte's alpha that gives the byte again, as CSS Color 4 serialises an alpha
    (https://www.w3.org/TR/css-color-4/#serializing-alpha-values: "the shortest ... that round-trips"). */
@@ -148,14 +149,15 @@ function shadowBack(effects) {
 }
 
 /* Each word: put(value, ctx) → { fields, bound } or { why }; get(fields, bound) → { v } or { why }; `node` the node type
-   whose fields it writes (TEXT, or any). */
-export const WORDS = {
-  between: { put: (v, c) => one('itemSpacing', lengthField(v, c)), get: (f, b) => num(f, b, 'itemSpacing') },
-  'pad-start': { put: (v, c) => one('paddingLeft', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingLeft') },
-  'pad-end': { put: (v, c) => one('paddingRight', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingRight') },
+   whose fields it writes (TEXT, or any); `samples` the values its round trip is measured on (roundTrip): each kind of value
+   it writes, one each. */
+const WORDS = {
+  between: { samples: ['7px'], put: (v, c) => one('itemSpacing', lengthField(v, c)), get: (f, b) => num(f, b, 'itemSpacing') },
+  'pad-start': { samples: ['7px'], put: (v, c) => one('paddingLeft', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingLeft') },
+  'pad-end': { samples: ['7px'], put: (v, c) => one('paddingRight', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingRight') },
   /* padding-block is its start and end, one value for both or two (css-logical-1 §6.4); in left-to-right horizontal its
      start is the top, its end the bottom. Back, equal paddings are one value, else the two. */
-  'pad-block': {
+  'pad-block': { samples: ['7px', '7px 3px'],
     put: (v, c) => {
       const w = String(v).trim().split(/\s+/);
       if (w.length > 2) return { why: `${JSON.stringify(v)} is not one or two lengths` };
@@ -168,35 +170,36 @@ export const WORDS = {
       return t.why ? t : d.why ? d : { v: t.v === d.v ? t.v : `${t.v} ${d.v}` };
     },
   },
-  corner: { put: (v, c) => one('cornerRadius', lengthField(v, c)), get: (f, b) => num(f, b, 'cornerRadius') },
-  'type-size': { node: 'TEXT', put: (v, c) => one('fontSize', lengthField(v, c)), get: (f, b) => num(f, b, 'fontSize') },
-  'type-leading': {
+  corner: { samples: ['7px'], put: (v, c) => one('cornerRadius', lengthField(v, c)), get: (f, b) => num(f, b, 'cornerRadius') },
+  'type-size': { samples: ['7px'], node: 'TEXT', put: (v, c) => one('fontSize', lengthField(v, c)), get: (f, b) => num(f, b, 'fontSize') },
+  'type-leading': { samples: ['7px'],
     node: 'TEXT',
     put: (v) => { const n = lengthOf(v); return n === null ? { why: `${JSON.stringify(v)} is no line height in px` } : { fields: { lineHeight: { value: n, unit: 'PIXELS' } }, bound: {} }; },
     get: (f) => (f.lineHeight?.unit === 'PIXELS' ? { v: px(f.lineHeight.value) } : { why: 'a line height not in pixels' }),
   },
-  'type-tracking': {
+  'type-tracking': { samples: ['7px'],
     node: 'TEXT',
     put: (v) => { const n = lengthOf(v); return n === null ? { why: `${JSON.stringify(v)} is no letter spacing in px` } : { fields: { letterSpacing: { value: n, unit: 'PIXELS' } }, bound: {} }; },
     get: (f) => (f.letterSpacing?.unit === 'PIXELS' ? { v: px(f.letterSpacing.value) } : { why: 'a letter spacing not in pixels' }),
   },
-  'type-weight': {
+  /* the weight as figma.json's fontWeight, the field Figma reads it from; it is set through fontName (WEIGHT_CODE) */
+  'type-weight': { samples: ['600'],
     node: 'TEXT',
     put: (v) => (/^\d+$/.test(String(v).trim()) ? { fields: { fontWeight: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no numeric weight` }),
     get: (f) => (typeof f.fontWeight === 'number' ? { v: String(f.fontWeight) } : { why: 'no font weight' }),
   },
   /* fontName holds one family and a style (FontName, figma-nodes.json objects.FontName): the list's first family is
      written, and back it is the whole value, so the writer names the fallbacks lost. The style is the font's own name for
-     a weight, which no fact here gives: it is left for the drawer, which reads the font's styles, never guessed. */
-  'type-family': {
+     a weight, which no fact here gives: the drawer finds it from the font's styles (WEIGHT_CODE), never guessed. */
+  'type-family': { samples: ['Inter', 'Roboto'],
     node: 'TEXT',
     put: (v) => { const first = String(v).split(',')[0].trim().replace(/^(["'])(.*)\1$/, '$2'); return first ? { fields: { fontName: { family: first } }, bound: {} } : { why: 'no family' }; },
     get: (f) => (typeof f.fontName?.family === 'string' ? { v: f.fontName.family } : { why: 'no font family' }),
   },
-  plate: { put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
-  ink: { node: 'TEXT', put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
-  shade: { put: (v) => { const e = shadowOf(v); return e.why ? e : { fields: { effects: e }, bound: {} }; }, get: (f) => shadowBack(f.effects) },
-  edge: {
+  plate: { samples: ['#123456', 'rgba(18, 52, 86, 0.2)', 'transparent'], put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
+  ink: { samples: ['#123456'], node: 'TEXT', put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
+  shade: { samples: ['#123456 1px 2px 3px 4px', 'none'], put: (v) => { const e = shadowOf(v); return e.why ? e : { fields: { effects: e }, bound: {} }; }, get: (f) => shadowBack(f.effects) },
+  edge: { samples: ['1px solid #123456'],
     put: (v, c) => {
       const w = String(v).trim().split(/\s+/);
       if (w.length !== 3 || w[1] !== 'solid') return { why: `${JSON.stringify(v)} is not <width> solid <colour>` };
@@ -207,9 +210,9 @@ export const WORDS = {
     },
     get: (f, b) => { const p = paintBack(f.strokes); return p.why ? p : typeof f.strokeWeight === 'number' ? { v: `${lengthBack(f.strokeWeight, b.strokeWeight)} solid ${p.v}` } : { why: 'no stroke weight' }; },
   },
-  'edge-tint': { put: (v, c) => paints('strokes', paintOf(v, c)), get: (f) => paintBack(f.strokes) },
-  'main-place': { put: (v) => (MAIN[v] ? { fields: { primaryAxisAlignItems: MAIN[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(MAIN, f.primaryAxisAlignItems) },
-  'cross-place': { put: (v) => (CROSS[v] ? { fields: { counterAxisAlignItems: CROSS[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(CROSS, f.counterAxisAlignItems) },
+  'edge-tint': { samples: ['#123456'], put: (v, c) => paints('strokes', paintOf(v, c)), get: (f) => paintBack(f.strokes) },
+  'main-place': { samples: ['center', 'start', 'end', 'space-between'], put: (v) => (MAIN[v] ? { fields: { primaryAxisAlignItems: MAIN[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(MAIN, f.primaryAxisAlignItems) },
+  'cross-place': { samples: ['center', 'start', 'end', 'baseline'], put: (v) => (CROSS[v] ? { fields: { counterAxisAlignItems: CROSS[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(CROSS, f.counterAxisAlignItems) },
   /* display: none is a hidden layer; flex and inline-flex are a row of auto layout (flex-direction unstated is row, CSS's
      initial value, css-flexbox-1 §5.1), and Figma holds no difference between them, so back it is not read. Unsized, a
      box's height is its content's (CSS 2.2 §10.6.3) and an inline-level box's width shrinks to fit (§10.3.9): Figma's
@@ -218,7 +221,7 @@ export const WORDS = {
      tests' ruling on a box's inline display has it. Any other layoutMode is not read. */
   /* display: block on a layer is a frame with no auto layout (layoutMode NONE): its children placed, not flowed, and
      its size its own; back, NONE is block. */
-  show: {
+  show: { samples: ['none', 'flex', 'block'],
     put: (v) => (v === 'none' ? { fields: { visible: false }, bound: {} }
       : v === 'block' ? { fields: { layoutMode: 'NONE' }, bound: {} }
       : v === 'inline-flex' ? { fields: { layoutMode: 'HORIZONTAL', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO' }, bound: {} }
@@ -228,12 +231,12 @@ export const WORDS = {
   /* flex is grow, shrink and basis (css-flexbox-1 §7.1). Figma's layoutGrow is the grow; an auto-layout child never
      shrinks below its own size and starts from it, so shrink 0 and basis auto: flex: none is grow 0, and `<n> 0 auto`
      grow n. Back the same: grow 0 is none, grow n is `<n> 0 auto`. Any other flex is named lost by the writer. */
-  grows: {
+  grows: { samples: ['none', '1 0 auto'],
     put: (v) => { const s = String(v).trim(), m = /^(\d*\.?\d+) 0 auto$/.exec(s); return s === 'none' ? { fields: { layoutGrow: 0 }, bound: {} } : m ? { fields: { layoutGrow: Number(m[1]) }, bound: {} } : { why: `flex: ${v} is not none or <grow> 0 auto, which Figma holds` }; },
     get: (f) => (typeof f.layoutGrow !== 'number' ? { why: 'no layoutGrow' } : { v: f.layoutGrow === 0 ? 'none' : `${f.layoutGrow} 0 auto` }),
   },
-  across: { put: (v, c) => one('width', lengthField(v, c)), get: (f, b) => num(f, b, 'width') },
-  down: { put: (v, c) => one('height', lengthField(v, c)), get: (f, b) => num(f, b, 'height') },
+  across: { samples: ['7px'], put: (v, c) => one('width', lengthField(v, c)), get: (f, b) => num(f, b, 'width') },
+  down: { samples: ['7px'], put: (v, c) => one('height', lengthField(v, c)), get: (f, b) => num(f, b, 'height') },
   /* exception 3: the ring is a layer of its own, sized from Figma's laid-out size, the drawer's; figma.json holds no field for it */
   ring: { put: () => ({ why: "exception 3: the ring is a layer of its own, sized from Figma's laid-out size when drawn" }), get: () => ({ why: 'not written' }) },
   'ring-offset': { put: () => ({ why: "exception 3: the ring is a layer of its own, sized from Figma's laid-out size when drawn" }), get: () => ({ why: 'not written' }) },
@@ -261,14 +264,14 @@ const paintField = (field) => ({
   get: (p) => (!Array.isArray(p) ? undefined : !p.length ? { v: 'none' } : p.length === 1 && p[0].type === 'SOLID' && p[0].opacity === 1 ? { v: p[0].color } : undefined),
 });
 export const SVG_FIELD = {
-  vectorPaths: { put: (v) => { const d = absolutePath(v); return d.why ? d : { fields: { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] } }; }, get: (p) => (p?.length === 1 ? { v: p[0].data } : undefined) },
-  fills: paintField('fills'),
-  strokes: paintField('strokes'),
-  strokeWeight: { put: (v) => { const n = Number(v); return Number.isFinite(n) ? { fields: { strokeWeight: n } } : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
-  strokeCap: { put: (v) => (CAP[v] ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
-  strokeJoin: { put: (v) => (JOIN[v] ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
-  strokeMiterLimit: { put: (v) => { const n = Number(v); return Number.isFinite(n) && n >= 1 ? { fields: { strokeMiterLimit: n } } : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
-  dashPattern: {
+  vectorPaths: { samples: ['M 0 0 L 7 7 Z'], put: (v) => { const d = absolutePath(v); return d.why ? d : { fields: { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] } }; }, get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
+  fills: { samples: ['#123456', 'none'], ...paintField('fills') },
+  strokes: { samples: ['#123456', 'none'], ...paintField('strokes') },
+  strokeWeight: { samples: ['2'], put: (v) => { const n = Number(v); return Number.isFinite(n) ? { fields: { strokeWeight: n } } : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  strokeCap: { samples: ['butt', 'round', 'square'], put: (v) => (CAP[v] ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
+  strokeJoin: { samples: ['miter', 'round', 'bevel'], put: (v) => (JOIN[v] ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
+  strokeMiterLimit: { samples: ['4'], put: (v) => { const n = Number(v); return Number.isFinite(n) && n >= 1 ? { fields: { strokeMiterLimit: n } } : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  dashPattern: { samples: ['4 2', 'none'],
     put: (v) => { if (v === 'none') return { fields: { dashPattern: [] } }; const n = v.split(/[\s,]+/).map(numberOf); return n.some((x) => x === null) ? { why: 'a dash length not in px' } : n.length % 2 ? { why: 'an odd count of dashes, which SVG repeats and Figma is not said to' } : { fields: { dashPattern: n } }; },
     get: (p) => (!Array.isArray(p) ? undefined : { v: p.length ? p.join(' ') : 'none' }),
   },
@@ -301,3 +304,89 @@ function absolutePath(d) {
   } catch (e) { return { why: e.message }; }
   return { data: out.join(' ') };
 }
+
+/* A path Figma gives back, as the same shape in the spelling absolutePath writes: Figma spells a subpath's closing
+   segment out, "M 0 0 L 7 7 Z" set reads back "M 0 0 L 7 7 L 0 0 Z" (trips.json), and Z draws a straight line back to the
+   subpath's start (SVG 2, paths.html#PathDataClosePathCommand), so a line to that start just before Z is the same
+   shape: it is dropped. */
+function pathBack(data) {
+  const seg = String(data).match(/[MLQCZ][^MLQCZ]*/g) || [];
+  let start = null;
+  const out = [];
+  seg.forEach((x, i) => {
+    const s = x.trim();
+    if (s[0] === 'M') start = s.slice(1).trim();
+    if (s[0] === 'L' && seg[i + 1]?.trim() === 'Z' && s.slice(1).trim() === start) return;
+    out.push(s);
+  });
+  return out.join(' ');
+}
+
+/* A weight set on a text, as plugin code (a function body's lines) the drawer (draw/plugin.mjs) and the round trip
+   (trips.mjs) both run, so the two set and read it one way. Figma's fontWeight is readonly (plugin-api.d.ts, TextNode):
+   a weight is set by fontName, whose style is the font's own name for it. Each upright style of the family Figma lists
+   (figma.listAvailableFontsAsync) is loaded and set once, and its weight read: fontName.variationSettings.wght where
+   Figma states it, else fontWeight (measured 2026-12-31: Inter Semi Bold reads fontWeight 400 and wght 600). Upright is
+   a style whose name holds neither italic nor oblique, CSS's two slanted font-style keywords (css-fonts-4 §3.3). A weight
+   no upright style has, or two have, is { why }, never chosen; a style that does not load in 3 s is skipped and named. The
+   styles load at once, one await: a bridge call awaiting seven times in a row never returns (measured 2026-12-31, the
+   Desktop Bridge, seven awaited 10 ms timers), so a family of nine styles loaded one by one timed the call out. */
+export const WEIGHT_CODE = `
+const weightOf = (n) => (n.fontName.variationSettings && typeof n.fontName.variationSettings.wght === 'number' ? n.fontName.variationSettings.wght : n.fontWeight);
+const WEIGHTS_ = {};
+let FONTS_ = null;
+const stylesOf = async (n, family) => {
+  if (WEIGHTS_[family]) return WEIGHTS_[family];
+  FONTS_ = FONTS_ || await figma.listAvailableFontsAsync();
+  const was = n.fontName, by = {}, skipped = [];
+  const styles = FONTS_.filter((f) => f.fontName.family === family && !/(italic|oblique)/i.test(f.fontName.style)).map((f) => f.fontName.style);
+  const ok = await Promise.all(styles.map((style) => Promise.race([figma.loadFontAsync({ family, style }).then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))])));
+  styles.forEach((style, i) => {
+    if (!ok[i]) { skipped.push(style); return; }
+    n.fontName = { family, style }; (by[weightOf(n)] = by[weightOf(n)] || []).push(style);
+  });
+  n.fontName = was;
+  return (WEIGHTS_[family] = { by, skipped });
+};
+const setWeight = async (n, family, w) => {
+  const { by, skipped } = await stylesOf(n, family), hits = by[w] || [];
+  if (hits.length === 1) { n.fontName = { family, style: hits[0] }; return null; }
+  return family + ' has ' + (hits.length ? hits.length + ' upright styles of weight ' + w + ' (' + hits.join(', ') + ')' : 'no upright style of weight ' + w) + (skipped.length ? '; ' + skipped.join(', ') + ' did not load in 3 s' : '');
+};`;
+
+/* A fact left for a person to settle, both ways, as an Annotation's label (AnnotationsMixin, figma-nodes.json
+   objects.Annotation: a note on a node, in words a person reads): `<at>: <why>; <who> settles it`. Its place is a path
+   with no space, so the label reads back whole; a fact whose parts would not come back the same is refused with why. */
+const NOTE = /^(\S+): (.*); (.+) settles it$/s;
+export const noteOf = {
+  put(u) {
+    const label = `${u.at}: ${u.why}; ${u.value?.settles} settles it`, back = noteOf.get(label);
+    if (!back || back.at !== u.at || back.why !== u.why || back.settles !== u.value?.settles) return { why: `${u.at}: an Annotation's label would not give back its place, why and who settles it` };
+    return { label };
+  },
+  get(label) { const m = NOTE.exec(String(label)); return m ? { at: m[1], why: m[2], settles: m[3] } : null; },
+};
+
+/* A row of one number field that holds a CSS length in pixels (the Plugin API says "in pixels" on each of these layout
+   fields, https://developers.figma.com/docs/plugins/api/node-properties/; Figma's own CSS for each is a px length, css-pairs.json), or opacity, a number from 0 to 1 both sides
+   (css-color-4 §4.1 <alpha-value>, the Plugin API's opacity): its converter, for a row the table generates. */
+const LENGTH_FIELDS = new Set(['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'itemSpacing', 'cornerRadius', 'fontSize', ...Object.keys(SIZE_SCOPE).filter((f) => SIZE_SCOPE[f] === 'WIDTH_HEIGHT')]);
+const fieldWord = (field, node) => (LENGTH_FIELDS.has(field) ? { samples: ['7px'], put: (v, c) => one(field, lengthField(v, c)), get: (f, b) => num(f, b, field) }
+  : field === 'opacity' ? { samples: ['0.5'], put: (v) => (/^(0|1|0?\.\d+)$/.test(String(v).trim()) ? { fields: { opacity: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no opacity from 0 to 1` }), get: (f) => (typeof f.opacity === 'number' ? { v: String(f.opacity) } : { why: 'no opacity' }) }
+    : undefined);
+/* The converter of a table row: its word's own, else its one field's (fieldWord), with the row's node; or undefined. */
+export function converterOf(row) {
+  if (!row) return undefined;
+  if (WORDS[row.word]) return WORDS[row.word];
+  const f = [].concat(row.figma ?? []);
+  const w = f.length === 1 && !row.html && !Object.hasOwn(row, 'contract') ? fieldWord(f[0]) : undefined;
+  return w && (row.node === 'TEXT' ? { ...w, node: 'TEXT' } : w);
+}
+/* The converter of an svg attribute's row (its one field's, SVG_FIELD), shaped as a word's: put(value) → { fields },
+   get(fields) → { v } or { why }; undefined for any other row. */
+export function svgConverter(row) {
+  const f = typeof row?.figma === 'string' && !WORDS[row.word] && SVG_FIELD[row.figma];
+  return f ? { samples: f.samples, put: (v) => ({ bound: {}, ...f.put(v) }), get: (x) => f.get(x[row.figma]) ?? { why: 'nothing read' } } : undefined;
+}
+/* The fields a generated row's own converter writes (fieldWord): a trip is measured for each, whatever the table holds. */
+export const FIELD_WORDS = [...LENGTH_FIELDS, 'opacity'];
