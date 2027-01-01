@@ -19,11 +19,14 @@ try {
     "const c = require('./c.cjs'), d = require('./d.cjs'), later = require;",
     "later('./e.cjs');",
     "import { gone } from './gone.mjs';",
+    "const said = \"import x from './in-string.mjs'\", tpl = `require('./in-template.mjs') ${require('./in-braces.mjs')}`, re = /import '.\\/in-regex.mjs'/;",
+    "ok('no import', require('./after-a-word.mjs'));",
   ].join('\n'));
-  for (const f of ['a.mjs', 'in-comment.mjs', 'in-block.cjs', 'b.cjs', 'c.cjs', 'd.cjs', 'e.cjs']) put(f, '');
+  for (const f of ['a.mjs', 'in-comment.mjs', 'in-block.cjs', 'b.cjs', 'c.cjs', 'd.cjs', 'e.cjs', 'in-string.mjs', 'in-template.mjs', 'in-regex.mjs', 'in-braces.mjs', 'after-a-word.mjs']) put(f, '');
   put('data.json', '{}');
   const got = importClosure([path.join(dir, 'entry.mjs')]).map((f) => path.basename(f));
   ok('a module named only in a comment is not followed', !got.includes('in-comment.mjs') && !got.includes('in-block.cjs'), got.join(' '));
+  ok('a module a string, a template\'s text or a regex only quotes is not followed, and the code beside it is (report 58576cad)', !got.some((f) => /^in-(?:string|template|regex)/.test(f)) && ['in-braces.mjs', 'after-a-word.mjs'].every((f) => got.includes(f)), got.join(' '));
   ok('a module loaded through a require bound by any name is followed', got.includes('b.cjs'), got.join(' '));
   ok('a static import and a data file of its own folder are followed', got.includes('a.mjs') && got.includes('data.json'), got.join(' '));
   ok('every require of a comma list is followed, a bound one included', ['c.cjs', 'd.cjs', 'e.cjs'].every((f) => got.includes(f)), got.join(' '));

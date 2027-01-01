@@ -41,8 +41,10 @@ test('a call the gates have no answer for in time is refused, never let run unju
 });
 
 test("the gates' own limit is under the one their settings give Claude Code", () => {
-  const given = Number(fs.readFileSync(path.join(HERE, 'README.md'), 'utf8').match(/hooks\.mjs edit", "timeout": (\d+)/)[1]), own = Number(fs.readFileSync(path.join(HERE, 'hooks.mjs'), 'utf8').match(/const IN_TIME = Math\.min\((\d+),/)[1]);
-  assert.ok(own <= given - 3, `${own} s of ${given}: time to start and to answer`);
+  for (const mode of ['edit', 'stop']) {
+    const given = Number(fs.readFileSync(path.join(HERE, 'README.md'), 'utf8').match(new RegExp(`hooks\\.mjs ${mode}", "timeout": (\\d+)`))[1]), own = Number(fs.readFileSync(path.join(HERE, 'hooks.mjs'), 'utf8').match(new RegExp(`const LIMITS = .*\\b${mode}: (\\d+)`))[1]);
+    assert.ok(own <= given - 3, `${mode}: ${own} s of ${given}: time to start and to answer`);
+  }
 });
 
 test('prompt hands over what stop kept, once, as context the user does not see', () => {
@@ -440,7 +442,7 @@ test('a gate that throws, or will not load, is told to the session, not swallowe
     try {
       fs.mkdirSync(hooks, { recursive: true });
       for (const f of ['hooks.mjs', 'state-dir.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(hooks, f));
-      fs.cpSync(path.join(HERE, '../shared/output.mjs'), path.join(dir, 'tools/shared/output.mjs'));
+      for (const f of ['output.mjs', 'owned-run.mjs']) fs.cpSync(path.join(HERE, '../shared', f), path.join(dir, 'tools/shared', f));
       fs.writeFileSync(path.join(hooks, 'gates.mjs'), gates);
       const sid = `throw-${process.pid}-${gates.length}`;
       const go = (mode, pl, env = {}) => spawnSync('node', [path.join(hooks, 'hooks.mjs'), mode], { input: JSON.stringify(pl), encoding: 'utf8', env: { ...process.env, TOOLKIT_VALIDATE: 'off', TOOLKIT_RULES: 'off', TOOLKIT_GATES: '', TOOLKIT_EVAL_COPY: '', ...env } });

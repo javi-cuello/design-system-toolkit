@@ -118,7 +118,8 @@ if ((E.link || []).includes('node_modules')) process.env.pnpm_config_verify_deps
 
 const up = (port) => new Promise((done) => { const s = net.connect(port, 'localhost', () => { s.end(); done(true); }); s.on('error', () => done(false)); });
 const TOOLKIT_COMMIT = execFileSync('git', ['-C', TOOLKIT, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-// the agent run without blocking this process: with the context on, the site the agent's MCP asks is served from here
+// run without blocking this process: with the context on, the site the agent's MCP asks is served from here, and a signal is heard
+// while the copy is built and graded, so the server under it ends too (report 2a38db2b)
 const spawnAsync = (cmd, args, { timeout, ...o }) => new Promise((done) => {
   // its own process group, so a server the agent left running goes with it
   let c;
@@ -130,11 +131,11 @@ const spawnAsync = (cmd, args, { timeout, ...o }) => new Promise((done) => {
   let stdout = '', stderr = '', error = null, timedOut = false, hard = null;
   c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; });
   // a process that ignores SIGTERM is killed a minute later: a hung agent never holds the eval, or the site it serves
-  const timer = setTimeout(() => { timedOut = true; kill('SIGTERM'); hard = setTimeout(() => kill('SIGKILL'), 60_000); hard.unref(); }, timeout);
+  const timer = timeout && setTimeout(() => { timedOut = true; kill('SIGTERM'); hard = setTimeout(() => kill('SIGKILL'), 60_000); hard.unref(); }, timeout);
   c.on('error', (e) => { error = e; });
   c.on('close', (status, signal) => { clearTimeout(timer); clearTimeout(hard); letGo(); kill('SIGTERM'); done({ stdout, stderr, status, signal, error, timedOut }); });
 });
-const sh = (cmd, cwd, env = {}) => spawnSync(cmd, { cwd, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, ...env } });
+const sh = (cmd, cwd, env = {}) => spawnAsync(cmd, [], { cwd, shell: true, env: { ...process.env, ...env } });
 
 // the summary of a task's trials: written when they end, and when one throws, so paid runs are never left without one
 function summaryOf(t, runs) {
@@ -162,6 +163,7 @@ for (const t of tasks) {
   execFileSync('sh', ['-c', `git -C "${REPO}" archive ${commit} | tar -x -C "${copy}"`]);
   const t0 = Date.now();
   let server = null, record, site = null;
+  const endServer = () => { if (server) try { process.kill(-server.pid); } catch { /* gone */ } }, letServerGo = endsWithMe(endServer);
   const screen = t.grade === 'validate';
   // the MCP flags for a context: on serves the built site read-only for this run and gives the agent the
   // system MCP over it; off gives it no server; null (a parity task not asked) leaves the agent's own as they were
@@ -280,7 +282,7 @@ for (const t of tasks) {
       const written = touched.filter((f) => !after[f].endsWith(SYSTEM)), inSystem = touched.filter((f) => after[f].endsWith(SYSTEM));
       let findings = null, graderSaid = '';
       if (!vo && written.length) {
-        const r = spawnSync(process.execPath, [path.join(TOOLKIT, 'tools/system-mcp/validate.mjs'), ...written.map((f) => path.join(copy, f)), '--api', path.join(SITE, 'api'), '--json', ...(V.from || []).flatMap((f) => ['--from', f])], { encoding: 'utf8', maxBuffer: 1 << 28 });
+        const r = await spawnAsync(process.execPath, [path.join(TOOLKIT, 'tools/system-mcp/validate.mjs'), ...written.map((f) => path.join(copy, f)), '--api', path.join(SITE, 'api'), '--json', ...(V.from || []).flatMap((f) => ['--from', f])], {});
         // the project's own ruled waivers (its rulings log) hold here as at the push: an existing file the agent touched is not charged for a ruled finding
         try { findings = unwaived(JSON.parse(r.stdout).map((f) => ({ ...f, file: path.relative(copy, f.file) })), PROJECTS.rulings(PROJECTS.layout(null, label).doc || ''), (f) => f.file); } catch { findings = null; graderSaid = r.error ? r.error.message : `exit ${r.status}: ${(r.stderr || r.stdout || '').trim().split('\n')[0].slice(0, 160)}`; }
       }
@@ -295,7 +297,7 @@ for (const t of tasks) {
         written: written.length, inSystem: inSystem.length, findings: findings ? findings.length : null, found: findings ? findings.slice(0, 40).map((f) => `${f.file}:${f.line} ${f.kind}: ${f.found}`) : null, kinds: findings ? Object.fromEntries([...new Set(findings.map((f) => f.kind))].map((k) => [k, findings.filter((f) => f.kind === k).length])) : null,
         turns: agent.turns, costUsd: agent.costUsd, minutes: Math.round((Date.now() - t0) / 6000) / 10, note: agent.result };
     } else {
-    const built = vo ? none : E.build ? sh(E.build, copy) : { status: 0 };
+    const built = vo ? none : E.build ? await sh(E.build, copy) : { status: 0 };
     const env = {};
     if (!vo && E.serve) {
       const port = await freePort();
@@ -305,8 +307,8 @@ for (const t of tasks) {
       while (i++ < 60 && !(await up(port))) await new Promise((r) => setTimeout(r, 250));
       if (!(await up(port))) throw new Error(`task ${t.id}: the server (\`${E.serve}\`) never answered on port ${port}`);
     }
-    const p = vo ? none : sh(`node ${TOOLKIT}/tools/parity/run.mjs --repo . ${t.target}`, copy, env);
-    const st = vo ? none : sh(`node ${TOOLKIT}/tools/css-lint/check.mjs --repo .`, copy);
+    const p = vo ? none : await sh(`node ${TOOLKIT}/tools/parity/run.mjs --repo . ${t.target}`, copy, env);
+    const st = vo ? none : await sh(`node ${TOOLKIT}/tools/css-lint/check.mjs --repo .`, copy);
     // a gate that crashed printed no count: not a clean sheet (styleCount), and an exit no count explains is named (score)
     const findings = vo ? null : styleCount(st.stdout, st.status);
     const parity = parseParity(p.stdout);
@@ -316,7 +318,9 @@ for (const t of tasks) {
       turns: agent.turns, costUsd: agent.costUsd, minutes: Math.round((Date.now() - t0) / 6000) / 10, note: agent.result };
     }
   } finally {
-    if (server) try { process.kill(-server.pid); } catch { /* gone */ }
+    // (a signal sent while something blocked is heard before the hold that ends on it is let go: twice, since the first can come in the turn that is running, with no signal read before it)
+    for (let i = 0; i < 2; i++) await new Promise((r) => setImmediate(r));
+    endServer(); letServerGo();
     if (site) site.close();
     if (!KEEP) fs.rmSync(copy, { recursive: true, force: true });
   }
