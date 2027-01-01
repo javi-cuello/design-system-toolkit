@@ -1,5 +1,6 @@
 # History — code-standard
 
+- 1.51.0 (2027-01-01): rule 30: a new check has a case through the command that asks it, one for each path, seen red with the call taken out (report 8c51319f).
 - 1.50.4 (2026-12-28): rule 70's *Checked:* names the suite its measurement moved to, `test-from-code-text.mjs`: the reading from code's cases that start a browser left `test-from-code.mjs`, which was over a file's size, for a suite of their own. No requirement changed.
 - 1.50.3 (2026-12-28): rule 70's *Why*: the 0.3 row measured is a 320×200 box at radius 16, not a 16px box. No requirement changed.
 - 1.50.2 (2026-12-28): rule 70's *Why* says only what was measured, three drawings, and points at the figures of a fourth, a superellipse fitted to the smoothing. No requirement changed.
