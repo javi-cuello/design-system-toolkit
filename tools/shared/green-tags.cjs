@@ -22,7 +22,7 @@ const STAMP = /^\d{8}T\d{6}Z$/;
 const tagAt = (prefix, at = new Date()) => prefix + at.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
 /* Commit `sha` tagged green/<UTC time> on repo `dir`'s origin, quiet and bounded (quiet-git.cjs): { tag, ok, why }, why
-   git's last line where the push failed. */
+   quietGit's where the push failed. */
 function pushGreen(dir, sha, at = new Date()) {
   const tag = tagAt(GREEN, at), r = require('./quiet-git.cjs').quietGit(dir, ['push', '-q', 'origin', `${sha}:refs/tags/${tag}`]);
   return { tag, ok: r.status === 0, why: r.why || '' };

@@ -59,7 +59,7 @@ const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { enco
 function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
   const r = runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
   if (r.status === 0) return r;
-  const said = (r.stderr || '').trim().split('\n'), refused = said.filter((l) => /^( ! |error:|fatal:)/.test(l)).map((l) => l.trim());
+  const said = (r.stderr || '').split('\n').map((l) => l.trim()).filter(Boolean), refused = said.filter((l) => /^(! |error:|fatal:)/.test(l));
   return { ...r, why: r.over ? `timed out after ${ms / 1000} s` : refused.join('; ') || said.pop() || `git exited ${r.status}` };
 }
 
