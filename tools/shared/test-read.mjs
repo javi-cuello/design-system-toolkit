@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// tools/shared/read.mjs: the one reader bin/ship runs on this Mac before it asks the door (plan wow, W1.8)
+import assert from 'node:assert/strict';
+import { changedLines, scopeOf, lookOf } from './read.mjs';
+
+const DIFF = `diff --git a/tools/a.mjs b/tools/a.mjs
+index 1..2 100644
+--- a/tools/a.mjs
++++ b/tools/a.mjs
+@@ -10,3 +10,4 @@ export function a() {
+   keep();
+-  old();
++  one();
++  two();
+   tail();
+diff --git a/README.md b/README.md
+new file mode 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,2 @@
++# Title
++A line.
+`;
+const changed = changedLines(DIFF);
+assert.deepEqual([...changed['tools/a.mjs']], [11, 12], "the piece's lines: those it added, on the new side, numbered there");
+assert.deepEqual([...changed['README.md']], [1, 2], 'a new file: every line');
+assert.equal(scopeOf({ file: 'tools/a.mjs', line: 12 }, changed), 'within', 'a find on a line the piece wrote is within its mark');
+assert.equal(scopeOf({ file: 'tools/a.mjs', line: 10 }, changed), 'beyond', 'a line it kept is beyond it');
+assert.equal(scopeOf({ file: 'tools/b.mjs', line: 1 }, changed), 'beyond', 'and so is a file it never touched');
+console.log('ok the mark');
+
+const within = { file: 'tools/a.mjs', line: 11, input: 'x', got: 'y', expected: 'z', why: 'w' };
+const beyond = { file: 'tools/b.mjs', line: 3, input: 'x', got: 'y', expected: 'z', why: 'v' };
+assert.deepEqual(lookOf({ faults: [], changed }), { end: 'pass', returned: [], reports: [] }, 'nothing found: it goes to the door');
+assert.deepEqual(lookOf({ faults: [within, beyond], changed }), { end: 'return', returned: [within], reports: [beyond] }, 'a find within: returned once; one beyond: a report, never a refusal');
+assert.deepEqual(lookOf({ faults: [beyond], changed }), { end: 'pass', returned: [], reports: [beyond] }, 'only beyond: it goes, and the find is reported');
+assert.deepEqual(lookOf({ prior: [within], faults: [], changed }), { end: 'pass', returned: [], reports: [] }, 'the look at the fix: mended, it goes');
+assert.deepEqual(lookOf({ prior: [within], faults: [within], changed }), { end: 'refuse', returned: [within], reports: [] }, 'still there at the one look: refused for good, cut it smaller');
+console.log('ok the look');
+
+import { nextRead, reportArgs } from './read.mjs';
+assert.deepEqual(nextRead(null, 'a1'), { act: 'read' }, 'a piece never read is read');
+assert.deepEqual(nextRead({ head: 'a1', returned: [within] }, 'b2'), { act: 'look', prior: [within] }, 'a new head after finds: the one look at the fix, with them');
+assert.equal(nextRead({ head: 'a1', returned: [within] }, 'a1').act, 'refuse', 'the same head again: refused with no read');
+assert.equal(nextRead({ head: 'a1', returned: [within], refused: true }, 'c3').act, 'refuse', 'refused once at its look: never read again under that name');
+assert.deepEqual(reportArgs(beyond, 'w18').slice(0, 3), ['open', '--where', 'tools/b.mjs:3'], 'a find beyond is a report at its file and line');
+console.log('ok the record');
+
+// the review of 2026-12-31
+{ const d = changedLines('diff --git a/a b.md b/a b.md\n--- a/a b.md\t\n+++ b/a b.md\t\n@@ -1,0 +2,1 @@\n+++ i;\ndiff --git a/t.mjs b/t.mjs\n--- a/t.mjs\n+++ b/t.mjs\n@@ -5,1 +4,0 @@\n-assert(x);\ndiff --git a/old.test.mjs b/old.test.mjs\ndeleted file mode 100644\n--- a/old.test.mjs\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n');
+  assert.deepEqual([...d['a b.md']], [2], 'a path with a space loses git\'s tab, and an added "++ i;" is a line, not a file');
+  assert.equal(scopeOf({ file: 't.mjs', line: 5 }, d), 'within', 'a line taken away (a test\'s assert) is the piece\'s own');
+  assert.equal(scopeOf({ file: 'old.test.mjs', line: 1 }, d), 'within', 'and so is a file it deleted');
+  assert.equal(scopeOf({ file: 'piece/a b.md', line: 2 }, d), 'within', 'a find named under piece/ is read as the tree\'s');
+  assert.ok(reportArgs(beyond, 'w18').includes('--impact') && !reportArgs(beyond, 'w18').includes('--new'), 'a report gives its impact, and is never filed twice'); }
+assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 }, changedLines('--- a/a b.md\n+++ b/a b.md\n@@ -1,0 +2,1 @@\n+x\n')), 'within', 'a find named by its whole path is read as the tree\'s');
+console.log('ok the review');
