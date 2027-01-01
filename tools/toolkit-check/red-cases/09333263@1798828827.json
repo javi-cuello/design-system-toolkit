@@ -1,0 +1,7 @@
+{
+ "report": "09333263",
+ "at": 1798828827,
+ "test": "tools/toolkit-check/test-pre-push-names.mjs",
+ "case": "a tag on a commit origin's main holds is not checked again",
+ "red": "2027-01-01"
+}
