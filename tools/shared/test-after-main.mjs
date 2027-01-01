@@ -138,6 +138,19 @@ assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming 
   g(clone, ...fetchArgs());
   assert.equal(g(clone, 'rev-parse', 'origin/main'), g(work, 'rev-parse', 'HEAD'), 'main is fetched past a moved door tag');
   assert.equal(g(clone, 'rev-parse', 'green/20270101T010000Z^{commit}'), g(work, 'rev-parse', 'HEAD'), 'and the new green tag with it');
+  // a fetch git refuses says why: a local green tag on another commit than origin's is a ref git will not clobber, and
+  // under -q its refusal printed nothing, so the job said only "git exited 1" (report c8590250, 2027-01-01 06:10, 06:29)
+  // two such tags, and refs it takes printed after them (a new main, a new green tag), so each refusal is named, not the
+  // last line git printed
+  for (const t of ['green/20270101T020000Z', 'green/20270101T020100Z']) { g(clone, 'tag', t, 'HEAD'); g(work, 'tag', t); }
+  g(work, 'commit', '-q', '--allow-empty', '-m', 'three'); g(work, 'tag', 'green/20270101T030000Z'); g(work, 'tag', 'v9');
+  g(work, 'push', '-q', 'origin', 'HEAD:main', 'green/20270101T020000Z', 'green/20270101T020100Z', 'green/20270101T030000Z', 'v9');
+  const { quietGit } = createRequire(import.meta.url)('./quiet-git.cjs'), refused = quietGit(clone, fetchArgs());
+  assert.ok(refused.status !== 0 && /020000Z.*clobber.*; .*020100Z.*clobber/.test(refused.why), `a refused fetch names its ref and reason, each one: ${refused.why}`);
+  // (a fetch git refused follows no tag anyway, so the one that follows none is read once the clash is gone)
+  g(clone, 'tag', '-d', 'green/20270101T020000Z', 'green/20270101T020100Z'); g(clone, ...fetchArgs());
+  assert.equal(g(clone, 'rev-parse', 'green/20270101T030000Z^{commit}'), g(work, 'rev-parse', 'HEAD'), 'once the clash is gone the fetch takes the green tags');
+  assert.equal(g(clone, 'tag', '-l', 'v9'), '', 'and follows no tag but the green ones');
   fs.rmSync(fx, { recursive: true, force: true }); }
 
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');

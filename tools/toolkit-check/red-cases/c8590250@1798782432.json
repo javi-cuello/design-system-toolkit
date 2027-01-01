@@ -1,0 +1,7 @@
+{
+ "report": "c8590250",
+ "at": 1798782432,
+ "test": "tools/shared/test-after-main.mjs",
+ "case": "a refused fetch names its ref and reason",
+ "red": "2027-01-01"
+}
