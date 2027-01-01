@@ -693,7 +693,8 @@ suites() {
     for t in bin/test-*.mjs tools/*/test-*.mjs tools/*/test-*.cjs tools/*/test-*.js tools/*/test-*.py \
              skills/*/tests/test-*.mjs skills/*/tests/test-*.js skills/*/tests/test-*.py \
              plugins/*/tests/test-*.mjs plugins/*/tests/test-*.js plugins/*/tests/test-*.py \
-             standards/tests/test-*.sh; do
+             standards/tests/test-*.sh \
+             tools/round-trip/tests/test-home-case.mjs tools/round-trip/tests/test-plants-red.mjs; do
         [ -e "$t" ] && printf '%s\n' "$t"
     done
 }
@@ -992,7 +993,8 @@ tools/project-check/test-validate.mjs                            -
 tools/project-check/test-commit-msg.mjs                          -
 tools/project-check/test-split-decisions.mjs                     -
 tools/round-trip/test-make.mjs                                   -
-tools/round-trip/test-plants-red.mjs                             chrome
+tools/round-trip/tests/test-home-case.mjs                        -
+tools/round-trip/tests/test-plants-red.mjs                       chrome
 tools/service/test-supervisor.mjs                                -
 tools/shared/test-count.mjs                                      -
 tools/shared/test-figma-route.mjs                                -

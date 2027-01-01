@@ -2,8 +2,8 @@
 /* Mark 2d run whole (tests/m2-button.mjs) on the sound stand-in with one plant each, one case per fault the swap-4
    review found in the judge (reports d44cd68a, 7b6523b9, 8ddffaa0): each case is red on a judge that misses its plant and
    passes on one that names it. It imports nothing of the tests, so it runs the same on any judge the folder holds, and
-   it first holds the unplanted stand-in to 2d, so a plant's red is the plant's own. Kept outside tests/, whose every file
-   the tests' hash reads. Run: node tools/round-trip/test-plants-red.mjs */
+   it first holds the unplanted stand-in to 2d, so a plant's red is the plant's own. Run:
+   node tools/round-trip/tests/test-plants-red.mjs */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const TESTS = path.join(HERE, 'tests'), STANDIN = path.join(TESTS, 'fixtures', 'sound-tool', 'round-trip.mjs');
+const TESTS = HERE, STANDIN = path.join(TESTS, 'fixtures', 'sound-tool', 'round-trip.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'round-trip-plants-red-'));
 
 /* A table plant: a copy of the stand-in holding the table it plants, the cases linked beside it. */
