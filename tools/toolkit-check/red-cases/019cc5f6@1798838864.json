@@ -1,0 +1,7 @@
+{
+ "report": "019cc5f6",
+ "at": 1798838864,
+ "test": "tools/shared/test-status-progress.mjs",
+ "case": "a phase added from its heading, its milestones with no Done column",
+ "red": "2027-01-01"
+}
