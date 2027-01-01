@@ -13,7 +13,7 @@
  * Once merged it starts bin/after-main detached (the Mac's steps at main's tip, W1.9), its output in after-main.log in the
  * git common dir, and says where. A merge made without bin/ship is covered by the next bin/after-main at the tip.
  *
- * Exit 0: merged onto main. Exit 1: back, with the door's refused: list or the reader's finds printed; mend it and ship again. Exit 2: closed
+ * Exit 0: merged onto main. Exit 1: back, with the door's refused: list or the reader's finds printed, or not asked while another door/* piece holds its commits (stackedOn); mend it and ship again. Exit 2: closed
  * unmerged, the door could not be asked, its mark taken off with no answer, or no end within three hours.
  */
 import { namesCheck } from './door-names.mjs';
@@ -23,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { noAsk, sharedWith } from '../../.github/workflows/door/pick.mjs';
 import { nextRead, readPiece, lookOf, reportArgs, filedAt } from './read.mjs';
-import { mainOf } from './worktree.mjs';
+import { mainOf, fresh } from './worktree.mjs';
 
 /* EVERY: a door run takes ten minutes or more (door-time's record), so a look each 30 s costs little and wakes within one;
    LONGEST: three hours is past any door run's ceiling (the parts' 45 minutes, behind a few waiting pieces). */
@@ -73,41 +73,25 @@ export async function startAfterMain(dir, bin) {
    which the push's --force-with-lease reads as what this clone last pushed, is left as it was. */
 export const DOORS = 'refs/door-read/door/';
 export const FETCH = ['fetch', '-q', '--prune', '--refmap=', 'origin', '+refs/heads/main:refs/remotes/origin/main', `+refs/heads/door/*:${DOORS}*`];
-/* The push's lease: what this clone last pushed (origin/door/<name>), unless origin holds no door/<name> now (FETCH, run by
+/* The push's lease: what this clone last pushed (origin/door/<name>), unless origin holds no door/<name> now (FETCH, run before
    the read, pruned DOORS of it): a branch deleted on GitHub (a request closed with --delete-branch) is pushed afresh, on
    the lease that it is still absent, where the old lease could never hold (report 2d00beac). */
 export function leaseOf(git, name) {
   const ref = `refs/heads/door/${name}`;
   try { git('rev-parse', '--verify', '--quiet', `${DOORS}${name}`); return '--force-with-lease'; } catch (e) { if (e.status === 1) return `--force-with-lease=${ref}:`; throw e; }
 }
-/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip (DOORS) under HEAD, not its own, above
-   that merge-base, and passed by this clone's reader (`passed`, passedIn's; `git` gives what git said, trimmed, and throws
-   with its exit status). A piece stacked on another that waits is read from that one's tip, so it never reads the part
-   below again. A tip no read here passed (pushed by hand, from another machine, moved or deleted since) is no base, nor
-   one below main's merge-base (a piece that merged main after stacking would be charged main's lines): main's is taken. */
-export function readBase(git, name, passed = []) {
-  const head = git('rev-parse', 'HEAD'), main = git('merge-base', 'origin/main', 'HEAD');
-  const under = (c, of) => { try { git('merge-base', '--is-ancestor', c, of); return true; } catch (e) { if (e.status === 1) return false; throw e; } };
-  const tips = git('for-each-ref', '--format=%(refname) %(objectname)', DOORS).split('\n').filter(Boolean).map((l) => l.split(' '))
-    .filter(([ref, sha]) => ref !== `${DOORS}${name}` && sha !== head && passed.includes(sha) && under(sha, 'HEAD') && under(main, sha)).map(([, sha]) => sha);
-  const near = (c) => Number(git('rev-list', '--count', `${c}..HEAD`));
-  return tips.reduce((best, c) => (near(c) < near(best) ? c : best), main);
+
+/* Why the piece cannot go to the door yet, a line each, or []: its own commits that another door/* tip (DOORS, not its
+   own) also holds, read as the door reads them (worktree.mjs fresh, pick.mjs sharedWith: the same rule), so it is refused
+   here before the read and the push. One piece of a stack goes at a time: the door merges, never rebases, so the next
+   keeps its hashes and ships as it is once the one below lands (report 80b0da5e). The gap: an open request whose head
+   is not a door/* branch (never one bin/ship makes) is left to the door. Throws when git cannot read a branch's own commits. */
+export function stackedOn(dir, name) {
+  const own = (sha) => { const c = fresh(dir, sha); if (!c) throw new Error(`git could not read ${sha}'s own commits`); return c; };
+  const refs = execFileSync('git', ['-C', dir, 'for-each-ref', '--format=%(refname)', DOORS], { encoding: 'utf8' }).split('\n');
+  return sharedWith(own('HEAD'), refs.filter((ref) => ref && ref !== `${DOORS}${name}`).map((ref) => ({ name: ref.replace('refs/door-read/', ''), commits: own(ref) })));
 }
 
-/* Why the piece cannot go to the door yet, a line each, or []: its own commits (above origin/main) that another door/* tip
-   (DOORS, not its own) also holds above main. The door refuses both while they share commits (pick.mjs sharedWith, the
-   same rule), so a piece stacked on one that waits ships after that one merges: the door merges, never rebases, so its
-   commits keep their hashes and it needs no rebase then (report 80b0da5e). */
-export function stackedOn(git, name) {
-  const above = (c) => git('rev-list', `origin/main..${c}`).split('\n').filter(Boolean);
-  const others = git('for-each-ref', '--format=%(refname)', DOORS).split('\n').filter((ref) => ref && ref !== `${DOORS}${name}`)
-    .map((ref) => ({ name: ref.replace('refs/door-read/', ''), commits: above(ref) }));
-  return sharedWith(above('HEAD'), others);
-}
-
-/* The commits whose read passed in this clone, a line each in `dir`/passed (door-read, beside the records), and one added. */
-export const passedIn = (dir) => { try { return fs.readFileSync(path.join(dir, 'passed'), 'utf8').split('\n').filter(Boolean); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } }; // (none passed yet)
-export const pass = (dir, sha) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'passed'), `${sha}\n`); };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const run = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
@@ -124,9 +108,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
       { const said = namesCheck(); if (said) console.log(`bin/ship: ${said}`); } // (report 690282ee: said, never a stop)
       run('git', ...FETCH); // (before the read, which a refused piece would spend for nothing)
-      const stacked = stackedOn((...a) => run('git', ...a), name);
+      const stacked = stackedOn('.', name);
       if (stacked.length) {
-        console.log(`door/${name}: not asked: ${stacked[0]}${stacked.length > 1 ? ` (and ${stacked.length - 1} more)` : ''}; the door refuses both while they share commits: one piece of a stack at the door at a time, the one below first, the next after it merges`);
+        console.log(`door/${name}: not asked: ${stacked[0]}${stacked.length > 1 ? ` (and ${stacked.length - 1} more)` : ''}; the door refuses both while they share commits: one piece of a stack goes at a time, so ship this after a piece below it merges, or close the request of a piece above it and delete that branch first`);
         process.exit(1);
       }
       read(name, run);
@@ -169,11 +153,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
    deleted record or a push by hand skips it; the door's stamp on a read piece is W1.13's. */
 function read(name, run) {
   const root = run('git', 'rev-parse', '--show-toplevel'), at = path.join(path.resolve(root, run('git', 'rev-parse', '--git-common-dir')), 'door-read', `${name}.json`);
-  // (a stale origin/main would count others' landed lines as the piece's; door/* gives a stacked piece its base, into
-  // DOORS, and --prune drops a deleted one)
-  run('git', ...FETCH);
+  // (origin/main was fetched just before, with the door branches: a stale one would count others' landed lines as the piece's)
   // (the record keys the tree, so an amend that changes nothing is no new version)
-  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = readBase((...a) => run('git', ...a), name, passedIn(path.dirname(at)));
+  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = run('git', 'merge-base', 'origin/main', 'HEAD');
   let record = null; try { record = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* never read */ }
   const next = nextRead(record, tree);
   if (next.act === 'refuse') { console.log(`door/${name}: not read, ${next.why}`); process.exit(1); }
@@ -191,7 +173,7 @@ function read(name, run) {
     console.log(r.error || (r.status && r.status !== 3) ? `bin/ship: a find beyond the piece was not reported (${r.error?.message || String(r.stderr).trim()}): ${f.file}:${f.line} ${f.why}` : String(r.stdout || r.stderr).trim());
   }
   console.log(`door/${name}: read in ${got.seconds} s, ${got.faults.length} find(s), ${end.returned.length} on its own lines`);
-  if (end.end === 'pass') { fs.rmSync(at, { force: true }); pass(path.dirname(at), sha); return; }
+  if (end.end === 'pass') { fs.rmSync(at, { force: true }); return; }
   fs.mkdirSync(path.dirname(at), { recursive: true });
   fs.writeFileSync(at, JSON.stringify({ head: tree, returned: end.returned, refused: end.end === 'refuse' }, null, 1));
   console.log(`door/${name}: ${end.end === 'refuse' ? 'refused at its one look: cut it smaller, as a piece of a new name' : 'returned once: mend these, commit, and ship again'}`);
