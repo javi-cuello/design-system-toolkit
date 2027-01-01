@@ -58,6 +58,27 @@ try {
   ok('…and its messages are still read', r.status === 1 && /name a project/.test(r.stdout), r.stdout + r.stderr);
   r = toRef(clean, named, 'refs/heads/other');
   ok('…while any other branch takes the whole check', r.status === 0 && new RegExp(`^checked ${clean} $`, 'm').test(r.stdout), r.stdout + r.stderr);
+  // a tag on a commit origin's main holds sends nothing new; any other tip is checked whole, a tag's too
+  const whole = (sha) => new RegExp(`^checked ${sha} $`, 'm'), TAG = 'refs/tags/green/20270101T000000Z';
+  git('commit', '-q', '--allow-empty', '-m', 'parity: one main lacks');
+  const beyond = git('rev-parse', 'HEAD');
+  r = toRef(clean, named, TAG);
+  ok('a tag is checked whole where this clone knows no origin/main', r.status === 0 && whole(clean).test(r.stdout), r.stdout + r.stderr);
+  git('update-ref', 'refs/remotes/origin/main', clean);
+  r = toRef(clean, zero, TAG, { PLANT_RED: clean });
+  ok('a tag on a commit origin\'s main holds is not checked again', r.status === 0 && !/checked/.test(r.stdout), r.stdout + r.stderr);
+  r = toRef(beyond, zero, TAG, { PLANT_RED: beyond });
+  ok('…a tag on a commit main lacks is, and a red refuses it', r.status === 1 && whole(beyond).test(r.stdout), r.stdout + r.stderr);
+  r = toRef(clean, beyond, 'refs/heads/main');
+  ok('…and so is a branch put back to a commit main holds', r.status === 0 && whole(clean).test(r.stdout), r.stdout + r.stderr);
+  r = spawnSync('sh', [full], { cwd: repo, encoding: 'utf8', input: `refs/tags/t ${clean} ${TAG} ${zero}\nrefs/heads/x ${beyond} refs/heads/other ${clean}\n`, env: { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') } });
+  ok('…and the branch pushed beside such a tag', r.status === 0 && whole(beyond).test(r.stdout) && !whole(clean).test(r.stdout), r.stdout + r.stderr);
+  git('tag', '-a', '-m', 'noted', 'noted', clean); git('tag', '-a', '-m', 'noted', 'noted-beyond', beyond);
+  r = toRef(git('rev-parse', 'noted'), zero, TAG, { PLANT_RED: git('rev-parse', 'noted') });
+  ok('an annotated tag is judged by the commit it names', r.status === 0 && !/checked/.test(r.stdout) && whole(git('rev-parse', 'noted-beyond')).test(toRef(git('rev-parse', 'noted-beyond'), zero, TAG).stdout), r.stdout + r.stderr);
+  r = toRef(clean, zero, 'refs/heads/refs/tags/x');
+  ok('…and a branch whose name only looks like a tag\'s is checked', r.status === 0 && whole(clean).test(r.stdout), r.stdout + r.stderr);
+  git('update-ref', '-d', 'refs/remotes/origin/main');
   // the hook reads the trailers too (messages-check.sh, the one entry): a glued trailer block is refused
   git('commit', '-q', '--allow-empty', '-m', 'glued\n\n- a change\nToolkit: tools/x.mjs');
   const gluedPush = git('rev-parse', 'HEAD');

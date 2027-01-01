@@ -13,10 +13,11 @@
  * first parent, said. It lets the lock go, then runs the round
  * trip's m1 suite (tools/round-trip/tests/m1-button.mjs) in a worktree of its own: it needs the Figma bridge, its owner
  * holds it red, and it never gates, so its result is printed and nothing more. It prints a table of each step not green,
- * and m1's. Only where bin/check said green (mac) with nothing failed, skipped or warned does it tag the tip green/<UTC time> on
+ * and m1's. Only where bin/check said green (mac) with nothing failed, skipped or warned, on a tip the door made, does it tag the tip green/<UTC time> on
  * origin (green-tags.cjs pushGreen, bin/land's own); on a red it files a report (bin/report open) naming the commits
  * since the last green tag, or joins its own report while that is open (--same). A tip already tagged green is said and
- * left. bin/ship starts it, detached, when its piece merges; a merge made without bin/ship is covered by the next run.
+ * left. bin/ship starts it, detached, when its piece merges; a merge made without bin/ship is covered by the next run. A tip
+ * the door did not make is said to owe the door's steps, and is not tagged.
  * Exit 0 tagged (or already green), 1 red, 2 neither (a step skipped or warned, or it could not run).
  */
 import fs from 'node:fs';
@@ -49,13 +50,18 @@ const listedIn = (tail, head) => {
 };
 /* Whether the tip is tagged, from bin/check --mac's exit and last lines: { tag, red, short, warned }, red its failed
    steps (land.mjs summaryNames), short those skipped, warned those red the same at the last green (project-red.mjs):
-   still reds on the commit a project would pin, so never tagged. */
-export function decide(code, tail) {
-  const red = summaryNames(tail), short = listedIn(tail, /skipped \(could not run here\):$/), warned = listedIn(tail, /red on a project's own data, .*warned:$/);
+   still reds on the commit a project would pin, so never tagged. `owed`: what nothing ran on it at all (doorOwed). */
+export function decide(code, tail, owed = []) {
+  const red = summaryNames(tail), short = [...listedIn(tail, /skipped \(could not run here\):$/), ...owed], warned = listedIn(tail, /red on a project's own data, .*warned:$/);
   if (code !== 0 && !red.length) red.push(`bin/check --mac exited ${code}`);
   if (!red.length && !/^green \(mac\)/m.test(String(tail || ''))) short.push('bin/check --mac printed no green (mac) line');
   return { tag: !red.length && !short.length && !warned.length, red, short, warned };
 }
+/* What a tip the door did not make owes: the steps the door runs, which the Mac's job leaves to it. The door signs every
+   commit it makes, and moves main to one only once its parts proved that tree (.github/workflows/door/join.mjs,
+   close.mjs). One merged on GitHub's page or pushed by hand may have been proved by nobody, and one bin/land landed by
+   its own tag alone. The door's next piece is proved as a whole tree, so its tag covers this one. */
+export const doorOwed = (repo, tip) => (gitIn(repo, 'log', '-1', '--format=%cn <%ce>', tip) === 'door <door@localhost>' ? [] : ['the steps the door runs: this tip did not come through it']);
 /* What the tip is judged from: the last green tag on main ({ tag, sha }, onDefault), else, where main holds none (a
    fresh clone, a fork, tags pruned), the tip's first parent, main just before the merge, said: { tag, sha, said }. */
 export const judgedFrom = (last, parent) => (last ? { ...last, said: '' }
@@ -105,7 +111,7 @@ async function main() {
     console.log(`after-main: bin/check --mac at main's tip, ${tip.slice(0, 10)}, judged from ${last.tag} (${last.sha.slice(0, 10)})`);
     process.env.TOOLKIT_CHECK_BASE = last.sha;
     const got = {}, code = await atCommit(repo, tip, ['--mac'], got);
-    verdict = decide(code, got.tail);
+    verdict = decide(code, got.tail, doorOwed(repo, tip));
   } finally { release(); } // (m1 never gates: it runs with the lock let go)
   const rows = [...verdict.red.map((step) => ({ step, result: 'FAIL', gated: true })), ...verdict.short.map((step) => ({ step, result: 'skip', gated: true })),
     ...verdict.warned.map((step) => ({ step, result: 'warn', gated: true }))];
