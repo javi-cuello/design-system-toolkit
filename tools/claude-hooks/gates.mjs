@@ -303,8 +303,10 @@ const CLASS = /^[ \t>*_#-]*class[ \t*_]*:[ \t*_]*\S.{20,}/im;
 export const fixBrief = (c) => (c.name === 'Agent' || c.name === 'Task') && !isReview(c) && c.input?.subagent_type !== 'Explore'
   && /\b(fix|fixes|apply the findings|address the findings)\b/i.test(c.input?.description || '');
 export const classless = (st, c, trees) => (CLASS.test(promptOf(c)) ? [] : trees.filter((t) => st.rounds[t]?.n >= ROUNDS));
+// (git cannot say where one piece ends and the next begins, and the worktree does: a piece has its own, §D 13 Work in parallel)
+const NEW_PIECE = 'Rounds are counted by worktree, one piece of work in each: where the earlier rounds were another piece\'s, take the new one to a worktree of its own (in the toolkit, bin/worktree <name>), and its first round opens there. ';
 export const classNeeded = (trees) => `Fix brief after ${ROUNDS} review rounds of ${shown(trees)}: each round's fix mended the one path its review named, and the next round found a sibling (report 06c3bbee, toolkit-standard §D 13). `
-  + 'Before this agent runs, grep for every reader of the fact the findings are about and put a line "Class: <the fact; each reader, file:line, and whether this brief fixes it or why not>" in its prompt, all on that one line, no list under it; or "Class: none — <why the findings share no fact>". Until then the brief is refused.';
+  + NEW_PIECE + 'Before this agent runs, grep for every reader of the fact the findings are about and put a line "Class: <the fact; each reader, file:line, and whether this brief fixes it or why not>" in its prompt, all on that one line, no list under it; or "Class: none — <why the findings share no fact>". Until then the brief is refused.';
 // a credited review joins its trees' open round, or opens the next with the tree's state now; each round's open time is
 // kept (opens), so a piece counts only the rounds opened since it started (stages.mjs lessonGaps)
 function countRound(st, c, trees, msg, at, sigs) {
@@ -337,7 +339,7 @@ export function messageOf(transcript, id) {
 const isRound = (r) => !!r && !Array.isArray(r) && Number.isFinite(r.n) && Array.isArray(r.ids) && Array.isArray(r.msgs) && typeof r.sig === 'string';
 const shown = (keys) => [...new Set(keys.map((k) => path.basename(k)))].join(', ');
 export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${ROUNDS} rounds already reviewed it, the tree changed after each, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
-  + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Under it put a line "Class: <the fact the findings are about; each reader or state of it, file:line, and whether it is fixed or why not; for a comparison, every pair of its two sides\' states>", found by grep, whoever made the fixes; or "Class: none — <why the findings share no fact>". Each on one line that starts with its label, no list under it. Until it has both, the review is refused and never counted as one.';
+  + NEW_PIECE + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Under it put a line "Class: <the fact the findings are about; each reader or state of it, file:line, and whether it is fixed or why not; for a comparison, every pair of its two sides\' states>", found by grep, whoever made the fixes; or "Class: none — <why the findings share no fact>". Each on one line that starts with its label, no list under it. Until it has both, the review is refused and never counted as one.';
 // the refused reviews' trees, those of the repo a push names
 const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
 /* The plan's brief is its own UserPromptSubmit entry (hooks.mjs brief): where prompt is wired and brief not, a start
@@ -1831,7 +1833,7 @@ export function settled(text, plan) {
    without saying so names one the reader can see is there (report b0a5d041). '' when there is none, or it settles. */
 const earlierOutcome = (text, plan) => (text && SETTLED.test(section(text, 'Goal')) && !settled(text, plan)
   ? ' The one there was written before this piece began, so it does not count: write this piece\'s own, in new words.' : '');
-export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park ("${PARK_SHAPE}"); fix in place the findings that move the measure and file the rest with bin/report open (§D 28).`;
+export const reviewCap = (trees) => `Review cap: ${shown(trees)} had its Root-cause round, so no further review until the plan's "outcome:" line under Goal says land or park ("${PARK_SHAPE}"); fix in place the findings that move the measure and file the rest with bin/report open (§D 28). ${NEW_PIECE.trim()}`;
 
 /* Plans other sessions left open (no Status: done), oldest first: each is taken up, revised or marked done. */
 export function openPlans(session, dir = stateDir()) {
