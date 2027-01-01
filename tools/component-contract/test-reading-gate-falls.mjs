@@ -162,9 +162,9 @@ try {
       const rounds = { over: hang, 'exit 2': 'process.exit(2);', killed: kill, 'exit 0': '', 'exit 1': 'process.exitCode = 1;' };
       // (a leg that died takes no round)
       const pairs = Object.keys(legs).flatMap((a) => Object.keys(rounds).map((b) => [a, b])).filter(([a, b]) => !died.includes(a) || b === 'exit 0');
-      const timedCuts = Promise.all([taken('b: 2 props', legs.cut, rounds['exit 2'], 1500), taken('z: not read — it threw', legs.cut, rounds.over, 7500), taken('z: not read — it threw', legs['exit 1'], rounds['exit 2'], 7500)]);
+      const timedCuts = Promise.all([taken('b: 2 props', legs.cut, rounds['exit 2'], 7500), taken('z: not read — it threw', legs.cut, rounds.over, 7500), taken('z: not read — it threw', legs['exit 1'], rounds['exit 2'], 7500)]);
       await Promise.all(pairs.map(async ([a, b]) => {
-        const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 1500);
+        const y = await taken('b: not read — it threw', legs[a], rounds[b], 7500), n = await taken('b: 2 props', legs[a], rounds[b], 7500);
         if (!y.j || y.r.whole || !y.j.failed || !y.j.broken) wrong.push([a, b, 'broke', y.r, y.j && y.j.lines]);
         if (a === 'exit 2' && !/no such file/.test(y.r.now?.panel.cut)) wrong.push([a, b, 'why it died is not said', y.r]);
         // (which step ended it, and how: a kill says nothing of its own, and its last line is not the reason)

@@ -21,7 +21,7 @@ const { mine } = parted();
 const chrome = installedChrome();
 
 let n = 0;
-const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, detail) => { n++; if (!cond && detail !== undefined) console.error(detail); assert.ok(cond, cond || detail === undefined ? name : `${name}\n${String(detail).trim().split('\n').slice(-4).join('\n')}`); console.log('ok', name); }; // (what it saw in the message too: bin/check keeps a red step's last 20 lines alone)
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // a held-out row holding a whole part is judged by the fields it moved in, never as one row that cannot be told (2026-12-23)
 if (mine()) { const { judgedByField, judgeHeld } = await import('./reading-gate.mjs'), said = judgedByField || (() => 'none');
@@ -472,7 +472,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const wordsTo = (name) => ({ TOOLKIT_OWED_FILE: path.join(R, `words-${name}`) }), owedIn = (name) => { try { return fs.readFileSync(path.join(R, `words-${name}`), 'utf8').trim().split('\n').map((l) => JSON.parse(l).slow).join(); } catch { return 'none said'; } };
   const gate = (more = {}) => spawnSync(process.execPath, [path.join(repo, 'tools', 'component-contract', 'reading-gate.mjs'), '--check-registered'], { encoding: 'utf8', env: { ...env, ...more }, timeout: 300000 });
   // (runs of one commit go side by side, GATES at once, started in the order asked; two that share a cache or a file go one
-  // after the other, and one held to a limit of seconds goes alone, by gate(): beside others it runs over for the load)
+  // after the other. One held to a limit in seconds is given 25 s or more over what it asks for, so a machine twice as slow does not
+  // run it over, and what it waits out is longer than the limit)
   const GATES = 4, queue = []; let running = 0;
   const later = async (more = {}) => {
     if (running < GATES) running++; else await new Promise((r) => queue.push(r));
@@ -519,8 +520,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     runs.kept = runs.refused.then(() => quick('refused', { HEAD_REFUSED: '1', STARTS: keptStarts }));
     runs.keptBoth = runs.kept.then(() => quick('refused', { HEAD_REFUSED: '1', BOTH: '1' }));
     const { shot, refused, refusedOnce, refusedBoth, gone, goneOnce, goneBoth, late, kept, keptBoth } = await allOf(runs);
-    const again = alone('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '12' }), hung = alone('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
-    const reads = alone('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '6' }), own = alone('own-limit', { HEAD_MS: '3500', MEASURE_MS: '7000', TOOLKIT_READING_GATE_TIMEOUT_S: '12' });
+    // (own: its reading waits HEAD_MS on each of its two legs, 32 s, and its measure 32 s: over one limit of 60 s together, each well within its own)
+    const { again, hung, reads, own } = await allOf({
+      again: quick('again', { STARTS: startsAt, SLOW_ONCE: path.join(R, 'slow-once'), TOOLKIT_READING_GATE_TIMEOUT_S: '30' }), hung: quick('hung', { HANG_MEASURE: '1', TOOLKIT_READING_GATE_TIMEOUT_S: '30' }),
+      reads: quick('hung-read', { HEAD_MS: '60000', TOOLKIT_READING_GATE_TIMEOUT_S: '30' }), own: quick('own-limit', { HEAD_MS: '16000', MEASURE_MS: '32000', TOOLKIT_READING_GATE_TIMEOUT_S: '60' }),
+    });
     // What a step has left runs from before the gate starts, and a loaded machine can spend it all before a reading begins (11 s on the door's,
     // 2027-01-01), which says nothing of a reading stopped in it. So a case of one is asked again with more left until its reading began; never
     // as much as the reading's own limit (280 s), which is not the one asked about.
@@ -528,11 +532,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     const noRoom = inStep(() => sidesRead(startsNoRoom) !== '', 'no-room', { STARTS: startsNoRoom, SLOW: path.join(R, 'late-no-room') }, [startsNoRoom]);
     const over = alone('step-over', { STARTS: startsOver, TOOLKIT_STEP_STARTED: String(Date.now() / 1000 - 27.1 * 60), TOOLKIT_CHECK_STEP_CEILING_MS: String(27.1 * 60 * 1000), ...wordsTo('step-over') });
     const spent = inStep((r) => !/: not read: none of the step.s time is left$/m.test(r.stdout), 'step-spent', { HEAD_MS: '900000', ...wordsTo('step-spent') }, [path.join(R, 'words-step-spent')]);
-    ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 12 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
-    ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 12 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
+    ok('a reading stopped for its time is read again once, alone, and its project judged', again.status === 0 && /its self reading took over 30 s and was stopped.*: read again, once, alone/.test(again.stdout) && !/^skip: /m.test(again.stdout) && sidesRead() === 'base base base head head', `${sidesRead()}\n${said(again)}`);
+    ok('a measure of this change that hangs alone too fails it, never a skip', hung.status === 1 && /read again, once, alone/.test(hung.stdout) && /its measure took over 30 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(hung.stdout) && !/^skip: /m.test(hung.stdout), said(hung));
     ok('a measure a signal killed is read again once, never a red of this change\'s', shot.status === 0 && fs.existsSync(path.join(R, 'measure-shot')) && /it could not be measured.*: read again, once/.test(shot.stdout), said(shot));
     const last = (r, re) => re.test(r.stdout.split('\n').filter((l) => l.startsWith(`${aliasOf('p')}: `) || l.startsWith(`skip: ${aliasOf('p')}: `)).at(-1) || '');
-    ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 6 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));
+    ok('a reading of this change that hangs alone too, the base read within its limit, fails it, never a skip', reads.status === 1 && /this change's reading: its self reading took over 30 s and was stopped, read again alone, while the base's ended/.test(reads.stdout) && !/^skip: /m.test(reads.stdout), said(reads));
     ok('a measure has a limit of its own, never what its reading left', own.status === 0 && !/took over/.test(own.stdout), said(own));
     ok('a reading of this change that no Chrome gives its version twice, the base read whole, is this change\'s: red, never a skip', refused.status === 1 && /read again, once, alone/.test(refused.stdout) && last(refused, /this change's reading: .*version could not be read.*, read again alone, while the base's did not fail so: this change's$/) && !/^skip: /m.test(refused.stdout), said(refused));
     ok('…and a skip where the base\'s side is refused so too', refusedBoth.status === 77 && last(refusedBoth, /^skip: .*version could not be read/), said(refusedBoth));
@@ -779,7 +783,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     process.kill(-w.pid, 'SIGTERM'); await exited;
     // (a write from before it ended is no reading left alive: a loaded machine can hold the stop past the first one)
     fs.rmSync(late, { force: true });
-    await new Promise((r) => setTimeout(r, 3500));
+    await new Promise((r) => setTimeout(r, 10000));
     ok('a stopped warm leaves no reading alive (its late write never lands) and no temp folder', began && leftBefore === 1 && !fs.existsSync(late) && fs.readdirSync(tmpd).filter((f) => f.startsWith('reading-gate-warm-')).length === 0, [began, leftBefore, fs.existsSync(late), fs.readdirSync(tmpd)]);
   }
   const partCache = { TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-part') }, partStarts = path.join(R, 'part-starts');
@@ -977,19 +981,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   ok('a branch whose derive rewrites a stored contract reads the project as the land leaves it (re-derived on its copy), never "broke"', rederived.status === 0 && !/broke|failed/.test(rederived.stdout) && /re-derived on its copy, as the land will: button/.test(rederived.stdout), said(rederived));
   // (a re-derive past its own limit: its check stood in for by one that waits, in the working tree)
   const specsFile = path.join(repo, 'tools', 'snapshot', 'check-specs.cjs'), specsWas = fs.readFileSync(specsFile, 'utf8');
-  fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { const t = Date.now() + Number(process.env.SPECS_WAIT_MS); while (Date.now() < t); }\nif (process.argv.includes('--against') && process.env.SPECS_LONG) { const json = JSON.stringify; JSON.stringify = (x, ...a) => { const s = json(x, ...a); return s && s.includes('"rederive"') ? s.replace(/\}$/, () => ',"long":"' + 'x'.repeat(Number(process.env.SPECS_LONG)) + '"}') : s; }; }\n`));
-  const slowDerive = { SPECS_WAIT_MS: '20000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '6', TOOLKIT_READING_GATE_GRACE_MS: '300' };
-  const long = gate({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') }), ownHang = gate({ ...slowDerive, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own-hang') }), hung = gate({ ...slowDerive, WRITE_WAIT_MS: '20000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung-derive') });
+  fs.writeFileSync(specsFile, specsWas.replace(/^(#!.*\n)?/, (m) => `${m}if (process.argv.includes('--against') && process.env.SPECS_WAIT_MS) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(process.env.SPECS_WAIT_MS)); }\nif (process.argv.includes('--against') && process.env.SPECS_LONG) { const json = JSON.stringify; JSON.stringify = (x, ...a) => { const s = json(x, ...a); return s && s.includes('"rederive"') ? s.replace(/\}$/, () => ',"long":"' + 'x'.repeat(Number(process.env.SPECS_LONG)) + '"}') : s; }; }\n`));
+  const slowDerive = { SPECS_WAIT_MS: '60000', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '30', TOOLKIT_READING_GATE_GRACE_MS: '300' };
+  const { long, ownHang, hung, both } = await allOf({
+    long: later({ SPECS_LONG: '1200000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-long') }), ownHang: later({ ...slowDerive, TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-own-hang') }), hung: later({ ...slowDerive, WRITE_WAIT_MS: '60000', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-hung-derive') }),
+    both: later({ SPECS_WAIT_MS: '31000', TOOLKIT_READING_GATE_TIMEOUT_S: '30', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '60', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-both-limits') }),
+  });
+  fs.writeFileSync(specsFile, specsWas);
   ok('a contract check whose answer is over 1 MB is read whole', long.status === 0 && /re-derived on its copy, as the land will: button/.test(long.stdout), said(long));
-  ok('a re-derive of this change past its limit twice, the base\'s own ended within it, is a hang of this change\'s: red', ownHang.status === 1 && /re-derived as the land will: its contracts' check against the base took over 6 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(ownHang.stdout), said(ownHang));
-  ok('…and one the base\'s own takes as long over is a skip said as slow and the base\'s too, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 6 s and was stopped \(the base's own re-derive was stopped or failed too\)/m.test(hung.stdout), said(hung));
+  ok('a re-derive of this change past its limit twice, the base\'s own ended within it, is a hang of this change\'s: red', ownHang.status === 1 && /re-derived as the land will: its contracts' check against the base took over 30 s and was stopped, read again alone, while the base's ended within its limit: a hang of this change's$/m.test(ownHang.stdout), said(ownHang));
+  ok('…and one the base\'s own takes as long over is a skip said as slow and the base\'s too, never red', hung.status === 77 && /^skip: .*re-derived as the land will: its contracts' check against the base took over 30 s and was stopped \(the base's own re-derive was stopped or failed too\)/m.test(hung.stdout), said(hung));
   ok('…and a project not judged owes no re-pin: none is named', !/re-pin owed/.test(hung.stdout), said(hung));
   // (2026-12-03: the re-derive and the reading shared one budget, so which ran over was a matter of load; the re-derive
   // now has a limit of its own and never spends the reading's: one that takes most of the reading's time leaves it whole)
-  // (the re-derive alone waits past the reading's whole limit: shared, one budget runs over on any machine; apart, the
-  // re-derive fits its own 20 s and the reading its 10 s on a slow one, where 3 s was over a GitHub runner's own reading)
-  const both = gate({ SPECS_WAIT_MS: '11000', TOOLKIT_READING_GATE_TIMEOUT_S: '10', TOOLKIT_READING_GATE_REDERIVE_TIMEOUT_S: '20', TOOLKIT_READING_GATE_GRACE_MS: '300' });
-  fs.writeFileSync(specsFile, specsWas);
+  // (the re-derive alone waits past the reading's whole limit: shared, one budget runs over on any machine; apart, each has some 30 s to spare)
   ok('…and a re-derive within its own limit spends none of the reading\'s, which is judged as usual', both.status === 0 && !/took over/.test(both.stdout) && /re-derived on its copy, as the land will: button/.test(both.stdout), said(both));
   ok('…the project\'s own store untouched: the re-derive wrote the copy', untouched() && !fs.readFileSync(path.join(comps, 'button', 'contract.json'), 'utf8').includes('movedByTheChange'));
 
@@ -1032,7 +1037,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   // (a cache of its own: every side above is kept, so nothing would be read)
   const starts = path.join(R, 'starts');
   const slow = gate({ STARTS: starts, SLOW: late, TOOLKIT_READING_GATE_TIMEOUT_S: '1', TOOLKIT_READING_GATE_GRACE_MS: '300', TOOLKIT_READING_GATE_CACHE: path.join(R, 'cache-slow') });
-  await new Promise((r) => setTimeout(r, 4000));
+  await new Promise((r) => setTimeout(r, 10000)); // (its child writes 3 s after it starts, later on a slow machine)
   ok('a reading past its time, deaf to SIGTERM, is a skip that says so, killed with every process it started', slow.status === 77 && /^skip: .*reading took over 1 s and was stopped/m.test(slow.stdout) && !fs.existsSync(late), said(slow) + (fs.existsSync(late) ? ' (a child wrote after the stop)' : '') + (slow.error ? ` ${slow.error.message}` : ''));
   // (2026-12-03: a land spent 2703 s on this gate and judged nothing: three readings each stopped at 900 s, one of them
   // this change's, read after its project's base had already been stopped. A project with one side stopped is a skip
