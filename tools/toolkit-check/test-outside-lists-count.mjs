@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { read } from './outside-lists.mjs';
+import { stale } from './test-outside-lists.mjs';
 import { tally } from '../shared/count.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
 import { ok, passed } from '../shared/fixtures/checks.mjs';
@@ -35,6 +36,11 @@ for (const [name, src] of Object.entries(NOT)) ok(`no list: ${name}`, said(src) 
 ok('the page that settles it, beside it, settles it', said(`// https://example.org/names\n${forms.pairs}`) === '', said(`// https://example.org/names\n${forms.pairs}`));
 ok('…and so do our own words, named with a reason', said(`// our words (role, title, lang): a table's columns\n${forms.pairs}`) === '', said(`// our words (role, title, lang): a table's columns\n${forms.pairs}`));
 ok('…but not with another word, nor with none', said(`// our words (role, title): a table's columns\n${forms.pairs}\n\n// a reason\n${forms.string}`) === 'pairs,string', 0);
+const TYPES = "const a = ['COMPONENT', 'FRAME', 'TEXT'];", lines = (src) => stale(src).join();
+ok('beside a list only the counter reads, our words are no stale line (report 65d8d2a0)', lines(`// our words (COMPONENT, FRAME, TEXT): the types a probe draws\n${TYPES}`) === '', lines(`// our words (COMPONENT, FRAME, TEXT): the types a probe draws\n${TYPES}`));
+const PAGE = `// our words (COMPONENT, FRAME): the types a probe draws, https://example.org/a\n${TYPES}`;
+ok('…nor does an address in the same comment stand in for the words, nor make the right ones stale', lines(PAGE) === '1' && lines(PAGE.replace('FRAME)', 'FRAME, TEXT)')) === '', lines(PAGE));
+ok('…and with a word less, or no reason, they are', lines(`// our words (COMPONENT, FRAME): the types a probe draws\n${TYPES}\n\n// our words (COMPONENT, FRAME, TEXT):\n${TYPES}`) === '1,4', lines(`// our words (COMPONENT, FRAME): the types a probe draws\n${TYPES}\n\n// our words (COMPONENT, FRAME, TEXT):\n${TYPES}`));
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-lists-')), TOOL = fileURLToPath(new URL('outside-lists.mjs', import.meta.url));
 const { put, git, count } = scratchRepo(dir);
