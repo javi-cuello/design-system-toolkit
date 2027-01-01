@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
-import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD } from './figma-words.mjs';
+import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD, colourOf } from './figma-words.mjs';
 import { drawCode } from './draw/plugin.mjs';
 
 let failed = 0;
@@ -117,5 +117,10 @@ test('the drawer fills its code before its data, and reads no pattern in the dat
   assert.equal(F.sets[0].description, 'say $& and $1 and __DATA__');
   assert.equal(F.sets[0].variants[0].name, '__WEIGHT__=a');
   assert.equal(code.split(WEIGHT_CODE).length, 2, 'the weight code is in the code once');
+});
+test('an alpha is a byte only as the byte\'s decimal or its 32-bit float, never near one', () => {
+  assert.deepEqual(colourOf('rgba(18, 52, 86, 0.2)'), { color: '#123456', opacity: 0.2 });
+  assert.deepEqual(colourOf('rgba(18, 52, 86, 0.20000000298023224)'), { color: '#123456', opacity: 0.20000000298023224 });
+  assert.match(colourOf('rgba(18, 52, 86, 0.20000005)').why || '', /no whole byte/);
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

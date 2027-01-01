@@ -38,10 +38,11 @@ export function lengthOf(v) {
 const px = (n) => `${n}px`;
 const hex2 = (n) => n.toString(16).padStart(2, '0');
 /* An alpha as a byte, where the byte holds it exactly; null where it does not. Figma keeps a paint's opacity as a 32-bit
-   float (0.2 set reads back 0.20000000298023224, trips.json), so a byte is held to within a float's step. */
+   float (0.2 set reads back 0.20000000298023224, trips.json), so a byte holds an alpha that is the byte's own decimal or
+   that decimal's 32-bit float (Math.fround, ECMA-262 §21.3.2.17), and no other. */
 function alphaByte(a) {
-  const b = Math.round(a * 255);
-  return Math.abs(b / 255 - a) < 1e-7 ? b : null;
+  const b = Math.round(a * 255), x = b / 255;
+  return Math.abs(x - a) < 1e-12 || a === Math.fround(x) ? b : null;
 }
 /* The shortest decimal of a byte's alpha that gives the byte again, as CSS Color 4 serialises an alpha
    (https://www.w3.org/TR/css-color-4/#serializing-alpha-values: "the shortest ... that round-trips"). */
