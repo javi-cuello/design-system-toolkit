@@ -140,4 +140,20 @@ assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming 
   assert.equal(g(clone, 'rev-parse', 'green/20270101T010000Z^{commit}'), g(work, 'rev-parse', 'HEAD'), 'and the new green tag with it');
   fs.rmSync(fx, { recursive: true, force: true }); }
 
+{ // a checkout whose job code is not the tip's runs the tip's own job (report ae382b47)
+  const am = await import('./after-main.mjs'), stale = (r, t) => (am.staleAt ? am.staleAt(r, t) : 'no staleAt');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'am-stale-')), g = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { encoding: 'utf8' }).trim();
+  try {
+    g('init', '-q'); fs.mkdirSync(path.join(d, 'tools/shared'), { recursive: true }); fs.writeFileSync(path.join(d, 'tools/shared/after-main.mjs'), 'old\n'); g('add', '-A'); g('commit', '-qm', 'old');
+    const old = g('rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(d, 'tools/shared/after-main.mjs'), 'new\n'); fs.writeFileSync(path.join(d, 'README.md'), 'x\n'); g('add', '-A'); g('commit', '-qm', 'new');
+    const tip = g('rev-parse', 'HEAD');
+    g('checkout', '-q', old);
+    assert.equal(stale(d, tip), true, "a checkout behind the tip in its job's code runs the tip's own job, never its stale copy");
+    g('checkout', '-q', tip);
+    assert.equal(stale(d, tip), false, 'a checkout at the tip runs its own code');
+    fs.writeFileSync(path.join(d, 'README.md'), 'edited\n');
+    assert.equal(stale(d, tip), true, 'a change anywhere in the tree (bin/report, the check\'s tools) is the tip\'s code no longer');
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');
