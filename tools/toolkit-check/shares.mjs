@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stripComments } from '../shared/strip.mjs';
+import { code, stripComments } from '../shared/strip.mjs';
 import { moduleNames } from '../shared/module-names.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -32,12 +32,26 @@ function gitWrites(words) {
   return true;
 }
 // each git call's words, up to the end of its argument list (the first ] or ) after them)
-const jsGit = (l) => [...l.matchAll(/['"`]git['"`]|\bgit\s*\(/g)].some((m) => {
+const jsGit = (l, said = l) => [...l.matchAll(/['"`]git['"`]|\bgit\s*\(/g)].some((m) => {
+  if (said[m.index] === ' ') return false; // (git named inside a literal)
   const rest = l.slice(m.index + m[0].length).replace(/^[\s,[]*/, '');
   const args = rest.slice(0, rest.search(/[\])]|$/));
   return gitWrites([...args.matchAll(/(['"`])([^'"`]*)\1/g)].map((x) => x[2]));
 });
 const shGit = (l) => [...l.matchAll(/\bgit\s+([^;&|)\n]*)/g)].some((m) => gitWrites(m[1].replace(/^(?:-[Cc]\s+\S+\s+)+/, '').split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''))));
+const RUNS_TEXT = /(?<![\w-])(?:-e|--eval|-p|--print|-pe)(?![\w-])|\beval\b|\b(?:Async)?Function\(|\bvm\b|\b_compile\(|data:(?:text|application)\/javascript|\binput\b|\bstdin\b|\bnode\b[^\n]*<</;
+/* A script's statements that write, each on its own (a line may hold several), less those on a marked line. A write
+   inside a string is another program's, unless the script runs a program it holds as text (node -e, a Worker's eval, vm,
+   a data: import, one on stdin): then any of its strings may be that program, and all are read.
+   Not seen: a write in a string that another file, handed it, runs. */
+function ownWrites(src, marked) {
+  const own = code(src), runs = RUNS_TEXT.test(own), all = runs ? own.replace(/\\(['"`])/g, '$1') : own, said = (runs ? all : code(src, { blank: true })).split('\n'), out = [];
+  all.split('\n').forEach((line, i) => {
+    let at = 0;
+    if (!marked.has(i)) for (const part of said[i].split(/(?<=;\s)/)) { const l = line.slice(at, at += part.length); if (WRITES.test(part) || jsGit(l, part)) out.push(l); }
+  });
+  return out;
+}
 const TEMP = /mkdtemp|tmpdir\(\)|\$\{?TMPDIR\b|process\.env\.TMPDIR|mktemp/;
 const STARTS = /\b(?:spawn|spawnSync|fork|execFile|execFileSync|exec|execSync)\s*\(|new Worker\(|^\s*(?:node|sh|python3)\s/m;
 const HOME = /\bhomedir\(\)|process\.env\.HOME\b|\$\{?HOME\b|['"`]~\//;
@@ -189,9 +203,10 @@ function names(c, shell) {
 const onImport = (c) => c.split('\n').filter((l) => /^[^\s}]/.test(l) && !/^(?:import\b|(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class)\b|(?:export\s+)?(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>)/.test(l)).join('\n');
 export function uses(name, src, { entry: tree = false, whole = true } = {}) {
   let entry = tree;
-  const kept = src.split('\n').filter((l) => !l.includes('not-shared:')).join('\n');
   const shell = /\.sh$/.test(name) || !path.extname(name) || name === 'bin/check';
-  const c = shell ? stripComments(name, kept).replace(/\\\n/g, ' ') : stripComments(name, kept);
+  // (a marked line is taken out of a script once its literals are read: one that opens a template would leave the rest inside it)
+  const js = /\.(?:mjs|cjs|js)$/.test(name), marked = new Set(src.split('\n').flatMap((l, i) => (l.includes('not-shared:') ? [i] : []))), unmarked = (x) => x.split('\n').filter((l, i) => !marked.has(i)).join('\n');
+  const c = js ? unmarked(stripComments(name, src)) : shell ? stripComments(name, unmarked(src)).replace(/\\\n/g, ' ') : stripComments(name, unmarked(src));
   const need = [];
   // Chrome: a launch through cdp.mjs (cdp.mjs itself only defines it), or another driver
   if ((/cdp\.mjs['"`]/.test(c) && /\blaunch\s*\(/.test(c)) || /\bpuppeteer\b|\bplaywright\b/.test(c)) need.push('chrome');
@@ -204,11 +219,11 @@ export function uses(name, src, { entry: tree = false, whole = true } = {}) {
   const locks = (t) => ((lockImport.test(c) && /\bhold\s*\(/.test(t)) || /\b(?:recorder|cacheDir|lockDir)\s*\(/.test(t)) && !/^tools\/shared\/lock\.mjs$|read-cache\.mjs$/.test(name);
   if (!whole) { if (!shell && locks(onImport(c))) need.push('lockdir unless TOOLKIT_LOCK_DIR'); return need; }
   const { homeIn, tmpIn } = names(c, shell);
-  const writes = (l) => (shell ? SH_WRITES.test(l) || shGit(l) : WRITES.test(l) || jsGit(l));
+  const statements = js ? ownWrites(src, marked) : c.split('\n').flatMap((x) => x.split(/;\s/)).filter((l) => (shell ? SH_WRITES.test(l) || shGit(l) : WRITES.test(l) || jsGit(l)));
   // a shell that moves into a temp folder (cd "$SP/t", a clone) writes there from then on, not in the tree it was in
   if (shell && [...c.matchAll(/\bcd\s+("?[^\s;&|)]+)/g)].some((m) => tmpIn(m[1]))) entry = false;
   // each statement on its own (a line may hold several): one into a temp folder is the step's own
-  for (const l of c.split('\n').flatMap((x) => x.split(/;\s/)).filter(writes)) {
+  for (const l of statements) {
     if (tmpIn(l)) continue;
     const h = homeIn(l);
     if (h) need.push(`home:${h.seg} unless ${h.moved}`);

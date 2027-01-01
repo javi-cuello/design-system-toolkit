@@ -24,6 +24,37 @@ assert.deepEqual(uses('x.sh', 'launchctl bootout "gui/$(id -u)/x"'), ['launchd u
 assert.deepEqual(uses('x.mjs', "fs.writeFileSync(path.join(os.homedir(), '.x'), '')"), ['home:x unless HOME'], 'a write beside the home folder is home:<its folder>'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "const d = path.join(os.homedir(), 'Downloads');\nfs.mkdirSync(d);"), ['home:downloads unless HOME'], 'a write to a name set from the home folder is home'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "const F = process.env.TOOLKIT_X || path.join(os.homedir(), '.toolkit', 'x');\nfs.mkdirSync(F);"), ['home:toolkit unless TOOLKIT_X'], 'a home folder a variable moves is needed unless the start sets it'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', "const s = `fs.appendFileSync(path.join(process.env.HOME, 'x'), '')`;\nconst g = \"execFileSync('git', ['commit'])\";", { entry: true }), [], "another program's source in a string is not this one's write"); // not-shared: a fixture
+for (const [how, src] of Object.entries({ // not-shared: fixtures, a program given to node to run
+  'on its line': "spawnSync('node', ['-e', `fs.writeFileSync(process.env.HOME + '/x', '')`]);", // not-shared: a fixture
+  'over lines': "spawnSync('node', ['--input-type=module', '-e', `\nfs.writeFileSync(process.env.HOME + '/x', '');\n`]);", // not-shared: a fixture
+  'in one command': "execSync(`node -e \"fs.writeFileSync(process.env.HOME + '/x', '')\"`);", // not-shared: a fixture
+  'in a command a helper runs': "build({ run: `node -e \"fs.writeFileSync(process.env.HOME + '/x', '')\" {out}` });", // not-shared: a fixture
+  'with --eval=': "spawnSync('node', [`--eval=fs.writeFileSync(process.env.HOME + '/x', '')`]);", // not-shared: a fixture
+  'with --print': "spawnSync('node', ['--print', `fs.writeFileSync(process.env.HOME + '/x', '')`]);", // not-shared: a fixture
+  'as a worker': "new Worker(`fs.writeFileSync(process.env.HOME + '/x', '')`, { eval: true });", // not-shared: a fixture
+  'by a helper': "run('node', ['-e', `fs.writeFileSync(process.env.HOME + '/x', '')`]);", // not-shared: a fixture
+  'in a list set before': "const args = ['-e'];\nargs.push(`fs.writeFileSync(process.env.HOME + '/x', '')`);\nspawnSync('node', args);", // not-shared: a fixture
+  'on stdin': "spawnSync('node', ['-'], { input: `fs.writeFileSync(process.env.HOME + '/x', '')` });", // not-shared: a fixture
+  'as an import': "import('data:text/javascript,' + `fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'by eval': "eval(`fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'as a Function': "new Function(`fs.writeFileSync(process.env.HOME + '/x', '')`)();", // not-shared: a fixture
+  'by vm': "vm.runInThisContext(`fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'by an async Function': "new AsyncFunction(`fs.writeFileSync(process.env.HOME + '/x', '')`)();", // not-shared: a fixture
+  'by the global eval': "(0, eval)(`fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'as a module compiled': "m._compile(`fs.writeFileSync(process.env.HOME + '/x', '')`, 'x');", // not-shared: a fixture
+  'written to its stdin': "c.stdin.end(`fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'as an application import': "import('data:application/javascript,' + `fs.writeFileSync(process.env.HOME + '/x', '')`);", // not-shared: a fixture
+  'in a here document': "execSync(`node <<E\nfs.writeFileSync(process.env.HOME + '/x', '')\nE`);", // not-shared: a fixture
+  'under a name': "const P = `fs.writeFileSync(process.env.HOME + '/x', '')`;\nspawnSync('node', ['-e', P]);", // not-shared: a fixture
+})) assert.deepEqual(uses('x.mjs', src), ['home:x unless HOME'], `a program given to node ${how} runs, and its write counts`);
+assert.deepEqual(uses('x.mjs', "const t = `a // not-shared: a mark\nb`;\nfs.writeFileSync(path.join(os.homedir(), '.x'), '');"), ['home:x unless HOME'], 'a marked line that opens a template hides nothing after it'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', "const t = `a // not-shared: a mark\nb`;\n// execFileSync('launchctl', ['list'])"), [], 'nor makes code of a comment after it'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', "fs.writeFileSync(path.join(os.tmpdir(), 'a'), ''); fs.writeFileSync(path.join(os.homedir(), '.x'), '');"), ['home:x unless HOME'], 'two writes on one line are judged apart'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', 'run("node", ["-e", "execFileSync(\\"git\\", [\\"commit\\"])"]);', { entry: true }), ['tree'], 'a program whose quotes are escaped is read as it runs'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', "if (a) /`/.test(b);\nfs.writeFileSync(path.join(os.homedir(), '.x'), '');"), ['home:x unless HOME'], 'nor does a quote in a regex after a condition'); // not-shared: a fixture
+assert.deepEqual(uses('x.py', "a // 2; os.mkdir(p)", { entry: true }), ['tree'], 'a Python file is not read as a script of node'); // not-shared: a fixture
+assert.deepEqual(uses('x.mjs', "const s = 'a; b'; fs.writeFileSync(path.join(os.homedir(), '.x'), `${s}`);"), ['home:x unless HOME'], 'a call after a string on its line is still read'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "const h = homedir();\nfs.writeFileSync(h, '');"), ['home:? unless HOME'], 'a home path the grep cannot read is home:?'); // not-shared: a fixture
 assert.deepEqual(uses('x.mjs', "import { hold } from '../shared/lock.mjs';\nawait hold('x');"), ['lockdir unless TOOLKIT_LOCK_DIR'], 'the measuring lock is the lock folder'); // not-shared: a fixture
 // a library's lock folder is seen where its import takes it, never where only a function of it would (2026-12-30: own-lock.mjs, which the six from-code suites import, took it unseen)

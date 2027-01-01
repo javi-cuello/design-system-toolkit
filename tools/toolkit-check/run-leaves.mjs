@@ -16,6 +16,7 @@
  * it, or anything in it, and is held to the same end; one only read, or only removed, is none.
  * Not opened: a fixed name another file or program is handed to write, a tree write by a script that a suite starts, Python's temp
  * folders, and whether a removal is reached when the run fails.
+ * counts less (2027-01-01, I3): a write inside a string is another program's source, not the suite's own write (shares.mjs ownWrites, report 4e6a85d7)
  */
 import fs from 'node:fs';
 import path from 'node:path';
