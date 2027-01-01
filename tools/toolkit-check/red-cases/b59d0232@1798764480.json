@@ -1,0 +1,7 @@
+{
+ "report": "b59d0232",
+ "at": 1798764480,
+ "test": "tools/claude-hooks/test-answers.mjs",
+ "case": "a row of a refused answer is closed as one found, and told where the next answer leaves it out (b59d0232)",
+ "red": "2027-01-01"
+}
