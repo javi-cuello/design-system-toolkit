@@ -1013,6 +1013,11 @@ test('progress table: shown ten minutes ago, due only for a row that moved ten p
   assert.equal(cut.call(), '', 'a name over several lines is the same row');
 });
 
+test('progress table: a phase with no bar is never due as new (report 019cc5f6)', async (t) => {
+  const c = await progressCase(t, { name: 'nobar', plan: '# Plan: x\n\n## Progress\n- W0, 1 of 1: Ready | 100% |\n\n## The phases\n\n### W1 Next\n\n| No. | Milestone |\n|---|---|\n| W1.1 | A step |\n', shown: [{ item: 'W0 Ready', pct: 100, waits: '' }] });
+  assert.equal(c.call(), '', 'progress table: a phase with no bar is never due as new');
+});
+
 test('progress table: never for a subagent, a session with no plan or a done plan', async (t) => {
   const c = await progressCase(t, { name: 'agent' });
   assert.equal(c.call({ agent_id: 'a1' }), '', 'a subagent');
