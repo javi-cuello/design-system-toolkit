@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom } from './after-main.mjs';
+import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom, fetchArgs } from './after-main.mjs';
 import { macSteps, unknownMacSteps, unmarkedCiSkips } from '../toolkit-check/shares.mjs';
 import { baseOf } from '../component-contract/offline-figma.mjs';
 import { startAfterMain } from './ship.mjs';
@@ -107,4 +108,20 @@ assert.deepEqual(unmarkedCiSkips(src('')), ['s_a'], 'a step skipping itself in C
 assert.deepEqual(unmarkedCiSkips(src('s_a s_b')), [], 'marked, it is not');
 assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming no step bin/check defines is named');
 
-console.log('ok after-main: verdict, table, report, base, mac mark');
+// the fetch: main and the green tags, where the door has moved a tag a clone already holds (door-live, turn.mjs): a plain
+// `fetch --tags` exits 1 there and the job ran nothing (W1.9's first live run, 2027-01-01)
+{ const fx = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-fetch-'));
+  const { gitIn } = createRequire(import.meta.url)('./quiet-git.cjs'), g = (dir, ...a) => gitIn(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
+  const origin = path.join(fx, 'origin.git'), work = path.join(fx, 'work'), clone = path.join(fx, 'clone');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]); execFileSync('git', ['clone', '-q', origin, work], { stdio: 'ignore' });
+  g(work, 'commit', '-q', '--allow-empty', '-m', 'one'); g(work, 'tag', 'door-live'); g(work, 'tag', 'green/20270101T000000Z'); g(work, 'push', '-q', 'origin', 'HEAD:main', '--tags');
+  execFileSync('git', ['clone', '-q', origin, clone], { stdio: 'ignore' });
+  g(work, 'commit', '-q', '--allow-empty', '-m', 'two'); g(work, 'tag', '-f', 'door-live'); g(work, 'tag', 'green/20270101T010000Z'); g(work, 'push', '-q', 'origin', 'HEAD:main'); g(work, 'push', '-q', '-f', 'origin', 'door-live', 'green/20270101T010000Z');
+  let plain = 0; try { g(clone, 'fetch', '-q', '--tags', 'origin'); } catch { plain = 1; }
+  assert.equal(plain, 1, 'the fixture holds the fault: a plain fetch of every tag refuses the moved door-live');
+  g(clone, ...fetchArgs());
+  assert.equal(g(clone, 'rev-parse', 'origin/main'), g(work, 'rev-parse', 'HEAD'), 'main is fetched past a moved door tag');
+  assert.equal(g(clone, 'rev-parse', 'green/20270101T010000Z^{commit}'), g(work, 'rev-parse', 'HEAD'), 'and the new green tag with it');
+  fs.rmSync(fx, { recursive: true, force: true }); }
+
+console.log('ok after-main: verdict, table, report, base, mac mark, fetch');

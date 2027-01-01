@@ -83,12 +83,17 @@ const run = (cmd, args, cwd, { timeout = 0 } = {}) => new Promise((resolve) => {
   c.on('close', (code) => { clearTimeout(t); resolve({ code: code ?? 1, out }); });
 });
 
+/* What it fetches: main and the green tags, the two it reads. Never every tag: the door's door-live and door-next move
+   (.github/workflows/door/turn.mjs), and a plain `fetch --tags` refuses to clobber a moved tag, exits 1, and ran nothing
+   on W1.9's first live run (2027-01-01). A green tag never moves, so its refspec needs no force. */
+export const fetchArgs = () => ['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/tags/${GREEN}*:refs/tags/${GREEN}*`];
+
 async function main() {
   const repo = mainOf(ROOT); // (the main checkout: its origin, its tags, its bin/report)
   await hold('bin/after-main', { first: true });
   let verdict, last, tip;
   try {
-    const f = quietGit(repo, ['fetch', '-q', '--tags', 'origin'], { ms: fetchTimeoutMs() });
+    const f = quietGit(repo, fetchArgs(), { ms: fetchTimeoutMs() });
     if (f.status !== 0) { console.log(`after-main: origin could not be fetched (${f.why}): nothing run`); return 2; }
     tip = gitIn(repo, 'rev-parse', 'origin/main'); last = onDefault(repo, GREEN);
     if (last && last.sha === tip) { console.log(`after-main: ${tip.slice(0, 10)} is green already (${last.tag})`); return 0; }
