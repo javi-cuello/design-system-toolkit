@@ -103,6 +103,13 @@ try {
     const missed = [];
     for (const f of importClosure([fileURLToPath(new URL('editor.js', import.meta.url))])) if ((await fetch(`${url}/${relative(fileURLToPath(new URL('..', import.meta.url)), f).replace(/^contract-editor\//, '')}`)).status !== 200) missed.push(f);
     ok('each module the page imports is served', missed.length === 0, missed.join('\n'));
+    // (counted in the server itself: each time it reads editor.js as text is one reading of all the page's imports)
+    const counter = join(dir, 'count-reads.cjs'), reads = join(dir, 'reads.txt');
+    writeFileSync(counter, `const fs = require('fs'), read = fs.readFileSync; fs.readFileSync = function (f, as) { if (as === 'utf8' && /contract-editor.editor\\.js$/.test(String(f))) fs.appendFileSync(${JSON.stringify(reads)}, 'x'); return read.apply(this, arguments); };`);
+    writeFileSync(reads, '');
+    const after = [], shared = importClosure([fileURLToPath(new URL('editor.js', import.meta.url))]).map((f) => relative(fileURLToPath(new URL('..', import.meta.url)), f)).filter((f) => !f.startsWith('contract-editor/'));
+    await serve(bare, async (at) => { for (const page of ['/', '/index.html']) { await fetch(at + page); for (const f of shared) await (await fetch(`${at}/${f}`)).text(); after.push(readFileSync(reads, 'utf8').length); } }, ['--snapshot', bare], { NODE_OPTIONS: `--require ${JSON.stringify(counter)}` });
+    ok('the page\'s imports are read once each time it is opened, not for each module it asks for', shared.length > 1 && after.join() === '1,2', `${shared.length} modules, readings after each load: ${after}`);
     const layers = await fetch(url + '/component-contract/layers.mjs');
     ok('the module that draws a variant is served to the page as script; the folder\'s other files are not', layers.status === 200 && /javascript/.test(layers.headers.get('content-type')) && /export function expand/.test(await layers.text())
       && (await fetch(url + '/component-contract/derive.cjs')).status === 404 && (await fetch(url + '/shared/slug.mjs')).status === 200);
