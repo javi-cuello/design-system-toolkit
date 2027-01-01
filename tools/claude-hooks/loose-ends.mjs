@@ -28,6 +28,7 @@ import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { KINDS as STORES } from '../shared/facts.mjs';
 import { spaces } from '../shared/strip.mjs';
 import { anySpace, plain, denied, commentsOf, COMMENTS, MARK, BREAK, JS_FAMILY } from './said-text.mjs';
+import { addedLines } from '../shared/added-lines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const VOCAB = JSON.parse(fs.readFileSync(path.join(HERE, 'loose-ends.json'), 'utf8'));
@@ -95,24 +96,7 @@ export function waivers(line, ctx) {
 
 /* ── added lines ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-/* A unified diff's added lines: [{ file, line, text }]. `-U0` or any context; a deleted file adds nothing. */
-export function addedLines(diff) {
-  const out = [];
-  let file = null, n = 0, prev = '';
-  for (const l of String(diff).split('\n')) {
-    // (a file header is "+++ " right after its "--- " line: an added line whose text starts "++ " is an added line; git ends a path with a space in it by a tab)
-    const header = l.startsWith('+++ ') && prev.startsWith('--- ');
-    prev = l;
-    if (header) { file = l === '+++ /dev/null' ? null : l.slice(4).replace(/^b\/|\t$/g, ''); continue; }
-    if (l.startsWith('--- ') || l.startsWith('diff --git')) continue;
-    const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-    if (h) { n = Number(h[1]); continue; }
-    if (!file) continue;
-    if (l.startsWith('+')) out.push({ file, line: n++, text: l.slice(1) });
-    else if (l.startsWith(' ')) n++;
-  }
-  return out;
-}
+export { addedLines }; // (its one owner is tools/shared/added-lines.mjs, small enough for the door's tools to load alone)
 
 /* ── admitted shortcuts ────────────────────────────────────────────────────────────────────────────────────────────── */
 

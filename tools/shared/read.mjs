@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addedLines } from '../claude-hooks/loose-ends.mjs';
+import { addedLines } from './added-lines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /* A diff's lines the piece changed: { file: Set(line) | 'all' }, numbered on the new side (a `-U0` diff). An added line is
-   addedLines' (loose-ends.mjs); a hunk that only takes lines away marks the lines on each side of where they stood, and a file
+   addedLines' (added-lines.mjs); a hunk that only takes lines away marks the lines on each side of where they stood, and a file
    the piece deleted is all of it, so a test removed is the piece's own fault. */
 export function changedLines(diff) {
   const out = {};

@@ -7,6 +7,7 @@ The detail behind the shared libraries' [README](README.md): what each file give
 | File | What it gives |
 |---|---|
 | `walk.mjs` | One walk of a repo's files, skipping what every check skips (`node_modules`, build output, dot-folders). |
+| `added-lines.mjs` | A unified diff's added lines, `[{ file, line, text }]`; imports nothing. Read by `loose-ends.mjs` (which re-exports it), `read.mjs` and css-lint. |
 | `push-hook.mjs` | `pushHookProblem`: whether a repo's pushes run its check (the pre-push hook git will actually run, and what it hands the push to): one definition for project-check's `hook` gate and the toolkit's own `bin/check`, which runs it as a script. |
 | `dialect.cjs` | Which English spelling the toolkit's own words use for a project (its `language` setting), so generated text follows the project; the doc generator's sandbox copy is held to it by `test-dialect.mjs`. |
 | `repo-config.cjs` | A repo's `snapshot.config.json`, read one way: `readRepoConfig` tells a missing file from a malformed one, `repoConfig` says which under the tool's name and exits 2. Every command that needs the file reads it here. `commitTrailers(config)` gives the trailers its hooks want on a land's commit, or why one cannot be used. |
