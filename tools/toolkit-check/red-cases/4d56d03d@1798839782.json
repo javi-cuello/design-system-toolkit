@@ -1,0 +1,7 @@
+{
+ "report": "4d56d03d",
+ "at": 1798839782,
+ "test": "tools/shared/test-status-ends.mjs",
+ "case": "a new fault the stage's own commit made is held by the file",
+ "red": "2027-01-01"
+}
