@@ -1,0 +1,866 @@
+{
+ "about": "Figma's own pairing of its fields with CSS names: each settable field figma-nodes.json gives the node type was set once on a fresh node (alone, as an auto-layout frame, as a child of one) and node.getCSSAsync() read before and after; `pairs` names the CSS properties whose value changed, and where. Never edited by hand: css-pairs.mjs --record writes it from a run in a scratch file.",
+ "heldBy": "tools/round-trip/test-css-pairs.mjs \"css-pairs.json is what the answers in css-pairs-raw.json make\"",
+ "probed": "2026-12-31",
+ "figmaApi": "1.0.0",
+ "typings": "1.142.0",
+ "hash": "55ba21b25a97c18f",
+ "types": {
+  "TEXT": {
+   "pairs": {
+    "blendMode": {
+     "mix-blend-mode": [
+      "alone",
+      "child"
+     ]
+    },
+    "constrainProportions": {
+     "aspect-ratio": [
+      "alone",
+      "child"
+     ]
+    },
+    "effects": {
+     "text-shadow": [
+      "alone",
+      "child"
+     ]
+    },
+    "fills": {
+     "color": [
+      "alone",
+      "child"
+     ]
+    },
+    "fontSize": {
+     "font-size": [
+      "alone",
+      "child"
+     ]
+    },
+    "layoutAlign": {
+     "align-self": [
+      "child"
+     ],
+     "width": [
+      "child"
+     ]
+    },
+    "layoutPositioning": {
+     "position": [
+      "child"
+     ]
+    },
+    "layoutSizingHorizontal": {
+     "flex": [
+      "child"
+     ],
+     "width": [
+      "child"
+     ]
+    },
+    "layoutSizingVertical": {
+     "align-self": [
+      "child"
+     ],
+     "height": [
+      "child"
+     ],
+     "width": [
+      "child"
+     ]
+    },
+    "leadingTrim": {
+     "leading-trim": [
+      "alone",
+      "child"
+     ],
+     "text-edge": [
+      "alone",
+      "child"
+     ]
+    },
+    "letterSpacing": {
+     "letter-spacing": [
+      "alone",
+      "child"
+     ]
+    },
+    "opacity": {
+     "opacity": [
+      "alone",
+      "child"
+     ]
+    },
+    "rotation": {
+     "transform": [
+      "alone",
+      "child"
+     ]
+    },
+    "strokes": {
+     "-webkit-text-stroke-color": [
+      "alone",
+      "child"
+     ],
+     "-webkit-text-stroke-width": [
+      "alone",
+      "child"
+     ]
+    },
+    "textAlignHorizontal": {
+     "text-align": [
+      "alone",
+      "child"
+     ]
+    },
+    "textAutoResize": {
+     "height": [
+      "alone",
+      "child"
+     ],
+     "overflow": [
+      "alone",
+      "child"
+     ],
+     "text-overflow": [
+      "alone",
+      "child"
+     ],
+     "white-space": [
+      "alone",
+      "child"
+     ],
+     "width": [
+      "alone",
+      "child"
+     ]
+    },
+    "textCase": {
+     "text-transform": [
+      "alone",
+      "child"
+     ]
+    },
+    "textDecoration": {
+     "text-decoration-line": [
+      "alone",
+      "child"
+     ],
+     "text-decoration-skip-ink": [
+      "alone",
+      "child"
+     ],
+     "text-decoration-style": [
+      "alone",
+      "child"
+     ],
+     "text-decoration-thickness": [
+      "alone",
+      "child"
+     ],
+     "text-underline-offset": [
+      "alone",
+      "child"
+     ],
+     "text-underline-position": [
+      "alone",
+      "child"
+     ]
+    },
+    "textTruncation": {
+     "-webkit-box-orient": [
+      "alone",
+      "child"
+     ],
+     "-webkit-line-clamp": [
+      "alone",
+      "child"
+     ],
+     "display": [
+      "alone",
+      "child"
+     ],
+     "overflow": [
+      "alone",
+      "child"
+     ],
+     "text-overflow": [
+      "alone",
+      "child"
+     ]
+    },
+    "textWrapStyle": {
+     "text-wrap-style": [
+      "alone",
+      "child"
+     ]
+    }
+   },
+   "none": [
+    "autoRename",
+    "characters",
+    "gridChildHorizontalAlign",
+    "gridChildVerticalAlign",
+    "hangingList",
+    "hangingPunctuation",
+    "isMask",
+    "listSpacing",
+    "locked",
+    "maskType",
+    "name",
+    "paragraphIndent",
+    "paragraphSpacing",
+    "strokeAlign",
+    "strokeCap",
+    "strokeJoin",
+    "strokeMiterLimit",
+    "strokeWeight",
+    "textAlignVertical",
+    "visible",
+    "x",
+    "y"
+   ],
+   "unset": {
+    "annotations": "Error: in set_annotations: Property \"annotations\" failed validation: Unrecognized keys: \"type\", \"color\", \"offset\", \"radius\", \"spread\", \"visible\", \"blendMode\" at",
+    "complexStrokeProperties": "no value chosen from its current one",
+    "componentPropertyReferences": "no value chosen from its current one",
+    "constraints": "no value chosen from its current one",
+    "dashPattern": "Error: in set_dashPattern: Property \"dashPattern\" failed validation: Expected number, received object at index 0",
+    "effectStyleId": "Error: in set_effectStyleId: Cannot call with documentAccess: dynamic-page. Use node.setEffectStyleIdAsync instead.",
+    "explicitVariableModes": "no value chosen from its current one",
+    "exportSettings": "Error: in set_exportSettings: Property \"exportSettings\" failed validation: Expected [0].format to be one of the following: PNG, JPG, PDF, SVG, SVG_STRING",
+    "fillStyleId": "Error: in set_fillStyleId: Cannot call with documentAccess: dynamic-page. Use node.setFillStyleIdAsync instead.",
+    "fontName": "no value chosen from its current one",
+    "gridColumnSpan": "Error: in set_gridColumnSpan: Property \"gridColumnSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "gridRowSpan": "Error: in set_gridRowSpan: Property \"gridRowSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "hyperlink": "no value chosen from its current one",
+    "layoutGrow": "Error: in set_layoutGrow: Property \"layoutGrow\" failed validation: Expected one of the following, but none matched:\n  Invalid input: expected 0\n  Invalid input:",
+    "lineHeight": "no value chosen from its current one",
+    "maxHeight": "no value chosen from its current one",
+    "maxLines": "no value chosen from its current one",
+    "maxWidth": "no value chosen from its current one",
+    "minHeight": "no value chosen from its current one",
+    "minWidth": "no value chosen from its current one",
+    "reactions": "Error: in set_reactions: Cannot call with documentAccess: dynamic-page. Use node.setReactionsAsync instead.",
+    "relativeTransform": "Error: in set_relativeTransform: Property \"relativeTransform\" failed validation: Expected one of the following, but none matched:\n  Too small: expected array to",
+    "resolvedVariableModes": "no value chosen from its current one",
+    "strokeStyleId": "Error: in set_strokeStyleId: Cannot call with documentAccess: dynamic-page. Use node.setStrokeStyleIdAsync instead.",
+    "textDecorationColor": "no value chosen from its current one",
+    "textDecorationOffset": "no value chosen from its current one",
+    "textDecorationSkipInk": "no value chosen from its current one",
+    "textDecorationStyle": "Error: in set_textDecorationStyle: Cannot set text decoration style on a non-underlined text range",
+    "textDecorationThickness": "no value chosen from its current one",
+    "textStyleId": "Error: in set_textStyleId: Cannot call with documentAccess: dynamic-page. Use node.setTextStyleIdAsync instead.",
+    "variableWidthStrokeProperties": "no value chosen from its current one"
+   }
+  },
+  "FRAME": {
+   "pairs": {
+    "backgrounds": {
+     "background": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "blendMode": {
+     "mix-blend-mode": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "bottomLeftRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "bottomRightRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "constrainProportions": {
+     "aspect-ratio": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "cornerRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "counterAxisAlignContent": {
+     "align-content": [
+      "auto"
+     ]
+    },
+    "counterAxisAlignItems": {
+     "align-items": [
+      "auto"
+     ]
+    },
+    "counterAxisSizingMode": {
+     "height": [
+      "auto"
+     ]
+    },
+    "effects": {
+     "box-shadow": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "fills": {
+     "background": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "horizontalPadding": {
+     "padding": [
+      "auto"
+     ]
+    },
+    "itemSpacing": {
+     "gap": [
+      "auto"
+     ]
+    },
+    "layoutAlign": {
+     "align-self": [
+      "child"
+     ],
+     "height": [
+      "child"
+     ]
+    },
+    "layoutMode": {
+     "align-items": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "display": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "flex-direction": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "grid-template-columns": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "grid-template-rows": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "height": [
+      "auto"
+     ],
+     "justify-content": [
+      "auto"
+     ],
+     "padding-bottom": [
+      "auto"
+     ],
+     "width": [
+      "auto"
+     ]
+    },
+    "layoutPositioning": {
+     "position": [
+      "child"
+     ]
+    },
+    "layoutSizingHorizontal": {
+     "display": [
+      "auto"
+     ],
+     "flex": [
+      "child"
+     ],
+     "width": [
+      "auto",
+      "child"
+     ]
+    },
+    "layoutSizingVertical": {
+     "align-self": [
+      "child"
+     ],
+     "height": [
+      "auto",
+      "child"
+     ]
+    },
+    "layoutWrap": {
+     "align-content": [
+      "auto"
+     ],
+     "flex-wrap": [
+      "auto"
+     ]
+    },
+    "opacity": {
+     "opacity": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "paddingBottom": {
+     "padding-bottom": [
+      "auto"
+     ]
+    },
+    "paddingLeft": {
+     "padding-left": [
+      "auto"
+     ]
+    },
+    "paddingRight": {
+     "padding-right": [
+      "auto"
+     ]
+    },
+    "paddingTop": {
+     "padding-top": [
+      "auto"
+     ]
+    },
+    "primaryAxisAlignItems": {
+     "justify-content": [
+      "auto"
+     ]
+    },
+    "primaryAxisSizingMode": {
+     "display": [
+      "auto"
+     ],
+     "width": [
+      "auto"
+     ]
+    },
+    "rotation": {
+     "transform": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "strokes": {
+     "border": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "topLeftRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "topRightRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "verticalPadding": {
+     "padding": [
+      "auto"
+     ]
+    },
+    "visible": {
+     "flex-shrink": [
+      "child"
+     ]
+    }
+   },
+   "none": [
+    "clipsContent",
+    "counterAxisSpacing",
+    "expanded",
+    "gridChildHorizontalAlign",
+    "gridChildVerticalAlign",
+    "gridColumnGap",
+    "gridRowGap",
+    "isMask",
+    "itemReverseZIndex",
+    "locked",
+    "maskType",
+    "name",
+    "overflowDirection",
+    "strokeAlign",
+    "strokeBottomWeight",
+    "strokeCap",
+    "strokeJoin",
+    "strokeLeftWeight",
+    "strokeMiterLimit",
+    "strokeRightWeight",
+    "strokeTopWeight",
+    "strokeWeight",
+    "strokesIncludedInLayout",
+    "x",
+    "y"
+   ],
+   "unset": {
+    "annotations": "Error: in set_annotations: Property \"annotations\" failed validation: Unrecognized keys: \"type\", \"color\", \"offset\", \"radius\", \"spread\", \"visible\", \"blendMode\" at",
+    "backgroundStyleId": "Error: in set_backgroundStyleId: Cannot call with documentAccess: dynamic-page. Use node.setFillStyleIdAsync instead.",
+    "complexStrokeProperties": "no value chosen from its current one",
+    "componentPropertyReferences": "no value chosen from its current one",
+    "constraints": "no value chosen from its current one",
+    "cornerSmoothing": "Error: in set_cornerSmoothing: Property \"cornerSmoothing\" failed validation: Too big: expected number to be <=1",
+    "dashPattern": "Error: in set_dashPattern: Property \"dashPattern\" failed validation: Expected number, received object at index 0",
+    "devStatus": "no value chosen from its current one",
+    "effectStyleId": "Error: in set_effectStyleId: Cannot call with documentAccess: dynamic-page. Use node.setEffectStyleIdAsync instead.",
+    "explicitVariableModes": "no value chosen from its current one",
+    "exportSettings": "Error: in set_exportSettings: Property \"exportSettings\" failed validation: Expected [0].format to be one of the following: PNG, JPG, PDF, SVG, SVG_STRING",
+    "fillStyleId": "Error: in set_fillStyleId: Cannot call with documentAccess: dynamic-page. Use node.setFillStyleIdAsync instead.",
+    "gridAutoTracks": "Error: in set_gridAutoTracks: gridAutoTracks requires layoutMode === 'GRID'",
+    "gridColumnCount": "Error: in set_gridColumnCount: Cannot set grid column count: No valid nodes to set track count for",
+    "gridColumnSizes": "Error: in set_gridColumnSizes: Property \"gridColumnSizes\" failed validation: Invalid option: expected one of \"FLEX\"|\"FIXED\"|\"HUG\" at [0].type\nUnrecognized keys:",
+    "gridColumnSpan": "Error: in set_gridColumnSpan: Property \"gridColumnSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "gridItemsPositioning": "Error: in set_gridItemsPositioning: gridItemsPositioning requires layoutMode === 'GRID'",
+    "gridRowCount": "Error: in set_gridRowCount: Cannot set grid row count: No valid nodes to set track count for",
+    "gridRowSizes": "Error: in set_gridRowSizes: Property \"gridRowSizes\" failed validation: Invalid option: expected one of \"FLEX\"|\"FIXED\"|\"HUG\" at [0].type\nUnrecognized keys: \"colo",
+    "gridRowSpan": "Error: in set_gridRowSpan: Property \"gridRowSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "gridStyleId": "Error: in set_gridStyleId: Cannot call with documentAccess: dynamic-page. Use node.setGridStyleIdAsync instead.",
+    "guides": "Error: in set_guides: Property \"guides\" failed validation: Invalid option: expected one of \"X\"|\"Y\" at [0].axis\nExpected number, received object at [0].offset\nUn",
+    "inferredAutoLayout": "no value chosen from its current one",
+    "layoutGrids": "Error: in set_layoutGrids: Property \"layoutGrids\" failed validation: Expected [0] to be one of the following, but none matched:\n  Multiple issues at [0]:\n    In",
+    "layoutGrow": "Error: in set_layoutGrow: Property \"layoutGrow\" failed validation: Expected one of the following, but none matched:\n  Invalid input: expected 0\n  Invalid input:",
+    "maxHeight": "no value chosen from its current one",
+    "maxWidth": "no value chosen from its current one",
+    "minHeight": "no value chosen from its current one",
+    "minWidth": "no value chosen from its current one",
+    "numberOfFixedChildren": "Error: in set_numberOfFixedChildren: numberOfFixedChildren must be <= the number of children in the node",
+    "reactions": "Error: in set_reactions: Cannot call with documentAccess: dynamic-page. Use node.setReactionsAsync instead.",
+    "relativeTransform": "Error: in set_relativeTransform: Property \"relativeTransform\" failed validation: Expected one of the following, but none matched:\n  Too small: expected array to",
+    "resolvedVariableModes": "no value chosen from its current one",
+    "strokeStyleId": "Error: in set_strokeStyleId: Cannot call with documentAccess: dynamic-page. Use node.setStrokeStyleIdAsync instead.",
+    "variableWidthStrokeProperties": "no value chosen from its current one"
+   }
+  },
+  "COMPONENT": {
+   "pairs": {
+    "blendMode": {
+     "mix-blend-mode": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "bottomLeftRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "bottomRightRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "constrainProportions": {
+     "aspect-ratio": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "cornerRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "counterAxisAlignContent": {
+     "align-content": [
+      "auto"
+     ]
+    },
+    "counterAxisAlignItems": {
+     "align-items": [
+      "auto"
+     ]
+    },
+    "counterAxisSizingMode": {
+     "height": [
+      "auto"
+     ]
+    },
+    "effects": {
+     "box-shadow": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "horizontalPadding": {
+     "padding": [
+      "auto"
+     ]
+    },
+    "itemSpacing": {
+     "gap": [
+      "auto"
+     ]
+    },
+    "layoutAlign": {
+     "align-self": [
+      "child"
+     ],
+     "height": [
+      "child"
+     ]
+    },
+    "layoutMode": {
+     "align-items": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "display": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "flex-direction": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "grid-template-columns": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "grid-template-rows": [
+      "alone",
+      "auto",
+      "child"
+     ],
+     "height": [
+      "auto"
+     ],
+     "justify-content": [
+      "auto"
+     ],
+     "padding-bottom": [
+      "auto"
+     ],
+     "width": [
+      "auto"
+     ]
+    },
+    "layoutPositioning": {
+     "position": [
+      "child"
+     ]
+    },
+    "layoutSizingHorizontal": {
+     "display": [
+      "auto"
+     ],
+     "flex": [
+      "child"
+     ],
+     "width": [
+      "auto",
+      "child"
+     ]
+    },
+    "layoutSizingVertical": {
+     "align-self": [
+      "child"
+     ],
+     "height": [
+      "auto",
+      "child"
+     ]
+    },
+    "layoutWrap": {
+     "align-content": [
+      "auto"
+     ],
+     "flex-wrap": [
+      "auto"
+     ]
+    },
+    "opacity": {
+     "opacity": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "paddingBottom": {
+     "padding-bottom": [
+      "auto"
+     ]
+    },
+    "paddingLeft": {
+     "padding-left": [
+      "auto"
+     ]
+    },
+    "paddingRight": {
+     "padding-right": [
+      "auto"
+     ]
+    },
+    "paddingTop": {
+     "padding-top": [
+      "auto"
+     ]
+    },
+    "primaryAxisAlignItems": {
+     "justify-content": [
+      "auto"
+     ]
+    },
+    "primaryAxisSizingMode": {
+     "display": [
+      "auto"
+     ],
+     "width": [
+      "auto"
+     ]
+    },
+    "rotation": {
+     "transform": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "strokes": {
+     "border": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "topLeftRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "topRightRadius": {
+     "border-radius": [
+      "alone",
+      "auto",
+      "child"
+     ]
+    },
+    "verticalPadding": {
+     "padding": [
+      "auto"
+     ]
+    },
+    "visible": {
+     "flex-shrink": [
+      "child"
+     ]
+    }
+   },
+   "none": [
+    "backgrounds",
+    "clipsContent",
+    "counterAxisSpacing",
+    "description",
+    "descriptionMarkdown",
+    "expanded",
+    "fills",
+    "gridChildHorizontalAlign",
+    "gridChildVerticalAlign",
+    "gridColumnGap",
+    "gridRowGap",
+    "isMask",
+    "itemReverseZIndex",
+    "locked",
+    "maskType",
+    "name",
+    "overflowDirection",
+    "strokeAlign",
+    "strokeBottomWeight",
+    "strokeCap",
+    "strokeJoin",
+    "strokeLeftWeight",
+    "strokeMiterLimit",
+    "strokeRightWeight",
+    "strokeTopWeight",
+    "strokeWeight",
+    "strokesIncludedInLayout",
+    "x",
+    "y"
+   ],
+   "unset": {
+    "annotations": "Error: in set_annotations: Property \"annotations\" failed validation: Unrecognized keys: \"type\", \"color\", \"offset\", \"radius\", \"spread\", \"visible\", \"blendMode\" at",
+    "backgroundStyleId": "Error: in set_backgroundStyleId: Cannot call with documentAccess: dynamic-page. Use node.setFillStyleIdAsync instead.",
+    "complexStrokeProperties": "no value chosen from its current one",
+    "componentPropertyReferences": "no value chosen from its current one",
+    "constraints": "no value chosen from its current one",
+    "cornerSmoothing": "Error: in set_cornerSmoothing: Property \"cornerSmoothing\" failed validation: Too big: expected number to be <=1",
+    "dashPattern": "Error: in set_dashPattern: Property \"dashPattern\" failed validation: Expected number, received object at index 0",
+    "devStatus": "no value chosen from its current one",
+    "documentationLinks": "Error: in set_documentationLinks: Property \"documentationLinks\" failed validation: Required value missing at [0].uri\nUnrecognized keys: \"type\", \"color\", \"offset",
+    "effectStyleId": "Error: in set_effectStyleId: Cannot call with documentAccess: dynamic-page. Use node.setEffectStyleIdAsync instead.",
+    "explicitVariableModes": "no value chosen from its current one",
+    "exportSettings": "Error: in set_exportSettings: Property \"exportSettings\" failed validation: Expected [0].format to be one of the following: PNG, JPG, PDF, SVG, SVG_STRING",
+    "fillStyleId": "Error: in set_fillStyleId: Cannot call with documentAccess: dynamic-page. Use node.setFillStyleIdAsync instead.",
+    "gridAutoTracks": "Error: in set_gridAutoTracks: gridAutoTracks requires layoutMode === 'GRID'",
+    "gridColumnCount": "Error: in set_gridColumnCount: Cannot set grid column count: No valid nodes to set track count for",
+    "gridColumnSizes": "Error: in set_gridColumnSizes: Property \"gridColumnSizes\" failed validation: Invalid option: expected one of \"FLEX\"|\"FIXED\"|\"HUG\" at [0].type\nUnrecognized keys:",
+    "gridColumnSpan": "Error: in set_gridColumnSpan: Property \"gridColumnSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "gridItemsPositioning": "Error: in set_gridItemsPositioning: gridItemsPositioning requires layoutMode === 'GRID'",
+    "gridRowCount": "Error: in set_gridRowCount: Cannot set grid row count: No valid nodes to set track count for",
+    "gridRowSizes": "Error: in set_gridRowSizes: Property \"gridRowSizes\" failed validation: Invalid option: expected one of \"FLEX\"|\"FIXED\"|\"HUG\" at [0].type\nUnrecognized keys: \"colo",
+    "gridRowSpan": "Error: in set_gridRowSpan: Property \"gridRowSpan\" failed validation: Too small: expected number to be >=1\nExpected int, received number",
+    "gridStyleId": "Error: in set_gridStyleId: Cannot call with documentAccess: dynamic-page. Use node.setGridStyleIdAsync instead.",
+    "guides": "Error: in set_guides: Property \"guides\" failed validation: Invalid option: expected one of \"X\"|\"Y\" at [0].axis\nExpected number, received object at [0].offset\nUn",
+    "inferredAutoLayout": "no value chosen from its current one",
+    "layoutGrids": "Error: in set_layoutGrids: Property \"layoutGrids\" failed validation: Expected [0] to be one of the following, but none matched:\n  Multiple issues at [0]:\n    In",
+    "layoutGrow": "Error: in set_layoutGrow: Property \"layoutGrow\" failed validation: Expected one of the following, but none matched:\n  Invalid input: expected 0\n  Invalid input:",
+    "maxHeight": "no value chosen from its current one",
+    "maxWidth": "no value chosen from its current one",
+    "minHeight": "no value chosen from its current one",
+    "minWidth": "no value chosen from its current one",
+    "numberOfFixedChildren": "Error: in set_numberOfFixedChildren: numberOfFixedChildren must be <= the number of children in the node",
+    "reactions": "Error: in set_reactions: Cannot call with documentAccess: dynamic-page. Use node.setReactionsAsync instead.",
+    "relativeTransform": "Error: in set_relativeTransform: Property \"relativeTransform\" failed validation: Expected one of the following, but none matched:\n  Too small: expected array to",
+    "resolvedVariableModes": "no value chosen from its current one",
+    "strokeStyleId": "Error: in set_strokeStyleId: Cannot call with documentAccess: dynamic-page. Use node.setStrokeStyleIdAsync instead.",
+    "variableWidthStrokeProperties": "no value chosen from its current one"
+   }
+  }
+ }
+}
