@@ -353,7 +353,7 @@ async function reactLeg(kase, made, dir) {
 }
 
 /* The Plugin API fields the drawn sets are read by (REFERENCE.md, The facts of the known button, How a fact is read),
-   each by its own name; a node's bound variables, modes, its main component's set and its children beside them. */
+   each by its own name as https://developers.figma.com/docs/plugins/api/node-properties/ spells it; a node's bound variables, modes, its main component's set and its children beside them. */
 const FIELDS = ['fills', 'strokes', 'strokeWeight', 'strokeTopWeight', 'strokeRightWeight', 'strokeBottomWeight', 'strokeLeftWeight', 'dashPattern',
   'topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius', 'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'itemSpacing',
   'layoutMode', 'primaryAxisAlignItems', 'counterAxisAlignItems', 'layoutSizingHorizontal', 'layoutSizingVertical', 'width', 'height', 'opacity', 'effects',
@@ -476,7 +476,6 @@ function figmaReadings(kase, answer) {
   };
   const stateOf = (name) => String(kase.facts.find((f) => f.kind === 'state' && f.component === kase.expected.component && f.name === name)?.value?.figma ?? '').split('=');
   const hex = (col, alpha) => (alpha === 0 ? 'none' : `#${[col.r, col.g, col.b].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}${alpha < 1 ? Math.round(alpha * 255).toString(16).padStart(2, '0') : ''}`);
-  const n255 = (x) => Math.round(x * 255);
   const reading = {}, access = {};
   for (const c of kase.expected.cases) {
     reading[c.name] = {};
@@ -515,7 +514,7 @@ function figmaReadings(kase, answer) {
       const shadow = (n) => {
         const list = (n.fields.effects || []).filter((e) => e.visible && /SHADOW$/.test(e.type));
         if (!list.length) return { value: 'none' };
-        const said = list.map((e) => { const m = e.bound && modesOf(n), col = (m && resolve(e.bound, m)) || e.color, a = +(col.a ?? 1).toFixed(3); return `${a < 1 ? `rgba(${n255(col.r)}, ${n255(col.g)}, ${n255(col.b)}, ${a})` : `rgb(${n255(col.r)}, ${n255(col.g)}, ${n255(col.b)})`} ${e.offset?.x ?? 0}px ${e.offset?.y ?? 0}px ${e.radius ?? 0}px ${e.spread ?? 0}px${e.type === 'INNER_SHADOW' ? ' inset' : ''}`; });
+        const said = list.map((e) => { const m = e.bound && modesOf(n), col = (m && resolve(e.bound, m)) || e.color, a = +(col.a ?? 1).toFixed(3), rgb = [col.r, col.g, col.b].map((x) => Math.round(x * 255)).join(', '); return `${a < 1 ? `rgba(${rgb}, ${a})` : `rgb(${rgb})`} ${e.offset?.x ?? 0}px ${e.offset?.y ?? 0}px ${e.radius ?? 0}px ${e.spread ?? 0}px${e.type === 'INNER_SHADOW' ? ' inset' : ''}`; });
         const b = list.find((e) => e.bound && V[e.bound]);
         return { value: said.join(', '), ...(b && { tie: V[b.bound].name }) };
       };
