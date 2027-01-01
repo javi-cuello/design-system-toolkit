@@ -158,28 +158,31 @@ try {
     const named = (o) => pick.namedIn?.({ ...clean, ...o });
     assert.deepEqual(named({}), [], 'a piece with no private name is taken, a word that holds a short one ("toolkit") included');
     assert.deepEqual(named({ added: [{ file: 'tools/a.mjs', line: 7, text: 'see Acme Web for it' }] }), ['tools/a.mjs:7 carries a private project name'], 'a name in an added line is refused at its line, never repeated');
-    assert.deepEqual(named({ messages: [{ sha: 'b'.repeat(40), text: 'useAcmewebTheme moved' }] }), [`commit ${'b'.repeat(10)}'s message carries a private project name`], 'in a message, joined inside a word');
+    assert.deepEqual(named({ messages: [{ sha: 'b'.repeat(40), text: 'useAcmewebTheme moved' }] }), [`commit ${'b'.repeat(10)}'s message, author or committer carries a private project name`], 'in a message, joined inside a word');
     assert.deepEqual(named({ branch: 'door/acme-web-fix' }), ['its branch name carries a private project name'], 'in the branch');
     assert.deepEqual(named({ files: ['tools/a.mjs', 'data/acmeweb.json'] }), ["the path of a file it changes carries a private project name (2 of its 2 files, in git's order)"], 'in a path');
     assert.match(named({ names: '' })[0] || '', /holds no private names .* takes none/, 'with no names the door judges nothing, so it takes nothing');
     assert.doesNotMatch(named({ names: '(acmeweb' })[0] || 'acmeweb', /acmeweb/, 'a pattern it cannot read is said without its text');
     assert.deepEqual(named({ files: ['data/acmeweb.json'], added: [{ file: 'data/acmeweb.json', line: 2, text: '"for": "Acme Web"' }] }), ["the path of a file it changes carries a private project name (1 of its 1 files, in git's order)", 'file 1 of its 1, line 2, carries a private project name'], 'a path that carries a name is never written, even beside its line');
-    assert.deepEqual(named({ messages: [{ sha: 'c'.repeat(40), text: 'dev <dev@acmeweb.example>\nt <t@example.com>\nA change' }] }), [`commit ${'c'.repeat(10)}'s message carries a private project name`], "an author's address is read with the message");
+    assert.deepEqual(named({ messages: [{ sha: 'c'.repeat(40), text: 'a <a@acmeweb.example.com>\nt <t@example.com>\nA change' }] }), [`commit ${'c'.repeat(10)}'s message, author or committer carries a private project name`], "an author's address is read with the message");
+    assert.deepEqual(named({ files: ['q\tacmeweb.txt'], added: [{ file: '"q\\tacmeweb.txt"', line: 1, text: 'Acme Web' }] }), ["the path of a file it changes carries a private project name (1 of its 1 files, in git's order)", 'a file it changes, line 1, carries a private project name'], 'a path git quotes in its diff is never written either');
+    assert.deepEqual(named({ names: '(?!)' }), [], 'the pattern bin/door-names sets on a machine with no private projects matches nothing and refuses nothing');
     {
       const nd = path.join(tmp, 'names'); fs.mkdirSync(nd); const g = scratchRepo(nd);
       g.git('init', '-q', '-b', 'main'); g.put('gone-acmeweb.txt', 'x\n'); g.put('keep.txt', 'a\n'); g.git('add', '-A'); g.git('commit', '-qm', 'base');
       const base = g.git('rev-parse', 'HEAD');
       g.git('rm', '-q', 'gone-acmeweb.txt'); fs.writeFileSync(path.join(nd, 'blob.bin'), Buffer.from('\0\0made for Acme Web\0\n')); g.git('add', '-A');
-      g.git('commit', '-qm', 'a piece', '--author=dev <dev@acmeweb.example>'); // (the suite's env names the committer)
+      g.git('commit', '-qm', 'a piece', '--author=a <a@acmeweb.example.com>'); // (the suite's env names the committer)
       const got = pick.carried?.((...a) => g.git(...a), base, g.git('rev-parse', 'HEAD'), addedLines);
       assert.deepEqual(got?.files, ['blob.bin'], 'a path it deletes is no path it carries');
       fs.writeFileSync(path.join(nd, 'café-acmeweb.txt'), 'x\n'); g.git('add', '-A'); g.git('commit', '-qm', 'an accented path');
       assert.deepEqual(pick.carried((...a) => g.git(...a), base, g.git('rev-parse', 'HEAD'), addedLines).files, ['blob.bin', 'café-acmeweb.txt'], 'an accented path is read as written, not quoted, so a name in it is seen');
       g.git('reset', '-q', '--hard', 'HEAD~1');
-      assert.deepEqual(named(got || {}), [`commit ${g.git('rev-parse', 'HEAD').slice(0, 10)}'s message carries a private project name`, 'blob.bin:1 carries a private project name'], 'a binary file is read as text, and the author\'s address with the message');
+      assert.deepEqual(named(got || {}), [`commit ${g.git('rev-parse', 'HEAD').slice(0, 10)}'s message, author or committer carries a private project name`, 'blob.bin:1 carries a private project name'], 'a binary file is read as text, and the author\'s address with the message');
     }
     const diff = 'diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,2 @@\n-made for Acme Web\n+made for a project\n keep\n';
     assert.deepEqual(named({ added: addedLines(diff) }), [], 'a name in a line taken away is carried no more: only added lines are read (added-lines.mjs, the door\'s tool)');
+    assert.deepEqual(named({ added: addedLines('diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- x\n+++ made for Acme Web\n') }), ['a file it changes, line 1, carries a private project name'], 'a line `-- x` made `++ made for Acme Web` reads in -U0 as `--- x`/`+++ …`: it is content inside its hunk, and refused');
   }
   const B = widened;
   assert.match(boundBeside([{ file: 'tools/x.mjs', before: 'const LIMIT = 5; // chosen (2026-12-01)\nrun();\n', after: 'const LIMIT = 9; // chosen (2026-12-31)\nrun(2);\n' }], B), /raises LIMIT in tools\/x\.mjs beside other changes/, 'a raised bound beside another change in its file is refused');

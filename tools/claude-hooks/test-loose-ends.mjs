@@ -30,6 +30,7 @@ test('added lines carry their file and new line number; context and removed line
   assert.deepEqual(addedLines(d), [{ file: 'x.js', line: 4, text: 'c' }, { file: 'x.js', line: 5, text: 'd' }]);
   assert.deepEqual(addedLines('diff --git a/x.js b/x.js\n--- a/x.js\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n'), []);
   assert.equal(addedLines('--- a/my x.js\t\n+++ b/my x.js\t\n@@ -0,0 +1 @@\n+a\n')[0].file, 'my x.js', 'git ends a path with a space by a tab');
+  assert.deepEqual(addedLines('diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- x\n+++ made for Acme Web\n@@ -3 +3,2 @@\n-y\n+z\n+w\n'), [{ file: 'q.sql', line: 1, text: '++ made for Acme Web' }, { file: 'q.sql', line: 3, text: 'z' }, { file: 'q.sql', line: 4, text: 'w' }], 'inside a hunk, read by its counts, a line `--- x` then `+++ …` is content, not a file header');
 });
 
 test('a TODO, FIXME, XXX or HACK in code is a hit; in prose it is not', () => {

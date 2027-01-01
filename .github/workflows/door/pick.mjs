@@ -79,25 +79,28 @@ export const doorBeside = (files, added = []) => (touchesDoor(files) && files.so
    a path it adds or keeps (`files`, in git's order, a deleted one left out), or an added line (`added`, added-lines.mjs'
    [{ file, line, text }], read as text so a binary file hides nothing), matched case-insensitively by `names`,
    project-names.sh's pattern held as the door's secret DOOR_NAMES. A path that itself carries a name is said by its
-   place in `files`, never written. With no names the door cannot judge, so it takes nothing; a pattern it cannot read is
+   place in `files`, never written; so is one git quotes in its diff (a tab or quote in it), as a file it changes. A
+   machine with no private projects sets a pattern that matches nothing (bin/door-names). The pattern is grep's, read as a JS
+   RegExp: its \b counts only ASCII letters as a word's, so beside an accented letter it refuses more than grep, never
+   less, while the names are ASCII (project-names.sh's are). With no names the door cannot judge, so it takes nothing; a pattern it cannot read is
    said without its text. A name only in a line taken away is no name carried. */
 export function namedIn({ names, branch, messages, added, files }) {
   if (!String(names || '').trim()) return ["the door holds no private names (the secret DOOR_NAMES is unset or empty), so it can judge no piece and takes none"];
   let re; try { re = new RegExp(String(names).trim(), 'i'); } catch { return ['the secret DOOR_NAMES is no pattern the door can read (its text is not repeated here): set it again from project-names.sh']; }
   return [
     ...(re.test(branch) ? ['its branch name carries a private project name'] : []),
-    ...messages.filter((m) => re.test(m.text)).map((m) => `commit ${m.sha.slice(0, 10)}'s message carries a private project name`),
+    ...messages.filter((m) => re.test(m.text)).map((m) => `commit ${m.sha.slice(0, 10)}'s message, author or committer carries a private project name`),
     ...files.filter((f) => re.test(f)).map((f) => `the path of a file it changes carries a private project name (${files.indexOf(f) + 1} of its ${files.length} files, in git's order)`),
-    ...added.filter((a) => re.test(a.text)).map((a) => `${re.test(a.file) ? `file ${files.indexOf(a.file) + 1} of its ${files.length}, line ${a.line},` : `${a.file}:${a.line}`} carries a private project name`),
+    ...added.filter((a) => re.test(a.text)).map((a) => `${re.test(a.file) || !files.includes(a.file) ? `${files.includes(a.file) ? `file ${files.indexOf(a.file) + 1} of its ${files.length}` : 'a file it changes'}, line ${a.line},` : `${a.file}:${a.line}`} carries a private project name`),
   ];
 }
 /* What namedIn reads of a piece from `base` to `head`: the paths it adds or keeps, its added lines read as text (a
    binary file's included, no textconv or external diff of the repo's run), and each commit's author, committer and
-   message, paths written as they are (core.quotePath off, so a name in an accented path is seen). `addedLines`:
+   message, paths written as they are (-z for the list, core.quotePath off for the diff, so a name in an accented path is seen). `addedLines`:
    added-lines.mjs', a door tool. Its limit: text in UTF-16 or compressed bytes is not decoded, as the local hooks'
    grep does not decode it either. */
 export const carried = (git, base, head, addedLines) => ({
-  files: git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '--diff-filter=d', base, head).split('\n').filter(Boolean),
+  files: git('diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', base, head).split('\0').filter(Boolean),
   added: addedLines(git('-c', 'core.quotePath=false', 'diff', '-U0', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', base, head)),
   messages: git('rev-list', `${base}..${head}`).split('\n').filter(Boolean).map((sha) => ({ sha, text: git('log', '-1', '--format=%an <%ae>%n%cn <%ce>%n%B', sha) })),
 });
@@ -134,6 +137,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const doors = git('ls-remote', 'origin', 'refs/heads/door/*').split('\n').filter(Boolean).map((l) => l.split('\t')).map(([sha, ref]) => ({ name: ref.replace('refs/heads/', ''), sha }));
     const others = [...pulls.filter((q) => q.number !== p.number).map((q) => ({ name: `#${q.number}`, sha: q.head.sha })), ...doors.filter((d) => d.name !== p.head.ref)]
       .filter((o, i, all) => all.findIndex((x) => x.sha === o.sha) === i)
+      // (another branch's name is written in a shared-commit refusal, so one that carries a private name is not)
+      .map((o) => (namedIn({ names: process.env.DOOR_NAMES, branch: o.name, messages: [], files: [], added: [] }).length ? { ...o, name: 'another door branch' } : o))
       .map((o) => {
         try { git('fetch', '-q', 'origin', o.sha); } catch { return null; } // gone since it was listed
         const commits = fresh('.', o.sha);
