@@ -297,6 +297,56 @@ test('a shorthand and its longhand agree when the shorthand gives that longhand 
   assert.equal(real.length, 1, real.join('\n'));
   assert.match(real[0], /padding-block-start "6px" and \S+ "8px 4px" at .*#\/looks\/0\/set\/padding-block .*paddingTop/);
 });
+/* take on one in-memory contract, each fact wrapped with a source as a hand-written start states it. */
+const takeOf = (d) => {
+  const S = (v) => ({ value: v, source: 'test' }), rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const doc = { form: 1, id: 'x', name: S('X'), folder: S('x'), kind: { is: S('generic') }, props: Object.fromEntries(Object.entries(d.props ?? {}).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).map(([a, b]) => [a, S(b)]))])),
+    parts: d.parts.map((q, i) => ({ id: q.id, order: S(i), ...Object.fromEntries(['parent', 'element', 'text'].filter((k) => Object.hasOwn(q, k)).map((k) => [k, S(q[k])])) })),
+    looks: d.looks.map((l) => ({ ...l, untokened: 'test', set: Object.fromEntries(Object.entries(l.set).map(([k, v]) => [k, S(v)])) })) };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'take-one-'));
+  try { fs.mkdirSync(path.join(tmp, 'contracts')); fs.writeFileSync(path.join(tmp, 'contracts', 'X.contract.json'), JSON.stringify(doc)); return take(tmp, rows); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+};
+const filledOn = (r, part) => Object.fromEntries(r.facts.filter((f) => f.kind === 'look' && f.part === part && f.when == null).map((f) => [f.word, f.value]));
+const held = (r) => r.faults.filter((f) => /Figma holds one/.test(f));
+const DIV = [{ id: 'root', element: 'div' }];
+test('two names of one row on one part under one condition, to different values, are refused by name', () => {
+  const twins = held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { 'padding-top': '4px', 'padding-block-start': '8px' } }] }));
+  assert.equal(twins.length, 1, twins.join('\n'));
+  assert.match(twins[0], /padding-block-start "8px" and padding-top "4px" .*paddingTop/);
+  assert.equal(held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { gap: '4px' } }, { part: 'root', set: { 'column-gap': '8px' } }] })).length, 1);
+  assert.deepEqual(held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { gap: '4px', 'column-gap': '4px' } }] })), []);
+});
+test('one condition written with its keys in another order is one condition', () => {
+  const props = { a: { type: 'boolean' }, b: { type: 'boolean' } };
+  const r = takeOf({ props, parts: DIV, looks: [{ part: 'root', when: { prop: { a: true, b: true } }, set: { 'padding-block': '8px' } }, { part: 'root', when: { prop: { b: true, a: true } }, set: { 'padding-block-start': '4px' } }] });
+  assert.equal(held(r).length, 1, held(r).join('\n'));
+});
+test('a fill never lands on a longhand a stated declaration reaches: the rest of the row is filled through its own rows', () => {
+  const got = filledOn(takeOf({ parts: DIV, looks: [{ part: 'root', set: { 'padding-block-start': '8px', 'border-color': 'red' } }] }), 'root');
+  assert.equal(got['pad-block'], undefined);
+  assert.equal(got.edge, undefined);
+  assert.deepEqual([got['padding-block-start'], got['padding-block-end'], got['edge-tint']], ['8px', '0', 'red']);
+});
+test('a shorthand whose own initial webref states is filled with it, never one built from its longhands', () => {
+  assert.equal(filledOn(takeOf({ parts: DIV, looks: [{ part: 'root', set: { opacity: '1' } }] }), 'root').shade, 'none');
+});
+test('a row\'s browser answer is looked up under every CSS name it covers, a narrower one filling its own longhand', () => {
+  const r = takeOf({ parts: [{ id: 'opt', element: 'option' }], looks: [{ part: 'opt', set: { opacity: '1' } }] });
+  const got = filledOn(r, 'opt');
+  assert.equal(got['pad-block'], undefined);
+  assert.equal(got['padding-block-start'], '0px');
+});
+test('a browser answer that is Chrome\'s own internal value is refused by name, never filled', () => {
+  const r = takeOf({ parts: [{ id: 'opt', element: 'option' }], looks: [{ part: 'opt', set: { opacity: '1' } }] });
+  assert.ok(r.faults.some((f) => /padding-bottom .*-internal-auto-base\(1px, 0\), is Chrome's own internal value/.test(f)), r.faults.join('\n'));
+  assert.ok(!Object.values(filledOn(r, 'opt')).some((v) => String(v).startsWith('-internal-')));
+});
+test('flex or grid is read from the display value\'s keywords, never a word inside another value', () => {
+  const lays = (display) => takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'in', parent: 'root', element: 'span' }], looks: [{ part: 'root', set: { display } }] }).told.some((t) => /it lays its parts out as/.test(t));
+  assert.ok(lays('inline-flex'));
+  assert.ok(lays('block grid'));
+  assert.ok(!lays('-internal-auto-base(block, flex)'));
+});
 test('the drawer fills its code before its data, and reads no pattern in the data', () => {
   const set = { name: '__WEIGHT__', description: 'say $& and $1 and __DATA__', contract: 'c', properties: {}, variants: [{ name: '__WEIGHT__=a', node: { children: [] } }] };
   const { code } = drawCode({ collections: [], variables: [], sets: [set] }, { page: 'P' });

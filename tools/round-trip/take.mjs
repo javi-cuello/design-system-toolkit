@@ -40,13 +40,15 @@ const initials = readJson(HERE, 'css-initials.json');
 const answers = readJson(HERE, 'browser-answers.json');
 /* The resolver's version, the one form of it take reads (DTCG resolver 2025.10, its `version`). */
 const RESOLVER_VERSION = '2025.10';
-/* A property's initial value as webref states it; a shorthand's ("see individual properties") is its longhands'
-   initials in order, four equal sides written once (css-backgrounds-3's border-width: medium for each side); one whose
-   initial is not a value ("depends on user agent") has none. */
+/* A property's initial value as webref states it for the property itself (box-shadow: none); a shorthand that states
+   none ("see individual properties") takes its longhands' initials in order, four equal sides written once
+   (css-backgrounds-3's border-width: medium for each side); one whose initial is not a value ("depends on user agent")
+   has none. */
 const initialOf = (css) => {
   const m = initials.properties[css];
   if (!m) return null;
-  if (!m.longhands) return /^(see|depends)\b/.test(m.initial) ? null : m.initial;
+  if (!/^(see|depends)\b/.test(m.initial)) return m.initial;
+  if (!m.longhands) return null;
   const each = m.longhands.map(initialOf);
   if (each.some((v) => v == null)) return null;
   return each.length === 4 && new Set(each).size === 1 ? each[0] : each.join(' ');
@@ -458,7 +460,12 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
      a css rule or the browser's answer among them). Inheritance is one rule: a part that states nothing of an inherited
      property takes it from the part above that does, whose fact is its source; one that no part states comes in at the
      root, the part the hosting page holds. */
-  const stateOn = (q, name) => Object.hasOwn(q.attrs || {}, name) || looks.some((l) => l.part === q.id && l.when == null && Object.hasOwn(l.set || {}, name));
+  /* A part states a name where an unconditional declaration of its own reaches a longhand the name reaches (webref's,
+     table-sources.mjs reach): padding-block-start states part of padding-block, and no fill lands on what it reaches. */
+  const web = loadSources().web;
+  const reachOf = (name) => (web[name] ? reach(name, web) : [name]);
+  const statedOn = (q) => new Set([...Object.keys(q.attrs || {}), ...looks.filter((l) => l.part === q.id && l.when == null).flatMap((l) => Object.keys(l.set || {}))].flatMap(reachOf));
+  const stateOn = (q, name) => { const s = statedOn(q); return reachOf(name).some((x) => s.has(x)); };
   const valueOn = (q, name) => q.attrs?.[name] ?? looks.filter((l) => l.part === q.id && l.when == null && Object.hasOwn(l.set || {}, name)).map((l) => l.set[name]).pop();
   const lineUp = (p) => { const line = []; for (let q = p; q; q = parts.find((x) => x.id === q.parent)) { line.push(q); if (!Object.hasOwn(q, 'parent')) break; } return line; };
   const lookPlace = (q, css) => { const b = looks.findIndex((l) => l.part === q.id && l.when == null); return b < 0 ? ['looks'] : ['looks', b, 'set', css]; };
@@ -473,9 +480,11 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
     const k = `${q.id}\0${css}`;
     if (filled.has(k)) return filled.get(k);
     const el = elOf(q), at = lookPlace(q, css), word = table.get(css);
-    const ua = el ? answers.declared?.[el]?.[css] : undefined;
+    const names = [].concat(rows.find((r) => [].concat(r.css ?? []).includes(css))?.css ?? css);
+    const ua = el ? names.map((n) => answers.declared?.[el]?.[n]).find(Boolean) : undefined;
     if (ua && ua.value == null) { told.push(`told: ${rel}: ${pointer(at)}: the part ${q.id} states no ${css} (${why}); a rule of the browser's own stylesheet sets it for ${el} through its ${ua.shorthand} shorthand, a system keyword, so no value is written and the browser gives it`); filled.set(k, null); return null; }
     const v = ua?.value ?? initialOf(css);
+    if (/^-internal-/.test(v ?? '')) { bad(at, `the part ${q.id} states no ${css} (${why}), and the browser's answer for ${el}, ${v}, is Chrome's own internal value, not CSS, so none is taken`); filled.set(k, null); return null; }
     if (typeof v !== 'string' || !v || !word) { bad(at, `the part ${q.id} states no ${css} (${why}), and neither a rule of the browser's own stylesheet for ${el ?? 'its element'} nor webref's initial value gives one, so none is taken`); filled.set(k, null); return null; }
     const m = initials.properties[css];
     facts.push(fact({ kind: 'look', component: id, part: q.id, when: null, word }, v, ua ? ua.source : `${initials.from} css.json, ${css}: initial ${v} (${m.href})`));
@@ -505,7 +514,10 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
   const display = (q) => (stateOn(q, 'display') ? valueOn(q, 'display') : null);
   for (const q of parts.filter((x) => parts.some((k) => k.parent === x.id))) {
     const shown = display(q) ?? (elOf(q) === 'svg' || answers.computed[elOf(q)] ? answer(q, 'display', 'it holds parts') : null);
-    if (/flex|grid/.test(String(shown ?? ''))) {
+    /* flex or grid by css-display-3's keywords (display-inside, or the legacy inline-flex and inline-grid), a value
+       made of keywords alone, never a word found inside another value. */
+    const words = String(shown ?? '').trim().split(/\s+/);
+    if (words.every((w) => /^[a-z-]+$/.test(w)) && words.some((w) => /^(inline-)?(flex|grid)$/.test(w))) {
       for (const css of ['align-items', 'justify-content']) if (!stateOn(q, css)) answer(q, css, `it lays its parts out as ${shown}`);
     }
   }
@@ -519,7 +531,18 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
   for (const q of parts) {
     const el = elOf(q);
     if (!el || el === 'svg' || !answers.computed[el] || Object.hasOwn(q, 'text') || !looks.some((l) => l.part === q.id && l.when == null)) continue;
-    for (const r of ownRows) if (![r.css].flat().some((c) => stateOn(q, c))) answer(q, [r.css].flat()[0], 'it is drawn as a box');
+    const mine = statedOn(q), ua = Object.keys(answers.declared?.[el] ?? {});
+    for (const r of ownRows) {
+      const names = [].concat(r.css), all = [...new Set(names.flatMap(reachOf))];
+      /* A row none of whose longhands the part states, and whose browser's answer is its own or none narrower, is filled
+         whole; else each longhand it reaches that the part leaves out, through that longhand's own row. */
+      const narrower = !names.some((n) => ua.includes(n)) && ua.some((n) => web[n] && reachOf(n).every((x) => all.includes(x)) && reachOf(n).length < all.length);
+      if (!all.some((x) => mine.has(x)) && !narrower) { answer(q, names[0], 'it is drawn as a box'); continue; }
+      const rest = all.filter((x) => !mine.has(x));
+      for (const x of rest.filter((y) => table.get(y))) answer(q, x, 'it is drawn as a box');
+      const none = rest.filter((y) => !table.get(y));
+      if (none.length) told.push(`told: ${rel}: ${pointer(lookPlace(q, names[0]))}: the part ${q.id} states part of ${names[0]}; no row of the table holds ${none.join(', ')} alone, so none is filled`);
+    }
   }
   /* svg: its view box is an attribute neither webref nor the browser's answer gives, so one left out is refused by its
      place. Its standing towards assistive technology left out is exposed (WAI-ARIA 1.2, aria-hidden: undefined), but
@@ -581,8 +604,9 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
      (webref's, table-sources.mjs reach) and whose rows own one Figma field (pad-block and padding-block-start, both
      padding-top and paddingTop), set on one part under one condition to different values for a longhand both reach,
      would leave Figma one of them, chosen by neither: refused, naming both places. */
-  const web = loadSources().web;
   const said = [];
+  /* A condition compared by its keys sorted, so {a, b} and {b, a} are one condition. */
+  const sorted = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, sorted(o[k])])) : o);
   looks.forEach((l, i) => {
     const at = ['looks', i];
     strange(l, KNOWN.look, at);
@@ -622,20 +646,20 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
       if (gone.length) { bad(vat, `the token ${gone.join(', ')} is not there`); continue; }
       const whole = refs.length === 1 && v === `{${refs[0]}}`;
       put(vat, { kind: 'look', component: id, part: l.part, when, word, ...(whole ? { token: refs[0] } : {}) }, v, src(vat));
-      said.push({ vat, word, css, part: l.part, when: JSON.stringify(when), v, reached: new Set(reach(css, web)), gives: expand(css, v, web) });
+      said.push({ vat, word, css, part: l.part, when: JSON.stringify(sorted(when)), v, reached: new Set(reach(css, web)), gives: expand(css, v, web) });
     }
   });
   said.forEach((a, i) => {
     for (const b of said.slice(i + 1)) {
       const both = [...a.reached].filter((x) => b.reached.has(x));
-      if (a.word === b.word || a.part !== b.part || a.when !== b.when || !both.length) continue;
+      if (a.part !== b.part || a.when !== b.when || !both.length) continue;
       /* The two agree where each gives every longhand they share the same value (expand), whatever their whole values;
          where webref's syntax does not say what one gives, only one same whole value agrees, and the fault names it. */
       const blind = [a, b].filter((s) => !s.gives).map((s) => s.css);
       if (blind.length ? a.v === b.v : both.every((x) => a.gives.get(x) === b.gives.get(x))) continue;
       const shared = [...(fieldsOf.get(a.word) ?? [])].filter((f) => fieldsOf.get(b.word)?.has(f));
       const why = blind.length ? `; webref's syntax for ${blind.join(' and ')} is not one value per longhand, so what it gives each is not known` : '';
-      if (shared.length) bad(b.vat, `${b.word} ${JSON.stringify(b.v)} and ${a.word} ${JSON.stringify(a.v)} at ${place(a.vat)} both set ${shared.join(', ')} of ${a.part} under one condition, to different values, and Figma holds one; state it once${why}`);
+      if (shared.length) bad(b.vat, `${b.css} ${JSON.stringify(b.v)} and ${a.css} ${JSON.stringify(a.v)} at ${place(a.vat)} both set ${shared.join(', ')} of ${a.part} under one condition, to different values, and Figma holds one; state it once${why}`);
     }
   });
   /* A state, or a value of an option past its default, that no look is conditioned on changes nothing: it may rightly, so
