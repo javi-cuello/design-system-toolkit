@@ -94,7 +94,7 @@ try {
   const notLanded = pin(proj, git(tk, 'rev-parse', 'HEAD'));
   ok('a commit not on origin/main is refused as a pin', notLanded.status === 2 && /not on the toolkit's origin\/main/.test(notLanded.stderr), notLanded);
   green(git(tk, 'rev-parse', 'origin/main'));
-  // (a hand-pushed name greenTag never makes is no green tag, however it sorts; an annotated one counts by its commit)
+  // (a hand-pushed name not of tagAt's form is no green tag, however it sorts; an annotated one counts by its commit)
   git(tk, 'push', '-q', 'origin', `${A}:refs/tags/green/manual`);
   git(tk, 'tag', '-a', '-m', 'redo', 'green/20261130T000000Z', A); git(tk, 'push', '-q', 'origin', 'refs/tags/green/20261130T000000Z');
   const annotated = pin(proj, A);

@@ -1,0 +1,4 @@
+#!/bin/sh
+# The Mac's job at main's tip (plan wow, W1.9): bin/check --mac in a worktree there, green/ tag or a report.
+# The usage is in the header of tools/shared/after-main.mjs.
+exec node "$(cd "$(dirname "$0")/.." && pwd)/tools/shared/after-main.mjs" "$@"

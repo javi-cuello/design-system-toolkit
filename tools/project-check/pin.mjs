@@ -12,7 +12,7 @@
  * commit this toolkit is at, the entry runs again from a copy of the toolkit at that commit (`~/.toolkit/pins/<sha>`,
  * a shared clone of this repo, never one of its worktrees), its arguments, input and exit code passed through, so
  * main's changes reach a project's gates only when the project moves its pin. No pin: the live toolkit, as before.
- * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, greenTag below): a batch's earlier commits
+ * bin/land tags each tip it checked whole and pushed (`green/<UTC time>`, green-tags.cjs pushGreen): a batch's earlier commits
  * reach main unchecked alone, so only a tagged tip is pinned. Setting the pin re-derives the project's contracts with
  * the pinned copy's own tools and commits both in one project commit (bump below); bin/land's post-push re-derive
  * leaves a pinned project alone (land-projects.mjs rederive). Each newest green tag is run over every project's copy by
@@ -37,12 +37,11 @@ const readRepoConfig = (repo) => req('../shared/repo-config.cjs').readRepoConfig
 export const PINS = () => process.env.TOOLKIT_PINS || path.join(os.homedir(), '.toolkit', 'pins');
 const tryGit = (dir, ...args) => { try { return git(dir, ...args); } catch { return null; } };
 
-/* The tag bin/land pushes on the tip it checked whole, `green/` and the UTC time to the second (green-tags.cjs, its form's
-   one owner, loaded only when called: never before a hand-off). */
+/* The tags bin/land and bin/after-main push, `green/` and the UTC time to the second (green-tags.cjs, its form's one owner,
+   pushGreen, loaded only when called: never before a hand-off). */
 const tags = () => req('../shared/green-tags.cjs');
-export const greenTag = (at = new Date()) => tags().tagAt(tags().GREEN, at);
 /* Origin's green tags, newest first ({ tag, sha }), read from origin itself (a local tag of that name vouches for
-   nothing); null where origin cannot be asked. Only names greenTag makes, so a hand-pushed `green/x` never sorts first. */
+   nothing); null where origin cannot be asked. Only names of tagAt's form, so a hand-pushed `green/x` never sorts first. */
 export function greens(toolkit = TOOLKIT) {
   // (never a prompt, bounded, its process group killed past the bound: quiet-git.cjs)
   const r = quietGit(toolkit, ['ls-remote', '--tags', 'origin', `refs/tags/${tags().GREEN}*`]);

@@ -29,6 +29,7 @@ import { createRequire } from 'node:module';
 import { hold, release, lockDir } from './lock.mjs';
 import { temp } from './worktree.mjs';
 import { wordsIn } from './owed.mjs';
+import { checkBase } from './gate-base.mjs';
 import { logFailure } from '../claude-hooks/events.mjs';
 
 export const MAX_AGE = 6 * 3600 * 1000; // a green run is reused for 6 h: chosen with the cache (2026-11-20), no measure recorded
@@ -45,7 +46,9 @@ export function treeKey(repo) {
 // A run is quick or full: --no-fix and a --fix run that left the tree as it was read the same tree the same way, and
 // how many steps run at once (--serial, --workers=N) changes no step's result.
 const mode = (args) => (args.includes('--quick') ? 'quick' : 'full');
-const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
+// A run judged from a base of its own (TOOLKIT_CHECK_BASE, bin/after-main's) is neither answered nor kept: a tree's
+// record says green from the base its run judged from, and a quick run's key names no base.
+const reusable = (args) => !process.env.TOOLKIT_CHECK_FRESH && !process.env.TOOLKIT_CHECK_BASE && args.every((a) => a === '--quick' || a === '--no-fix' || a === '--serial' || /^--workers=\d+$/.test(a));
 const read = () => { try { const a = JSON.parse(fs.readFileSync(cacheFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
 /* What a full run judges beyond the tree: the key of the reference copies it freezes, as `trial.cjs key` names it,
    reading origin's tags as the freeze does (the one TOOLKIT_JUDGED_ROOT was made for, where a land froze them first): a
@@ -59,7 +62,9 @@ export function judgedKey(repo, args, reads = '') {
   if (mode(args) === 'quick') return '';
   const trial = path.join(repo, 'tools', 'shared', 'trial.cjs');
   if (!fs.existsSync(trial)) return '';
-  let base = ''; try { base = execFileSync('git', ['-C', repo, 'merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* none: trial.cjs's own default */ }
+  // (the run's own base, gate-base.mjs checkBase, as its steps judge from it; one that judges nothing keys nothing)
+  const { base, bad } = checkBase(repo, { mains: ['origin/main'] });
+  if (bad) return null;
   const budget = createRequire(import.meta.url)('./trial.cjs').FREEZE_BUDGET_S() * 1000;
   const r = spawnSync(process.execPath, [trial, 'key', ...(base ? [base] : [])], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: budget, env: reads ? { ...process.env, TOOLKIT_ORIGIN_READS: reads } : process.env });
   return (r.status === 0 && r.stdout.trim()) || null;
@@ -136,11 +141,12 @@ async function runWith(repo, args, got, can, reads) {
 /* One commit, read as committed: its recorded full green, else a full --no-fix check in a clean temporary worktree
    of it, so nothing uncommitted in any checkout (another session's half-written file) can turn it red or green. The
    record is asked in that worktree (run's own lookup), so the copies' key is the commit's own freezing code's, never
-   the working tree's (PS2 re-review). */
-export async function atCommit(repo, rev, quick = false) {
+   the working tree's (PS2 re-review). `more`: bin/check's options beside --no-fix (--quick; bin/after-main's --mac); `got`
+   as run's. */
+export async function atCommit(repo, rev, more = [], got = {}) {
   try { execFileSync('git', ['-C', repo, 'rev-parse', `${rev}^{tree}`], { stdio: 'ignore' }); } catch { console.error(`check-cache: no commit ${rev}`); return 2; }
   const t = temp(repo, rev);
-  try { return await run(t.dir, quick ? ['--quick', '--no-fix'] : ['--no-fix']); } finally { t.remove(); }
+  try { return await run(t.dir, [...more, '--no-fix'], got); } finally { t.remove(); }
 }
 
 /* What a red run says of itself in one line: its last line naming a failure, else its last line. */
@@ -153,7 +159,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (process.argv[2] === '--commit') {
     const [, , , repo, rev, more] = process.argv;
     if (!repo || !rev || (more && more !== '--quick')) { console.error('usage: check-cache.mjs --commit <repo> <commit> [--quick]'); process.exit(2); }
-    process.exitCode = await atCommit(path.resolve(repo), rev, more === '--quick');
+    process.exitCode = await atCommit(path.resolve(repo), rev, more ? [more] : []);
   } else {
   const [repo, ...args] = process.argv.slice(2);
   if (!repo) { console.error('usage: check-cache.mjs <repo> [--quick] [--no-fix] [--serial | --workers=N] | --commit <repo> <commit> [--quick]'); process.exit(2); }

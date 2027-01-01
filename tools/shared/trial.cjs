@@ -699,7 +699,13 @@ function makeFrozen(root, plan, under, base, deadline) {
   fs.writeFileSync(tmp, JSON.stringify(meta)); fs.renameSync(tmp, path.join(root, META));
   return meta;
 }
-const defaultBase = () => (git(TOOLKIT, 'merge-base', 'HEAD', 'origin/main').stdout || '').trim() || (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
+/* The base a freeze judges from: the run's own (gate-base.mjs checkBase, its one owner: the merge base with origin/main,
+   TOOLKIT_CHECK_BASE in its place at main's own tip), else HEAD; a TOOLKIT_CHECK_BASE that judges nothing throws, so the freeze fails. */
+const defaultBase = () => {
+  const { base, bad } = require('./gate-base.mjs').checkBase(TOOLKIT, { mains: ['origin/main'] });
+  if (bad) throw new Error(bad);
+  return base || (git(TOOLKIT, 'rev-parse', 'HEAD').stdout || '').trim();
+};
 /* `f` with TOOLKIT_PROJECTS_ROOT at `r` and no TOOLKIT_WORKTREE, both put back after. */
 function under(r, f) {
   const was = process.env.TOOLKIT_PROJECTS_ROOT, wt = process.env.TOOLKIT_WORKTREE;

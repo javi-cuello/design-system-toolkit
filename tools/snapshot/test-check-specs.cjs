@@ -260,6 +260,16 @@ ok('the command takes several stores and answers each by its folder', mo && mo[g
   const home = (name, contractOf) => { const s = path.join(folder(name), 'src', 'ds'); write(s, 'button', compact(button), contractOf ? { contractOf } : {}); return s; };
   const green = step(home('step-green'));
   ok('bin/check\'s stored-specs step passes a clean store: ok, no FAIL', /stored specs: p\s+ok/.test(green.stdout) && !/FAIL \(/.test(green.stdout) && /FAIL=0/.test(green.stdout), green.stdout + green.stderr);
+  // (a TOOLKIT_CHECK_BASE that is not a commit judges nothing: the step fails, never runs with no base and says ok;
+  // gate-base.mjs checkBase, the base's one owner, reads it only at main's own clean tip: so the step runs in a repository
+  // whose HEAD is its origin/main, this toolkit's bin and tools linked in and kept out of its status)
+  const tip = path.join(root, 'at-main-tip');
+  const tg = (...a) => require('node:child_process').execFileSync('git', ['-C', tip, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  fs.mkdirSync(tip); tg('init', '-q'); tg('commit', '-q', '--allow-empty', '-m', 'tip'); tg('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  for (const d of ['bin', 'tools']) fs.symlinkSync(path.join(top, d), path.join(tip, d));
+  fs.appendFileSync(path.join(tip, '.git', 'info', 'exclude'), '/bin\n/tools\n');
+  const noBase = spawnSync('sh', ['-c', `. bin/check-lib.sh\nFAIL=0\n${fn}\ns_specs p "$1"\necho "FAIL=$FAIL"`, 'sh', home('step-no-base')], { cwd: tip, encoding: 'utf8', env: { ...process.env, TOOLKIT_CHECK_BASE: 'no-such-commit' } });
+  ok('…and fails, never passes or skips, where TOOLKIT_CHECK_BASE is not a commit', /stored specs: p\s+FAIL/.test(noBase.stdout) && /not a commit/.test(noBase.stdout) && /FAIL=1/.test(noBase.stdout), noBase.stdout + noBase.stderr);
   const red = step(home('step-red', (s) => ({ ...contract.derive(s, [s.name], {}), name: 'Hand edit' })));
   ok('…and fails a red one', /stored specs: p\s+FAIL/.test(red.stdout) && /FAIL=1/.test(red.stdout), red.stdout + red.stderr);
   // (with CI set too, where a skip is a failure: the archived note was a skip, red on main's CI only, 2026-12-16)

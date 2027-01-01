@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, valueSetsFrom, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, clipsOf, sentence } from './offline-figma.mjs';
+import { shapeOf, actFills, frozenCounts, sayFrozen, compareLibrary, firstDrawn, shapeDiff, sayRows, offlineFile, fakeFigma, runOffline, nodeSetsFrom, nodeSetsJson, valueSetsFrom, codeKey, keyAt, baseOf, shapeExcuses, PUBLIC_MARK, closureAt, codeFiles, drawLibrary, clipsOf, sentence, offlineRun } from './offline-figma.mjs';
 const { aliasKey, aliasOf } = (await import('node:module')).createRequire(import.meta.url)('../shared/privacy.cjs');
 import { readDrawSet } from './panel.mjs';
 import { lostOf, refusedLoss, figmaRoundLines, acceptOutcome, checkOutcome, counts } from './eval.mjs';
@@ -451,6 +451,10 @@ try {
   ok('…the same paths at a commit, null where it lacks one', JSON.stringify(keyAt(g, 'HEAD', ['draw.mjs', 'gone.mjs'])) === JSON.stringify({ 'draw.mjs': clean['draw.mjs'], 'gone.mjs': null }));
   git('checkout', '-q', '-b', 'work');
   ok('…the base a change is measured from: where the branch left main', baseOf(g, ['main']) === git('rev-parse', 'main').stdout.trim());
+  { const was = process.env.TOOLKIT_CHECK_BASE;
+    process.env.TOOLKIT_CHECK_BASE = 'no-such-commit';
+    try { ok('…and on a branch a TOOLKIT_CHECK_BASE is ignored, so it cannot excuse its reds (gate-base.mjs checkBase: read only at main\'s own tip)', baseOf(g, ['main']) === git('rev-parse', 'main').stdout.trim()); }
+    finally { if (was === undefined) delete process.env.TOOLKIT_CHECK_BASE; else process.env.TOOLKIT_CHECK_BASE = was; } }
   git('commit', '-qam', 'two\n\nFigma-shape: p/rule, p/chip: a line takes its stroke from its style now');
   git('commit', '-q', '--allow-empty', '-m', 'three\n\nFigma-shape: p/box: <why>');
   git('commit', '-q', '--allow-empty', '-m', 'again\n\nFigma-shape: p/chip: its corners too');

@@ -5,7 +5,9 @@
  * counted over, the command that reads it, its start and its target.
  *
  *   node phases.mjs --check              the record against main's: nothing loosened once a phase is open, and no library
- *                                        with more unanswered states than its limit. 0 held, 1 refused, 77 a library not read
+ *                                        with more unanswered states than its limit. 0 held, 1 refused, 77 a library not read.
+ *                                        Main's is the record at this run's base (gate-base.mjs checkBase: the merge base
+ *                                        with origin/main; TOOLKIT_CHECK_BASE at main's own tip)
  *   node phases.mjs --exit <stage>       refused (1) while one of its criteria has no command that reads it
  *   node phases.mjs --unanswered         how many state values each library's contracts leave unanswered, by to-code's
  *                                        own gaps (unsaidSettings), a private library by its alias
@@ -17,6 +19,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { same } from '../component-contract/read-cache.mjs';
 import { unreadCriteria as unread } from '../claude-hooks/stages.mjs';
+import { checkBase } from './gate-base.mjs';
 
 export { unread }; // (owned there: a stage is asked for it as it opens and as it exits)
 
@@ -97,10 +100,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   if (a[0] === '--count-root') console.log(JSON.stringify(await countHere()));
   else if (a[0] === '--unanswered') { const c = unanswered(roots()); for (const [l, n] of Object.entries(c)) console.log(`${l}: ${n}`); process.exitCode = Object.keys(c).length && Object.values(c).every((n) => !n) ? 0 : 1; }
   else if (a[0] === '--exit') { const u = now[a[1]] ? unread(now[a[1]]) : [`${a[1]}: no record`]; for (const l of u) console.error(l); process.exitCode = u.length ? 1 : 0; }
+  else if (a[0] === '--check' && checkBase(ROOT).bad) { console.error(checkBase(ROOT).bad); process.exitCode = 1; }
   else if (a[0] === '--check') {
     const { DEFINITION_VERSION, NAMED_GAPS } = await import('../component-contract/eval-compare.mjs');
-    let was = null;
-    try { was = JSON.parse(execFileSync('git', ['-C', ROOT, 'show', `origin/main:${FILE}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { /* main has none yet */ }
+    // (main's record as at this run's base, gate-base.mjs checkBase, its one owner: none where there is no base)
+    let was = null; const { base } = checkBase(ROOT);
+    try { if (base) was = JSON.parse(execFileSync('git', ['-C', ROOT, 'show', `${base}:${FILE}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { /* main has none yet */ }
     const bad = lockProblems(now, was, { definition: DEFINITION_VERSION, namedGaps: Object.keys(NAMED_GAPS) });
     const limits = Object.assign({}, ...Object.values(now).filter((p) => p.opened && !p.closed).flatMap((p) => p.criteria.map((c) => c.limits || {})));
     const r = overLimit(limits, unanswered(roots()));

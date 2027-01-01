@@ -1,0 +1,110 @@
+// bin/after-main, the Mac's job at main's tip (plan wow, W1.9): bin/check --mac's closing summary read into a verdict, the
+// table it prints, the tag only where every step passed, the report naming the commits since the last green tag and
+// joining the one still open; the base the gates judge from given as the last green commit (TOOLKIT_CHECK_BASE); and
+// bin/check's `mac` mark, the one owner of "runs only on the Mac": a step that skips itself in CI without it is named.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom } from './after-main.mjs';
+import { macSteps, unknownMacSteps, unmarkedCiSkips } from '../toolkit-check/shares.mjs';
+import { baseOf } from '../component-contract/offline-figma.mjs';
+import { startAfterMain } from './ship.mjs';
+
+// the verdict, from the run's exit and its last lines (check-cache.mjs atCommit's tail): the failed steps as land.mjs
+// summaryNames reads them, the skipped ones from the closing summary, and a tag only on a green (mac) with neither
+const green = 'step lines above\ngreen (mac)';
+assert.deepEqual(decide(0, green), { tag: true, red: [], short: [], warned: [] }, 'green (mac), nothing skipped: tagged');
+// a warn at the tip is a red the same at the last green: still a red on the commit to be tagged, and a green tag is a
+// commit a project may pin, so it is never tagged (review, 2026-12-31: this case asserted the miss)
+assert.deepEqual(decide(0, 'green (mac)\n   and 1 red on a project\'s own data, the same on main\'s toolkit: not this change\'s, warned:\n  - stored specs: lib-a'), { tag: false, red: [], short: [], warned: ['stored specs: lib-a'] }, 'a red the same at the last green (warn) is never tagged');
+const red = ['== 2 FAILED (detail above each):', '  - stored specs: lib-a', '  - the reading gate', '   and 1 skipped (could not run here):', '  - page structure: lib-b', '   what each failure said, in brief:', 'x'].join('\n');
+assert.deepEqual(decide(1, red), { tag: false, red: ['stored specs: lib-a', 'the reading gate'], short: ['page structure: lib-b'], warned: [] }, 'a red: its failed steps named, no tag');
+assert.deepEqual(decide(0, 'green (mac), 1 skipped (could not run here):\n  - contract editor: lib-c'), { tag: false, red: [], short: ['contract editor: lib-c'], warned: [] }, 'a skipped step: no tag, and no red');
+assert.deepEqual(decide(2, 'bin/check: usage'), { tag: false, red: ['bin/check --mac exited 2'], short: [], warned: [] }, 'an exit that is not 0 with no summary is red, never tagged');
+assert.deepEqual(decide(0, 'green (quick)'), { tag: false, red: [], short: ['bin/check --mac printed no green (mac) line'], warned: [] }, 'a green that is not the Mac run\'s is never a tag');
+
+// the base: the last green tag, else (none on main: a fresh clone, a fork) the tip's first parent, said, so a first tag is
+// ever made (review, 2026-12-31: with no tag it ran nothing, every time)
+assert.deepEqual(judgedFrom({ tag: 'green/20261231T120000Z', sha: 'f00d' }, 'beef'), { tag: 'green/20261231T120000Z', sha: 'f00d', said: '' }, 'a green tag: judged from it');
+const firstParent = judgedFrom(null, 'beef1234567890');
+assert.equal(firstParent.sha, 'beef1234567890', 'no green tag: judged from the tip\'s first parent');
+assert.match(firstParent.said, /no green tag on main.*first parent, beef123456/, 'and says so');
+
+// the table: a row a step not green, the ungated m1 said so, every line under 80 columns
+const t = table([{ step: 'stored specs: lib-a', result: 'FAIL', gated: true }, { step: 'round trip m1', result: 'm1 button: 2 of 3 legs hold', gated: false }]);
+assert.match(t, /^┌/, 'a box-drawn table');
+assert.ok(t.split('\n').every((l) => [...l].length < 80), `every line under 80 columns:\n${t}`);
+assert.match(t, /round trip m1[^\n]*m1 button: 2 of 3 legs hold[^\n]*no/, `the m1 row says it does not gate:\n${t}`);
+
+// the report: bin/report open, naming the tip, the failed steps and each commit since the last green tag; one still
+// open is joined (--same), never filed again at every run
+const log = 'aaaaaaa1 The first piece\nbbbbbbb2 The second piece';
+const last = { tag: 'green/20261231T120000Z', sha: 'f00d' };
+const args = reportArgs({ tip: 'c0ffee1234567890', last, log, red: ['d'], same: null });
+assert.equal(args[0], 'open');
+const at = (a, k) => a[a.indexOf(k) + 1];
+assert.equal(at(args, '--where'), 'bin/check', 'the Mac steps live in bin/check');
+assert.match(at(args, '--repro'), /bin\/check --mac/, 'its repro runs the Mac steps');
+assert.equal(at(args, '--expected'), EXPECTED, 'its expected line is the one it is found again by');
+assert.match(at(args, '--actual'), /failed: d\b/, 'the failed step named');
+assert.match(at(args, '--actual'), /green\/20261231T120000Z\.\.c0ffee1234/, 'the range since the last green tag');
+assert.match(at(args, '--actual'), /aaaaaaa1 The first piece; bbbbbbb2 The second piece/, 'every commit since it named');
+assert.ok(args.includes('--new') && !args.includes('--same'), 'none open: a report of its own');
+const again = reportArgs({ tip: 'c0ffee1234567890', last, log, red: ['d'], same: 'ab12cd34' });
+assert.equal(at(again, '--same'), 'ab12cd34', 'one open: joined');
+assert.ok(!again.includes('--new'), 'one open: never a second');
+const reports = new Map([
+  ['11111111', { id: '11111111', status: 'settled', expected: EXPECTED }],
+  ['22222222', { id: '22222222', status: 'open', expected: 'something else' }],
+  ['33333333', { id: '33333333', status: 'open', expected: EXPECTED }],
+]);
+assert.equal(openReport(reports), '33333333', 'its own open report found by its expected line');
+assert.equal(openReport(new Map([...reports].slice(0, 2))), null, 'settled or another\'s: none');
+
+// the base: the gates judge from TOOLKIT_CHECK_BASE where it is given (the tip is origin/main itself, so its merge base
+// with it would compare the tip to itself), else the merge base with origin/main
+{ const d = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-base-'));
+  const g = (...a) => execFileSync('git', ['-C', d, ...a], { encoding: 'utf8' }).trim();
+  g('init', '-q', '-b', 'main'); g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'one');
+  const one = g('rev-parse', 'HEAD');
+  g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'two');
+  const two = g('rev-parse', 'HEAD');
+  const was = process.env.TOOLKIT_CHECK_BASE;
+  try {
+    delete process.env.TOOLKIT_CHECK_BASE;
+    assert.equal(baseOf(d), two, 'no base given: the merge base with main, here the tip itself');
+    process.env.TOOLKIT_CHECK_BASE = one;
+    assert.equal(baseOf(d), one, 'a base given: judged from it');
+    process.env.TOOLKIT_CHECK_BASE = two;
+    g('checkout', '-q', '-b', 'side', one); g('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'side');
+    process.env.TOOLKIT_CHECK_BASE = g('rev-parse', 'HEAD');
+    assert.equal(baseOf(d, ['main']), one, 'a branch naming its own tip: judged from where it left main all the same, never later (gate-base.mjs checkBase)');
+    g('checkout', '-q', 'main');
+    process.env.TOOLKIT_CHECK_BASE = 'no-such-commit';
+    assert.throws(() => baseOf(d), /not a commit/, 'a base given that is not there judges nothing: thrown, so the step fails, never main\'s instead nor a skip');
+  } finally { if (was === undefined) delete process.env.TOOLKIT_CHECK_BASE; else process.env.TOOLKIT_CHECK_BASE = was; fs.rmSync(d, { recursive: true, force: true }); } }
+
+// bin/ship's start of it after a merge: a log that cannot be opened, or a program that cannot start, is said and never
+// throws (the merge is done; review, 2026-12-31: the log's openSync could kill bin/ship there)
+{ const d = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-start-'));
+  try {
+    const noLog = await startAfterMain(path.join(d, 'no-such-dir', 'after-main.log'), '/usr/bin/true');
+    assert.equal(noLog.ok, false, 'a log that cannot be opened: not started');
+    assert.match(noLog.said, /could not be opened.*ENOENT.*run bin\/after-main/, `and said, with the error:\n${noLog.said}`);
+    const noBin = await startAfterMain(path.join(d, 'after-main.log'), path.join(d, 'no-such-program'));
+    assert.ok(!noBin.ok && /could not start/.test(noBin.said), `a program that cannot start: said:\n${noBin.said}`);
+    const started = await startAfterMain(path.join(d, 'after-main.log'), '/usr/bin/true');
+    assert.ok(started.ok && /its log is/.test(started.said), `one that starts: its log named:\n${started.said}`);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); } }
+
+// the mac mark: a step whose body says it is not applicable in CI and carries no mark is named; a marked one is not; a
+// mark naming no step is named
+const src = (marked) => `MAC_STEPS="${marked}"\ns_a() {\n    step "a"\n    elif [ $RC -eq 77 ] && [ -n "\${CI:-}" ]; then echo "not applicable in CI: local"\n}\ns_b() {\n    step "b"\n}\n`;
+assert.deepEqual(macSteps(src('s_a s_b')), ['s_a', 's_b'], 'the marks read');
+assert.deepEqual(unmarkedCiSkips(src('')), ['s_a'], 'a step skipping itself in CI with no mac mark is named');
+assert.deepEqual(unmarkedCiSkips(src('s_a s_b')), [], 'marked, it is not');
+assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming no step bin/check defines is named');
+
+console.log('ok after-main: verdict, table, report, base, mac mark');

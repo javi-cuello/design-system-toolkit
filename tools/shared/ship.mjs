@@ -7,11 +7,15 @@
  *   bin/ship [<name>]          send this worktree's branch and wait; <name> defaults to the branch's, less "worktree-"
  *   bin/ship --wait <request>  wait only, for a request already asked
  *
+ * Once merged it starts bin/after-main detached (the Mac's steps at main's tip, W1.9), its output in after-main.log in the
+ * git common dir, and says where. A merge made without bin/ship is covered by the next bin/after-main at the tip.
+ *
  * Exit 0: merged onto main. Exit 1: back, with the door's refused: list printed; mend it and ship again. Exit 2: closed
  * unmerged, the door could not be asked, its mark taken off with no answer, or no end within three hours.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { noAsk } from '../../.github/workflows/door/pick.mjs';
 
@@ -35,6 +39,21 @@ export function ended({ pull, comments, since, mark = MARK }) {
 export const bodyOf = (subject) => `Ask: ${subject}\n\nSent with bin/ship.`;
 /* The body a request it finds open needs, its "Ask:" line put on top, or null where it has one (a request opened before). */
 export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${body ? `\n\n${body}` : ''}` : null);
+
+/* bin/after-main started detached, its output appended to `log`: { ok, said }, the line to print. A log that cannot be
+   opened or a program that cannot start is said, never thrown: the merge is done whatever happens here. */
+export async function startAfterMain(log, bin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', 'after-main')) {
+  let fd;
+  try { fd = fs.openSync(log, 'a'); } catch (e) { return { ok: false, said: `bin/after-main not started: its log ${log} could not be opened (${e.message}): run bin/after-main` }; }
+  try {
+    const c = spawn(bin, [], { detached: true, stdio: ['ignore', fd, fd] });
+    // (a spawn that fails says so before the exit: its error comes after the call, as an event)
+    const failed = await new Promise((r) => { c.once('error', r); c.once('spawn', () => r(null)); });
+    if (failed) return { ok: false, said: `bin/after-main could not start (${failed.message}): run bin/after-main` };
+    c.unref();
+    return { ok: true, said: `bin/after-main started at main's tip: its log is ${log}` };
+  } finally { fs.closeSync(fd); }
+}
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const run = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
@@ -66,7 +85,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   for (;;) {
     let got = null;
     try { got = ended({ pull: api(`repos/${repo}/pulls/${n}`), comments: api(`repos/${repo}/issues/${n}/comments?per_page=100&since=${since}`), since }); } catch (e) { console.error(`bin/ship: #${n} not read this time: ${e.message}`); }
-    if (got?.end === 'merged') { console.log(`#${n} merged onto main at ${got.at}`); process.exit(0); }
+    if (got?.end === 'merged') {
+      console.log(`#${n} merged onto main at ${got.at}`);
+      // the Mac's job at the new tip, detached: it outlives this wait, and holds the measuring lock while it runs
+      let s = null;
+      try { s = await startAfterMain(path.join(run('git', 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'after-main.log')); } catch (e) { s = { ok: false, said: `bin/after-main not started (${e.message}): run bin/after-main` }; }
+      (s.ok ? console.log : console.error)(s.said);
+      process.exit(0);
+    }
     if (got?.end === 'back') { console.log(`#${n} back from the door:\n${got.lines.join('\n')}`); process.exit(1); }
     if (got?.end === 'closed') { console.log(`#${n} closed unmerged`); process.exit(2); }
     unmarked = got?.end === 'unmarked' ? unmarked + 1 : 0; // the door answers before it takes the mark off, save where it failed
