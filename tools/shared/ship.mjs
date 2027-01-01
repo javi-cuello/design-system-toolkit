@@ -41,6 +41,9 @@ export function ended({ pull, comments, since, mark = MARK }) {
   return { end: 'back', lines: [head, ...(from < 0 ? [] : body.slice(from + 1, to < 0 ? undefined : to))] };
 }
 /* The body of the request it opens: its "Ask:" line, the last commit's subject, which the door refuses a request without (W1.6). */
+/* The piece at `dir`'s HEAD pushed to origin's door branch `head` (door/<name>), made where it is new: named in full
+   (refs/heads/), since a tree on no branch gives git no kind of ref to make (report 9a16500a). */
+export const pushPiece = (dir, head) => execFileSync('git', ['-C', dir, 'push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:refs/heads/${head}`], { stdio: 'inherit' });
 export const bodyOf = (subject) => `Ask: ${subject}\n\nSent with bin/ship.`;
 /* The body a request it finds open needs, its "Ask:" line put on top, or null where it has one (a request opened before). */
 export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${body ? `\n\n${body}` : ''}` : null);
@@ -79,9 +82,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (!n) throw new Error('usage: bin/ship --wait <request>');
       since = api(`repos/${repo}/issues/${n}/events?per_page=100`).filter((e) => e.event === 'labeled' && e.label?.name === MARK).map((e) => e.created_at).sort().at(-1) || since;
     } else {
-      const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
+      const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || (branch === 'HEAD' ? '' : branch.replace(/^worktree-/, '')), head = `door/${name}`;
+      if (!name) throw new Error('this tree stands on no branch: name the piece, bin/ship <name>');
       read(name, run);
-      execFileSync('git', ['push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:${head}`], { stdio: 'inherit' });
+      pushPiece('.', head);
       const [owner] = repo.split('/');
       const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');
       n = found?.number;

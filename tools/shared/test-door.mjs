@@ -13,6 +13,7 @@ import { join } from '../../.github/workflows/door/join.mjs';
 import { waiting, badName, tooBig, sharedWith, noAsk, unrecorded, boundBeside, doorBeside, refusalsOf, toolsAt, COMMITS_MAX, LINES_MAX } from '../../.github/workflows/door/pick.mjs';
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
+import * as ship from './ship.mjs';
 import { ended, bodyOf, askedBody } from './ship.mjs';
 import * as widened from '../toolkit-check/widened.mjs';
 import { touchesDoor, toolFiles, TOOLS, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
@@ -59,6 +60,14 @@ try {
   test('the door takes only a request marked for it, the oldest first', () => {
     assert.deepEqual(waiting(pulls, 'o/r', 'ship').map((p) => p.number), [3, 4], "unmarked, a fork's, onto another branch and closed are not taken; the oldest first");
   });
+
+  { // bin/ship from a tree on no branch makes its new door branch (report 9a16500a): the push names the ref in full
+    const d = path.join(tmp, 'detached'), bare = path.join(tmp, 'detached.git');
+    spawnSync('git', ['init', '-q', '--bare', '-b', 'main', bare]); spawnSync('git', ['clone', '-q', bare, d]);
+    const c = scratchRepo(d); c.git('commit', '-q', '--allow-empty', '-m', 'a'); c.git('push', '-q', 'origin', 'HEAD:main'); c.git('checkout', '-q', '--detach');
+    let pushed = true; try { ship.pushPiece?.(d, 'door/detached-piece'); } catch { pushed = false; }
+    assert.ok(pushed && /refs\/heads\/door\/detached-piece/.test(c.git('ls-remote', 'origin')), 'a tree on no branch pushes its new door branch');
+  }
 
   // the door's refusals (W1.6): judged in pick from git and the API, before any piece code runs
   assert.equal(badName('door/w16-refusals'), '', 'a door/<name> branch is taken');
