@@ -179,15 +179,19 @@ if (arg('--project') && SNAP) { console.error('one library per server: --project
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 // stock-ui, the toolkit's design system (stock-ui/README.md): its stylesheet and its theme switch, served from where they live
 const STOCK = path.join(HERE, '..', '..', 'stock-ui');
+// (what those imports reach is read once as the page is opened, never for each of its modules: read again for all 19, every
+// other request waiting meanwhile, they took 12 s on a busy machine, 0.1 s read once: report 60623eca, 2027-01-01)
+let reached = null;
+const reach = () => importClosure([path.join(HERE, 'editor.js')]);
 const fileFor = (url) => {
-  if (url === '/') return path.join(HERE, 'index.html');
+  if (url === '/' || url === '/index.html') { reached = reach(); return path.join(HERE, 'index.html'); }
   if (url === '/stock-ui.css') return path.join(STOCK, 'stock-ui.css');
   if (url === '/theme.js') return path.join(STOCK, 'theme.js');
   // the toolkit's own modules the page imports beside its own (the variants drawn as the contract says, a value read as
   // the parity engine reads it): each one its imports reach, and no other. A list by hand went stale at the next import,
   // and the page then drew nothing. A request that came through a link or .. is never in it: the files are the closure's own
   const own = path.join(HERE, '..', url.slice(1));
-  if (path.dirname(own) !== HERE && importClosure([path.join(HERE, 'editor.js')]).includes(own)) return own;
+  if (path.dirname(own) !== HERE && (reached ||= reach()).includes(own)) return own;
   const name = url.slice(1);
   // one name in this folder, never a path out of it, and never the tests
   return /^[a-z-]+\.(html|js|mjs|css)$/.test(name) && !name.startsWith('test-') ? path.join(HERE, name) : null;

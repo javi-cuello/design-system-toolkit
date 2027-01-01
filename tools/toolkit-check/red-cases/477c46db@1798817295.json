@@ -1,0 +1,7 @@
+{
+ "report": "477c46db",
+ "at": 1798817295,
+ "test": "tools/shared/test-cdp.mjs",
+ "case": "a page that does not load in time says the requests it still waits for, its own, a frame's or the page itself, and none where none is open",
+ "red": "2027-01-01"
+}

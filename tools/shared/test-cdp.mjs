@@ -233,6 +233,21 @@ try {
   ok('navigate to networkIdle waits for what the page fetches after load', !atLoad && await tab.evaluate('window.done === true'));
 
   tab.trouble.push('left over');
+  {
+    // each page is answered at once, and so is its first script; what it asks for next, or its frame, never is, nor is /never itself
+    const PAGE = { '/': '<script src="/came.js"></script><script src="/never"></script>', '/framed': '<iframe src="/never"></iframe>' };
+    const held = createServer((q, s) => { if (q.url === '/never') return; s.setHeader('content-type', PAGE[q.url] ? 'text/html' : 'text/javascript'); s.end(PAGE[q.url] ? `<!doctype html>${PAGE[q.url]}` : ''); });
+    await new Promise((r) => held.listen(0, '127.0.0.1', r)); const at = `http://127.0.0.1:${held.address().port}`, never = `still waiting for ${at}/never`;
+    const late = await within(10_000, failure(navigate(tab, `${at}/`, { timeout: 1500 })), 'navigate to a page one script of which never comes');
+    const framed = await within(10_000, failure(navigate(tab, `${at}/framed`, { timeout: 1500 })), 'navigate to a page whose frame never comes');
+    // (send()'s own 90 s, short here: the command is sent, and its reply given up)
+    const short = { ...tab, send: (m, p) => (m === 'Page.navigate' ? Promise.race([tab.send(m, p), new Promise((_, no) => setTimeout(() => no(new Error(`${m} got no reply`)), 1500))]) : tab.send(m, p)) };
+    const silent = await within(10_000, failure(navigate(short, `${at}/never`)), 'navigate to a page that never comes');
+    held.closeAllConnections(); held.close(); // (the browser takes no next page while it waits for one)
+    const still = await within(10_000, failure(navigate(tab, `${SITE}/shot`, { until: 'no such moment', timeout: 1500 })), 'navigate to a moment that never comes');
+    ok('a page that does not load in time says the requests it still waits for, its own, a frame\'s or the page itself, and none where none is open', late?.message === `${at}/ did not reach load in 1.5s: ${never}` && framed?.message === `${at}/framed did not reach load in 1.5s: ${never}`
+      && silent?.message === `${at}/never: Page.navigate got no reply: ${never}` && / in 1\.5s: no request of it is still open$/.test(still?.message));
+  }
   const refused = await within(10_000, failure(navigate(tab, 'http://127.0.0.1:1/')), 'navigate refused');
   ok('navigate rejects a page that cannot load, and clears trouble first', refused instanceof Error && /ERR_/.test(refused.message) && !tab.trouble.includes('left over'));
 

@@ -9,42 +9,45 @@ import { basename } from "node:path";
 // or a with's own brackets, and after a block's `}`; never after `++` or `--`, a name, a number (`5.` whole), another `)` or the
 // `}` of an object, a function or a class that stands where a value is due. A `!` right after a
 // value, on its line, is TypeScript's and says nothing. A word after a dot is a name.
-const TOKEN = /\d[\w.]*|(?:[\w$#]|[^\0-\x7f\s])+|\+\+|--|\.\.\.|\n|\S/g, MARK = /^(?:[(,=:[!&|?{;+\-*%<>~^]|\.\.\.)$/;
+// (the second class is every letter, digit, `_`, `$`, `#` and character past ASCII that is no space, said by what it leaves out)
+const TOKEN = /\d[\w.]*|[^\0-"%-/:-@[-^`{-\x7f\s]+|\+\+|--|\.\.\.|\n|\S/g, MARK = /^(?:[(,=:[!&|?{;+\-*%<>~^]|\.\.\.)$/;
 const OPENS = /^(?:return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield|default|instanceof|debugger)$/, HEAD = /^(?:if|while|for|with)$/;
 /** The one token that begins at i, as the judge takes it. */
 export const tokenAt = (src, i) => { TOKEN.lastIndex = i; const t = TOKEN.exec(src)?.[0] || ""; TOKEN.lastIndex = 0; return t; };
 export function slashes() {
   // A level is what a bracket opened: `block` (statements stand in it), `after` (a value may begin once it closes), `asks`
   // (its ?s with no colon yet), `body` (a function or class that is a value has its braces to come).
-  const top = { block: true, asks: 0 }, open = [top]; let next = true, label = false, late = false, fresh = true, last = []; // (late: an `async` stood where a value is due; fresh: a line began)
-  const name = (i) => last.at(i - 1) === ".", word = (re, i) => re.test(last.at(i) || "") && !name(i);
-  const begins = () => !last.length || (/^[)}]$/.test(last.at(-1)) ? next : MARK.test(last.at(-1)) || word(OPENS, -1));
+  // (every token of every file read passes here, in most checks: no list made and no pattern tried for one that says nothing)
+  const open = [{ block: true, asks: 0 }]; let next = true, label = false, late = false, fresh = true; // (late: an `async` stood where a value is due; fresh: a line began)
+  let was = "", was2 = "", was3 = ""; // the last three tokens, the last first
+  const begins = () => !was || (was === ")" || was === "}" ? next : MARK.test(was) || (was2 !== "." && OPENS.test(was)));
   // Whether a value is due, where a statement may not begin: a brace there is an object, a function there a value.
-  const due = (here) => begins() && last.length > 0 && !/^[)};]$/.test(last.at(-1)) && !word(/^(?:else|do)$/, -1) && !(last.at(-1) === "{" && here.block) && !(last.at(-1) === ":" && label);
+  const due = (here) => was !== "" && was !== ")" && was !== "}" && was !== ";" && begins() && !(was2 !== "." && (was === "else" || was === "do")) && !(was === "{" && here.block) && !(was === ":" && label);
+  const shift = (t) => { was3 = was2; was2 = was; was = t; };
+  const read = (t) => {
+    if (t.length > 1 && t !== "async" && t !== "function" && t !== "class") { fresh = false; shift(t); return; }
+    if (t === "\n") { fresh = true; return; }
+    if (t === "!" && !fresh && !begins()) return;
+    fresh = false;
+    const here = open[open.length - 1];
+    if (t === "(") open.push({ asks: 0, after: (was2 !== "." && HEAD.test(was)) || (was === "await" && was3 !== "." && HEAD.test(was2)) });
+    else if (t === "{") {
+      const object = due(here) && !(was === ">" && was2 === "="), value = here.body;
+      here.body = false;
+      open.push({ asks: 0, block: value || !object, after: !value && !object });
+    } else if (t === ")" || t === "}") next = open.length > 1 ? open.pop().after : t === "}";
+    else if (t === "?") here.asks += was === "?" ? -1 : 1; // (`??` asks nothing, nor does `?.` before a name)
+    else if (t === ".") { if (was === "?") here.asks--; }
+    else if (t === ":") { label = !here.asks && !!here.block; if (here.asks) here.asks--; }
+    else if ((t === "async" || t === "function" || t === "class") && was !== ".") {
+      const value = was === "async" ? late : due(here) && !(was === "default" && was2 === "export");
+      if (t === "async") late = value; else if (value) here.body = true;
+    }
+    shift(t);
+  };
   return {
     begins,
-    saw(text) {
-      for (const t of text.match(TOKEN) || []) {
-        if (t === "\n") { fresh = true; continue; }
-        if (t === "!" && !fresh && !begins()) continue;
-        fresh = false;
-        const here = open.at(-1), was = last.at(-1);
-        if (t === "(") open.push({ asks: 0, after: word(HEAD, -1) || (was === "await" && word(HEAD, -2)) });
-        else if (t === "{") {
-          const object = due(here) && !(was === ">" && last.at(-2) === "="), value = here.body;
-          here.body = false;
-          open.push({ asks: 0, block: value || !object, after: !value && !object });
-        } else if (t === ")" || t === "}") next = open.length > 1 ? open.pop().after : t === "}";
-        else if (t === "?") here.asks += was === "?" ? -1 : 1; // (`??` asks nothing, nor does `?.` before a name)
-        else if (t === "." && was === "?") here.asks--;
-        else if (t === ":") { label = !here.asks && !!here.block; if (here.asks) here.asks--; }
-        else if (/^(?:async|function|class)$/.test(t) && was !== ".") {
-          const value = was === "async" ? late : due(here) && !(was === "default" && last.at(-2) === "export");
-          if (t === "async") late = value; else if (value) here.body = true;
-        }
-        last = [...last.slice(-2), t];
-      }
-    },
+    saw(text) { if (text.length === 1 && text > " " && text < "\x7f") read(text); else for (const t of text.match(TOKEN) || []) read(t); },
   };
 }
 

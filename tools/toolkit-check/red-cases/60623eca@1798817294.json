@@ -1,0 +1,7 @@
+{
+ "report": "60623eca",
+ "at": 1798817294,
+ "test": "tools/contract-editor/test-serve.mjs",
+ "case": "the page's imports are read once each time it is opened, not for each module it asks for",
+ "red": "2027-01-01"
+}
