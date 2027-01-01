@@ -60,6 +60,23 @@ test('the gap the door meets (W1.6): a record written by hand passes, as the cou
   assert.ok(!bad().includes('abcdabcd'), 'a record typed by hand, no run behind it, is taken: no proof here tells it from a run\'s');
   git('add', '-A'); git('commit', '-qm', 'its hand-written record');
 });
+test('a record counts under its own name alone: one that holds another fix\'s is no record of either', () => {
+  const at = (id) => Number(git('log', '--format=%at', `--grep=Report: ${id}`, '-1')), one = 'abcdabcd', own = `${RECORDS}/${one}@${at(one)}.json`, was = fs.readFileSync(path.join(root, own), 'utf8');
+  commit('fix\n\nReport: fefefefe', { 'fifth.mjs': 'export const fifth = (n) => n / 5;\n', 'test-5.mjs': "console.log('ok a fifth');\n" });
+  const other = `${RECORDS}/fefefefe@${at('fefefefe')}.json`;
+  // (read last, by its name: it would put its words over the right record's)
+  put(other, JSON.stringify({ ...JSON.parse(was), case: 'held by no test' }));
+  const said = () => read(root).why.filter((w) => /^(abcdabcd|fefefefe)@/.test(w)).map((w) => w.replace(/@\d+/g, '@<at>').replace(/\([0-9a-f]+\)/, '(<sha>)'));
+  assert.deepEqual(said(), ['fefefefe@<at> (<sha>): no red run on record'], 'the right record stands, and the fix the file is named for has none');
+  assert.ok(run().out.includes(`${other}: what it holds is not the record of that name`), 'the list names it');
+  fs.rmSync(path.join(root, own));
+  assert.deepEqual(said().sort(), ['abcdabcd@<at> (<sha>): no red run on record', 'fefefefe@<at> (<sha>): no red run on record'], 'nor does it stand for the fix it speaks of');
+  put(other, 'null');
+  assert.ok(read(root).misfiled.includes(path.basename(other)), 'one that holds nothing is misfiled, never a crash');
+  put(own, was); put(other, JSON.stringify({ report: 'fefefefe', at: at('fefefefe'), test: 'test-5.mjs', case: 'a fifth', red: '2026-12-31' }));
+  assert.deepEqual([said(), read(root).misfiled], [[], []]);
+  git('add', '-A'); git('commit', '-qm', 'its record');
+});
 test('a case that was never red, or a test that died before it, is not recorded', () => {
   const never = commit('fix\n\nReport: bbbbbbbb', { 'test-b.mjs': CASE('was always so', 4) });
   assert.match(run('--prove', never, '--test', 'test-b.mjs', '--case', 'was always so').out, /the case was never red/);

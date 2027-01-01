@@ -45,8 +45,15 @@ try {
   const id = '5678abcd';
   commit(`words alone\n\nReport: ${id}`, one + three + rule(6, CHECKED));
   ok('a commit of words alone, which red-first.mjs excuses, needs that report\'s red run on record', /gives code-standard 6 a check with no test, and no red run of report 5678abcd on record$/.test(scan()), scan());
-  commit('its record', one + three + rule(6, CHECKED), { [`tools/toolkit-check/red-cases/${id}@1.json`]: '{}' });
-  ok('…and passes once it is, by the range\'s last commit', scan('HEAD~2..HEAD') === '', scan('HEAD~2..HEAD'));
+  const named = (x) => `tools/toolkit-check/red-cases/${x}@1.json`, at = named(id), other = '1234abcd', ran = { at: 1, test: 'test-a.mjs', case: 'a', red: '2026-12-31' };
+  commit('another\'s record under its name', one + three + rule(6, CHECKED), { [at]: JSON.stringify({ ...ran, report: other }), [named(other)]: JSON.stringify({ ...ran, report: other }) });
+  ok('…which another report\'s record is not, under that name or its own', /no red run of report 5678abcd on record$/.test(scan('HEAD~2..HEAD')), scan('HEAD~2..HEAD'));
+  commit('a record of no run', one + three + rule(6, CHECKED), { [at]: JSON.stringify({ report: id, at: 1 }) });
+  ok('…nor one that names no test, case or day', /no red run of report 5678abcd on record$/.test(scan('HEAD~3..HEAD')), scan('HEAD~3..HEAD'));
+  commit('no record', one + three + rule(6, CHECKED), { [at]: '{' });
+  ok('…and one that is no JSON is named', /^exit 2 .*the red record \S*5678abcd@1\.json is no JSON/.test(scan('HEAD~4..HEAD')), scan('HEAD~4..HEAD'));
+  commit('its record', one + three + rule(6, CHECKED), { [at]: JSON.stringify({ ...ran, report: id }) });
+  ok('…and passes once it is, by the range\'s last commit', scan('HEAD~5..HEAD') === '', scan('HEAD~5..HEAD'));
   ok('commits it cannot read end it at 2', /^exit 2 the commits could not be read: /.test(scan('no-such..HEAD')), scan('no-such..HEAD'));
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 passed();
