@@ -123,12 +123,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     } else {
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
       { const said = namesCheck(); if (said) console.log(`bin/ship: ${said}`); } // (report 690282ee: said, never a stop)
-      read(name, run);
+      run('git', ...FETCH); // (before the read, which a refused piece would spend for nothing)
       const stacked = stackedOn((...a) => run('git', ...a), name);
       if (stacked.length) {
         console.log(`door/${name}: not asked: ${stacked[0]}${stacked.length > 1 ? ` (and ${stacked.length - 1} more)` : ''}; the door refuses both while they share commits: one piece of a stack at the door at a time, the one below first, the next after it merges`);
         process.exit(1);
       }
+      read(name, run);
       execFileSync('git', ['push', '-q', '-u', leaseOf((...a) => run('git', ...a), name), 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
       const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');
