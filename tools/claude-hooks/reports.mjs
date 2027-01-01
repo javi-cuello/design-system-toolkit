@@ -585,7 +585,8 @@ const readingLines = (toolkit, cwd, now) => {
   return out;
 };
 
-/* The session start: in the toolkit, the open reports, this session's first; in a project, what waits on it, and the
+/* The session start: in the toolkit, the open reports, this session's first, and of those the ones over a day old that
+   nobody has claimed or holds, said as overdue (the person's ruling of 23 December 2026); in a project, what waits on it, and the
    readings a land moved in it on purpose (readingsMoved). */
 export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date.now() } = {}) {
   const main = readMain(toolkit);
@@ -599,8 +600,10 @@ export function startLines(cwd, toolkit = TOOLKIT, { session, nameOf, now = Date
     const known = [GENERAL, ...ROUTES.map(([s]) => s)].includes(name);
     const mine = known ? open.filter((r) => r.session === name) : open;
     const others = open.length - mine.length;
+    const overdue = mine.filter((r) => known && now - r.opened > DAY && !r.claimedBy && !r.held), rest = mine.filter((r) => !overdue.includes(r));
     return [`Reports (bin/report; §D 8), ${known ? `routed to ${name}` : 'open'}: claim one before fixing it (bin/report claim <id>); the fix lands with a test and a "Report: <id>" trailer, and neither carries a reporter's label.`,
-      ...lines(mine, now).map((l) => `  ${l}`), ...(others ? [`  and ${others} others routed to other sessions (bin/report list --open)`] : []), ...unread];
+      ...(overdue.length ? [`  overdue, open over a day with nobody on them: do these before new work, or hold each for its stage (${HOLD}):`, ...lines(overdue, now).map((l) => `  ${l}`)] : []),
+      ...(overdue.length && rest.length ? ['  the others:'] : []), ...lines(rest, now).map((l) => `  ${l}`), ...(others ? [`  and ${others} others routed to other sessions (bin/report list --open)`] : []), ...unread];
   }
   const label = labelOf(cwd);
   const mine = forProject(all, label);

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { planGate, stopGate, planPath, advance, openPlans, OUTCOME, methodGaps, methodTerms } from './gates.mjs';
-import { planDone, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, stageList, placesOf, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
+import { planDone, ownerLine, ownerOf, noteCurrent, revalidationGaps, currentFile, REVALIDATE_FROM, progressGaps, logProgress, progressFile, appetiteMs, startFile, sizeGaps, openingGaps, stageList, placesOf, REPORTS_FROM, pieceStart, pieceEnd, goalHash, lessonGaps, phaseGaps, deviates } from './stages.mjs';
 import { principleList, principleGaps, judged, ownedElsewhere } from './moves.mjs';
 import { listOf } from '../toolkit-check/principles.mjs';
 import { note } from './refusals.mjs';
@@ -18,6 +18,10 @@ test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 process.env.TOOLKIT_STATE_DIR = tmp; // never the real plans
 process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'toolkit-measure.lock'); // never the real lock
 const { session } = gatesBench(tmp);
+
+test('a plan\'s owner line gives its text whole and the session it names, whatever marks either is in', () => {
+  for (const [line, whole, name] of [['Owner: me', 'me', 'me'], ['**Owner**: `me`', 'me', 'me'], ['**Owner:** me, then wow', 'me, then wow', 'me'], ['No owner yet', '', '']]) assert.deepEqual([ownerLine(`# P\n\n${line}\n`), ownerOf(`# P\n\n${line}\n`)], [whole, name], line);
+});
 
 test('re-validation: a stage that becomes current is checked against what moved, with its token plan, before its first full-size edit (§D 28)', () => {
   const s = session([edit('a.mjs'), edit('b.mjs'), edit('c.mjs')]);

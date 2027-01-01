@@ -80,7 +80,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { planPath, plansDir, laterList, laterShown } from '../claude-hooks/state-dir.mjs';
-import { shown, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordTree, REPORTS_SHAPE, OFF_SHAPE, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
+import { shown, ownerOf, currentSection, currentStages, stageRows, exitCommand, logExit, logCheckout, tornExits, exitsFile, stagesToRun, planTitle, stageOrder, orderWarning, loggedExits, cellOf, stageText, samePlan, noteCurrent, revalidationGaps, openingGaps, stageList, recordTree, REPORTS_SHAPE, OFF_SHAPE, PROGRESS_SHAPE } from '../claude-hooks/stages.mjs';
 import { progressOf, sourceOf, drawnText, TABLE_HEAD, MILESTONE_HEAD } from '../claude-hooks/progress.mjs';
 import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, SWEPT_BY, LEFT_BY, sweepFaults, sweepReads, principleList, principleAnswers, principleGaps, openStages, ownedElsewhere, heldStage, NO_LIST } from '../claude-hooks/moves.mjs';
 import { LINES } from '../claude-hooks/gates.mjs';
@@ -803,7 +803,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (nameless) { console.error(`status: ${nameless}`); process.exit(2); }
     if (tornExits()) { console.error(`status: ${tornExits()} line(s) of the stage exits log could not be read, and each may be an exit: mend or remove them in ${exitsFile()}`); process.exit(2); }
     // (the plan's own session, once ended, by the name its reports are routed to)
-    const owner = (/^Owner:[ \t]*([\w-]+)/m.exec(shown(text)) || [])[1] || '';
+    const owner = ownerOf(text);
     const exited = loggedExits().filter((e) => e.code === 0 && stages.includes(e.stage) && ofPlan(e, file, text));
     // each stage's work began at the exit before its own; closed together, the earliest of them
     const began = stages.map((s) => lastExit(text, file, s, { but: stages, before: exited.find((e) => e.stage === s)?.at }) || (currentStages(text).includes(s) ? `${becameCurrent(file, s)}T00:00:00` : ''));

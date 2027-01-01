@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, KINDS, checkBranch, checkMessages, openItems, stopCheck, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
+import { addedLines, scanAdded, scanMessage, strip, waivers, ownerResolves, generatedRanges, vendored, KINDS, checkBranch, checkMessages, openItems, stopCheck, unownedFindings, reportCheck, unresearched, checkAll, sessionState, shellParts, makes, VOCAB, turnAdded, liveProcesses, outlivers } from './loose-ends.mjs';
 import { replay, counts, samples } from './loose-ends-history.mjs';
 import { lastTurn } from './stop-items.mjs';
 import { always } from '../shared/fixtures/answers.mjs';
@@ -232,6 +232,46 @@ test('the detectors\' precision: data, idioms and examples are not loose ends', 
 
 const said = (m, o = {}) => stopCheck(m, { wrote: true, turn: 't1', ctx, ...o });
 const keys = (m, o) => (said(m, o)?.keys || []).map((k) => k.split('|')[0]);
+
+test('a plan\'s open finding names its report: this session\'s plan and the shared ones it owns, once for the same rows', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'findings-')), own = path.join(dir, 'own.txt');
+  const table = (...rows) => `| # | Finding | Checked |\n|---|---|---|\n${rows.map((r, i) => `| ${i + 1} | ${r} |`).join('\n')}\n`;
+  const plans = (texts) => { for (const [f, text] of Object.entries(texts)) fs.writeFileSync(path.join(dir, f), text); };
+  const of = (name = 'me') => unownedFindings({ own, name, dir, ctx }).found.map((p) => [path.basename(p.plan), p.rows.length]);
+  try {
+    assert.deepEqual(of(), [], 'no plan yet');
+    plans({ 'own.txt': '# P\n\n' + table('a ring is missing | open', 'a colour is off | **Open**: see the sheet', 'kept | open · report abcdef12', 'its report closed | open · report 0badc0de', 'Open menus lose focus | fixed', 'Open | opening it is slow', 'done | settled', 'x | the gap is there; the rest is open', 'y | open-source', 'q | fixed: nothing is open', 'r | shown when the menu is open', 's | open – no one on it', 'this \\| open | fixed', 'z | open/close is fixed', 'a \\| b | open: see ABCDEF12', 'w | open, a ruling of 2026-12-10 (person 2026-12-10)') });
+    fs.appendFileSync(own, `\n# Log\n\n${table('an old one | open')}`);
+    assert.deepEqual(of(), [['own.txt', 6]]);
+    plans({ 'mine.md': `# P\n\n**Owner**: \`me\`\n\n${table('x | open')}\n| State | Note |\n|---|---|\n| open | no finding |\n` });
+    plans({ 'nobody.md': table('x | open') });
+    plans({ 'theirs.md': `Owner: me-too\n\n${table('x | open')}` });
+    plans({ 'done.md': `Owner: me\nStatus: done\n\n${table('x | open')}` });
+    plans({ 'fenced.md': `Owner: me\n\n\`\`\`\n${table('x | open')}\`\`\`\n` });
+    assert.deepEqual(of(), [['own.txt', 6], ['mine.md', 1]]);
+    assert.deepEqual(of(''), [['own.txt', 6]], 'a session with no name owns no shared plan');
+    const findings = unownedFindings({ own, name: 'me', dir, ctx }).found, first = said('Done.', { findings });
+    assert.match(first.reason, /6 open findings in .*own\.txt with no open report of their own, the first: 1 \| a ring is missing/);
+    assert.match(first.reason, /1 open finding in .*mine\.md with no open report of its own/);
+    assert.equal(said('Done.', { findings, seen: new Set(first.keys) }), null, 'the same rows are said once');
+    plans({ 'where.md': 'Owner: me\n\n| Finding | Where | Proposed fix | State |\n|---|---|---|---|\n| a | Open | open: the menu | fixed |\n' }); assert.deepEqual(of(), [['own.txt', 6], ['mine.md', 1]], 'where it is and its fix say nothing of its state');
+    fs.mkdirSync(path.join(dir, 'blind.md')); const some = unownedFindings({ own, name: 'me', dir, ctx });
+    assert.match(some.unread.join(), /^the open findings of .*blind\.md were not read: EISDIR$/); assert.equal(some.found.length, 2, 'the others are read all the same');
+    const at = (...rows) => { plans({ 'own.txt': table(...rows) }); return unownedFindings({ own, dir, ctx }).found; }, before = said('Done.', { findings: at('a | open', 'b | open') });
+    assert.equal(said('Done.', { findings: at('b | open'), seen: new Set(before.keys) }), null, 'a row whose number alone moved is not new');
+    // (a row says it in its State cell, in any words)
+    const says = (state, head = 'State', more = '') => { plans({ 'own.txt': `| The finding | Where | ${head} |${more && ' Note |'}\n|---|---|---|${more && '---|'}\n| a | Open | ${state} |${more}\n` }); return unownedFindings({ own, dir, ctx }).found.length === 1; };
+    for (const open of ['open in S4', 'open 2026-12-10', 'open → S3', 'open?', 'No fix yet: it is open', 'not fixed and still open', 'not fixed (open)', 'not fixed — open', 'No fix yet – open', 'not fixed - open']) assert.ok(says(open), open);
+    for (const not of ['reopens cleanly', 'fixed', 'nothing is open', 're-open tested', 'fixed (was open)', 'not open']) assert.ok(!says(not), not);
+    assert.ok(says('still open', 'Status', ' a word |')); assert.ok(!says('fixed', 'State', ' open: the menu |'), 'the State cell alone is read where there is one');
+    plans({ 'own.txt': '| Finding | Where | State |\n|---|---|---|\n| a | x | open |\n| a | y | open |\n' }); assert.equal(new Set(said('Done.', { findings: unownedFindings({ own, dir, ctx }).found }).keys).size, 2, 'one finding in two places is two');
+    plans({ 'own.txt': table('a new one | open') });
+    assert.deepEqual(keys('Done.', { findings: unownedFindings({ own, name: '', dir, ctx }).found, seen: new Set(first.keys) }), ['finding'], 'a new row is said');
+    assert.equal(said('Done.', { findings: findings.map((p) => ({ ...p, rows: p.rows.slice(1) })), seen: new Set(first.keys) }), null, 'one row settled: the rest are not said again');
+    assert.match(said('Done.', { findings: [{ plan: own, rows: [...findings[0].rows, { key: 'a late one', row: '9 | a late one | open' }] }], seen: new Set(first.keys) }).reason, /1 open finding in .*the first: 9 \| a late one/);
+    assert.equal(said('Done.', { findings, wrote: false }), null, 'a turn that wrote nothing is left alone');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('a writing turn with no Open: line passes when nothing is open', () => {
   assert.equal(said('Landed abc123.'), null);

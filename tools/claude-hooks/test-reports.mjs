@@ -286,6 +286,24 @@ test('the session start: the toolkit sees open reports, a project its settled on
   assert.match(proj, new RegExp(`${done}.*node rerun\\.mjs`)); assert.doesNotMatch(proj, new RegExp(open));
 });
 
+test('the session start: its own reports over a day old with nobody on them are said first, as overdue', () => {
+  fresh();
+  const tk = repo('kit'), now = Date.now(), H = 3600 * 1000;
+  const o = (where, at, impact) => O({ tool: 'parity', where, repro: 'r', expected: 'e', actual: 'a', impact }, { project: 'p', head: 'h', at }).id;
+  let name = R.route({ tool: 'parity', where: 'b.mjs' });
+  const young = o('a.mjs', now - 2 * H, 'blocks'), old = o('b.mjs', now - 25 * H, 'minor'), taken = o('c.mjs', now - 30 * H, 'wrong');
+  R.claim(taken, 'another-session');
+  const held = o('d.mjs', now - 30 * H, 'wrong');
+  R.claim(held, 'sess-a', now - 29 * H); R.hold(held, 'sess-a', 'stage S3: its front', 'node d.mjs → 1 wrong', now - 29 * H);
+  const kit = () => R.startLines(tk, tk, { now, session: 's', nameOf: () => name }), at = (L, what) => L.findIndex((l) => l.includes(what));
+  const L = kit();
+  assert.ok(at(L, 'overdue') > 0 && at(L, 'overdue') < at(L, old) && at(L, old) < at(L, 'the others:'), L.join('\n'));
+  for (const id of [young, taken, held]) assert.ok(at(L, 'the others:') < at(L, id), `${id}\n${L.join('\n')}`);
+  const mine = name; name = 'a-helper'; assert.doesNotMatch(kit().join('\n'), /overdue/, 'no report is routed to a session of another name: none is its own'); name = mine;
+  R.close(old, 'done');
+  assert.doesNotMatch(kit().join('\n'), /overdue|the others:/);
+});
+
 test('the session start: a project hears the toolkit\'s upgrade notice to it, to act on and confirm, never to record as a ruling', () => {
   fresh();
   const tk = repo('kit'), p = repo('proj');
