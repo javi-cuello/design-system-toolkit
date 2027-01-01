@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { read } from './red-first.mjs';
+import { RECORDS, read, recordOf } from './red-first.mjs';
 import { scratchRepo } from '../shared/scratch-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./red-first.mjs', import.meta.url));
@@ -31,7 +31,8 @@ test('a fix is bad until its red run is recorded, and the record is written by t
   const r = run('--prove', fix, '--test', 'test-kit.mjs', '--case', 'two doubled is four');
   assert.equal(r.status, 0, r.out);
   assert.equal(run('--count').out, '0 of 1\n');
-  const [f] = fs.readdirSync(path.join(root, 'tools/toolkit-check/red-cases')), kept = JSON.parse(fs.readFileSync(path.join(root, 'tools/toolkit-check/red-cases', f), 'utf8'));
+  const [f] = fs.readdirSync(path.join(root, RECORDS)), kept = JSON.parse(fs.readFileSync(path.join(root, RECORDS, f), 'utf8'));
+  assert.deepEqual([`${RECORDS}/${f}`, f, `tools/${f}`, `${RECORDS}/old/${f}`, `${RECORDS}/x.mjs`, `${RECORDS}/${f}.txt`].map(recordOf), ['aaaaaaaa', null, null, null, null, null], 'who reads records by path is told which files they are');
   assert.deepEqual({ ...kept, at: 0, red: /^20\d\d-\d\d-\d\d$/.test(kept.red) }, { report: 'aaaaaaaa', at: 0, test: 'test-kit.mjs', case: 'two doubled is four', red: true });
 });
 test('the record holds when the commit is replayed under a new sha, and falls when no test holds the case', () => {
