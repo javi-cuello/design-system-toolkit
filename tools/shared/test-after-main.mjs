@@ -94,9 +94,8 @@ assert.equal(openReport(new Map([...reports].slice(0, 2))), null, 'settled or an
     const { gitIn } = createRequire(import.meta.url)('./quiet-git.cjs'), g = (dir, ...a) => gitIn(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
     const main = path.join(d, 'main'); fs.mkdirSync(main); g(main, 'init', '-q', '-b', 'main'); g(main, 'commit', '-q', '--allow-empty', '-m', 'one');
     g(main, 'worktree', 'add', '-q', path.join(d, 'piece'), '-b', 'piece');
-    const common = g(path.join(d, 'piece'), 'rev-parse', '--path-format=absolute', '--git-common-dir');
     fs.mkdirSync(path.join(d, 'piece', 'bin')); fs.writeFileSync(path.join(d, 'piece', 'bin', 'after-main'), '#!/bin/sh\n', { mode: 0o755 });
-    const s = await startAfterMain(common);
+    const s = await startAfterMain(path.join(d, 'piece'));
     assert.ok(!s.ok && s.said.includes(path.join(main, 'bin', 'after-main')), `from a worktree: the main checkout's bin/after-main (none here), never the piece's:\n${s.said}`);
   } finally { fs.rmSync(d, { recursive: true, force: true }); } }
 
@@ -104,9 +103,13 @@ assert.equal(openReport(new Map([...reports].slice(0, 2))), null, 'settled or an
 // throws (the merge is done; review, 2026-12-31: the log's openSync could kill bin/ship there)
 { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-start-'));
   try {
-    const noLog = await startAfterMain(path.join(d, 'no-such-dir'), '/usr/bin/true');
+    const none = await startAfterMain(path.join(d, 'no-such-dir'), '/usr/bin/true');
+    assert.ok(!none.ok && /no clone git could read.*run bin\/after-main/.test(none.said), `no clone there: not started, said:\n${none.said}`);
+    execFileSync('git', ['init', '-q', d]); fs.mkdirSync(path.join(d, '.git', 'after-main.log'));
+    const noLog = await startAfterMain(d, '/usr/bin/true');
     assert.equal(noLog.ok, false, 'a log that cannot be opened: not started');
-    assert.match(noLog.said, /could not be opened.*ENOENT.*run bin\/after-main/, `and said, with the error:\n${noLog.said}`);
+    assert.match(noLog.said, /could not be opened.*EISDIR.*run bin\/after-main/, `and said, with the error:\n${noLog.said}`);
+    fs.rmdirSync(path.join(d, '.git', 'after-main.log'));
     const noBin = await startAfterMain(d, path.join(d, 'no-such-program'));
     assert.ok(!noBin.ok && /could not start/.test(noBin.said), `a program that cannot start: said:\n${noBin.said}`);
     const started = await startAfterMain(d, '/usr/bin/true');

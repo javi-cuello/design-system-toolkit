@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { noAsk } from '../../.github/workflows/door/pick.mjs';
 import { nextRead, readPiece, lookOf, reportArgs } from './read.mjs';
+import { mainOf } from './worktree.mjs';
 
 /* EVERY: a door run takes ten minutes or more (door-time's record), so a look each 30 s costs little and wakes within one;
    LONGEST: three hours is past any door run's ceiling (the parts' 45 minutes, behind a few waiting pieces). */
@@ -46,10 +47,14 @@ export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${bod
 
 /* bin/after-main started detached, its output appended to `log`: { ok, said }, the line to print. A log that cannot be
    opened or a program that cannot start is said, never thrown: the merge is done whatever happens here. */
-/* `common` is the git common dir: the log goes there, and the job is the main checkout's bin/after-main, never the piece's
-   tree's, which is removed once it lands and may hold an older job (report 49c05fc4). */
-export async function startAfterMain(common, bin = path.join(path.dirname(common), 'bin', 'after-main')) {
-  const log = path.join(common, 'after-main.log');
+/* Started from `dir`, any worktree of the clone: the log goes in the git common dir, and the job is the main checkout's
+   (worktree.mjs mainOf), never the piece's tree's, which is removed once it lands and may hold an older job (report 49c05fc4). */
+export async function startAfterMain(dir, bin) {
+  let log;
+  try {
+    log = path.join(execFileSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(), 'after-main.log');
+    bin ||= path.join(mainOf(dir), 'bin', 'after-main');
+  } catch (e) { return { ok: false, said: `bin/after-main not started: ${dir} is no clone git could read (${String(e.message).split('\n')[0]}): run bin/after-main` }; }
   let fd;
   try { fd = fs.openSync(log, 'a'); } catch (e) { return { ok: false, said: `bin/after-main not started: its log ${log} could not be opened (${e.message}): run bin/after-main` }; }
   try {
@@ -97,7 +102,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       console.log(`#${n} merged onto main at ${got.at}`);
       // the Mac's job at the new tip, detached: it outlives this wait, and holds the measuring lock while it runs
       let s = null;
-      try { s = await startAfterMain(run('git', 'rev-parse', '--path-format=absolute', '--git-common-dir')); } catch (e) { s = { ok: false, said: `bin/after-main not started (${e.message}): run bin/after-main` }; }
+      try { s = await startAfterMain(process.cwd()); } catch (e) { s = { ok: false, said: `bin/after-main not started (${e.message}): run bin/after-main` }; }
       (s.ok ? console.log : console.error)(s.said);
       process.exit(0);
     }
