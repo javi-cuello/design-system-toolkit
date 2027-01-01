@@ -14,6 +14,7 @@ import { waiting, badName, tooBig, sharedWith, noAsk, unrecorded, boundBeside, d
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
 import { ended, bodyOf, askedBody } from './ship.mjs';
+import * as ship from './ship.mjs'; // (readBase read off the module: an old ship fails at its case, not at import)
 import * as widened from '../toolkit-check/widened.mjs';
 import { touchesDoor, toolFiles, TOOLS, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
 import { held } from './door-time.mjs';
@@ -51,6 +52,22 @@ try {
   assert.equal(off.status, 1, 'and stop when they made another');
   assert.match(off.stderr, /the door proved 0{40}/);
   console.log('ok join');
+
+  // bin/ship's read starts at the nearest door/* tip under the piece (a stacked piece), else at main's merge-base
+  {
+    const sd = clone('stack'), s = scratchRepo(sd), tip = () => s.git('rev-parse', 'HEAD');
+    const commit = (f) => { s.put(f, `${f}\n`); s.git('add', '-A'); s.git('commit', '-qm', f); return tip(); };
+    const base = () => ship.readBase?.((...a) => s.git(...a), 'b');
+    s.git('checkout', '-qb', 'b', MAIN);
+    assert.equal(base(), MAIN, 'a piece on main alone is read from its merge-base');
+    const A = commit('part-a.txt'); s.git('push', '-q', 'origin', 'HEAD:door/a'); commit('part-b.txt');
+    s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
+    assert.equal(base(), A, 'a piece stacked on a waiting door/ piece is read from that piece\'s tip');
+    s.git('push', '-q', 'origin', 'HEAD:door/b'); commit('part-b2.txt'); s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
+    assert.equal(base(), A, 'its own earlier push is no base: every commit of its own is read');
+    s.git('push', '-q', 'origin', `${MAIN0}:refs/heads/door/old`); s.git('fetch', '-q', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
+    assert.equal(base(), A, 'a door/ tip already under main is farther than the nearest, so never the base');
+  }
 
   // pick: the oldest open request onto main that carries the mark and comes from a branch of this repository
   const pr = (number, created, o2 = {}) => ({ number, state: 'open', created_at: created, base: { ref: 'main' }, head: { repo: { full_name: 'o/r' } }, labels: [{ name: 'ship' }], ...o2 });

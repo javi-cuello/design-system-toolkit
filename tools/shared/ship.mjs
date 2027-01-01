@@ -115,14 +115,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
 }
 
+/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip under HEAD but its own (`git` gives
+   what git said, trimmed, after origin's door branches are fetched). A piece stacked on another that waits is read from
+   that one's tip, so it never reads the part below again; the door refuses it as shared until that part merges. */
+export function readBase(git, name) {
+  const own = `refs/remotes/origin/door/${name}`, under = (c) => { try { git('merge-base', '--is-ancestor', c, 'HEAD'); return true; } catch { return false; } };
+  const tips = git('for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes/origin/door/').split('\n').filter(Boolean).map((l) => l.split(' '))
+    .filter(([ref, sha]) => ref !== own && sha !== git('rev-parse', 'HEAD') && under(sha)).map(([, sha]) => sha);
+  return [git('merge-base', 'origin/main', 'HEAD'), ...tips].map((c) => ({ c, n: Number(git('rev-list', '--count', `${c}..HEAD`)) })).sort((a, b) => a.n - b.n)[0].c;
+}
+
 /* The one reader, before the door is asked: exits 1 with its finds, or returns, the finds beyond the piece reported. Its record
    stands in the clone's git folder, door-read/<name>.json, so each worktree of the clone sees it. Not held yet: a new name, a
    deleted record or a push by hand skips it; the door's stamp on a read piece is W1.13's. */
 function read(name, run) {
   const root = run('git', 'rev-parse', '--show-toplevel'), at = path.join(path.resolve(root, run('git', 'rev-parse', '--git-common-dir')), 'door-read', `${name}.json`);
-  run('git', 'fetch', '-q', 'origin', 'main'); // (a stale origin/main would count others' landed lines as the piece's)
+  // (a stale origin/main would count others' landed lines as the piece's; door/* gives a stacked piece its base, and --prune
+  // drops a merged one's deleted branch)
+  run('git', 'fetch', '-q', '--prune', 'origin', 'main', '+refs/heads/door/*:refs/remotes/origin/door/*');
   // (the record keys the tree, so an amend that changes nothing is no new version)
-  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = run('git', 'merge-base', 'origin/main', 'HEAD');
+  const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = readBase((...a) => run('git', ...a), name);
   let record = null; try { record = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* never read */ }
   const next = nextRead(record, tree);
   if (next.act === 'refuse') { console.log(`door/${name}: not read, ${next.why}`); process.exit(1); }
