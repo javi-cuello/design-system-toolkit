@@ -82,7 +82,7 @@ try {
   git('update-ref', '-d', 'refs/remotes/origin/main');
   git('reset', '-q', '--hard', clean);
   { // .githooks/commit-msg asks the same scans of the commit being made, from the index git makes it from (report 1440b76f)
-    const cm = join(tmp, 'cm'), W = 'tools/component-contract/rest-read.mjs', P = 'tools/shared/plain.mjs';
+    const cm = join(tmp, 'cm'), W = 'tools/snapshot/spec.cjs', P = 'tools/shared/plain.mjs';
     const put = (rel, text) => { mkdirSync(join(cm, rel, '..'), { recursive: true }); writeFileSync(join(cm, rel), text); };
     mkdirSync(cm);
     const env = { ...process.env, TOOLKIT_PROJECTS_ROOT: join(tmp, 'projects') };
@@ -206,6 +206,11 @@ try {
       const lands = (more) => spawnSync('sh', [join(ROOT, 'tools/toolkit-check/messages-check.sh'), 'origin/main..HEAD'], { cwd: cm, encoding: 'utf8', env: { ...env, ...more } });
       ok('a fixup not folded does not land', lands({}).status === 1 && /to be folded before they land[\s\S]*fixup! piece k/.test(lands({}).stdout), lands({}).stdout);
       ok('…and is kept on a branch', lands({ CHECK_SAVING: '1' }).status === 0, lands({ CHECK_SAVING: '1' }).stdout);
+      // the paused old tool: its code changes only for a reason the commit gives
+      const old = (file, msg) => { cg('reset', '-q', '--hard', 'origin/main'); put(file, '// x\n'); cg('add', '.'); cg('-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', `${msg}\n\nKnowledge: none — a stand-in\nFigma-facts: none — a stand-in\nBrowser-facts: none — a stand-in`.replace(/\n\n(Old-tool: .*)\n\n/, '\n\n$1\n')); return lands({}).stdout; };
+      const C = 'tools/component-contract/', said = /change the paused old tool and give no reason[^\n]*\n  [0-9a-f]+ one$/m;
+      ok('a change to the paused old tool with no reason does not land, nor one with a word for it', said.test(old(`${C}x.mjs`, 'one')) && said.test(old(`${C}x.cjs`, 'one')) && said.test(old(`${C}x.mjs`, 'one\n\nOld-tool: upkeep')), lands({}).stdout);
+      ok('…one that says why does, and so do its words and its neighbours', !/paused old tool/.test(old(`${C}x.mjs`, 'one\n\nOld-tool: a landing went\tred')) && !/paused old tool/.test(old(`${C}x.md`, 'one')) && !/paused old tool/.test(old('tools/shared/x.mjs', 'one')), lands({}).stdout);
       cg('update-ref', '-d', 'refs/remotes/origin/main'); cg('checkout', '-q', '-f', 'main');
     }
     { // a repo with no commit yet has nothing to be read against, and a tree with no scan nothing to ask
