@@ -332,7 +332,9 @@ export async function attach(page) {
  * — no request in flight for half a second, which is what a page that fills
  * itself in after load needs. Matched on the navigation's own loader, so an
  * event left over from the previous page cannot answer for this one. What the
- * browser complained of is cleared first: `trouble` is about this page.
+ * browser complained of is cleared first: `trouble` is about this page. One
+ * that does not get there says which requests it still waits for, so the one
+ * log there is tells a server that never answered from a page that hangs.
  */
 export async function navigate(tab, url, { until = 'load', timeout = 30_000, html } = {}) {
   await tab.send('Page.setLifecycleEventsEnabled', { enabled: true });
@@ -349,23 +351,29 @@ export async function navigate(tab, url, { until = 'load', timeout = 30_000, htm
     });
   }
   const reached = new Set();
-  let want = null, done;
+  let want = null, frame = null, done;
   const there = new Promise((r) => { done = r; });
   const off = tab.on('Page.lifecycleEvent', (p) => {
     if (p.name !== until) return;
     reached.add(p.loaderId);
     if (p.loaderId === want) done();
   });
+  const asked = new Map(), ended = (p) => asked.delete(p.requestId);
+  const offs = [tab.on('Network.requestWillBeSent', (p) => asked.set(p.requestId, p)), tab.on('Network.loadingFinished', ended), tab.on('Network.loadingFailed', ended)];
+  // (this page's and its frames', each frame loaded under its own id: one the page before it sent last is left out)
+  const waits = () => { const open = [...asked.values()].filter((p) => !want || p.loaderId === want || p.frameId !== frame).map((p) => p.request.url.slice(0, 200)); return open.length ? `still waiting for ${open.slice(0, 5).join(', ')}${open.length > 5 ? ` and ${open.length - 5} more` : ''}` : 'no request of it is still open'; };
   try {
-    const r = await tab.send('Page.navigate', { url });
+    // (the browser answers this once the page itself has begun to arrive, so a server that says nothing ends here)
+    const r = await tab.send('Page.navigate', { url }).catch((e) => { throw tab.dead || new Error(`${url}: ${e.message}: ${waits()}`, { cause: e }); });
     if (r.errorText) throw new Error(`${url}: ${r.errorText}`);
     if (!r.loaderId || reached.has(r.loaderId)) return;
-    want = r.loaderId;
+    want = r.loaderId; frame = r.frameId;
     let timer;
-    await Promise.race([there, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${url} did not reach ${until} in ${timeout / 1000}s`)), timeout); })])
+    await Promise.race([there, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${url} did not reach ${until} in ${timeout / 1000}s: ${waits()}`)), timeout); })])
       .finally(() => clearTimeout(timer));
   } finally {
     off();
+    for (const stop of offs) stop();
     if (serving) { serving(); await tab.send('Fetch.disable').catch(() => {}); }
   }
 }
