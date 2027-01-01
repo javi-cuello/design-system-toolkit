@@ -9,7 +9,8 @@
  * JSON list of the door's refusals, W1.6, which close answers); none where nothing waits.
  * The refusals run the door's own tools (turn.mjs TOOLS: worktree.mjs fresh, red-first.mjs read, widened.mjs raisedIn),
  * from the tree door.yml takes out at the door's ref (DOOR_TREE), never main's checkout, so they change only by a trial.
- * W1.6's remaining part: a private-name refusal, judged from a door secret.
+ * The private-name refusal (namedIn) reads the door environment's secret DOOR_NAMES, project-names.sh's pattern: this
+ * job takes that environment for it alone, and runs no piece code.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
@@ -73,14 +74,29 @@ export function boundBeside(files, { raisedIn, numbersOf }) {
 const SUITE = 'tools/shared/test-door.mjs', RED_CASE = /^tools\/toolkit-check\/red-cases\/[0-9a-f]{8}@\d+\.json$/; // (a fix's red record, red-first.mjs --prove, rides with it where it adds it: `added`, never one it edits or takes away)
 export const doorBeside = (files, added = []) => (touchesDoor(files) && files.some((f) => f !== SUITE && !(RED_CASE.test(f) && added.includes(f)) && !touchesDoor([f]))
   ? `it changes the door (${files.filter((f) => touchesDoor([f])).join(', ')}) beside other files: the door changes in a piece of its own, its suite (${SUITE}) with it` : '');
+/* Where a piece carries a private project name, a line each, the name never said (the answer is public): its branch, a
+   commit's message, an added line or a changed file's path, matched case-insensitively by `names`, project-names.sh's
+   pattern held as the door's secret DOOR_NAMES. `added`: loose-ends.mjs addedLines' [{ file, line, text }]; `messages`:
+   [{ sha, text }]. With no names the door cannot judge, so it takes nothing; a pattern it cannot read is said without
+   its text. A name only in a line taken away is no name carried. */
+export function namedIn({ names, branch, messages, added, files }) {
+  if (!String(names || '').trim()) return ["the door holds no private names (the secret DOOR_NAMES is unset or empty), so it can judge no piece and takes none"];
+  let re; try { re = new RegExp(String(names).trim(), 'i'); } catch { return ['the secret DOOR_NAMES is no pattern the door can read (its text is not repeated here): set it again from project-names.sh']; }
+  return [
+    ...(re.test(branch) ? ['its branch name carries a private project name'] : []),
+    ...messages.filter((m) => re.test(m.text)).map((m) => `commit ${m.sha.slice(0, 10)}'s message carries a private project name`),
+    ...files.filter((f) => re.test(f)).map((f) => `the path of a file it changes carries a private project name (${files.indexOf(f) + 1} of its ${files.length} files, in git's order)`),
+    ...added.filter((a) => re.test(a.text)).map((a) => `${a.file}:${a.line} carries a private project name`),
+  ];
+}
 /* Every refusal of a piece, a line each; none, it is taken. */
-export const refusalsOf = ({ branch, body, commits, lines, shared, unrecorded: fixes, bound, door }) => [badName(branch), ...tooBig(commits, lines), ...shared, noAsk(body), ...fixes, bound, door].filter(Boolean);
+export const refusalsOf = ({ branch, body, commits, lines, shared, unrecorded: fixes, bound, door, named = [] }) => [badName(branch), ...tooBig(commits, lines), ...shared, noAsk(body), ...fixes, bound, door, ...named].filter(Boolean);
 /* The door's own tools, from the tree door.yml takes out at its ref (`tree`, DOOR_TREE). */
 export async function toolsAt(tree) {
   if (!tree) throw new Error("no tree of the door's own tools (DOOR_TREE)");
   const at = (f) => import(pathToFileURL(path.join(tree, f)).href);
-  const [{ fresh }, redFirst, { raisedIn, numbersOf }, { saysGenerated }] = await Promise.all([at(TOOLS.worktree), at(TOOLS.redFirst), at(TOOLS.widened), at(TOOLS.saysGenerated)]);
-  return { fresh, redFirst, raisedIn, numbersOf, saysGenerated };
+  const [{ fresh }, redFirst, { raisedIn, numbersOf }, { saysGenerated }, { addedLines }] = await Promise.all([at(TOOLS.worktree), at(TOOLS.redFirst), at(TOOLS.widened), at(TOOLS.saysGenerated), at(TOOLS.looseEnds)]);
+  return { fresh, redFirst, raisedIn, numbersOf, saysGenerated, addedLines };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
@@ -93,7 +109,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   git('fetch', '-q', 'origin', 'main');
   const MAIN = git('rev-parse', 'FETCH_HEAD');
   /* What the door refuses of a piece before its join, a line each (refusalsOf, less its unrecorded fixes, read on the join). */
-  const before = (p, HEAD, { fresh, saysGenerated, ...tools }) => {
+  const before = (p, HEAD, { fresh, saysGenerated, addedLines, ...tools }) => {
     const base = git('merge-base', MAIN, HEAD), mine = fresh('.', HEAD);
     if (!mine) throw new Error(`git could not read ${p.head.ref}'s own commits`);
     const { lines, generated } = linesChanged(git, base, HEAD, saysGenerated);
@@ -109,7 +125,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }).filter(Boolean);
     const show = (at, f) => { try { return git('show', `${at}:${f}`); } catch { return ''; } };
     const files = git('diff', '--name-only', '--no-renames', base, HEAD).split('\n').filter(Boolean).map((file) => ({ file, before: show(base, file), after: show(HEAD, file) }));
-    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), door: doorBeside(files.map((f) => f.file), git('diff', '--name-only', '--no-renames', '--diff-filter=A', base, HEAD).split('\n').filter(Boolean)) } };
+    const named = namedIn({ names: process.env.DOOR_NAMES, branch: p.head.ref, files: files.map((f) => f.file), added: addedLines(git('diff', '-U0', '--no-renames', '--no-ext-diff', base, HEAD)),
+      messages: git('rev-list', `${base}..${HEAD}`).split('\n').filter(Boolean).map((sha) => ({ sha, text: git('log', '-1', '--format=%B', sha) })) });
+    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), named, door: doorBeside(files.map((f) => f.file), git('diff', '--name-only', '--no-renames', '--diff-filter=A', base, HEAD).split('\n').filter(Boolean)) } };
   };
   for (const p of list) {
     const HEAD = p.head.sha, N = p.number, AT = Math.floor(Date.now() / 1000);
