@@ -3,10 +3,13 @@
 // a run scores, and what changed since the task's last run. Run by bin/check.
 import assert from 'node:assert/strict';
 import { taskProblems, parseParity, score, styleCount, compare, contamination, gradingInput, comparable, inputs, changed, gradingPaths, gradingOutputs, inside, opened, knowledgeRead, agentTools, DATA_RULE, lock, unlock, voided, codeFiles, validateScore, chromeFinding, SYSTEM, pinOf, COMMIT, sameCommit, baselineOf, configDrift, summarise, compareSummary, figmaScore } from './eval.mjs';
+import { cleared } from '../shared/scratch-repo.mjs';
 import { CODE } from '../system-mcp/validate.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
@@ -166,7 +169,7 @@ ok('a run that changed the grade\'s inputs, or read the answer, scores 0 and is 
   voided({ tampered: ['src/b/parity.mjs'] }).score === 0 && /changed the grade's inputs: src\/b\/parity\.mjs/.test(voided({ tampered: ['src/b/parity.mjs'] }).why)
   && /^contaminated/.test(voided({ contaminated: ['Bash ran git'], tampered: ['x'] }).why) && voided({ contaminated: [], tampered: [] }) === null && voided({}) === null
   && /const built = vo \? none/.test(runSrc) && /if \(!vo && E\.serve\)/.test(runSrc)
-  && /const p = vo \? none : sh\(`node \$\{TOOLKIT\}\/tools\/parity\/run\.mjs/.test(runSrc) && /const st = vo \? none : sh\(/.test(runSrc)
+  && /const p = vo \? none : (?:await )?sh\(`node \$\{TOOLKIT\}\/tools\/parity\/run\.mjs/.test(runSrc) && /const st = vo \? none : (?:await )?sh\(/.test(runSrc)
   && /const modes = NO_AGENT \? new Map\(\) : lock\(copy, Object\.keys\(before\)\)/.test(runSrc));
 
 ok('a run is compared only with a clean one of its kind: not contaminated, not a hook that never fired, not an agent that never answered',
@@ -310,5 +313,23 @@ ok('a screen agent that wrote into the system, or did not exit cleanly, is never
     && figmaScore({ references: refs, frames: two }).parts.rulings === undefined
     && figmaScore({ references: refs, frames: [ruled(['2026-11-11b sort'])] }, { rulings: ['2026-11-11'] }).parts.rulings === 0
     && figmaScore({ references: refs, frames: [ruled([{ date: '2026-11-11', applied: 'header has no more button' }])] }, { rulings: ['2026-11-11'] }).green);
+}
+{ // stopped while it grades, an eval takes the server it started with it
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-eval-served-'))), repo = path.join(tmp, 'repo'), pidFile = path.join(tmp, 'pid');
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, 'serve.js'), `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); require('http').createServer((q, r) => r.end('x')).listen(process.argv[2]);`);
+  fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ evals: { serve: 'node serve.js {port}', tasks: [{ id: 'badge', target: 'badge', remove: ['a.tsx'], prompt: 'Build the Badge component from its design.' }] } }));
+  fs.writeFileSync(path.join(repo, 'a.tsx'), '');
+  for (const a of [['init', '-q'], ['add', '.'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x']]) spawnSync('git', ['-C', repo, ...a]);
+  const run = spawn(process.execPath, [fileURLToPath(new URL('./run.mjs', import.meta.url)), '--repo', repo, '--no-agent'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TMPDIR: tmp } });
+  let said = ''; for (const o of [run.stdout, run.stderr]) o.on('data', (d) => { said += d; });
+  const ended = new Promise((r) => run.on('close', r)), until = async (f) => { for (const t0 = Date.now(); !f() && Date.now() - t0 < 30000;) await new Promise((r) => setTimeout(r, 20)); return f(); };
+  const pid = (await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8'))) || 0;
+  run.kill('SIGTERM'); await ended;
+  const gone = pid && await cleared(pid);
+  if (pid && !gone) process.kill(Number(pid));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (!pid) console.log(`no server started: ${said}`);
+  ok('an eval stopped while it grades ends the server it started (report 2a38db2b)', !!gone);
 }
 console.log(`${n}/${n} passed`);
