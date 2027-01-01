@@ -224,6 +224,11 @@
   },
   {
    "list": "figma",
+   "name": "layoutSizingHorizontal",
+   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
    "name": "layoutSizingVertical",
    "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
   },
@@ -284,11 +289,6 @@
   },
   {
    "list": "figma",
-   "name": "opacity",
-   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
-  },
-  {
-   "list": "figma",
    "name": "openTypeFeatures",
    "why": "unsupported: the OpenType features explicitly turned on or off (plugin-api.d.ts:9832); no row of the table carries them"
   },
@@ -340,6 +340,11 @@
   {
    "list": "figma",
    "name": "scaleFactor",
+   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
+  },
+  {
+   "list": "figma",
+   "name": "strokeAlign",
    "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
   },
   {
@@ -1645,11 +1650,6 @@
   {
    "list": "css",
    "name": "offset-rotate",
-   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
-  },
-  {
-   "list": "css",
-   "name": "opacity",
    "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
   },
   {
@@ -4058,36 +4058,6 @@
    "list": "css",
    "name": "outline-width",
    "why": "computed: mdn-data gives it as a longhand of outline, which the table's row ring holds"
-  },
-  {
-   "list": "css",
-   "name": "padding-block-end",
-   "why": "computed: mdn-data gives it as a longhand of padding-block, which the table's row pad-block holds"
-  },
-  {
-   "list": "css",
-   "name": "padding-block-start",
-   "why": "computed: mdn-data gives it as a longhand of padding-block, which the table's row pad-block holds"
-  },
-  {
-   "list": "css",
-   "name": "padding-bottom",
-   "why": "computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto padding-block-end, which the row pad-block sets"
-  },
-  {
-   "list": "css",
-   "name": "padding-left",
-   "why": "computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto padding-inline-start, which the row pad-start sets"
-  },
-  {
-   "list": "css",
-   "name": "padding-right",
-   "why": "computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto padding-inline-end, which the row pad-end sets"
-  },
-  {
-   "list": "css",
-   "name": "padding-top",
-   "why": "computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto padding-block-start, which the row pad-block sets"
   },
   {
    "list": "css",
