@@ -67,6 +67,29 @@ export async function startAfterMain(dir, bin) {
   } finally { fs.closeSync(fd); }
 }
 
+/* Where bin/ship keeps its copy of origin's door branches: a namespace of its own, fetched with --refmap= so git moves no
+   remote-tracking ref but the ones named (it would move origin/door/* through remote.origin.fetch), and origin/door/<name>,
+   which the push's --force-with-lease reads as what this clone last pushed, is left as it was. */
+export const DOORS = 'refs/door-read/door/';
+export const FETCH = ['fetch', '-q', '--prune', '--refmap=', 'origin', '+refs/heads/main:refs/remotes/origin/main', `+refs/heads/door/*:${DOORS}*`];
+/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip (DOORS) under HEAD, not its own, above
+   that merge-base, and passed by this clone's reader (`passed`, passedIn's; `git` gives what git said, trimmed, and throws
+   with its exit status). A piece stacked on another that waits is read from that one's tip, so it never reads the part
+   below again. A tip no read here passed (pushed by hand, from another machine, moved or deleted since) is no base, nor
+   one below main's merge-base (a piece that merged main after stacking would be charged main's lines): main's is taken. */
+export function readBase(git, name, passed = []) {
+  const head = git('rev-parse', 'HEAD'), main = git('merge-base', 'origin/main', 'HEAD');
+  const under = (c, of) => { try { git('merge-base', '--is-ancestor', c, of); return true; } catch (e) { if (e.status === 1) return false; throw e; } };
+  const tips = git('for-each-ref', '--format=%(refname) %(objectname)', DOORS).split('\n').filter(Boolean).map((l) => l.split(' '))
+    .filter(([ref, sha]) => ref !== `${DOORS}${name}` && sha !== head && passed.includes(sha) && under(sha, 'HEAD') && under(main, sha)).map(([, sha]) => sha);
+  const near = (c) => Number(git('rev-list', '--count', `${c}..HEAD`));
+  return tips.reduce((best, c) => (near(c) < near(best) ? c : best), main);
+}
+
+/* The commits whose read passed in this clone, a line each in `dir`/passed (door-read, beside the records), and one added. */
+export const passedIn = (dir) => { try { return fs.readFileSync(path.join(dir, 'passed'), 'utf8').split('\n').filter(Boolean); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } }; // (none passed yet)
+export const pass = (dir, sha) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'passed'), `${sha}\n`); };
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const run = (cmd, ...a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
   const repo = run('gh', 'repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner');
@@ -115,27 +138,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   }
 }
 
-/* Where bin/ship keeps its copy of origin's door branches: a namespace of its own, so origin/door/<name>, which the push's
-   --force-with-lease reads as what this clone last pushed, is left as it was. */
-export const DOORS = 'refs/door-read/door/';
-/* Where a piece's read starts: the nearest of main's merge-base and each door/* tip (DOORS) under HEAD, not its own, above
-   that merge-base, and passed by this clone's reader (`passed`, passedIn's; `git` gives what git said, trimmed, and throws
-   with its exit status). A piece stacked on another that waits is read from that one's tip, so it never reads the part
-   below again. A tip no read here passed (pushed by hand, from another machine, moved or deleted since) is no base, nor
-   one below main's merge-base (a piece that merged main after stacking would be charged main's lines): main's is taken. */
-export function readBase(git, name, passed = []) {
-  const head = git('rev-parse', 'HEAD'), main = git('merge-base', 'origin/main', 'HEAD');
-  const under = (c, of) => { try { git('merge-base', '--is-ancestor', c, of); return true; } catch (e) { if (e.status === 1) return false; throw e; } };
-  const tips = git('for-each-ref', '--format=%(refname) %(objectname)', DOORS).split('\n').filter(Boolean).map((l) => l.split(' '))
-    .filter(([ref, sha]) => ref !== `${DOORS}${name}` && sha !== head && passed.includes(sha) && under(sha, 'HEAD') && under(main, sha)).map(([, sha]) => sha);
-  const near = (c) => Number(git('rev-list', '--count', `${c}..HEAD`));
-  return tips.reduce((best, c) => (near(c) < near(best) ? c : best), main);
-}
-
-/* The commits whose read passed in this clone, a line each in `dir`/passed (door-read, beside the records), and one added. */
-export const passedIn = (dir) => { try { return fs.readFileSync(path.join(dir, 'passed'), 'utf8').split('\n').filter(Boolean); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } }; // (none passed yet)
-export const pass = (dir, sha) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'passed'), `${sha}\n`); };
-
 /* The one reader, before the door is asked: exits 1 with its finds, or returns, the finds beyond the piece reported. Its record
    stands in the clone's git folder, door-read/<name>.json, so each worktree of the clone sees it. Not held yet: a new name, a
    deleted record or a push by hand skips it; the door's stamp on a read piece is W1.13's. */
@@ -143,7 +145,7 @@ function read(name, run) {
   const root = run('git', 'rev-parse', '--show-toplevel'), at = path.join(path.resolve(root, run('git', 'rev-parse', '--git-common-dir')), 'door-read', `${name}.json`);
   // (a stale origin/main would count others' landed lines as the piece's; door/* gives a stacked piece its base, into
   // DOORS, and --prune drops a deleted one)
-  run('git', 'fetch', '-q', '--prune', 'origin', 'main', `+refs/heads/door/*:${DOORS}*`);
+  run('git', ...FETCH);
   // (the record keys the tree, so an amend that changes nothing is no new version)
   const sha = run('git', 'rev-parse', 'HEAD'), tree = run('git', 'rev-parse', 'HEAD^{tree}'), base = readBase((...a) => run('git', ...a), name, passedIn(path.dirname(at)));
   let record = null; try { record = JSON.parse(fs.readFileSync(at, 'utf8')); } catch { /* never read */ }

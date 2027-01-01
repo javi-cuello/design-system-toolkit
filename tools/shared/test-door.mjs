@@ -58,7 +58,7 @@ try {
   {
     const sd = clone('stack'), s = scratchRepo(sd), tip = () => s.git('rev-parse', 'HEAD');
     const commit = (f) => { s.put(f, `${f}\n`); s.git('add', '-A'); s.git('commit', '-qm', f); return tip(); };
-    const doors = () => s.git('fetch', '-q', '--prune', 'origin', `+refs/heads/door/*:${ship.DOORS}*`);
+    const doors = () => s.git(...(ship.FETCH || []));
     const base = (passed) => ship.readBase?.((...a) => s.git(...a), 'b', passed);
     s.git('checkout', '-qb', 'b', MAIN);
     assert.equal(base([]), MAIN, 'a piece on main alone is read from its merge-base');
@@ -66,6 +66,9 @@ try {
     assert.equal(base([A]), A, "a piece stacked on a door/ piece whose read passed here is read from that piece's tip");
     assert.equal(base([]), MAIN, 'a door/ tip no read here passed (pushed by hand, or from another machine) is no base');
     s.git('push', '-q', 'origin', 'HEAD:door/b'); const B = tip(); commit('part-b2.txt'); doors();
+    r.git('update-ref', 'refs/heads/door/b', A); doors(); // (another clone moves door/b: this clone's lease still names its own push)
+    assert.equal(s.git('rev-parse', 'refs/remotes/origin/door/b'), B, "bin/ship's fetch leaves origin/door/<name>, the push's lease, as this clone pushed it");
+    r.git('update-ref', 'refs/heads/door/b', B); doors();
     assert.equal(base([A, B]), A, 'its own earlier push is no base: every commit of its own is read');
     s.git('push', '-q', 'origin', `${MAIN0}:refs/heads/door/old`); doors();
     assert.equal(base([A, B, MAIN0]), A, 'a door/ tip already under main is farther than the nearest, so never the base');
