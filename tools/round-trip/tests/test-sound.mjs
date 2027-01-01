@@ -58,7 +58,7 @@ for (const [k, v, refused] of [['ROUND_TRIP_HIDDEN', TMP, true], ['ROUND_TRIP_KE
 }
 /* HOME set by the caller moves nothing: the plan folder comes from the user record (tests/plan-folder.mjs). Read from
    where the run is logged, whatever the plan's state (swap 6, report 1c0f360b): the rows exit.mjs adds to runs.tsv in
-   the folder plan-folder.mjs gives under the same environment, which must lie under the user record's ~/Projects, and
+   the folder plan-folder.mjs gives under the same environment, which must lie in the Projects folder of the user record's home, and
    nothing written under the moved HOME. This run's row is the one row whose commit column (exit.mjs's `git -C <root>
    rev-parse HEAD`) is a commit made for this run alone, in a repository under the temporary folder that GIT_DIR points
    exit.mjs's git at (its children run on a clean environment, so only that column follows it): another run logging at
