@@ -21,7 +21,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { noAsk } from '../../.github/workflows/door/pick.mjs';
+import { noAsk, sharedWith } from '../../.github/workflows/door/pick.mjs';
 import { nextRead, readPiece, lookOf, reportArgs, filedAt } from './read.mjs';
 import { mainOf } from './worktree.mjs';
 
@@ -94,6 +94,17 @@ export function readBase(git, name, passed = []) {
   return tips.reduce((best, c) => (near(c) < near(best) ? c : best), main);
 }
 
+/* Why the piece cannot go to the door yet, a line each, or []: its own commits (above origin/main) that another door/* tip
+   (DOORS, not its own) also holds above main. The door refuses both while they share commits (pick.mjs sharedWith, the
+   same rule), so a piece stacked on one that waits ships after that one merges: the door merges, never rebases, so its
+   commits keep their hashes and it needs no rebase then (report 80b0da5e). */
+export function stackedOn(git, name) {
+  const above = (c) => git('rev-list', `origin/main..${c}`).split('\n').filter(Boolean);
+  const others = git('for-each-ref', '--format=%(refname)', DOORS).split('\n').filter((ref) => ref && ref !== `${DOORS}${name}`)
+    .map((ref) => ({ name: ref.replace('refs/door-read/', ''), commits: above(ref) }));
+  return sharedWith(above('HEAD'), others);
+}
+
 /* The commits whose read passed in this clone, a line each in `dir`/passed (door-read, beside the records), and one added. */
 export const passedIn = (dir) => { try { return fs.readFileSync(path.join(dir, 'passed'), 'utf8').split('\n').filter(Boolean); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } }; // (none passed yet)
 export const pass = (dir, sha) => { fs.mkdirSync(dir, { recursive: true }); fs.appendFileSync(path.join(dir, 'passed'), `${sha}\n`); };
@@ -113,6 +124,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
       { const said = namesCheck(); if (said) console.log(`bin/ship: ${said}`); } // (report 690282ee: said, never a stop)
       read(name, run);
+      const stacked = stackedOn((...a) => run('git', ...a), name);
+      if (stacked.length) {
+        console.log(`door/${name}: not asked: ${stacked[0]}${stacked.length > 1 ? ` (and ${stacked.length - 1} more)` : ''}; the door refuses both while they share commits: one piece of a stack at the door at a time, the one below first, the next after it merges`);
+        process.exit(1);
+      }
       execFileSync('git', ['push', '-q', '-u', leaseOf((...a) => run('git', ...a), name), 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
       const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');

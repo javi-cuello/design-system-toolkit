@@ -118,11 +118,32 @@ try {
     s.git('checkout', '-qb', 'n', MAIN); s.put('n.txt', 'n\n'); s.git('add', '-A'); s.git('commit', '-qm', 'n');
     s.git('push', '-q', 'origin', 'HEAD:door/n'); s.git('fetch', '-q', 'origin'); s.git(...ship.FETCH);
     assert.equal(lease(), '--force-with-lease', 'a door/ branch origin holds is leased on what this clone pushed');
+    const pushed = s.git('rev-parse', 'HEAD'); r.git('update-ref', 'refs/heads/door/n', MAIN); s.git(...ship.FETCH); // (another clone moves door/n on origin)
+    assert.equal(s.git('rev-parse', 'refs/remotes/origin/door/n'), pushed, "bin/ship's fetch leaves origin/door/<name>, the push's lease, as this clone pushed it");
+    assert.notEqual(push(lease()), 0, 'so the push refuses to overwrite what another clone pushed since');
+    r.git('update-ref', 'refs/heads/door/n', pushed); s.git(...ship.FETCH);
     r.git('branch', '-D', 'door/n'); s.git(...ship.FETCH); s.git('commit', '-q', '--amend', '-m', 'n again');
     assert.equal(push(lease()), 0, 'a door/ branch deleted on the origin since this clone pushed it is pushed afresh');
     s.git(...ship.FETCH);
     assert.equal(lease(), '--force-with-lease', 'and once it is there again, the lease is what this clone pushed');
     r.git('branch', '-D', 'door/n');
+  }
+
+  // bin/ship asks nothing of the door for a piece that shares commits with another door/* piece above main: the door
+  // refuses both (report 80b0da5e, round-trip's #59); once the piece below merges, the one above ships as it is
+  {
+    const sd = clone('stacked'), s = scratchRepo(sd), tip = () => s.git('rev-parse', 'HEAD');
+    const commit = (f) => { s.put(f, `${f}\n`); s.git('add', '-A'); s.git('commit', '-qm', f); return tip(); };
+    const fetch = () => s.git(...ship.FETCH), on = (name) => (ship.stackedOn ? ship.stackedOn((...a) => s.git(...a), name) : []);
+    s.git('checkout', '-qb', 'x', MAIN); const X = commit('x.txt'); s.git('push', '-q', 'origin', 'HEAD:door/x');
+    s.git('checkout', '-qb', 'y'); commit('y.txt'); fetch();
+    assert.match(on('y').join('\n'), new RegExp(`commit ${X.slice(0, 10)} is also in door/x`), "a piece stacked on a door/ piece that waits is refused before it is pushed, in the door's own words");
+    s.git('push', '-q', 'origin', 'HEAD:door/y'); s.git('checkout', '-q', 'x'); fetch();
+    assert.equal(on('x').length, 1, 'and the piece below is told while a door/ branch above holds its commits');
+    s.git('checkout', '-q', 'y'); assert.deepEqual(on('y').filter((l) => l.includes('door/y')), [], 'its own door/ branch is never counted');
+    r.git('merge', '-q', '--no-ff', '--no-edit', 'door/x'); s.git('push', '-q', 'origin', ':door/y'); fetch();
+    assert.deepEqual(on('y'), [], 'once the piece below merged, the one above ships as it is, no rebase');
+    r.git('reset', '-q', '--hard', MAIN); s.git('push', '-q', 'origin', ':door/x');
   }
 
   // pick: the oldest open request onto main that carries the mark and comes from a branch of this repository
