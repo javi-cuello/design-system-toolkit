@@ -14,7 +14,8 @@ Register these hooks per machine in `~/.claude/settings.json`, and the window ([
 "SessionStart": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs start", "timeout": 30 }] }],
 "Stop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs stop", "timeout": 30 }] }],
 "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs prompt", "timeout": 10 }, { "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs brief", "timeout": 10 }] }],
-"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|Read|Grep|Glob|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] }],
+"PreToolUse": [{ "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Agent|Task|Skill|Workflow|Read|Grep|Glob|SubagentHandback|SendMessage", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs edit", "timeout": 15 }] },
+  { "matcher": "mcp__.*[Ff]ig(ma|jam).*", "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/figma-calls.mjs", "timeout": 10 }] }],
 "SubagentStop": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs subagent-stop", "timeout": 10 }] }],
 "PreCompact": [{ "hooks": [{ "type": "command", "command": "node ~/Projects/toolkit/tools/claude-hooks/hooks.mjs precompact", "timeout": 10 }] }]
 ```
@@ -27,11 +28,11 @@ They act only inside the toolkit or a project repo ([Where they act](REFERENCE.m
 
 ## The plan beside every ask
 
-Each prompt carries an open plan's method and rulings ([The plan brief](REFERENCE.md#the-plan-brief)).
+Prompts carry an open plan's rulings ([The plan brief](REFERENCE.md#the-plan-brief)).
 
 ## The gates, for full-size work
 
-Small work committed as it goes meets no gate. Full-size work is measured by the files and lines written since the work began whose change is still open. Planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
+Small work meets no gate. Full-size work is measured by the files and lines written since it began whose change is still open. Planned or reviewed work that landed or was pushed leaves the count. The limits are `FILES`, `LINES`, `WIDE` and `WIDE_LINES` in [`gates.mjs`](gates.mjs).
 
 | When | What clears it |
 |---|---|
@@ -45,7 +46,7 @@ Small work committed as it goes meets no gate. Full-size work is measured by the
 
 Each gate in full: [Full-size work](REFERENCE.md#full-size-work).
 
-Every stop checks four more things, each once:
+Every stop checks, once each:
 
 - a memory file the session wrote that breaks toolkit-standard §D 25 (`tools/memory-check`)
 - [the session's uncommitted files](REFERENCE.md#the-sessions-own-edits-committed-before-a-turn-ends)
@@ -54,7 +55,7 @@ Every stop checks four more things, each once:
 
 ## Reports from projects
 
-A project session reports a gap it finds in a toolkit tool, never working around it in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
+A project session reports a toolkit tool's gap, never working around it in its own code (toolkit-standard §D 8). A toolkit session reports a gap in a path another session owns the same way.
 
 ```sh
 bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected "…" --actual "…" --impact wrong
@@ -105,6 +106,8 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `rules-read.mjs` | the `Rules:` and amend gate |
 | `stop-items.mjs` | hands each open item over once |
 | `owners.mjs` | which session owns a path or commit |
+| `figma-calls.mjs` | asks before a connector writes in Figma |
+| `figma-bridge-tools.mjs` | records the bridge's tools for it |
 | `validate-turn.mjs` | the system's checker, at stops |
 | `state-dir.mjs` | where plans and gate state live |
 | `stages.mjs` | a staged plan's stage table, current stage, logged exits and order (`stageOrder`) |

@@ -20,8 +20,8 @@
  * test, so a file that differs is red there. One nothing here can make again (its package, page
  * or typings are not in the repo, so no run compares it) is bad, and says so: unproven is not equal.
  *
- * A recording is what a live program answered, which no run here can make again: what Figma or a release of Chrome said.
- * Its head says so, `"recorded": { "by": "<script>", "on": "<date>", "from": "figma" or "chrome <version>", "checkedBy":
+ * A recording is what a live program answered, which no run here can make again: what Figma, a release of Chrome or of the bridge to Figma said.
+ * Its head says so, `"recorded": { "by": "<script>", "on": "<date>", "from": "figma", "chrome <version>" or "figma-console-mcp <version>", "checkedBy":
  * "<test file> \"<case name>\"" }`, the case holding it to itself and to what is made from it (recordedWhy). It is an item that is not
  * bad and says it is recorded, not proven, and principles.mjs shows how many are beside the number. One whose head leaves a part out is bad.
  *
@@ -45,6 +45,7 @@ import { code } from '../shared/strip.mjs';
 const TEST = /(^|\/)test-[^/]*\.(mjs|cjs|js)$/, CODE = /\.(mjs|cjs|js)$/;
 /* Why the check a data file names, under `as`, does not hold it, '' where it does. `read`: a tracked file's text. Whether the case
    compares the file with what is made again is the review's to judge; that it is always run is read here (always). */
+// counts less (2027-01-02, C3): a recording of the bridge to Figma, whose package no runner has, is read as one of Chrome's is: its script, day, release and case named
 // counts less (2026-12-24, C3): a data file that names the test case which makes it again and compares it is held to its generator, where the older count called every file with an outside source unproven
 /* Where the calls of the cases whose name begins so begin (`said`: the code with no comment). */
 const casesOf = (said, name) => { let at = 0; return said.split('\n').flatMap((l) => { const from = at; at += l.length + 1; return inCall(l, name) && /['"`]$/.test(l.slice(0, l.indexOf(name))) ? [from + [...l.slice(0, l.indexOf(name)).matchAll(/(?<![\w.$])(?:ok|test|it)\(/g)].at(-1).index] : []; }); };
