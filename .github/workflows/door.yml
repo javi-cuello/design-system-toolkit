@@ -113,6 +113,8 @@ jobs:
     needs: [turn, pick, parts-live, parts-next]
     if: ${{ !cancelled() && needs.pick.outputs.n != '' }}
     runs-on: ubuntu-latest
+    outputs:
+      end: ${{ steps.close.outputs.end }} # its end, for the settle (close.mjs)
     environment: door
     timeout-minutes: 5
     permissions:
@@ -140,6 +142,7 @@ jobs:
       - env:
           KEY: ${{ secrets.DOOR_KEY }} # a write deploy key; never GITHUB_TOKEN, whose push starts no workflow on main
           GH_TOKEN: ${{ github.token }}
+        id: close
         run: node "$RUNNER_TEMP/door/close.mjs"
 
   settle: # no piece code: the live door's turn.mjs moves door-live to a trial that landed, drops one that did not, or tags a door piece's version for its trial
@@ -157,6 +160,7 @@ jobs:
       N: ${{ needs.pick.outputs.n }}
       MAIN: ${{ needs.pick.outputs.main }}
       SHA: ${{ needs.pick.outputs.sha }}
+      CLOSED: ${{ needs.close.outputs.end }} # merged, again, drop or back; empty when the close failed before it said
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
