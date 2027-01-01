@@ -21,7 +21,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { render } from './status.mjs';
@@ -88,8 +88,20 @@ const run = (cmd, args, cwd, { timeout = 0 } = {}) => new Promise((resolve) => {
    on W1.9's first live run (2027-01-01). A green tag never moves, so its refspec needs no force. */
 export const fetchArgs = () => ['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/tags/${GREEN}*:refs/tags/${GREEN}*`];
 
+/* Whether the job's own code at `root` differs from main's `tip` (tools/shared and tools/claude-hooks, where it and what it imports live): a main
+   checkout nobody pulled runs its old code at a new tip (report ae382b47), so the tip's own is run in its place. */
+export const staleAt = (root, tip) => spawnSync('git', ['-C', root, 'diff', '--quiet', tip, '--', 'tools/shared', 'tools/claude-hooks'], { stdio: 'ignore' }).status !== 0;
+
 async function main() {
   const repo = mainOf(ROOT); // (the main checkout: its origin, its tags, its bin/report)
+  if (!process.env.AFTER_MAIN_AT_TIP) { // (once: the tip's own copy runs with it set, and fetches again itself)
+    const f = quietGit(repo, fetchArgs(), { ms: fetchTimeoutMs() }), tip = f.status === 0 ? gitIn(repo, 'rev-parse', 'origin/main') : '';
+    if (tip && staleAt(ROOT, tip)) {
+      console.log(`after-main: this checkout's code is not main's tip's (${tip.slice(0, 10)}): the tip's own runs`);
+      const wt = temp(repo, tip);
+      try { return spawnSync(process.execPath, [path.join(wt.dir, 'tools/shared/after-main.mjs')], { stdio: 'inherit', env: { ...process.env, AFTER_MAIN_AT_TIP: '1' } }).status ?? 2; } finally { wt.remove(); }
+    }
+  }
   await hold('bin/after-main', { first: true });
   let verdict, last, tip;
   try {
