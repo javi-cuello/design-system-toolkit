@@ -86,7 +86,7 @@ const findings = [];
 for (const entry of owned) {
   for (const f of entry.files || []) {
     if (existsSync(join(repo, f)) && statSync(join(repo, f)).isFile()) {
-      findings.push([entry.job, `${f} exists — that job is ${entry.module}`, f]);
+      findings.push([entry.job, `${f} exists — that job is ${entry.module}`, f, f]);
     }
   }
   for (const { file, defined, imported, own } of definers) {
@@ -105,7 +105,7 @@ for (const entry of owned) {
         // tolerance or its paths around a shared part, and often should.
         const body = own.slice(m.index, own.indexOf('\n\n', m.index) + 1 || m.index + 400);
         if ([...imported].some((i) => new RegExp(`\\b${i}\\b`).test(body))) continue;
-        findings.push([entry.job, `${relative(repo, file)} defines \`${name}\` — call ${entry.module}`, name]);
+        findings.push([entry.job, `${relative(repo, file)} defines \`${name}\` — call ${entry.module}`, name, relative(repo, file)]);
       }
     }
   }
@@ -123,7 +123,8 @@ if (COUNT) {
     }
     for (const f of entry.files || []) items.set(f, { file: home, id: f, bad: 0 });
   }
-  for (const [, , what] of findings) items.get(what).bad++;
+  // (an item lives where its owner has it; its faults are where it is written again, so each says so: `at`, count.mjs)
+  for (const [, , what, where] of findings) { const i = items.get(what); i.bad++; i.at = [...(i.at || []), where]; }
   await sayCount([...items.values()]);
   process.exit(0);
 }

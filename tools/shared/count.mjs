@@ -10,10 +10,15 @@
  *   readItems(output)   → the items from a script's --items output, or null
  *   tally(items)        → { n: how many are bad, of: how many there are }
  *   keyOf(item)         → what names it in both trees: its id, else its file and what of it
+ *   (placesOf(item), inside: the files its faults are in: its `at`'s where it has one, else its file)
+ *   whose(item, touched) → why a fault is a stage's, or null (status.mjs)
  *
- * An item is { file, what?, id?, text?, bad }: the repo-relative file it lives in; which of that file's things it is,
+ * An item is { file, what?, id?, text?, at?, bad }: the repo-relative file it lives in; which of that file's things it is,
  * where there are several; a name of its own, where it may move to another file; a text the file holds while the item
- * is still there; and how many faults it has (0: none). Items, never totals, are compared between two trees, so an item
+ * is still there; where its faults are, each `<file>` or `<file>:<line> …`, where `file` only stands in for them, and
+ * `[]` where they are in no one file; and how many faults it has (0: none). A
+ * stage's exit lets a fault go, or holds it, by the files its faults are in (status.mjs), so a counter whose `file`
+ * stands in says `at`, or has its faults held. Items, never totals, are compared between two trees, so an item
  * that left with its file is told from one no longer counted.
  */
 import fs from 'node:fs';
@@ -27,11 +32,19 @@ export function countRoot(own, argv = process.argv) {
 }
 export const textIn = (root) => (file) => fs.readFileSync(path.join(root, file), 'utf8');
 export const keyOf = (i) => i.id || i.file + (i.what ? ` · ${i.what}` : '');
+const placesOf = (i) => (i.at ? i.at.map((x) => x.replace(/:\d+(?: .*)?$/, '')) : [i.file]);
+// whose(item, touched): why a fault is the stage's (in a file one of its commits changed, in no one file, or an item not
+// found: whose it is cannot be told, so held), or null when it is in none of those files and so is let go (status.mjs).
+export const whose = (item, touched) => {
+  if (!item) return 'its counter does not list it, so whose it is cannot be told';
+  const at = placesOf(item), f = touched.find((x) => at.includes(x));
+  return !at.length ? 'its counter places it in no one file, so whose it is cannot be told' : f ? `in ${f}, which a commit on its "Its commits" line changed` : null;
+};
 export const tally = (items) => ({ n: items.filter((i) => i.bad).length, of: items.length });
 function wrongItem(items) {
   const seen = new Set();
   for (const i of Array.isArray(items) ? items : [items]) {
-    if (!i || typeof i.file !== 'string' || !i.file || path.isAbsolute(i.file) || !Number.isInteger(i.bad) || i.bad < 0) return `not an item: ${JSON.stringify(i)}`;
+    if (!i || typeof i.file !== 'string' || !i.file || path.isAbsolute(i.file) || !Number.isInteger(i.bad) || i.bad < 0 || (i.at !== undefined && !(Array.isArray(i.at) && i.at.every((x) => typeof x === 'string' && x && !path.isAbsolute(x))))) return `not an item: ${JSON.stringify(i)}`;
     if (seen.has(keyOf(i))) return `counted twice: ${keyOf(i)}`;
     seen.add(keyOf(i));
   }
