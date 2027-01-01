@@ -152,6 +152,8 @@ assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming 
     assert.equal(stale(d, tip), true, "a checkout behind the tip in its job's code runs the tip's own job, never its stale copy");
     g('checkout', '-q', tip);
     assert.equal(stale(d, tip), false, 'a checkout at the tip runs its own code');
+    fs.writeFileSync(path.join(d, 'README.md'), 'edited\n');
+    assert.equal(stale(d, tip), true, 'a change anywhere in the tree (bin/report, the check\'s tools) is the tip\'s code no longer');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');

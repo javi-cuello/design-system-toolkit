@@ -5,6 +5,8 @@
  * runs them on main after the merge.
  *
  *   bin/after-main
+ *   (it runs main's tip's own code: a checkout whose tree is not the tip's re-runs itself from a tree at the tip, once,
+ *   with AFTER_MAIN_AT_TIP=1 set, which also skips that re-run by hand)
  *
  * Under the measuring lock (lock.mjs, as bin/land takes it), it fetches origin and runs `bin/check --mac --no-fix` at
  * origin/main's tip in a temporary worktree (check-cache.mjs atCommit, always removed), judged from the last green tag's
@@ -88,9 +90,10 @@ const run = (cmd, args, cwd, { timeout = 0 } = {}) => new Promise((resolve) => {
    on W1.9's first live run (2027-01-01). A green tag never moves, so its refspec needs no force. */
 export const fetchArgs = () => ['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/tags/${GREEN}*:refs/tags/${GREEN}*`];
 
-/* Whether the job's own code at `root` differs from main's `tip` (tools/shared and tools/claude-hooks, where it and what it imports live): a main
-   checkout nobody pulled runs its old code at a new tip (report ae382b47), so the tip's own is run in its place. */
-export const staleAt = (root, tip) => spawnSync('git', ['-C', root, 'diff', '--quiet', tip, '--', 'tools/shared', 'tools/claude-hooks'], { stdio: 'ignore' }).status !== 0;
+/* Whether the tree at `root` differs from main's `tip`, anywhere: what the job runs (its imports, bin/check, bin/report,
+   the check's own tools) is the tree's, so a main checkout nobody pulled runs old code at a new tip (report ae382b47);
+   the tip's own is run in its place. The whole tree, never a list of the job's folders, which goes out of step. */
+export const staleAt = (root, tip) => spawnSync('git', ['-C', root, 'diff', '--quiet', tip], { stdio: 'ignore' }).status !== 0;
 
 async function main() {
   const repo = mainOf(ROOT); // (the main checkout: its origin, its tags, its bin/report)
@@ -99,7 +102,11 @@ async function main() {
     if (tip && staleAt(ROOT, tip)) {
       console.log(`after-main: this checkout's code is not main's tip's (${tip.slice(0, 10)}): the tip's own runs`);
       const wt = temp(repo, tip);
-      try { return spawnSync(process.execPath, [path.join(wt.dir, 'tools/shared/after-main.mjs')], { stdio: 'inherit', env: { ...process.env, AFTER_MAIN_AT_TIP: '1' } }).status ?? 2; } finally { wt.remove(); }
+      try {
+        const c = spawnSync(process.execPath, [path.join(wt.dir, 'tools/shared/after-main.mjs')], { stdio: 'inherit', env: { ...process.env, AFTER_MAIN_AT_TIP: '1' } });
+        if (c.error) console.log(`after-main: the tip's own could not start (${c.error.message}): nothing run`);
+        return c.status ?? 2;
+      } finally { wt.remove(); }
     }
   }
   await hold('bin/after-main', { first: true });
@@ -139,7 +146,7 @@ async function main() {
   }
   const log = gitIn(repo, 'log', '--format=%h %s', `${last.sha}..${tip}`);
   const same = openReport(fold(events(), settling(repo)));
-  const r = await run(path.join(repo, 'bin', 'report'), reportArgs({ tip, last, log, red: verdict.red, same }), repo);
+  const r = await run(path.join(ROOT, 'bin', 'report'), reportArgs({ tip, last, log, red: verdict.red, same }), repo); // (the tip's own, as the rest of the job)
   if (r.code !== 0) console.log(`after-main: the report could not be filed (exit ${r.code})`);
   return 1;
 }
