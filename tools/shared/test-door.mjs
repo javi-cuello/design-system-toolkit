@@ -88,6 +88,27 @@ try {
     assert.throws(() => ship.readBase((...a) => (a[0] === 'merge-base' && a[1] === '--is-ancestor' ? (() => { throw Object.assign(new Error('bad object'), { status: 128 }); })() : s.git(...a)), 'b', [A, B, MAIN0]), /bad object/, "git failing is said, never read as 'not under'");
   }
 
+  // the door's private names: bin/door-names records their sha beside them, and bin/ship says when the projects moved since (report 690282ee)
+  {
+    const doorNames = await import('./door-names.mjs').catch(() => ({})), said = (p, r) => doorNames.namesSaid?.(p, r);
+    assert.match(said('(acmeweb)', '') || '', /never set: run bin\/door-names/, 'names never set are said, with the command');
+    assert.equal(said('(acmeweb)', `${doorNames.shaOf?.('(acmeweb)\n')}\n`), '', 'the same pattern, its trailing newline aside, says nothing');
+    assert.match(said('(acmeweb)|(other)', doorNames.shaOf?.('(acmeweb)')) || '', /projects have moved since .* run bin\/door-names/, 'a pattern moved since is said');
+    assert.equal(said('', doorNames.shaOf?.('(?!)')), '', 'no private projects is the pattern that matches nothing, and says nothing once set');
+    assert.doesNotMatch([said('(acmeweb)', ''), said('(acmeweb)', 'x')].join(' '), /acmeweb/, 'the pattern is never printed');
+    // (node on PATH, and a gh first on it that fails as a missing one would: a CI runner has a real gh in /usr/bin)
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'no-gh-'));
+    let got = '';
+    try {
+      fs.symlinkSync(process.execPath, path.join(bin, 'node'));
+      fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho "gh: not on this machine" >&2\nexit 127\n', { mode: 0o755 });
+      got = spawnSync(process.execPath, ['-e', "import('./door-names.mjs').then(m=>console.log(m.namesCheck()))"], { cwd: path.dirname(fileURLToPath(import.meta.url)), env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' }).stdout;
+    } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+    assert.match(got || '', /could not be checked \(.*gh/, 'the check reaches gh, missing here');
+    assert.match(got || '', /could not be checked/, 'a machine without gh is told the check could not run, and bin/ship goes on');
+  }
+
+
   // pick: the oldest open request onto main that carries the mark and comes from a branch of this repository
   const pr = (number, created, o2 = {}) => ({ number, state: 'open', created_at: created, base: { ref: 'main' }, head: { repo: { full_name: 'o/r' } }, labels: [{ name: 'ship' }], ...o2 });
   const pulls = [pr(4, '2026-12-30T10:05:00Z'), pr(3, '2026-12-30T10:00:00Z'), pr(5, '2026-12-30T09:00:00Z', { labels: [] }),

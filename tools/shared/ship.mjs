@@ -16,6 +16,7 @@
  * Exit 0: merged onto main. Exit 1: back, with the door's refused: list or the reader's finds printed; mend it and ship again. Exit 2: closed
  * unmerged, the door could not be asked, its mark taken off with no answer, or no end within three hours.
  */
+import { namesCheck } from './door-names.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -103,6 +104,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       since = api(`repos/${repo}/issues/${n}/events?per_page=100`).filter((e) => e.event === 'labeled' && e.label?.name === MARK).map((e) => e.created_at).sort().at(-1) || since;
     } else {
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
+      { const said = namesCheck(); if (said) console.log(`bin/ship: ${said}`); } // (report 690282ee: said, never a stop)
       read(name, run);
       execFileSync('git', ['push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
