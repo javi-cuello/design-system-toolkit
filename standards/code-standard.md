@@ -1,6 +1,6 @@
 # Code standard — front-end defaults for any project that ships HTML, CSS and JavaScript
 
-**Version 1.50.4** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
+**Version 1.51.0** — history in [`changelog/code-standard.md`](changelog/code-standard.md).
 
 **Scope.** How the code of a site or app is structured: markup, styles, the scripts that enhance them, and how a design-system component is implemented. Project-agnostic by construction: it requires no framework, no CMS and no file layout. Its Web components and React sections hold only for a project that uses them. It governs no directory of this repo; like `figma-standard.md` it holds cross-project defaults that a project applies.
 
@@ -539,11 +539,11 @@ For components written in React. Rules 43 and 47 own the client boundary, 38 the
 
    *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — at the independent review of the change that touches it (the closing pass, `bin/closing`).
 
-30. **A check that fires on nothing is a finding about the check.** A smoke test that extracts a URL and gets an empty string has tested the home page three times under three names. Every check asserts that its input was found before asserting anything about it.
+30. **A check that fires on nothing is a finding about the check.** A smoke test that extracts a URL and gets an empty string has tested the home page three times under three names. Every check asserts that its input was found before asserting anything about it. A new check also has a case that goes through the command or reader that asks it, one for each path that should ask it (a parallel read included), seen red with that call taken out: a case that calls the check directly passes while nothing asks it.
 
     *Why:* a green check over nothing reads as coverage.
 
-    *Evidence:* one project's job-page smoke, icon count and write-guard all ran against `/` for a day because an entity-escaped `href` defeated the grep that found the job URL. A review found it; the check now says when it finds no job link. *Checked:* `tools/project-check/check.mjs` "RED — not run:" — for the toolkit's gates (a gate whose input a project does not supply is RED, never ok) and the page gates (a content-driven page that is not found, or a page that does not report, fails, and the live-swap count is printed). A project's own steps are read at review, by §D 0's fourth question.
+    *Evidence:* one project's job-page smoke, icon count and write-guard all ran against `/` for a day because an entity-escaped `href` defeated the grep that found the job URL. A review found it; the check now says when it finds no job link. A new check in the toolkit's reader of code was called from one place and its test called the function itself: every suite passed, the first real component then threw in a parallel read, and shadows, lengths and type had never been checked (2026-12-27, report 8c51319f). *Checked:* `tools/project-check/check.mjs` "RED — not run:" — for the toolkit's gates (a gate whose input a project does not supply is RED, never ok) and the page gates (a content-driven page that is not found, or a page that does not report, fails, and the live-swap count is printed). A project's own steps, and the case through a new check's caller, are read at review, by §D 0's fourth question.
 
 57. **A fix holds for any value its input can take.** A size, gap, inset or limit that exists because of the content is computed from that content (or read from a token), never typed as the number that happens to fit what is on screen today. Before a fix ships, name the input that would break it: a larger value, another project's data, one more item. If one exists, the fix is a patch over the symptom; find the quantity the problem depends on and derive from it. The same holds for a fix keyed to one named thing — a company, host, board or id in a list or a branch: it fixes that one, and the next one like it needs the same hand edit. Fix the mechanism that produced the case, so the next one is handled without an edit; a list stays only for a ruling no mechanism can make (an editorial exclusion), and says so.
 

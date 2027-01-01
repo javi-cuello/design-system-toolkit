@@ -95,10 +95,14 @@ export function fetchDue(repo, { now = Date.now(), every = 10 * 60 * 1000 } = {}
   const last = Math.max(0, ...files.map((f) => { try { return fs.statSync(path.resolve(repo, f)).mtimeMs; } catch { return 0; } }));
   return now - last > every;
 }
-export const FETCH_MARK = 'toolkit-fetch-tried';
+export const FETCH_MARK = 'toolkit-fetch-tried', SWEPT_MARK = 'toolkit-swept';
 /* Marks a fetch tried, before it runs (fetchDue reads it). */
-export function markFetch(repo) {
-  const f = git(repo, ['rev-parse', '--git-path', FETCH_MARK]);
+export const markFetch = (repo) => mark(repo, git(repo, ['rev-parse', '--git-path', FETCH_MARK]));
+/* Whether a repo's worktrees and branches are to be swept: once a day. What the sweep takes is over a day old as it is, and asking git
+   whether each branch is on main was 11 s of every turn's end, 50 of them parked (2027-01-01, report 6b6bbd2d). Marked once it is done, in the folder its worktrees share; a mark of a day to come is none. */
+const sweptAt = (repo) => path.join(git(repo, ['rev-parse', '--git-common-dir']), SWEPT_MARK);
+const sweepDue = (repo) => { try { return Math.abs(Date.now() - fs.statSync(path.resolve(repo, sweptAt(repo))).mtimeMs) > 864e5; } catch { return true; } };
+function mark(repo, f) {
   if (f) try { fs.writeFileSync(path.resolve(repo, f), new Date().toISOString() + '\n'); } catch { /* the next pass tries again */ }
 }
 /* A fetch that failed, as an open item: behind is then as of the last good fetch, and the session is told. */
@@ -451,8 +455,9 @@ export async function pass(repos, { brief: BRIEF = false, contract, out = consol
     try {
       // this repo's fetch first: the sweep deletes branches, and the two would meet on a ref lock
       const fetched = fetches.has(name) ? await fetches.get(name) : null;
-      // worktrees and branches merged, clean and a day old go without asking; the rest bin/check warns of (leftovers.mjs)
-      const gone = sweep(repo);
+      // worktrees and branches merged, clean and a day old go without asking, once a day; the rest bin/check warns of (leftovers.mjs)
+      const due = sweepDue(repo), gone = due ? sweep(repo) : [];
+      if (due) mark(repo, sweptAt(repo));
       if (gone.length) out(`${BRIEF ? `${name}: ` : '  '}removed ${gone.length} merged worktree(s) or branch(es): ${gone.join(', ')}`);
       const s = repoState(repo);
       const unfetched = fetchFailed(fetched);

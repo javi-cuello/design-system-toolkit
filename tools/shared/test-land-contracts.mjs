@@ -184,7 +184,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const wt = path.join(main, '.claude', 'worktrees', 'moved');
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-moved', wt, 'origin/main');
   fs.appendFileSync(path.join(wt, 'tools', 'component-contract', 'derive.cjs'), '\n{ const d0 = module.exports.derive; module.exports.derive = (...a) => ({ ...d0(...a), movedByTheChange: true }); }\n');
-  git(wt, 'commit', '-qam', 'derive: a field every contract carries', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic');
+  git(wt, 'commit', '-qam', 'derive: a field every contract carries', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic\nOld-tool: a test fixture, the tool itself unchanged');
   const r = await quiet(() => land(wt));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /landed worktree-moved/, r.out);
@@ -316,7 +316,7 @@ TOOLKIT="$(node -e "console.log(require('./snapshot.config.json').toolkit)")"
   const was = stateOf(waits), wt3 = path.join(main, '.claude', 'worktrees', 'killed'), had = git(waits.origin, 'rev-parse', 'main');
   git(main, 'worktree', 'add', '-q', '-b', 'worktree-killed', wt3, 'origin/main');
   fs.appendFileSync(path.join(wt3, 'tools', 'component-contract', 'derive.cjs'), '\n{ const d1 = module.exports.derive; module.exports.derive = (...a) => ({ ...d1(...a), movedAgain: true }); }\n');
-  git(wt3, 'commit', '-qam', 'derive: another field', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic');
+  git(wt3, 'commit', '-qam', 'derive: another field', '-m', 'Figma-facts: none — a test fixture, no Figma mechanic\nBrowser-facts: none — a test fixture, no browser mechanic\nOld-tool: a test fixture, the tool itself unchanged');
   fs.writeFileSync(hold, '');
   const killed = spawn(process.execPath, ['--input-type=module', '-e', `const { land } = await import(${JSON.stringify(path.join(HERE, 'land.mjs'))}); process.exit(await land(${JSON.stringify(wt3)}));`], { stdio: ['ignore', 'pipe', 'pipe'] });
   let killedOut = ''; for (const o of [killed.stdout, killed.stderr]) o.on('data', (d) => { killedOut += d; });

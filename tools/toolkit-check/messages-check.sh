@@ -18,8 +18,12 @@ PROOF=$(node "$HERE/rules-unproved.mjs" "$@") || { echo "the commits could not b
 LOOSE=$(node "$HERE/../claude-hooks/loose-ends.mjs" --repo . --messages "$@"); [ $? -le 1 ] || { echo "the commit messages could not be read for loose ends" >&2; exit 2; }
 # (a commit made to be folded into another lands folded: kept apart it is one more commit nobody counts)
 FOLD=; if [ "$CHECK_SAVING" != 1 ]; then FOLD=$(git log --no-merges --format='%h %s' "$@") || { echo "the commits could not be read for fixups" >&2; exit 2; }; FOLD=$(printf '%s\n' "$FOLD" | LC_ALL=C grep -E '^[0-9a-f]+ (fixup|squash|amend)! '); fi
-[ -z "$NAMED$UNREAD$KB$FACTS$PROOF$LOOSE$FOLD" ] && exit 0
+# (a change to the paused old tool's code that says no reason, tools/component-contract/README.md: two landed with none after the README asked for it)
+OLD=$(git log --no-merges --format='%h%x09%(trailers:key=Old-tool,valueonly,unfold,separator=%x20)%x09%s' "$@" -- ':/tools/component-contract/*.mjs' ':/tools/component-contract/*.cjs') || { echo "the commits could not be read for their Old-tool: trailers" >&2; exit 2; }
+OLD=$(printf '%s\n' "$OLD" | LC_ALL=C awk -F'\t' 'NF && length($2) < 10 { s = $0; sub(/^[^\t]*\t[^\t]*\t/, "", s); print $1 " " s }')
+[ -z "$NAMED$UNREAD$KB$FACTS$PROOF$LOOSE$FOLD$OLD" ] && exit 0
 [ -z "$FOLD" ] || printf 'these commits are to be folded before they land (git rebase --autosquash origin/main):\n%s\n' "$(printf '%s\n' "$FOLD" | sed 's/^/  /')"
+[ -z "$OLD" ] || printf 'these commits change the paused old tool and give no reason (tools/component-contract/README.md; "Old-tool: <why>", ten letters or more, for what breaks a project or a landing, or hands a part over):\n%s\n' "$(printf '%s\n' "$OLD" | sed 's/^/  /')"
 [ -z "$NAMED" ] || printf 'these commit messages name a project (reword them):\n%s\n' "$(printf '%s\n' "$NAMED" | sed 's/^/  /')"
 [ -z "$UNREAD" ] || printf 'these commits hold trailer lines git does not read (reword them):\n%s\n' "$(printf '%s\n' "$UNREAD" | sed 's/^/  /')"
 [ -z "$KB" ] || printf 'these commits touch toolkit interface files and do not name the knowledge pages they followed (toolkit-standard §D 21; "Knowledge: <page>[, <page>…]", or "Knowledge: none — <why>" naming the page judged not to apply):\n%s\n' "$(printf '%s\n' "$KB" | sed 's/^/  /')"

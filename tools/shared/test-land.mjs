@@ -484,7 +484,7 @@ if (mine()) {
   fs.writeFileSync(`${count}.seen`, `${execFileSync('sh', ['-c', `git ls-tree HEAD ${READS} | git hash-object --stdin`], { cwd: main, encoding: 'utf8' }).trim()}\n`);
   const lines = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).length : 0);
   const dirs = ['rg1', 'rg2', 'rg3', 'rg4'].map((x) => wt(x));
-  const put = (d, f, text) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), text); git(d, 'add', '.'); git(d, 'commit', '-qm', path.basename(d)); };
+  const put = (d, f, text) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), text); git(d, 'add', '.'); git(d, 'commit', '-qm', `${path.basename(d)}${/component-contract\/.*\.mjs$/.test(f) ? '\n\nOld-tool: a stand-in of the reader' : ''}`); };
   put(dirs[0], 'tools/component-contract/README.md', 'rg1\n');
   put(dirs[1], 'tools/component-contract/reader.mjs', 'reader, rg2\n');
   put(dirs[2], 'tools/parity/hosts.mjs', 'BAD STEP=s_reading_gate STEPRED=s_reading_gate:\n');
