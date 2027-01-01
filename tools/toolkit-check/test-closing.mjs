@@ -205,6 +205,16 @@ assert.deepEqual(pluginsChanged(['plugins/design-system-snapshot/code.js', 'plug
     assert.ok(!said.some((l) => /^shelf: parity/.test(l)), 'an archived project\'s parity facts are not read: ' + said.join(' | '));
     assert.ok(said.some((l) => /^broken: parity facts not read: snapshot\.config\.json is not readable JSON/.test(l)), 'the broken project\'s file is named, on a line of its own: ' + said.join(' | '));
     assert.ok(said.includes('fine: 1 uncommitted: a.txt'), 'the repo after it is still listed: ' + said.join(' | '));
+    // (each branch's place on main asked of git at every turn's end was 11 s of it)
+    const old = { ...env, GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' }, swept = path.join(top, 'swept'), g = (...a) => execFileSync('git', ['-C', swept, ...a], { env: old, encoding: 'utf8' }).trim();
+    fs.mkdirSync(swept); g('init', '-q', '-b', 'main'); g('commit', '-q', '--allow-empty', '-m', 'one');
+    const left = async () => { await pass([['swept', swept]], { brief: true, contract, out: () => {}, err: () => {} }); return g('branch', '--format=%(refname:short)').split('\n').join(); };
+    g('branch', 'landed'); assert.equal(await left(), 'main', 'the first pass of a day takes an old branch that is on main');
+    g('branch', 'landed'); assert.equal(await left(), 'landed,main', 'a pass soon after a sweep asks nothing of the branches');
+    fs.utimesSync(path.join(swept, '.git', 'toolkit-swept'), new Date(), new Date(Date.now() - 25 * 36e5)); assert.equal(await left(), 'main', 'a day on, it is asked again');
+    g('branch', 'landed'); fs.utimesSync(path.join(swept, '.git', 'toolkit-swept'), new Date(), new Date(Date.now() + 30 * 864e5)); assert.equal(await left(), 'main', 'a mark of a day to come holds nothing back');
+    g('worktree', 'add', '-q', '-b', 'side', path.join(top, 'side')); g('branch', 'landed'); await pass([['side', path.join(top, 'side')]], { brief: true, contract, out: () => {}, err: () => {} });
+    assert.match(g('branch', '--format=%(refname:short)'), /^landed$/m, 'a linked worktree has the same mark');
     // (1 January: on a busy machine four projects' gates "could not be planned: exit 0", their answers long given)
     const PATH = process.env.PATH, shim = path.join(top, 'shim'), heard = [];
     fs.mkdirSync(shim); fs.writeFileSync(path.join(shim, 'gh'), `#!/bin/sh\necho '[{"workflowName":"w","conclusion":"failure","status":"completed","headSha":"abcdef123","createdAt":"2027-01-01T00:00:00Z","event":"push"}]'\n`, { mode: 0o755 });
