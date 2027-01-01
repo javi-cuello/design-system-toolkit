@@ -143,6 +143,7 @@ node tools/claude-hooks/test-validate-turn.mjs
 node tools/claude-hooks/test-gates.mjs
 node tools/claude-hooks/test-shell-writes.mjs
 node tools/claude-hooks/test-answers.mjs
+node tools/claude-hooks/test-landed-size.mjs
 node tools/claude-hooks/test-stages.mjs
 node tools/claude-hooks/test-plan-text.mjs
 node tools/claude-hooks/test-economy.mjs

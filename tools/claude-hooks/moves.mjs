@@ -239,7 +239,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   hunt.refused ||= [];
   const first = (f) => hunt.refused.find((r) => r.at === place(f.at) && r.what === f.what && by.every((id) => r.known.includes(id)));
   // (the same whole answer of one reviewer is one message twice, and finds nothing anew, save what they said again in an answer since sent back; any other finds its rows in the tree as it is)
-  const own = by.length > 0, twice = (a) => own && (hunt.heard ||= []).some((h) => h.text === a.text && h.by.some((id) => by.includes(id))), out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
+  const own = by.length > 0, twice = (a) => (hunt.heard ||= []).some((h) => h.text === a.text && (own ? h.by.some((id) => by.includes(id)) : !h.by.length)), out = (r) => place(r.at).split(path.sep)[0] === '..', here = (r) => own || (path.isAbsolute(r.at) && !out(r));
   const take = (a) => {
     const { json, keys } = a, again = twice(a);
     const { read, found, closed } = json;
@@ -254,8 +254,9 @@ export function hearHunt(hunt, text, repo, by, all, report) {
     const rows = [...hunt.rows], done = [], taken = [];
     // (found again, an open row is as new as this finding, and a closed one is open anew; in an answer that closes it too it is told as what was found)
     for (const f of found.filter((r) => !misfits(r, ROW.found, word).length && here(r))) {
-      const at = place(f.at), is = rows.filter((r) => r.at === at && r.what === f.what && r.fix === f.fix), held = is.find((r) => !r.closed);
-      if (is.length && (!own || (again && !first(f)) || closed.some((c) => word(c?.at) && place(c.at) === at && c.what === f.what))) continue;
+      const at = place(f.at), same = rows.filter((r) => r.at === at && r.what === f.what), is = same.filter((r) => r.fix === f.fix), held = is.find((r) => !r.closed);
+      if (same.length && closed.some((c) => word(c?.at) && place(c.at) === at && c.what === f.what)) continue; // (its "fix" said in other words too)
+      if (is.length && ((again && !(own && first(f))) || (!own && held))) continue;
       const anew = { ...f, at, was: (own && first(f)?.was) || tree() };
       if (held) rows[rows.indexOf(held)] = anew; else rows.push(anew);
       taken.push(first(f));
@@ -287,7 +288,7 @@ export function hearHunt(hunt, text, repo, by, all, report) {
   };
   for (const a of heard) {
     a.why ||= take(a);
-    if (own && !a.why && !twice(a)) hunt.heard.push({ text: a.text, by });
+    if (!a.why && !twice(a)) hunt.heard.push({ text: a.text, by });
     // (each row that says where and what, its fix missing or not; the same message twice adds none)
     if (own && a.why && Array.isArray(a.json?.found) && !hunt.odd.some((o) => o.text === a.text && o.by.some((id) => by.includes(id)))) hunt.refused.push(...a.json.found.filter((f) => word(f?.at) && word(f.what) && !first(f) && !hunt.rows.some((r) => !r.closed && r.at === place(f.at) && r.what === f.what)).map((f) => ({ at: place(f.at), what: f.what, fix: word(f.fix) ? f.fix : 'not said', was: tree(), by, known: [...all] })));
   }

@@ -745,7 +745,8 @@ const landedAway = (tree, st) => {
   const git = (...a) => spawnSync('git', ['-C', main, ...a], { encoding: 'utf8' }), branch = `refs/heads/worktree-${name}`, door = `refs/remotes/origin/door/${name}`;
   const there = git('show-ref', '--verify', '--quiet', branch).status; // (1 is a branch that is gone; anything else but 0 is git failing, and no answer)
   if (there !== 0 && there !== 1) return false;
-  const { own, on } = st.answers?.[tree] || {}, work = there === 0 ? [branch] : [];
+  const { own, on, open } = st.answers?.[tree] || st.stood?.[tree] || {}, work = there === 0 ? [branch] : [];
+  if (open) return false;
   if (own && on === own) return !work.length || merged(main, branch, 'origin/main');
   if (own) work.push(own); else {
     const [, at] = (git('reflog', 'show', '-1', '--date=unix', '--format=%gd %gs', door).stdout || '').match(/@\{(\d+)\} update by push$/m) || [];
@@ -1168,8 +1169,8 @@ function record(st, line, repos, sub) {
       const its = new Set([...namedTrees(c, repos)].map(realPath)), about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t));
       // (who read a tree before it owed anything is its reviewer still, and is heard when asked again: report d4f0121b)
       const before = (t) => [...(st.readers?.[realPath(t)]?.by || [])];
-      // (what it found is owed with it; its letters and the files it read were the smaller change's)
-      const rowsOf = (t) => { const h = st.readers?.[realPath(t)]?.hunt; return h?.rows ? { said: false, read: [], rows: h.rows, odd: [], refused: h.refused } : {}; };
+      // (what it found is owed with it, in an answer sent back too; its letters and the files it read were the smaller change's)
+      const rowsOf = (t) => { const h = st.readers?.[realPath(t)]?.hunt; return h?.rows ? { said: false, read: [], odd: [], heard: h.heard, rows: [...h.rows, ...(h.refused || []).map(({ at, what, fix, was }) => ({ at, what, fix, was }))] } : {}; };
       const hears = (t) => !!c.id && about(t), read = (f) => about(where(f, repos)?.repo || '');
       if (size(sessionsOwn(st, st.since, repos)).full) {
         st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
@@ -1552,10 +1553,17 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   // (asked before a shell call alone: no other pushes, commits or removes a tree. One let go is kept as landed, for the size of what comes after)
   for (const t of Object.keys(st.landed || {})) if (fs.existsSync(t)) delete st.landed[t]; // (a new piece of its name)
   for (const t of Object.keys(st.readers || {})) if (!fs.existsSync(t)) delete st.readers[t]; // (who read a tree that is gone read nothing of the next one of its name)
-  if (call.name === 'Bash') for (const [t, a] of Object.entries(st.answers || {})) {
-    if (landedAway(t, st)) { delete st.answers[t]; (st.landed ||= {})[t] = true; continue; }
-    // (`on`: the commit seen on main while the tree stood; asked once it is gone, a later edit of the same lines would hide it)
-    const own = ownCommit(t); if (own) a.own = own; else if (a.own && a.on !== a.own && fs.existsSync(t) && merged(t, a.own, 'origin/main')) a.on = a.own;
+  // (a tree a plan covered and no review is owed for is kept beside them, in `stood`, so what it landed leaves the size too: report cf1c8bff)
+  const sized = new Set(Object.keys(st.settled || {}).map((f) => where(f, repos)).filter((w) => w?.worktree && !st.landed?.[w.repo]).map((w) => w.repo));
+  if (call.name === 'Bash') for (const t of new Set([...Object.keys(st.answers || {}), ...sized])) {
+    if (!st.answers?.[t] && !st.stood?.[t] && !fs.existsSync(t)) continue; // (gone before a commit of its own was seen: no git asked at every call after)
+    if (landedAway(t, st)) { for (const k of ['answers', 'stood']) if (st[k]) delete st[k][t]; (st.landed ||= {})[t] = true; continue; }
+    const own = ownCommit(t); if (own && sized.has(t)) (st.stood ||= {})[t] ||= {};
+    // (`on`: the commit seen on main while the tree stood; asked once it is gone, a later edit of the same lines would hide it. `open`: work uncommitted over
+    // it at the last look is a new piece's, and no commit says it landed; asked afresh at each call, so a file since removed holds nothing back)
+    const kept = [st.answers?.[t], st.stood?.[t]].filter(Boolean);
+    if (own) for (const a of kept) { a.own = own; delete a.open; }
+    else if (kept.some((a) => a.own) && fs.existsSync(t)) { const open = holds(t)?.length !== 0; for (const a of kept) { a.open = open; if (!open && a.own && a.on !== a.own && merged(t, a.own, 'origin/main')) a.on = a.own; } }
   }
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }
