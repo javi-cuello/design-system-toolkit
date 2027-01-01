@@ -3,9 +3,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { tripOf, loadTrips, loadBrowser, browserCasesOf, tripsSummed, casesOf, TRIP_LOST, isCssRow } from './trips.mjs';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
 import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD, colourOf } from './figma-words.mjs';
 import { drawCode } from './draw/plugin.mjs';
+import { generate, sourceFaults, givenRow, physical, reach, expand, loadSources, longhandsFile } from './table-sources.mjs';
+import { initials } from './defaults.mjs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok: ${name}`); } catch (e) { failed++; console.log(`FAIL: ${name}: ${e.message}`); } };
@@ -67,6 +72,56 @@ test('css-pairs-raw.json holds one answer per probed type, each the one Figma su
     }
   }
 });
+/* The webref pair, made again from the installed package by the tool's own makers and compared whole. The package is a
+   devDependency of this folder: where it is not installed, resolve throws and the case fails. */
+test('css-longhands.json and css-initials.json are what the pinned @webref/css css.json makes', () => {
+  const at = createRequire(import.meta.url).resolve('@webref/css/css.json');
+  const bytes = fs.readFileSync(at), sha = createHash('sha256').update(bytes).digest('hex');
+  const webref = `@webref/css ${JSON.parse(fs.readFileSync(path.join(path.dirname(at), 'package.json'), 'utf8')).version}`;
+  const [longhands, inits] = ['css-longhands.json', 'css-initials.json'].map((f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
+  for (const text of [longhands, inits]) {
+    const head = JSON.parse(text);
+    assert.equal(head.sha256, sha, 'the installed css.json is not the one the file was made from');
+    assert.equal(head.from, webref);
+  }
+  assert.equal(`${JSON.stringify(longhandsFile(JSON.parse(bytes), sha, webref), null, 1)}\n`, longhands, 'css-longhands.json differs from what table-sources.mjs --webref writes');
+  assert.equal(`${JSON.stringify(initials(at), null, 1)}\n`, inits, 'css-initials.json differs from what defaults.mjs --webref writes');
+});
+/* table-sources.mjs over a made pairing and webref's longhands as css-longhands.json holds them. */
+const web = { padding: { longhands: ['padding-top', 'padding-left'] }, 'padding-block': { longhands: ['padding-block-start'] }, 'padding-top': { group: 'padding' }, 'padding-left': { group: 'padding' }, 'padding-block-start': { group: 'padding' }, 'padding-inline-start': { group: 'padding' }, opacity: {}, gap: {}, display: {} };
+const src = { web, pairs: { FRAME: { pairs: { paddingTop: { 'padding-top': ['auto'] }, paddingLeft: { 'padding-left': ['auto'] }, opacity: { opacity: ['alone'] }, layoutMode: { display: ['auto'], gap: ['auto'] } }, none: ['width'] }, COMPONENT: { pairs: { paddingTop: { 'padding-top': ['auto'] }, paddingLeft: { 'padding-left': ['auto'] }, opacity: { opacity: ['alone'] } }, none: [] }, TEXT: { pairs: {}, none: [] } } };
+test('a logical longhand stands for its physical twin of the same group, a shorthand for its longhands', () => {
+  assert.equal(physical('padding-inline-start', web), 'padding-left');
+  assert.equal(physical('padding-block-start', web), 'padding-top');
+  assert.deepEqual(reach('padding-block', web), ['padding-top']);
+});
+test('a CSS name Figma pairs with a field is paired with it; a field the probe never set excuses the row', () => {
+  assert.deepEqual(sourceFaults([{ word: 'see', css: 'opacity', figma: 'opacity' }], src), []);
+  assert.match(sourceFaults([{ word: 'see', css: 'opacity', figma: 'paddingTop' }], src)[0], /^see: Figma pairs opacity with opacity on a FRAME/);
+  assert.deepEqual(sourceFaults([{ word: 'see', css: 'opacity', figma: 'minWidth' }], src), []);
+  assert.ok(givenRow({ word: 'see', css: 'opacity', figma: 'opacity' }, src));
+  assert.ok(!givenRow({ word: 'down', css: 'opacity', figma: ['opacity', 'width'] }, src));
+});
+test('a longhand a field owns joins the row of exactly its fields, or stands as its own row when its round trip holds; else it is lost', () => {
+  const cited = [{ word: 'pad-block', css: 'padding-block', figma: ['paddingTop', 'paddingLeft'] }, { word: 'pad-start', css: 'padding-inline-start', figma: 'paddingLeft' }];
+  const { rows, record } = generate(cited, src);
+  assert.deepEqual(rows[1], { word: 'pad-start', css: ['padding-inline-start', 'padding-left'], figma: 'paddingLeft', joined: ['padding-left'] });
+  const own = rows.find((r) => r.word === 'padding-block-start');
+  assert.deepEqual([own.css, own.figma], [['padding-block-start', 'padding-top'], 'paddingTop']);
+  assert.ok(rows.some((r) => r.word === 'opacity' && r.given));
+  assert.ok(!rows.some((r) => r.word === 'display'), 'layoutMode moves more than display: owns none');
+  assert.deepEqual(record.rows, ['opacity', 'padding-block-start']);
+  assert.deepEqual(generate(rows, src).rows, rows, 'made again from its own output, the same');
+});
+test('isCssRow takes a row with a CSS side and a Figma side, and no contract or exception', () => {
+  assert.ok(isCssRow({ word: 'see', css: 'opacity', figma: 'opacity' }));
+  assert.ok(isCssRow({ word: 'pad', css: ['padding-top'], figma: ['paddingTop'] }));
+  assert.ok(!isCssRow({ word: 'see', css: [], figma: 'opacity' }));
+  assert.ok(!isCssRow({ word: 'see', css: 'opacity' }));
+  assert.ok(!isCssRow({ word: 'see', css: 'opacity', figma: 'opacity', contract: 'x' }));
+  assert.ok(!isCssRow({ word: 'see', css: 'opacity', figma: 'opacity', exception: 3 }));
+  assert.ok(!isCssRow(null) && !isCssRow('opacity'));
+});
 test('svgConverter maps an svg attribute\'s one field both ways, and gives none for a row with no svg field', () => {
   const cap = svgConverter({ word: 'stroke-linecap', css: 'stroke-linecap', figma: 'strokeCap' });
   assert.deepEqual(cap.samples, ['butt', 'round', 'square']);
@@ -106,6 +161,44 @@ test('each field of FIELD_WORDS has its own converter, which writes that field a
     assert.deepEqual(c.get(put.fields, put.bound), { v: c.samples[0] }, field);
   }
   assert.equal(converterOf({ word: 'w', css: 'x', figma: 'rotation' }), undefined);
+});
+const trips = loadTrips();
+test('a row holds only by its round trip measured through Figma: each sample read back the same, the fields it names the ones written', () => {
+  assert.equal(tripOf({ word: 'pad-start', css: 'padding-inline-start', figma: 'paddingLeft' }, trips), null);
+  assert.match(tripOf({ word: 'pad-start', css: 'padding-inline-start', figma: 'paddingRight' }, trips), /names paddingRight, which its round trip never writes/);
+  assert.equal(tripOf({ word: 'leastwide', css: 'min-width', figma: 'minWidth' }, trips), null);
+  assert.match(tripOf({ word: 'text-transform', css: 'text-transform', figma: 'textCase', node: 'TEXT' }, trips), /no converter/);
+  assert.match(tripOf({ word: 'see', css: 'opacity', figma: 'opacity' }, {}), /no trip measured/);
+});
+test('a sample Figma reads back otherwise or refuses, or the browser does not take, computes otherwise again, or computes as another sample, does not hold', () => {
+  const see = { word: 'see', css: 'opacity', figma: 'opacity' }, k = '["FRAME",{"opacity":0.5}]', b = loadBrowser(), bk = 'FRAME opacity: 0.5';
+  assert.equal(tripOf(see, trips), null);
+  const changed = structuredClone(trips); changed[k].back.opacity = 0.123;
+  assert.match(tripOf(see, changed), /came back from Figma 0.123/);
+  assert.match(tripOf(see, { ...trips, [k]: { error: 'no' } }), /Figma refused it: no/);
+  assert.match(tripOf(see, trips, { ...b, [bk]: { ...b[bk], specified: false } }), /the browser does not take it/);
+  assert.match(tripOf(see, trips, { ...b, [bk]: { ...b[bk], again: '1' } }), /computes 0.5, then 1 from that/);
+  assert.match(tripOf(see, trips, {}), /no browser trip measured/);
+  assert.equal(tripOf({ word: 'show', css: 'display', figma: ['layoutMode', 'visible'] }, trips), null, 'display: none reads back in the browser, visible false in Figma');
+  const place = { word: 'cross-place', css: 'align-items', figma: 'counterAxisAlignItems' };
+  const [c1, c2] = ['CENTER', 'MIN'].map((v) => `["FRAME",{"counterAxisAlignItems":"${v}"}]`);
+  assert.equal(tripOf(place, trips), null);
+  const [b1, b2] = ['center', 'start'].map((v) => `FRAME align-items: ${v}`);
+  assert.match(tripOf(place, trips, { ...b, [b2]: b[b1] }), /computes both as center/);
+});
+test('trips.json holds every case of the table, each answer the one Figma summed', () => {
+  assert.ok(tripsSummed());
+  const rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  assert.deepEqual(casesOf([...rows, ...TRIP_LOST]).filter((c) => !trips[c.key]).map((c) => c.key), []);
+  const b = loadBrowser();
+  assert.deepEqual(browserCasesOf([...rows, ...TRIP_LOST]).filter((c) => !b[`${c.type} ${c.prop}: ${c.v}`]), []);
+});
+test('expand gives each longhand the value its shorthand gives it where webref\'s syntax is one value per longhand, and says nothing where it is not', () => {
+  const web = loadSources().web;
+  assert.deepEqual([...expand('padding', '1px 2px 3px', web)], [['padding-top', '1px'], ['padding-right', '2px'], ['padding-bottom', '3px'], ['padding-left', '2px']]);
+  assert.deepEqual([...expand('padding-inline', '{a.b} calc(1px + 2px)', web)], [['padding-left', '{a.b}'], ['padding-right', 'calc(1px + 2px)']]);
+  assert.equal(expand('gap', '1px 2px', web), null);
+  assert.equal(expand('padding-block', '1px 2px 3px', web), null);
 });
 test('the drawer fills its code before its data, and reads no pattern in the data', () => {
   const set = { name: '__WEIGHT__', description: 'say $& and $1 and __DATA__', contract: 'c', properties: {}, variants: [{ name: '__WEIGHT__=a', node: { children: [] } }] };
