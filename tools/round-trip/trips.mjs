@@ -92,8 +92,10 @@ const text = JSON.stringify(out); let h = 0x811c9dc5; for (let i = 0; i < text.l
 return { apiVersion: figma.apiVersion, left, removed: made.length - left, sum: h.toString(16), results: out };`;
 }
 
-/* Rows measured not to hold and dropped from the table: losses.mjs names each of their names a loss, its why tripOf's. */
-export const TRIP_LOST = [];
+/* Rows measured not to hold and dropped from the table, as table-sources.mjs generate() recorded them in
+   table-sources.json: losses.mjs names each of their names a loss, its why tripOf's. */
+const SOURCES = path.join(HERE, 'table-sources.json');
+export const TRIP_LOST = fs.existsSync(SOURCES) ? Object.values(JSON.parse(fs.readFileSync(SOURCES, 'utf8')).dropped ?? {}).map((d) => d.row) : [];
 
 /* A sample's browser case: the element its row's node type stands for, the property and the value. */
 const cssKey = (type, prop, v) => `${type} ${prop}: ${v}`;

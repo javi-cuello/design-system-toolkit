@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { tripOf, loadTrips, isCssRow } from './trips.mjs';
+import { tripOf, loadTrips, isCssRow, TRIP_LOST } from './trips.mjs';
 import { readJson as read } from './contract.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -45,15 +45,18 @@ export function loadSources() {
   return { web: read(LONGHANDS).properties, pairs: read(path.join(HERE, 'css-pairs.json')).types };
 }
 
-/* A longhand's physical twin under horizontal-tb, left to right: the name with its flow-relative words made physical,
-   where webref gives that name the same logical property group; else the name itself. */
-const FLOW = [[/\bborder-start-start-/, 'border-top-left-'], [/\bborder-start-end-/, 'border-top-right-'], [/\bborder-end-start-/, 'border-bottom-left-'], [/\bborder-end-end-/, 'border-bottom-right-'],
-  [/inline-start/, 'left'], [/inline-end/, 'right'], [/block-start/, 'top'], [/block-end/, 'bottom'], [/\binline-size\b/, 'width'], [/\bblock-size\b/, 'height']];
+/* A longhand's physical twin under horizontal-tb, left to right: the name with its flow-relative words made physical
+   (css-logical-1 §4: start-start is top-left, inline-start left, inline x, block y), where webref gives that name the same
+   logical property group; else the member of that group the made name ends with (inset-inline-start, inset-left: left);
+   else the name itself. */
+const FLOW = [[/-start-start-/, '-top-left-'], [/-start-end-/, '-top-right-'], [/-end-start-/, '-bottom-left-'], [/-end-end-/, '-bottom-right-'],
+  [/inline-start/, 'left'], [/inline-end/, 'right'], [/block-start/, 'top'], [/block-end/, 'bottom'], [/\binline-size\b/, 'width'], [/\bblock-size\b/, 'height'], [/-inline$/, '-x'], [/-block$/, '-y']];
 export function physical(name, web) {
   const g = web[name]?.group;
   if (!g) return name;
   const twin = FLOW.reduce((n, [re, to]) => n.replace(re, to), name);
-  return twin !== name && web[twin]?.group === g ? twin : name;
+  if (twin === name || web[twin]?.group === g) return twin;
+  return Object.keys(web).filter((m) => m !== name && web[m].group === g && twin.endsWith(`-${m}`)).sort((a, b) => b.length - a.length)[0] ?? name;
 }
 /* What a CSS name sets: its longhands at every depth, each as its physical twin. */
 export function reach(name, web, seen = new Set()) {
@@ -132,7 +135,8 @@ export function givenRow(r, src = loadSources()) {
    or becomes a row of its own, its word the longhand's name (the person's ruling of 2026-12-31), where no row of its
    node scope holds one of its fields but a wider one (the reader puts the narrower only where the wider is not whole,
    read/figma.mjs heldRows). It stays only when its measured round trip holds measured through Figma (trips.mjs tripOf); else, and
-   where another row holds its field, it is named lost, with why. */
+   where another row holds its field, it is named lost, with why. A cited row whose round trip does not hold is dropped,
+   named with why (trips.mjs TRIP_LOST reads them back, so the writer run again tries each again). */
 export function generate(table, src = loadSources(), trips = loadTrips()) {
   const rows = table.filter((r) => !r.given).map((r) => {
     if (!r.joined) return r;
@@ -140,7 +144,11 @@ export function generate(table, src = loadSources(), trips = loadTrips()) {
     const css = [].concat(rest.css ?? []).filter((c) => !joined.includes(c));
     return { ...rest, css: css.length === 1 ? css[0] : css };
   });
-  const record = { joined: {}, rows: [], lost: {} };
+  const record = { joined: {}, rows: [], lost: {}, dropped: {} };
+  for (const r of rows.filter((x) => isCssRow(x) && !x.given)) {
+    const why = tripOf(r, trips);
+    if (why) { record.dropped[r.word] = { row: r, lost: `its round trip does not hold: ${why}` }; rows.splice(rows.indexOf(r), 1); }
+  }
   for (const L of Object.keys(src.web).filter((n) => !src.web[n].longhands).sort()) {
     if (rows.some((r) => [].concat(r.css ?? []).includes(L))) continue;
     const non = NON_TEXT.map((t) => owners(src, t, L)), text = owners(src, 'TEXT', L);
@@ -175,9 +183,9 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
     fs.writeFileSync(LONGHANDS, `${JSON.stringify(longhandsFile(JSON.parse(text), createHash('sha256').update(text).digest('hex'), webref), null, 1)}\n`);
     console.log(`css-longhands.json from ${webref}`);
   } else if (!flag) {
-    const t = read(TABLE), { rows, record } = generate(t.rows);
+    const t = read(TABLE), { rows, record } = generate([...t.rows, ...TRIP_LOST]);
     fs.writeFileSync(TABLE, `${JSON.stringify({ ...t, rows }, null, 1)}\n`);
-    fs.writeFileSync(SOURCES, `${JSON.stringify({ about: 'Written by table-sources.mjs, never by hand: the longhands Figma\'s own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why.', from: { longhands: read(LONGHANDS).from, pairs: read(path.join(HERE, 'css-pairs.json')).hash }, ...record }, null, 1)}\n`);
+    fs.writeFileSync(SOURCES, `${JSON.stringify({ about: 'Written by table-sources.mjs, never by hand: the longhands Figma\'s own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why; dropped: each cited row whose round trip does not hold, with why.', from: { longhands: read(LONGHANDS).from, pairs: read(path.join(HERE, 'css-pairs.json')).hash }, ...record }, null, 1)}\n`);
     console.log(`table.json: ${record.rows.length} rows given, ${Object.values(record.joined).flat().length} longhands joined, ${Object.keys(record.lost).length} named lost`);
   } else { console.error('usage: table-sources.mjs [--webref <css.json>]'); process.exit(2); }
 }
