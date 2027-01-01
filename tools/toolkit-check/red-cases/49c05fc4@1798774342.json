@@ -1,0 +1,7 @@
+{
+ "report": "49c05fc4",
+ "at": 1798774342,
+ "test": "tools/shared/test-after-main.mjs",
+ "case": "from a worktree: the main checkout's bin/after-main (none here), never the piece's",
+ "red": "2027-01-01"
+}
