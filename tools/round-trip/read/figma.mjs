@@ -186,7 +186,7 @@ function readSet(set, si, rows, facts, lose) {
 const holdsVector = (n) => (n.children || []).some((c) => c.type === 'VECTOR' || holdsVector(c));
 function svgAttributes(node, k, part, id, facts, lose, rows) {
   const f = node.fields || {}, put = (name, value, field) => facts.push(fact({ kind: 'attribute', component: id, part, name }, value, here(...k, 'fields', field)));
-  const read = (row) => { const r = SVG_FIELD[row.figma].get(f[row.figma]); if (r) put([].concat(row.css)[0], r.v, row.figma); };
+  const read = (row) => { const r = SVG_FIELD[row.figma].get(f[row.figma]), name = [].concat(row.css)[0]; if (r?.why) lose([...k, 'fields', row.figma], 'attribute', `${name} on ${part}: ${r.why}`); else if (r) put(name, r.v, row.figma); };
   if (node.type === 'VECTOR') {
     for (const row of rows) if (typeof row.figma === 'string' && SVG_FIELD[row.figma] && svgRow(rows, [].concat(row.css ?? [])[0]) === row && row.figma in f) read(row);
   } else if (holdsVector(node)) {

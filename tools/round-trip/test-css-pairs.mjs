@@ -490,4 +490,23 @@ test('a stroke weight or miter limit is a decimal number, and a dash length\'s u
   assert.match(d.why || '', /comes back "4 2"/);
   assert.deepEqual(SVG_FIELD.dashPattern.put('4 2'), { fields: { dashPattern: [4, 2] } });
 });
+test('an svg paint comes back word for word, or its put names what comes back instead; a hidden or blended paint reads back as a why', () => {
+  const { put, get } = SVG_FIELD.fills;
+  for (const v of ['#123456', 'rgba(18, 52, 86, 0.2)', 'transparent', 'none']) {
+    const p = put(v);
+    assert.equal(p.why, undefined, v);
+    assert.deepEqual(get(p.fields.fills), { v }, v);
+  }
+  for (const [v, b] of [['#ABCDEF', '#abcdef'], ['#abc', '#aabbcc'], ['rgb(1, 2, 3)', '#010203']]) {
+    const p = put(v);
+    assert.deepEqual(get(p.fields.fills), { v: b }, v);
+    assert.match(p.why || '', new RegExp(`comes back "${b}"`), v);
+  }
+  const solid = (o) => [{ type: 'SOLID', color: '#123456', opacity: 1, ...o }];
+  assert.match(get(solid({ visible: false })).why || '', /hidden/);
+  assert.match(get(solid({ blendMode: 'MULTIPLY' })).why || '', /MULTIPLY/);
+  assert.match(plateWord.get({ fills: solid({ visible: false }) }).why || '', /hidden/);
+  assert.match(plateWord.get({ fills: solid({ blendMode: 'MULTIPLY' }) }).why || '', /MULTIPLY/);
+  assert.deepEqual(plateWord.get({ fills: solid({ visible: true, blendMode: 'NORMAL' }) }), { v: '#123456' });
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

@@ -133,10 +133,14 @@ function paintOf(v, ctx) {
 }
 /* A value back from a number field: the token where it is tied, else `<n>px`. */
 const lengthBack = (n, bound) => (bound ? `{${tokenOf(bound)}}` : px(n));
-/* A value back from paints: one solid paint, its token where tied. */
+/* A value back from paints: one solid paint, shown and blended NORMAL, its token where tied. A paint's visible defaults
+   to true and its blendMode to NORMAL (SolidPaint, plugin-api.d.ts:4732), so one that states neither is both; a hidden
+   paint draws nothing and a blended one mixes with what is under it, which no colour this side writes says. */
 function paintBack(paints) {
   if (!Array.isArray(paints) || paints.length !== 1 || paints[0].type !== 'SOLID') return { why: 'not one solid paint' };
   const p = paints[0];
+  if (p.visible === false) return { why: 'a hidden paint, which no colour this side writes states' };
+  if ((p.blendMode ?? 'NORMAL') !== 'NORMAL') return { why: `a paint blended ${p.blendMode}, which no colour this side writes states` };
   return p.bound ? { v: `{${tokenOf(p.bound)}}` } : colourWord(p.color, p.opacity ?? 1);
 }
 
@@ -285,13 +289,22 @@ const decimalOf = (v) => (/^-?(\d+\.?\d*|\.\d+)$/.test(String(v).trim()) ? Numbe
 const numberField = (field, n, v) => (float32Word(n) === String(v).trim() ? { fields: { [field]: n } }
   : { fields: { [field]: n }, why: `${JSON.stringify(v)} comes back ${JSON.stringify(float32Word(n))}: Figma holds the number as a 32-bit float` });
 /* Each svg attribute's Figma field, by the table's field name: put(value) → { fields } or { why }; get(field's value)
-   → { v } or nothing where the field says nothing of it. strokeMiterLimit is SVG's miter limit
+   → { v }, { why } where the field holds what no value this side writes states, or nothing where it says nothing of it. strokeMiterLimit is SVG's miter limit
    (https://developers.figma.com/docs/plugins/api/properties/nodes-strokemiterlimit/); dashPattern the dash and gap
    lengths in px (https://developers.figma.com/docs/plugins/api/properties/nodes-dashpattern/), an even count, since SVG
    repeats an odd one (painting.html#StrokeDasharrayProperty) and Figma does not say it does. */
+/* A paint field: none is no paint, a colour one solid paint, read back as the contract writes a colour (colourWord), so a
+   value whose word that is not (an upper-case or short hex, rgb()) is written and what comes back named. */
 const paintField = (field) => ({
-  put: (v) => { if (v === 'none') return { fields: { [field]: [] } }; const c = colourOf(v); return c.why ? c : { fields: { [field]: [{ type: 'SOLID', color: c.color, opacity: c.opacity, visible: true, blendMode: 'NORMAL' }] } }; },
-  get: (p) => (!Array.isArray(p) ? undefined : !p.length ? { v: 'none' } : p.length === 1 && p[0].type === 'SOLID' && p[0].opacity === 1 ? { v: p[0].color } : undefined),
+  put: (v) => {
+    if (v === 'none') return { fields: { [field]: [] } };
+    const c = colourOf(v);
+    if (c.why) return c;
+    const fields = { [field]: [{ type: 'SOLID', color: c.color, opacity: c.opacity, visible: true, blendMode: 'NORMAL' }] }, back = colourWord(c.color, c.opacity);
+    return back.v === String(v).trim() ? { fields }
+      : { fields, why: `${JSON.stringify(v)} comes back ${back.v ? JSON.stringify(back.v) : `as nothing: ${back.why}`}: Figma holds a colour as its channels and an opacity, read back as a lower-case #rrggbb, rgba() or transparent` };
+  },
+  get: (p) => (!Array.isArray(p) ? undefined : !p.length ? { v: 'none' } : paintBack(p)),
 });
 export const SVG_FIELD = {
   vectorPaths: { samples: ['M 0 0 L 7 7 Z'],
