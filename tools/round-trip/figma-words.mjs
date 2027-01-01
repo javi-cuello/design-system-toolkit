@@ -312,8 +312,11 @@ export const SVG_FIELD = {
       const d = absolutePath(v);
       if (d.why) return d;
       const fields = { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] }, back = pathBack(figmaSpelling(d.data));
-      if (d.lost.length) return { fields, why: `${d.lost.map(([a, b]) => `${a} comes back ${b}`).join(', ')}: Figma holds each number of a path as a 32-bit float` };
-      return back === d.data ? { fields } : { fields, why: `${JSON.stringify(d.data)} comes back ${JSON.stringify(back)}: Figma spells every closed subpath's line back to its start, closes an open one that ends there, and keeps a quadratic as its cubic, so a line back to the start that the path states reads as one Figma added, and a quadratic reads as a cubic` };
+      const why = [
+        ...(d.lost.length ? [`${d.lost.map(([a, b]) => `${a} comes back ${b}`).join(', ')}: Figma holds each number of a path as a 32-bit float`] : []),
+        ...(back === d.data ? [] : [`${JSON.stringify(d.data)} comes back ${JSON.stringify(back)}: Figma spells every closed subpath's line back to its start, closes an open one that ends there, and keeps a quadratic as its cubic, so a line back to the start that the path states reads as one Figma added, and a quadratic reads as a cubic`]),
+      ];
+      return why.length ? { fields, why: why.join('; ') } : { fields };
     },
     get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
   fills: { samples: ['#123456', 'none'], ...paintField('fills') },
@@ -337,31 +340,30 @@ export const SVG_FIELD = {
 };
 
 /* A path's d in Figma's own spelling (VectorPath.data: absolute M, L, Q, C and Z, numbers apart by spaces): the shape
-   the same, its spelling not (relative commands and H, V made absolute L). S, T and A have no Figma command: { why }.
-   Each number is written as Figma gives it back (float32Word), and `lost` holds each the path states that does not
-   come back, [stated, back]: a relative one is stated as its sum to 15 significant digits, what a double holds of
-   any decimal (DBL_DIG, ISO C §5.2.4.2.2), so the double's own rounding of the sum is not taken for Figma's. */
+   the same, its spelling not (relative commands and H, V made absolute L). S, T and A have no Figma command, and a path
+   must begin with a moveto (SVG 2, paths.html#PathDataMovetoCommands): { why }. Each number is written as Figma gives it
+   back (float32Word), and `lost` holds each the path states that does not come back, [stated, back]: the stated number is
+   the decimal the path writes, a relative one its exact decimal sum (decimal), so no double's rounding hides a digit. */
 function absolutePath(d) {
-  const tokens = String(d).match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
+  const tokens = String(d).match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
   const out = [];
-  let x = 0, y = 0, sx = 0, sy = 0, cmd = null, i = 0;
+  let x = decimal.ZERO, y = decimal.ZERO, sx = x, sy = y, cmd = null, i = 0;
   const lost = [];
-  const num = () => { const n = Number(tokens[i++]); if (!Number.isFinite(n)) throw new Error('a command lacks its numbers'); return n; };
-  let rel = false;
-  const fmt = (n) => { const w = float32Word(n), stated = rel ? Number(n.toPrecision(15)) : n; if (Number(w) !== stated) lost.push([String(stated), w]); return w; };
+  const num = () => { const t = tokens[i++]; if (t === undefined || /^[a-zA-Z]$/.test(t)) throw new Error('a command lacks its numbers'); return decimal.of(t); };
+  const fmt = (n) => { const stated = decimal.word(n), w = float32Word(Number(stated)); if (!decimal.same(n, decimal.of(w))) lost.push([stated, w]); return w; };
   try {
     while (i < tokens.length) {
-      if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
-      else if (!cmd) return { why: 'a path that starts with no command' };
-      rel = cmd === cmd.toLowerCase();
-      const C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+      if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+      else if (!cmd) return { why: out.length ? 'numbers after a close path with no command' : 'a path that starts with no command' };
+      if (!out.length && cmd.toUpperCase() !== 'M') return { why: `the path begins with ${cmd}, and a path begins with a moveto (SVG 2, paths.html#PathDataMovetoCommands)` };
+      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : decimal.ZERO, oy = rel ? y : decimal.ZERO;
       if (C === 'Z') { out.push('Z'); x = sx; y = sy; cmd = null; continue; }
-      if (C === 'M' || C === 'L') { x = ox + num(); y = oy + num(); out.push(`${C} ${fmt(x)} ${fmt(y)}`); if (C === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; } }
-      else if (C === 'H') { x = ox + num(); out.push(`L ${fmt(x)} ${fmt(y)}`); }
-      else if (C === 'V') { y = (rel ? y : 0) + num(); out.push(`L ${fmt(x)} ${fmt(y)}`); }
+      if (C === 'M' || C === 'L') { x = decimal.add(ox, num()); y = decimal.add(oy, num()); out.push(`${C} ${fmt(x)} ${fmt(y)}`); if (C === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; } }
+      else if (C === 'H') { x = decimal.add(ox, num()); out.push(`L ${fmt(x)} ${fmt(y)}`); }
+      else if (C === 'V') { y = decimal.add(oy, num()); out.push(`L ${fmt(x)} ${fmt(y)}`); }
       else if (C === 'C' || C === 'Q') {
         const pts = [];
-        for (let k = 0; k < (C === 'C' ? 3 : 2); k++) pts.push([ox + num(), oy + num()]);
+        for (let k = 0; k < (C === 'C' ? 3 : 2); k++) pts.push([decimal.add(ox, num()), decimal.add(oy, num())]);
         [x, y] = pts[pts.length - 1];
         out.push(`${C} ${pts.map(([a, b]) => `${fmt(a)} ${fmt(b)}`).join(' ')}`);
       } else return { why: `the command ${cmd} has no Figma command` };
@@ -369,6 +371,20 @@ function absolutePath(d) {
   } catch (e) { return { why: e.message }; }
   return { data: out.join(' '), lost };
 }
+/* An exact decimal, [digits, exponent] for digits × 10^exponent as BigInts: a path's numbers as it writes them, summed
+   with no rounding. */
+const decimal = {
+  ZERO: [0n, 0n],
+  of(t) { const m = /^(-?)(\d*)\.?(\d*)(?:e([-+]?\d+))?$/i.exec(t); return [BigInt(m[1] + (m[2] + m[3] || '0')), BigInt(m[4] ?? 0) - BigInt(m[3].length)]; },
+  add([a, e], [b, f]) { const g = e < f ? e : f; return [a * 10n ** (e - g) + b * 10n ** (f - g), g]; },
+  same(p, [b, f]) { return decimal.add(p, [-b, f])[0] === 0n; },
+  word([m, e]) {
+    const sign = m < 0n ? '-' : '', d = (m < 0n ? -m : m).toString();
+    if (e >= 0n) return m === 0n ? '0' : sign + d + '0'.repeat(Number(e));
+    const k = Number(-e), p = d.padStart(k + 1, '0');
+    return sign + `${p.slice(0, -k)}.${p.slice(-k)}`.replace(/\.?0+$/, '');
+  },
+};
 
 /* A path as Figma gives it back once set (measured 2027-01-01, the Desktop Bridge, VectorNode.vectorPaths set and read):
    a subpath closed away from its start gains the line back to it ("M 0 0 L 7 7 Z" reads "M 0 0 L 7 7 L 0 0 Z", and

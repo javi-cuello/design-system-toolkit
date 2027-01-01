@@ -509,4 +509,14 @@ test('an svg paint comes back word for word, or its put names what comes back in
   assert.match(plateWord.get({ fills: solid({ blendMode: 'MULTIPLY' }) }).why || '', /MULTIPLY/);
   assert.deepEqual(plateWord.get({ fills: solid({ visible: true, blendMode: 'NORMAL' }) }), { v: '#123456' });
 });
+test('a relative path sums exactly, a lost digit and a changed spelling are both named, and a path must begin with a moveto', () => {
+  const { put } = SVG_FIELD.vectorPaths;
+  assert.match(put('M 1 0 l 0.000000000000001 5').why || '', /1\.000000000000001 comes back 1/);
+  assert.equal(put('M 0.1 0 l 0.2 5 Z').why, undefined, 'a relative sum a 32-bit float holds');
+  assert.match(put('M 0 0 L 0.10000000000000000001 1').why || '', /0\.10000000000000000001 comes back 0\.1/);
+  const both = put('M 0 0 L 0.1234567891 1 L 0 0 Z').why || '';
+  assert.match(both, /0\.1234567891 comes back/);
+  assert.match(both, /spells every closed subpath/);
+  for (const d of ['L 1 1', 'Q 1 1 2 2', 'z']) assert.match(put(d).why || '', /begins with a moveto/, d);
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
