@@ -1,0 +1,10 @@
+{
+ "report": "7b6523b9",
+ "at": 1798730185,
+ "test": "tools/round-trip/test-plants-red.mjs",
+ "case": "an unmarked field pairs only when its own value comes back",
+ "red": "2027-01-01",
+ "from": {
+  "at": 1798762717
+ }
+}

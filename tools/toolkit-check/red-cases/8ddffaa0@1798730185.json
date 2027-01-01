@@ -1,0 +1,10 @@
+{
+ "report": "8ddffaa0",
+ "at": 1798730185,
+ "test": "tools/round-trip/test-plants-red.mjs",
+ "case": "a field the test cannot move is told as not measured",
+ "red": "2027-01-01",
+ "from": {
+  "at": 1798762717
+ }
+}

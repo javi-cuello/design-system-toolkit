@@ -9,6 +9,21 @@
    makes the web component's root a div with a button's role;
    `unnamed`, `held`, `role`, `trigger` and `one` move what `read` gives back (below); `noat` lists the role facts with
    no home and names their losses with no `at`, so a loss matches no fact.
+   For milestone 2's round trip (test-judge.mjs runs each through m2-button.mjs whole): `nowrite` refuses `write --to
+   figma`, `nofile` writes no figma.json, `badjson` one that does not parse, `bare` one with no Plugin API field,
+   `cssnames` one with a CSS name as a key; `nocss` writes no CSS, `badcss` CSS left open, `thincss` CSS declaring none
+   of the button's properties; `noread` refuses `read`, `nosource` reads back facts with no source, `extra` reads back a
+   fact the contract lacks, `refuse` refuses a figma.json other than the one written, `drift` reads tracking back
+   changed, `collapse` reads the cross-axis alignment back as flex-start whenever its field is not CENTER, `aside` keeps a look figma.json holds no field for as carried. The fixed plants of every swap (frozen.json):
+   `echo` reads Figma's looks as carried, never from the figma.json handed in; `swap2` writes and reads paddingLeft and
+   paddingRight swapped, the same way both times; `const` reads the font size's look back as carried, whatever its field
+   holds; `unmovable` writes the font size as a string, a form no field of figma-nodes.json takes. `blamed` writes it so
+   too and reads its look from the button's own width, a field the test moves, so that look is not excused.
+   Table plants edit the rows the stand-in writes by (TABLE_PLANTS), and `table --out <file>` writes them, so a copy of
+   this folder holding them as its table.json is what the tests read: `aside` gives the font size no field, `stray` names
+   tracking's field letterSpace, which no node has, `unsided` adds to padstart a property no browser takes, `mirror`
+   names padstart's and padend's fields the other way round, `axis` names across's and down's fields the other way round,
+   `spare` adds a row no look uses. Each edit sets, so a table already planted is planted the same.
    Written by the test's hand. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,14 +38,23 @@ const write = (f, v) => { if (!fs.existsSync(path.dirname(f))) fs.mkdirSync(path
 const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const PLANT = process.env.ROUND_TRIP_PLANT || '';
 /* Every plant this stand-in knows; any other name is an error, so a case never goes red for a plant that planted nothing. */
-const PLANTS = ["box", "fact", "held", "home", "noat", "one", "padding", "role", "trigger", "unnamed", "warn"];
+const PLANTS = ["aside", "axis", "badcss", "blamed", "badjson", "bare", "box", "collapse", "const", "cssnames", "drift", "echo", "extra", "fact", "held", "home", "mirror", "noat", "nocss", "nofile", "noread", "nosource", "nowrite", "one", "padding", "refuse", "role", "spare", "stray", "swap2", "thincss", "trigger", "unmovable", "unnamed", "unsided", "warn"];
 if (PLANT && !PLANTS.includes(PLANT)) { console.error(`the stand-in knows no plant "${PLANT}": ${PLANTS.join(', ')}`); process.exit(2); }
 
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
 const verb = args[0];
-const TABLE = read(flag('--table') ? path.resolve(flag('--table')) : path.join(HERE, 'table.json'));
-const OWN = read(path.join(HERE, 'table.json'));
+const TABLE_PLANTS = {
+  aside: (row) => { row('textsize').figma = null; },
+  stray: (row) => { row('tracking').figma = 'letterSpace'; },
+  unsided: (row) => { row('padstart').css = ['padding-inline-start', 'padding-left', 'zz-planted']; },
+  mirror: (row) => { row('padstart').figma = 'paddingRight'; row('padend').figma = 'paddingLeft'; },
+  axis: (row) => { row('across').figma = 'height'; row('down').figma = 'width'; },
+  spare: (row, rows) => { if (!row('seethrough')) rows.push({ word: 'seethrough', css: 'opacity', figma: 'opacity' }); },
+};
+const planted = (t) => { TABLE_PLANTS[PLANT]?.((w) => t.rows.find((r) => r.word === w), t.rows); return t; };
+const TABLE = planted(read(flag('--table') ? path.resolve(flag('--table')) : path.join(HERE, 'table.json')));
+const OWN = planted(read(path.join(HERE, 'table.json')));
 /* A table field, one name or a list, as a list. */
 const many = (x) => [].concat(x ?? []);
 const wordOf = (css) => TABLE.rows.find((r) => many(r.css).includes(css))?.word;
@@ -136,7 +160,8 @@ const ZERO_IS_NONE = new Set(['layoutGrow']);
 const listed = (field) => Object.values(NODES.values).find((v) => Array.isArray(v[field]))?.[field] ?? [];
 const variantOf = (when) => ({ ...(when?.prop ?? {}), ...(when?.state ? { state: when.state } : {}) });
 const rowOf = (word) => TABLE.rows.find((r) => r.word === word);
-const fieldsOf = (word) => { const f = many(rowOf(word)?.figma); return f.some((x) => PAINT.has(x)) ? [f.find((x) => PAINT.has(x))] : f; };
+const SWAP = PLANT === 'swap2' ? { paddingLeft: 'paddingRight', paddingRight: 'paddingLeft' } : {};
+const fieldsOf = (word) => { const f = many(rowOf(word)?.figma).map((x) => SWAP[x] ?? x); return f.some((x) => PAINT.has(x)) ? [f.find((x) => PAINT.has(x))] : f; };
 function toFigma(facts) {
   const tokens = new Map(facts.filter((f) => f.kind === 'token').map((f) => [f.token, f.value]));
   const sets = [];
@@ -162,7 +187,7 @@ function toFigma(facts) {
         node.visible = value !== 'none';
         if (node.visible) node.shown = value;
         if (/flex/.test(value)) node.fields.layoutMode = 'HORIZONTAL';
-      } else if (tok) { node.fields[field] = parseFloat(t?.any ?? '0'); node.bound[field] = tok.replace(/\./g, '/'); }
+      } else if (tok) { node.fields[field] = ['unmovable', 'blamed'].includes(PLANT) && field === 'fontSize' ? String(t?.any ?? '0') : parseFloat(t?.any ?? '0'); node.bound[field] = tok.replace(/\./g, '/'); if (PLANT === 'blamed' && field === 'fontSize') { node.fields.width = parseFloat(t?.any ?? '0'); node.bound.width = node.bound[field]; } }
       else if (/^-?\d*\.?\d+px$/.test(value)) node.fields[field] = parseFloat(value);
       else if (/^-?\d*\.?\d+$/.test(value)) { node.fields[field] = parseFloat(value); node.unitless.push(field); }
       else if (field === 'fontName') node.fields[field] = { family: value.split(',')[0].trim() };
@@ -178,9 +203,11 @@ function fromFigma(doc, look) {
   const set = many(doc.sets).find((s) => s.contract === look.component);
   const v = many(set?.variants).find((x) => canon(x.variant ?? {}) === canon(variantOf(look.when)));
   const node = !v ? null : look.part === 'root' ? v.node : many(v.node?.children).find((c) => c.part === look.part);
-  const field = fieldsOf(look.word)[0];
+  const field = PLANT === 'blamed' && look.word === 'textsize' ? 'width' : fieldsOf(look.word)[0];
   if (!node || !field) return null;
   const { token, value, ...rest } = look, said = (x) => ({ ...rest, ...x });
+  if (PLANT === 'const' && look.word === 'textsize') return look;
+  if (PLANT === 'drift' && look.word === 'tracking') return said({ value: '-0.2px' });
   const has = node.fields && field in node.fields ? node.fields[field] : node[field];
   if (has === undefined) return null;
   if (PAINT.has(field)) {
@@ -192,6 +219,7 @@ function fromFigma(doc, look) {
   if (node.bound?.[field]) return said({ token: node.bound[field].replace(/\//g, '.') });
   if (typeof has === 'number') return said({ value: has === 0 && ZERO_IS_NONE.has(field) ? 'none' : many(node.unitless).includes(field) ? String(has) : `${has}px` });
   if (has && typeof has.family === 'string') return said({ value: has.family });
+  if (PLANT === 'collapse' && look.word === 'cross' && has !== 'CENTER') return said({ value: 'flex-start' });
   if (typeof has === 'string' && listed(field).includes(has)) return said({ value: has.toLowerCase().replace(/_/g, '-') });
   return said({ value: has });
 }
@@ -205,10 +233,17 @@ else if (verb === 'facts') {
   const dir = path.resolve(args[1]), facts = contract(dir).map((f, i) => (fs.existsSync(path.join(dir, 'contract.json')) ? { ...f, home: f.home ?? `contract.json#/facts/${i}` } : f));
   console.log(JSON.stringify({ facts: PLANT === 'fact' ? facts.filter((f) => f.kind !== 'event') : PLANT === 'home' ? facts.map((f) => (f.kind === 'event' ? { ...f, home: `contract.json#/facts/${facts.length}` } : f)) : PLANT === 'noat' ? facts.map((f) => (f.kind === 'role' ? Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'home')) : f)) : facts }));
 } else if (verb === 'write') {
-  const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out'));
+  const facts = contract(path.resolve(args[1])), out = path.resolve(flag('--out')), to = flag('--to');
+  if (PLANT === 'nowrite' && to === 'figma') refuse(['planted: write --to figma refuses']);
   write(path.join(out, 'carried.json'), { facts: facts.map((f, i) => ({ ...f, home: `contract.json#/facts/${i}` })) });
-  if (flag('--to') === 'figma') write(path.join(out, 'figma.json'), toFigma(facts));
-  else fs.writeFileSync(path.join(out, 'go-button.css'), css());
+  if (to === 'figma') {
+    const doc = PLANT === 'bare' ? {} : toFigma(facts);
+    if (PLANT === 'cssnames') doc.sets[0].variants[0].node.fields['background-color'] = '#fff';
+    if (PLANT === 'refuse') fs.writeFileSync(path.join(out, 'figma.sum'), canon(doc));
+    if (PLANT === 'badjson') fs.writeFileSync(path.join(out, 'figma.json'), '{ "sets": [');
+    else if (PLANT !== 'nofile') write(path.join(out, 'figma.json'), doc);
+  } else if (PLANT === 'thincss') fs.writeFileSync(path.join(out, 'go-button.css'), '.go-button { cursor: pointer; }\n');
+  else if (PLANT !== 'nocss') fs.writeFileSync(path.join(out, 'go-button.css'), `${css()}${PLANT === 'badcss' ? '\n.go-button { color: red;\n' : ''}`);
 } else if (verb === 'read') {
   /* What it carried comes back, Figma's looks read from figma.json (below; from CSS they come back as carried, since the
      stand-in's CSS is the sheet written by hand in made/, and 2d moves Figma's fields alone), and the kinds a side cannot hold are named as losses, by the stand-in's own list
@@ -216,13 +251,18 @@ else if (verb === 'facts') {
      both sides hold; `role` drops the roles, which neither holds; `trigger` drops, from Figma, who enters the hover state,
      which its trigger holds; `one` drops the roles from Figma and names the loss of the first alone. */
   const side = flag('--from'), out = path.resolve(flag('--out'));
+  if (PLANT === 'noread') refuse([`planted: read --from ${side} refuses`]);
+  const sum = path.join(path.resolve(args[1]), 'figma.sum');
+  if (side === 'figma' && fs.existsSync(sum) && fs.readFileSync(sum, 'utf8') !== canon(read(path.join(path.resolve(args[1]), 'figma.json')))) refuse(['planted: figma.json is not the one written']);
   const carried = read(path.join(path.resolve(args[1]), 'carried.json')).facts;
   /* Each fact keeps its home from what was carried, stamped before any plant filters, so a dropped fact moves no other.
      From Figma, each look's value is read from the figma.json handed in (fromFigma), what was carried naming only which
      look it is and its home; a look figma.json holds no field for is not read back. */
-  const doc = side === 'figma' ? read(path.join(path.resolve(args[1]), 'figma.json')) : null;
+  const doc = side === 'figma' && PLANT !== 'echo' ? read(path.join(path.resolve(args[1]), 'figma.json')) : null;
   let facts = carried.map((f, i) => ({ ...f, home: f.home ?? `contract.json#/facts/${i}` }))
-    .flatMap((f) => (doc && f.kind === 'look' ? fromFigma(doc, f) ?? [] : [f]));
+    .flatMap((f) => (doc && f.kind === 'look' ? fromFigma(doc, f) ?? (PLANT === 'aside' ? [f] : []) : [f]));
+  if (PLANT === 'extra') facts.push({ kind: 'token', token: 'step.planted', value: { type: 'dimension', any: '99px' }, source: 'planted', home: `contract.json#/facts/${facts.length}` });
+  if (PLANT === 'nosource') facts = facts.map(({ source, ...f }) => f);
   if (PLANT === 'held') facts = facts.filter((f) => !(f.kind === 'token' && f.token === 'step.wide'));
   if (PLANT === 'role' || (PLANT === 'one' && side === 'figma')) facts = facts.filter((f) => f.kind !== 'role');
   if (PLANT === 'trigger' && side === 'figma') facts = facts.map((f) => (f.kind === 'state' && f.name === 'hover' ? { ...f, value: Object.fromEntries(Object.entries(f.value).filter(([k]) => k !== 'by')) } : f));
@@ -247,7 +287,8 @@ else if (verb === 'facts') {
     tokens: TOKENS, css: ['go-button.css'],
     components: [{ contract: 'c_go_button', react: { file: 'GoButton.tsx', export: 'GoButton', props: { wording: 'children', weight: 'weight', scale: 'scale', caret: 'caret', disabled: 'disabled' } }, wc: { file: 'go-button.js', tag: 'go-button', props: { wording: { text: true }, weight: { attribute: 'weight' }, scale: { attribute: 'scale' }, caret: { attribute: 'caret' }, disabled: { attribute: 'disabled' } } } }],
   });
-} else if (verb === 'table') {
+} else if (verb === 'table' && flag('--out')) write(path.resolve(flag('--out')), TABLE);
+else if (verb === 'table') {
   const own = new Map(OWN.rows.map((r) => [r.word, r]));
   const wrong = TABLE.rows.map((r, i) => (own.has(r.word) && canon(own.get(r.word)) !== canon(r) ? `table.json: /rows/${i}: the row ${r.word} is not the sound one` : null)).filter(Boolean);
   if (wrong.length) refuse(wrong);

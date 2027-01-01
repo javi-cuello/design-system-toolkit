@@ -983,6 +983,7 @@ tools/project-check/test-validate.mjs                            -
 tools/project-check/test-commit-msg.mjs                          -
 tools/project-check/test-split-decisions.mjs                     -
 tools/round-trip/test-make.mjs                                   -
+tools/round-trip/test-plants-red.mjs                             chrome
 tools/service/test-supervisor.mjs                                -
 tools/shared/test-count.mjs                                      -
 tools/shared/test-figma-route.mjs                                -

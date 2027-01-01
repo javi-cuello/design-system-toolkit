@@ -1,0 +1,10 @@
+{
+ "report": "d44cd68a",
+ "at": 1798730185,
+ "test": "tools/round-trip/test-plants-red.mjs",
+ "case": "a row naming the Figma field of the other axis fails mark 2d",
+ "red": "2027-01-01",
+ "from": {
+  "at": 1798762717
+ }
+}
