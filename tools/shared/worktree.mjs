@@ -28,6 +28,8 @@ const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 import { gitIn as git } from './quiet-git.cjs';
 /* The main checkout: the first worktree git lists (the one holding the common .git). */
 export const mainOf = (dir) => git(dir, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '');
+/* The name of a worktree bin/worktree made, from its folder (<main>/.claude/worktrees/<name>), or '' for any other tree. */
+export const nameOf = (tree) => (String(tree || '').match(/\/\.claude\/worktrees\/([^/]+)$/) || [])[1] || '';
 export const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /* What a worktree lacks that the main checkout has: ignored node_modules folders and ignored executables. */
