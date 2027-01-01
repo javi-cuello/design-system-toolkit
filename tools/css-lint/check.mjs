@@ -32,7 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as L from './lint.mjs';
 import { walkRepo } from '../shared/walk.mjs';
-import { addedLines } from '../claude-hooks/loose-ends.mjs';
+import { addedLines } from '../shared/added-lines.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const req = createRequire(import.meta.url);

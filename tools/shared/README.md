@@ -50,9 +50,10 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | File | What it gives |
 |---|---|
 | `walk.mjs` | one walk of a repo's files |
+| `added-lines.mjs` | diffs' added lines |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | reads the `green/` and `project-green/` tags of commits checked green |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, and `runGroup`, killing a child and all it started |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, `runGroup` killing a child's whole tree |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
 | `privacy.cjs` | a private project's alias, and the masking of its label in a land's lines |
 | `push-hook.mjs` | whether a repo's pushes run its check |
@@ -109,7 +110,7 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `overrides.mjs` | what a screen may set inside a placed component; the screens skills' shared classes, reset, plan and counts |
 | `screens-walk.js` | a product file's screens as the screens skills read them: pages, walk, placed instances, judge (Figma's reset on a clone) |
 | `screens-session.mjs` | the node side of those skills' sessions: exempt pages, library keys and token, the script's prelude, a run's service |
-| `draw-target.mjs`, `cloud-draw.mjs` | the one door into Figma, refusing draws outside the scratch file and calls into a production library; the cloud's carrier |
+| `draw-target.mjs`, `cloud-draw.mjs` | the one door into Figma, refusing draws outside the scratch file or into a production library; the cloud's carrier |
 | `screens-diff.mjs` | a screen at a saved version against now, by REST: each differing field (`--file --version --screen`), or `--versions` |
 | `fake-clone.mjs` | a stand-in Figma for tests; clone, reset and swap behave as live |
 | `fixtures/slug-corpus.mjs` | every slug copy's test names |
