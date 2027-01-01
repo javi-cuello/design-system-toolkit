@@ -42,7 +42,11 @@ LOG="$(git rev-parse --git-dir)/pre-push.log"
 # A door/ branch is a piece for the door (.github/workflows/door.yml), which runs the whole check in parts on it joined onto
 # main before main moves: here it takes the quick check alone (the whole one waited 35 minutes for a run the door repeats,
 # and none at all sent the door a README over its words, plan wow W1.2). Any other branch, and main, take the whole check.
-printf '%s\n' "$REFS" | awk '$2 ~ /[^0]/ { print $2, ($3 ~ /^refs\/heads\/door\// ? "--quick" : "") }' | sort -u | while read -r TIP QUICK; do
+# A tag on a commit origin's main holds sends origin no commit it lacks, and is not checked: bin/after-main's green tags
+# ran the whole check here on what the door had checked, past their push's time limit, and none reached origin (report
+# 09333263). What a green/ tag says is vouched for by who makes it, green-tags.cjs pushGreen's callers.
+printf '%s\n' "$REFS" | awk '$2 ~ /[^0]/ { print $2, ($3 ~ /^refs\/heads\/door\// ? "--quick" : $3 ~ /^refs\/tags\// ? "tag" : "") }' | sort -u | while read -r TIP QUICK; do
+  if [ "$QUICK" = tag ]; then QUICK=; git merge-base --is-ancestor "$TIP" refs/remotes/origin/main 2>/dev/null && continue; fi
   rm -f "$LOG.status"
   { node "$REPO/tools/shared/check-cache.mjs" --commit "$REPO" "$TIP" $QUICK; echo $? > "$LOG.status"; } 2>&1 | tee "$LOG"
   [ "$(cat "$LOG.status")" = 0 ] || { echo "pre-push: bin/check${QUICK:+ $QUICK} failed on $(git log -1 --format='%h %s' "$TIP"), whole output in $LOG; push refused (git push --no-verify to override)"; exit 1; }

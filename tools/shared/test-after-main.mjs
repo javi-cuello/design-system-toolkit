@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom, fetchArgs } from './after-main.mjs';
+import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom, fetchArgs, doorOwed } from './after-main.mjs';
 import { macSteps, unknownMacSteps, unmarkedCiSkips } from '../toolkit-check/shares.mjs';
 import { baseOf } from '../component-contract/offline-figma.mjs';
 import { startAfterMain } from './ship.mjs';
@@ -25,6 +25,20 @@ assert.deepEqual(decide(1, red), { tag: false, red: ['stored specs: lib-a', 'the
 assert.deepEqual(decide(0, 'green (mac), 1 skipped (could not run here):\n  - contract editor: lib-c'), { tag: false, red: [], short: ['contract editor: lib-c'], warned: [] }, 'a skipped step: no tag, and no red');
 assert.deepEqual(decide(2, 'bin/check: usage'), { tag: false, red: ['bin/check --mac exited 2'], short: [], warned: [] }, 'an exit that is not 0 with no summary is red, never tagged');
 assert.deepEqual(decide(0, 'green (quick)'), { tag: false, red: [], short: ['bin/check --mac printed no green (mac) line'], warned: [] }, 'a green that is not the Mac run\'s is never a tag');
+
+// a tip the door did not make is never tagged on the Mac's steps alone; the door's own join makes the one that is
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-door-')), o = path.join(dir, 'o'), c = path.join(dir, 'c');
+  const { gitIn } = createRequire(import.meta.url)('./quiet-git.cjs'), empty = (m) => { gitIn(o, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', m); return gitIn(o, 'rev-parse', 'HEAD'); };
+  fs.mkdirSync(o); gitIn(o, 'init', '-q', '-b', 'main'); const main = empty('main');
+  gitIn(o, 'checkout', '-q', '-b', 'piece'); const piece = empty('piece');
+  execFileSync('git', ['clone', '-q', o, c]);
+  const env = { ...process.env, MAIN: main, HEAD: piece, AT: '1798820000', N: '1' };
+  const made = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `import { join } from ${JSON.stringify(new URL('../../.github/workflows/door/join.mjs', import.meta.url).href)}; console.log(JSON.stringify(join(process.env, ${JSON.stringify(c)})))`], { encoding: 'utf8', env })).sha;
+  assert.deepEqual(doorOwed(c, made), [], 'the door\'s own commit owes nothing');
+  assert.deepEqual(decide(0, green, doorOwed(c, piece)), { tag: false, red: [], short: ['the steps the door runs: this tip did not come through it'], warned: [] }, 'a tip merged or pushed without the door: said, never tagged');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 // the base: the last green tag, else (none on main: a fresh clone, a fork) the tip's first parent, said, so a first tag is
 // ever made (review, 2026-12-31: with no tag it ran nothing, every time)
