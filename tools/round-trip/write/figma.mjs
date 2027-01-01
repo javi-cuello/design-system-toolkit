@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual as same } from 'node:util';
 import { FILE, home, readJson } from '../contract.mjs';
 import { at, faultList, grouped, rootsOf } from './css.mjs';
-import { SIZE_SCOPE, SVG_FIELD, WORDS, colourOf, lengthOf, svgRow, variableOf } from '../figma-words.mjs';
+import { SIZE_SCOPE, SVG_FIELD, converterOf, colourOf, lengthOf, noteOf, svgRow, variableOf } from '../figma-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /* Which CSS properties a child takes from its parent where it states none: mdn-data's `inherited`, the published list
@@ -59,7 +59,8 @@ function visibilityPart(name, looks) {
    the writer and the reader. viewBox "0 0 w h" is the frame's own size, the coordinates its children are drawn in, and
    its text kept in the writer's own data (pluginData, PluginDataMixin), since no Figma field says a frame's size was a
    viewBox. An attribute no row holds, a row whose field has no converter yet, or a value the field cannot hold
-   (currentColor) is a named loss. */
+   (currentColor) is a named loss; one it holds in part (a converter's put with both fields and why) is written and its
+   loss named. */
 function svgFields(attrs, node, holds, lose, rows) {
   for (const a of attrs) {
     const v = String(a.value).trim(), no = (why) => lose(a.i, 'attribute', `${a.name} on ${a.part}: ${why}`);
@@ -72,8 +73,10 @@ function svgFields(attrs, node, holds, lose, rows) {
     if (!row) { no('no row of the table holds it'); continue; }
     const conv = SVG_FIELD[row.figma];
     if (!conv) { no(`the table's ${row.figma} is not written yet`); continue; }
+    /* a value the field holds in part: its fields written, and what does not come back named */
     const r = conv.put(v);
-    if (r.why) no(r.why); else Object.assign(node.fields, r.fields);
+    if (r.fields) Object.assign(node.fields, r.fields);
+    if (r.why) no(r.why);
   }
 }
 
@@ -83,12 +86,11 @@ const WHOLE = {
   spoken: 'the spoken name: no node field or object names an accessible name (figma-nodes.json)',
   event: "what the component hands on: a Reaction's actions (figma-nodes.json objects.Action) move a prototype, play media or set a variable, and none calls the code",
   file: "the made file's name: a node's dev resource (addDevResourceAsync, figma-nodes.json) holds a name only beside its url, and the contract states no url for the made file",
-  unstated: "a fact left for a person to settle: not written yet, though an Annotation's label (figma-nodes.json objects.Annotation) is a note on a node",
 };
 /* The kinds of a component's facts the writer writes, whole or in part, each naming what of it is lost. Which kinds it
    handles is this writer's own code, the branches below, so no file owns the list: a kind with no branch here is
    dropped whole and named, by WHOLE's reason or as not written. */
-const WRITTEN = new Set(['component', 'option', 'part', 'text', 'placed', 'attribute', 'look', 'state']);
+const WRITTEN = new Set(['component', 'option', 'part', 'text', 'placed', 'attribute', 'look', 'state', 'unstated']);
 /* A component's folder: the page and the sections its set stands in (PageNode, SectionNode), the writer's own way to
    place a set; a place is no field, so no row of the table holds it, and this one key of the component fact is the
    writer's. Every other key a set holds is the table's: a row on a COMPONENT_SET whose contract is that key and whose
@@ -235,7 +237,7 @@ export function writeFigma(doc, rows) {
       const own = ordered.filter((l) => l.part === pid && holds(l, cb));
       const down = new Map(passed);
       const apply = (l) => {
-        const w = WORDS[l.word];
+        const w = converterOf(byWord.get(l.word));
         if (!w) return loseLook(l, 'the word has no Figma side');
         if (w.node === 'TEXT' && type !== 'TEXT') { if (!inherits(l.word)) loseLook(l, `it is a text's field, and ${pid} is no text`); return; }
         const r = w.put(l.value, ctx);
@@ -283,12 +285,19 @@ export function writeFigma(doc, rows) {
     });
     /* an inherited word on a part with no text below it reaches no Figma field */
     const texts = (pid) => kids(pid).some((k) => (c.text || []).some((t) => t.part === k.part) || texts(k.part));
-    for (const l of looks) if (inherits(l.word) && WORDS[l.word]?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
+    for (const l of looks) if (inherits(l.word) && converterOf(byWord.get(l.word))?.node === 'TEXT' && !(c.text || []).some((t) => t.part === l.part) && !texts(l.part)) loseLook(l, `no text below ${l.part} takes it`);
     for (const l of looks) if (l.when && applied.has(l.i) && !moved.has(l.i)) loseLook(l, `on ${l.part}, in every variant it holds in, the looks before it already give its value, and a variant holds each field once`);
     /* a component's folder is the page and the sections it stands in (PageNode, SectionNode), one per step of its path */
     const folder = typeof comp.value.folder === 'string' && comp.value.folder ? comp.value.folder.split('/') : [];
     const about = { ...(Object.hasOwn(comp.value, 'description') ? { description: comp.value.description } : {}), ...(folder.length ? { page: folder[0], sections: folder.slice(1) } : {}) };
-    const set = { contract: id, name: comp.value.name, ...about, properties, variants };
+    /* a fact left for a person to settle is a note on the set for a person: an Annotation's label (AnnotationsMixin,
+       figma-nodes.json objects.Annotation), one per fact; a fact whose label could not be read back the same is lost */
+    const annotations = [];
+    for (const u of c.unstated || []) {
+      const n = noteOf.put(u);
+      if (n.why) lose(u.i, 'unstated', n.why); else annotations.push({ label: n.label });
+    }
+    const set = { contract: id, name: comp.value.name, ...about, ...(annotations.length ? { annotations } : {}), properties, variants };
     sets.push(set);
     for (const [k, v] of Object.entries(comp.value || {})) {
       if (k !== FOLDER && !rows.some((r) => r.node === 'COMPONENT_SET' && r.contract === k && typeof r.figma === 'string' && same(set[r.figma], v))) lose(comp.i, 'component', `its ${k}: a set holds its name, description and folder, no ${k}`);
