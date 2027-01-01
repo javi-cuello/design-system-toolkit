@@ -1,0 +1,7 @@
+{
+ "report": "b914f568",
+ "at": 1798827402,
+ "test": "tools/claude-hooks/test-stages.mjs",
+ "case": "review cap: past the Root-cause round each review says whether its approach stays, whatever the outcome says",
+ "red": "2027-01-01"
+}
