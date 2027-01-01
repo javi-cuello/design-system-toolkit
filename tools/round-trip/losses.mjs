@@ -15,6 +15,7 @@ import { launch, newPage, attach, navigate, call, chromeVersion } from '../share
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { attributesOf, htmlNames } from '../shared/web-names.mjs';
 import { readJson as read } from './contract.mjs';
+import { tripOf, loadTrips, TRIP_LOST } from './trips.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLS = path.resolve(HERE, '..');
@@ -119,12 +120,25 @@ const FIGMA_NAMED = {
   componentProperties: ['losses', `unmapped: the property values an instance picks (${TYPINGS}:11278); no row maps it yet`],
 };
 
+/* Each name of a row the round trip measured not to hold (trips.mjs TRIP_LOST, trips.json) is a loss, its why tripOf's
+   measured reason, never typed here. Each name of a lost row, with its measured why: Map name → why, for the list ('figma' or 'css'). */
+function tripLost(field) {
+  const trips = loadTrips(), by = new Map();
+  for (const r of TRIP_LOST) {
+    const why = tripOf(r, trips);
+    if (!why) throw new Error(`the row ${r.word} now round-trips (trips.json): put it back in table.json and take it out of trips.mjs TRIP_LOST`);
+    for (const n of [r[field]].flat()) by.set(n, `trip: the row ${r.word} (${[r.css].flat().join(', ')} with ${[r.figma].flat().join(', ')}) does not round-trip through Figma, measured (trips.json): ${why}`);
+  }
+  return by;
+}
+
 function figmaEntries(list, held) {
-  const losses = [], out = [];
+  const losses = [], out = [], trip = tripLost('figma');
   const group = new Map(FIGMA_GROUPS.flatMap(([kind, why, names]) => names.map((n) => [n, `${kind}: ${why}`])));
   for (const n of list.names) {
     if (held.has(n)) continue;
-    if (list.deprecated.has(n)) out.push({ list: 'figma', name: n, why: 'deprecated: every declaration of it in the plugin typings carries @deprecated' });
+    if (trip.has(n)) losses.push({ list: 'figma', name: n, why: trip.get(n) });
+    else if (list.deprecated.has(n)) out.push({ list: 'figma', name: n, why: 'deprecated: every declaration of it in the plugin typings carries @deprecated' });
     else if (group.has(n)) out.push({ list: 'figma', name: n, why: group.get(n) });
     else if (FIGMA_NAMED[n]) (FIGMA_NAMED[n][0] === 'out' ? out : losses).push({ list: 'figma', name: n, why: FIGMA_NAMED[n][1] });
     else if (list.readonly.has(n)) losses.push({ list: 'figma', name: n, why: 'unnamed: readonly in the plugin typings, and no line of losses.mjs yet says what it is' });
@@ -164,13 +178,14 @@ function cssEntries(list, table) {
   const mdn = read(CC, 'vendor', 'mdn-data', 'css', 'properties.json');
   const standard = new Set(read(CC, 'css-properties.json').properties);
   const covered = cssCovered(table, mdn);
-  const losses = [], out = [];
+  const losses = [], out = [], trip = tripLost('css');
   for (const n of list.names) {
     const c = covered.get(n);
     if (c && !c.via) continue;
     const t = twin(n);
     const tc = t && covered.get(t);
-    if (c) out.push({ list: 'css', name: n, why: `computed: mdn-data gives it as a longhand of ${c.via}, which the table's row ${c.word} holds` });
+    if (trip.has(n) && !c) losses.push({ list: 'css', name: n, why: trip.get(n) });
+    else if (c) out.push({ list: 'css', name: n, why: `computed: mdn-data gives it as a longhand of ${c.via}, which the table's row ${c.word} holds` });
     else if (CSS_PLACEMENT.includes(n)) out.push({ list: 'css', name: n, why: 'placement: it places the box among its page\'s boxes, not the component itself' });
     else if (tc) out.push({ list: 'css', name: n, why: `computed: under left-to-right horizontal writing, stage 0's only direction, css-logical maps it onto ${t}, which the row ${tc.word} sets` });
     else if (!standard.has(n)) losses.push({ list: 'css', name: n, why: 'nonstandard: not among mdn-data\'s standard unprefixed properties, so no contract word names it' });

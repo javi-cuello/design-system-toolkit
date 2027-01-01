@@ -6,6 +6,7 @@
    the file as one draw does. That mark is all it reads of what it did not make in that run. A layer placing a component by key whose key is not settled is not drawn,
    and a field the plugin API cannot set is not set; each is named in `losses` ({ at, kind, why }, toolkit-standard §D 15).
    The same figma.json gives the same code. */
+import { WEIGHT_CODE } from '../figma-words.mjs';
 
 /* → { code, losses }. `figma` the writer's figma.json; `page` the name of the page drawn on. */
 export function drawCode(figma, { page }) {
@@ -22,20 +23,20 @@ export function drawCode(figma, { page }) {
       }),
     });
     const variants = set.variants.map((v) => ({ ...v, node: cut(v.node, '') }));
-    if (set.variants.some((v) => (v.node.children || []).some((t) => t.type === 'TEXT' && 'fontWeight' in t.fields))) losses.push({ at: `figma.json: /sets/${si}/variants/*/node`, kind: 'look', why: "fontWeight is read-only on a text (TextNode.fontWeight); its style name is the font's own, so the weight is not set and the text keeps Figma's default font" });
     const properties = Object.fromEntries(Object.entries(set.properties).filter(([n, p]) => !(p.type === 'BOOLEAN' && [...skipped].some((part) => set.variants[0].node.children?.some((c) => c.part === part && c.references?.visible === n)))));
     for (const n of Object.keys(set.properties)) if (!(n in properties)) losses.push({ at: `figma.json: /sets/${si}/properties/${n}`, kind: 'option', why: `${n} shows or hides a layer that is not drawn` });
     sets.push({ ...set, properties, variants });
   });
   const mark = sets.map((s) => s.contract).sort().join(' ');
   const data = JSON.stringify({ collections: figma.collections, variables: figma.variables, sets, page, mark });
-  return { code: `${BODY.replace('__DATA__', data)}`, losses };
+  return { code: `${BODY.replace('__DATA__', data).replace('__WEIGHT__', WEIGHT_CODE)}`, losses };
 }
 
 /* The code Figma runs, a function body: everything it makes is listed in `made`, and removed again where a step throws;
    what an earlier draw of the same contracts left (`before`) is removed only once this one is whole. */
 const BODY = `const F = __DATA__;
-const t0 = Date.now(), made = [], NS = 'toolkit.roundtrip';
+const t0 = Date.now(), made = [], NS = 'toolkit.roundtrip', lost = [];
+__WEIGHT__
 const ours = (n) => n.getSharedPluginData(NS, 'drawn') === F.mark;
 const before = [...figma.root.children.filter(ours), ...(await figma.variables.getLocalVariableCollectionsAsync()).filter(ours)];
 const rgb = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 });
@@ -63,14 +64,22 @@ try {
     return p.bound ? figma.variables.setBoundVariableForPaint(paint, 'color', vars[p.bound]) : paint;
   });
   /* each field set as the writer wrote it, in its order (figma-words.mjs names each field by the Plugin API's own name);
-     paints, effects and a size by their own kind; the weight not at all (TextNode.fontWeight is read-only) */
+     paints, effects and a size by their own kind; a text's family and weight through fontName (figma-words.mjs
+     WEIGHT_CODE: fontWeight is readonly), the weight unstated CSS's initial normal, 400 (css-fonts-4 §2.2); a weight the
+     family has no one upright style of is not set and is named in \`lost\` */
   const fill = async (n, d) => {
     n.name = d.name;
     for (const [k, v] of Object.entries(d.pluginData || {})) n.setSharedPluginData(NS, k, v);
     const f = d.fields;
-    if (d.type === 'TEXT') await figma.loadFontAsync(n.fontName);
+    if (d.type === 'TEXT') {
+      await figma.loadFontAsync(n.fontName);
+      if ('fontName' in f || 'fontWeight' in f) {
+        const why = await setWeight(n, f.fontName ? f.fontName.family : n.fontName.family, 'fontWeight' in f ? f.fontWeight : 400);
+        if (why) lost.push({ at: d.name, kind: 'look', why });
+      }
+    }
     for (const [k, v] of Object.entries(f)) {
-      if (k === 'fills' || k === 'strokes' || k === 'effects' || k === 'width' || k === 'height' || k === 'fontWeight') continue;
+      if (k === 'fills' || k === 'strokes' || k === 'effects' || k === 'width' || k === 'height' || k === 'fontWeight' || k === 'fontName') continue;
       n[k] = v;
     }
     if ('width' in f || 'height' in f) n.resize('width' in f ? f.width : n.width, 'height' in f ? f.height : n.height);
@@ -79,7 +88,7 @@ try {
     if ('strokes' in f) n.strokes = paints(f.strokes);
     if ('effects' in f) n.effects = f.effects.map((e) => ({ type: e.type, color: rgba(e.color), offset: e.offset, radius: e.radius, spread: e.spread, visible: e.visible, blendMode: e.blendMode }));
     for (const [k, v] of Object.entries(d.bound || {})) n.setBoundVariable(k, vars[v]);
-    for (const c of d.children || []) { const k = c.type === 'TEXT' ? figma.createText() : figma.createFrame(); n.appendChild(k); await fill(k, c); }
+    for (const c of d.children || []) { const k = c.type === 'TEXT' ? figma.createText() : c.type === 'VECTOR' ? figma.createVector() : figma.createFrame(); n.appendChild(k); await fill(k, c); }
     n.visible = d.visible;
   };
   const drawn = [];
@@ -94,6 +103,7 @@ try {
     const set = figma.combineAsVariants(comps, page); made.push(set);
     set.name = s.name;
     if (s.description !== undefined) set.description = s.description;
+    if (s.annotations) set.annotations = s.annotations;
     /* where the variants sit on the canvas: placement, no fact of the design (losses.json's out, kind placement) */
     set.layoutMode = 'HORIZONTAL'; set.layoutWrap = 'WRAP'; set.itemSpacing = 16; set.counterAxisSpacing = 16; set.primaryAxisSizingMode = 'FIXED'; set.resize(1600, set.height); set.counterAxisSizingMode = 'AUTO';
     const keys = {};
@@ -104,8 +114,11 @@ try {
   }
   const replaced = before.map((n) => n.id);
   for (const n of before) { if (n === figma.currentPage) await figma.setCurrentPageAsync(page); n.remove(); }
-  return { replaced, page: page.id, collections: Object.values(cols).map((x) => x.col.id), sets: drawn, ms: Date.now() - t0 };
+  return { replaced, lost, page: page.id, collections: Object.values(cols).map((x) => x.col.id), sets: drawn, ms: Date.now() - t0 };
 } catch (e) {
-  for (const n of made.reverse()) if (n.removed !== true) n.remove();
+  /* a Variable has no \`removed\` (the cloud refuses the read), so each is removed in its own try, and the first error is the one thrown */
+  const left = [];
+  for (const n of made.reverse()) { try { n.remove(); } catch (r) { if (n.removed !== true) left.push(n.id + ': ' + r); } }
+  if (left.length) e.message += '; ' + left.length + ' made node(s) not removed: ' + left.join(', ');
   throw e;
 }`;

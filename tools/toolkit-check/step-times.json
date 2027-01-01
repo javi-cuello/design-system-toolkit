@@ -194,6 +194,7 @@
   "s_suite tools/component-contract/test-clashes-written.mjs": 300,
   "s_suite tools/parity/test-probe-properties.mjs": 1800,
   "s_suite tools/shared/test-cloud-draw.mjs": 2368,
+  "s_suite tools/round-trip/test-css-pairs.mjs": 200,
   "s_suite tools/round-trip/test-make.mjs": 60,
   "s_suite tools/round-trip/tests/test-home-case.mjs": 2000,
   "s_suite tools/round-trip/tests/test-plants-red.mjs": 60000,

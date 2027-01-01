@@ -4,7 +4,7 @@
    Figma's fields could have come from more than one contract value among it, is in `losses` at its place in figma.json,
    in toolkit-standard §D 15's shape ({ at, kind, why }). Looks are read back from the variants: the default
    variant's value is a look with no condition, and one that a single option changes is a look under that option. */
-import { SVG_FIELD, WORDS, sizeInPx, svgRow, tokenOf, wholeToken } from '../figma-words.mjs';
+import { SVG_FIELD, converterOf, noteOf, sizeInPx, svgRow, tokenOf, wholeToken } from '../figma-words.mjs';
 import { fact, pointer } from '../contract.mjs';
 
 const FILE = 'figma.json';
@@ -41,7 +41,7 @@ const fieldsOf = (node) => (node.visible === false && !node.references?.visible 
    the layer holds, and whose fields no other held row holds wholly (edge-tint inside edge). */
 function heldRows(node, rows) {
   const keys = new Set(Object.keys(fieldsOf(node)));
-  const fit = rows.filter((r) => WORDS[r.word] && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
+  const fit = rows.filter((r) => converterOf(r) && !Object.hasOwn(r, 'contract') && (r.node === 'TEXT') === (node.type === 'TEXT'))
     .map((r) => [r, [].concat(r.figma ?? [])]).filter(([, f]) => f.some((x) => keys.has(x)));
   return fit.filter(([r, f]) => !fit.some(([o, g]) => o !== r && g.length > f.length && f.every((x) => g.includes(x)))).map(([r]) => r);
 }
@@ -56,6 +56,12 @@ function readSet(set, si, rows, facts, lose) {
   /* the component: its set's name and description (PublishableMixin), and its folder from the page and sections it stands in */
   const folder = set.page ? [set.page, ...(set.sections || [])].join('/') : undefined;
   facts.push(fact({ kind: 'component', component: id }, { name: set.name, ...(set.description !== undefined ? { description: set.description } : {}), ...(folder ? { folder } : {}) }, here('sets', si)));
+  /* each note for a person on the set (an Annotation's label) that reads as a fact left to settle; any other is a loss */
+  (set.annotations || []).forEach((a, ai) => {
+    const n = noteOf.get(a.label);
+    if (n) facts.push(fact({ kind: 'unstated', component: id, at: n.at, why: n.why }, { settles: n.settles }, here('sets', si, 'annotations', ai, 'label')));
+    else lose(['sets', si, 'annotations', ai], 'unstated', `${id}: an annotation's label does not read as a fact left for a person to settle`);
+  });
   const stateProp = Object.keys(props).find((n) => props[n].contract === 'state');
   const optionProps = Object.keys(props).filter((n) => n !== stateProp);
   const yesNo = (p) => p.type === 'VARIANT' && p.options.length === 2 && p.options.includes('true') && p.options.includes('false');
@@ -107,7 +113,7 @@ function readSet(set, si, rows, facts, lose) {
   const valueIn = (vi, part, row) => {
     const l = layers[vi].get(part);
     if (!l || !heldRows(l.node, [row]).length) return undefined;
-    const r = WORDS[row.word].get(fieldsOf(l.node), l.node.bound || {});
+    const r = converterOf(row).get(fieldsOf(l.node), l.node.bound || {});
     if (r.why) { const key = `${part} ${row.word}`; if (!said.has(key)) { said.add(key); lose(l.k, 'look', `${row.word} on ${part}: ${r.why}`); } return undefined; }
     return r.v;
   };
@@ -171,7 +177,7 @@ function readSet(set, si, rows, facts, lose) {
         : `${row.word} on ${part}: a value two looks of one rank give together is not read yet`);
     });
   }
-  liftInherited(facts, from, base, layers[d], id);
+  liftInherited(facts, from, base, layers[d], id, rows);
 }
 
 /* An svg's attributes from its layers: on a VECTOR, each table row whose Figma field has an svg converter
@@ -197,12 +203,12 @@ function svgAttributes(node, k, part, id, facts, lose, rows) {
    takes it, so it is read back once, at the highest part every text below which holds the same value under the same
    condition: the part that states it for all of them. Texts that differ keep their own. The layer tree gives each
    part's parent (a node's place in its parent's children). */
-function liftInherited(facts, from, base, tree, id) {
+function liftInherited(facts, from, base, tree, id, rows) {
   const parentOf = new Map(), kidsOf = new Map();
   for (const [part, { node }] of tree) for (const c of node.children || []) { parentOf.set(c.part, part); kidsOf.set(part, [...(kidsOf.get(part) || []), c.part]); }
   const isText = (part) => tree.get(part)?.node.type === 'TEXT';
   const textsUnder = (part) => (isText(part) ? [part] : (kidsOf.get(part) || []).flatMap(textsUnder));
-  const textWord = (f) => f.kind === 'look' && f.component === id && isText(f.part) && WORDS[f.word]?.node === 'TEXT';
+  const textWord = (f) => f.kind === 'look' && f.component === id && isText(f.part) && converterOf(rows.find((r) => r.word === f.word))?.node === 'TEXT';
   const keyOf = (f) => JSON.stringify([f.word, f.when]);
   const mine = facts.slice(from).filter(textWord);
   const byKey = new Map();

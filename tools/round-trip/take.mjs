@@ -1,11 +1,15 @@
 /* take: a hand-written start into the contract's form (stage-0-m2-button.md step 3). It reads the start's contracts,
    its tokens through their resolver, and the table; every fact it writes names its source, the start's file and JSON
-   pointer. A field the start is silent on is refused by its place, never filled (the masterplan's no-guess rule). */
+   pointer. A place the start is silent on follows the masterplan's one rule: filled where a published answer gives a
+   value, with that answer as its source, and told; asked where the call is the author's; refused only where no source
+   gives one. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { ariaRoles } from '../shared/kb-facts.mjs';
 import { clashOf, clashSaid } from '../shared/web-names.mjs';
+import { fileURLToPath } from 'node:url';
 import { fact, FORM, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
+import { reach, loadSources } from './table-sources.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -23,18 +27,44 @@ const KNOWN = {
   event: ['from'],
   unstated: ['at', 'kind', 'why', 'settles'],
 };
+/* The published lists an unstated place is filled from, each read from its file, never quoted: html-names.json's
+   elements and yes-or-no attributes here, and below the two files defaults.mjs generates. Their versions are the
+   files' own. */
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HTML_NAMES = 'tools/ui-check/vendor/html-names.json';
+const htmlNames = readJson(HERE, '..', '..', HTML_NAMES);
+/* The two files defaults.mjs generates: webref's CSS properties (initial value, whether they inherit, what they apply to, a
+   shorthand's longhands), and the browser's answers on each element alone (what a rule of its own stylesheet declares,
+   and its DOM property for an HTML name left out). take never fills from the machine's computed values. */
+const initials = readJson(HERE, 'css-initials.json');
+const answers = readJson(HERE, 'browser-answers.json');
 /* The resolver's version, the one form of it take reads (DTCG resolver 2025.10, its `version`). */
 const RESOLVER_VERSION = '2025.10';
+/* A property's initial value as webref states it; a shorthand's ("see individual properties") is its longhands'
+   initials in order, four equal sides written once (css-backgrounds-3's border-width: medium for each side); one whose
+   initial is not a value ("depends on user agent") has none. */
+const initialOf = (css) => {
+  const m = initials.properties[css];
+  if (!m) return null;
+  if (!m.longhands) return /^(see|depends)\b/.test(m.initial) ? null : m.initial;
+  const each = m.longhands.map(initialOf);
+  if (each.some((v) => v == null)) return null;
+  return each.length === 4 && new Set(each).size === 1 ? each[0] : each.join(' ');
+};
 /* A part a caller fills, drawn in Figma as a frame (the plan's reading, row 31). */
 const SLOT = 'slot';
+/* A plain quantity in a look's value, once its token references are taken out: a number (CSS's <number>, with or
+   without a unit, in a colour function too) or a hex colour (css-color-4 §5.2). */
+const PLAIN = /(?<![\w-])[-+]?(?:\d+\.?\d*|\.\d+)|#[0-9a-f]{3,8}\b/i;
 
 
-/* The tokens of the start: { tokens: Map(path → { type, collection, value, source }), modes: fact value and source, faults }. */
+/* The tokens of the start: { tokens: Map(path → { type, collection, value, source }), modes: fact value and source,
+   faults, told, asked }. */
 function takeTokens(start) {
-  const faults = [];
+  const faults = [], told = [], asked = [];
   const dir = path.join(start, TOKENS);
   const file = `${TOKENS}/${RESOLVER}`;
-  if (!fs.existsSync(path.join(dir, RESOLVER))) return { faults: [`${file}: /: the start holds no token resolver`], tokens: new Map(), modes: [] };
+  if (!fs.existsSync(path.join(dir, RESOLVER))) return { faults: [`${file}: /: the start holds no token resolver`], told, asked, tokens: new Map(), modes: [] };
   const res = readJson(dir, RESOLVER);
   const leaves = (rel, at) => {
     const out = [];
@@ -124,7 +154,21 @@ function takeTokens(start) {
       else if (typeof v !== 'string' || !v.trim()) faults.push(`${file}: ${pointer([...cat, k])}: the colour scheme of ${k} is no word`);
       else schemes[k] = v;
     }
-    modes.push({ value: { ...own, ...media, ...(Object.keys(schemes).length ? { colorScheme: schemes } : {}) }, source: `${file}#${pointer(at)}` });
+    /* A mode past the default is entered by the page's own setting as well as by the attribute, and sets the page's
+       colour scheme (the tests' REFERENCE.md: the modes fact holds each mode's media query and colour scheme, none
+       dropped unsaid). Whether the system's setting enters it is the author's call, so a media query left out is asked
+       by its place. A colour scheme left out is webref's initial color-scheme, sourced by its entry and told. */
+    const cs = initials.properties['color-scheme'], filledFrom = [];
+    for (const m of names) {
+      if (m === mod.default) continue;
+      if (!Object.hasOwn(media, m)) asked.push(`${file}: ${pointer([...mat, m])}: a question: the mode ${m} states no media query, so whether the system's setting enters it is not known; which query enters it, or none? Write the answer in its place`);
+      if (!Object.hasOwn(schemes, m)) {
+        schemes[m] = cs.initial;
+        filledFrom.push(`${initials.from} css.json, color-scheme: initial ${cs.initial}, for ${m} (${cs.href})`);
+        told.push(`told: ${file}: ${pointer([...cat, m])}: the mode ${m} states no colour scheme; color-scheme's initial ${cs.initial} is taken, from ${initials.from}`);
+      }
+    }
+    modes.push({ value: { ...own, ...media, ...(Object.keys(schemes).length ? { colorScheme: schemes } : {}) }, source: [`${file}#${pointer(at)}`, ...filledFrom].join('; ') });
     const per = new Map();
     for (const mode of names) {
       for (const [i, src] of mod.contexts[mode].entries()) {
@@ -148,7 +192,7 @@ function takeTokens(start) {
       tokens.set(tp, { type: p.type, collection: name, value: { type: p.type, ...p.by }, source: p.sources.join('; ') });
     }
   }
-  return { tokens, modes, faults };
+  return { tokens, modes, faults, told, asked };
 }
 
 /* The places of a hand-written contract that hold a fact, each `{ "value": …, "source": "…" }` (the tests' REFERENCE.md,
@@ -187,8 +231,12 @@ function unwrap(rel, doc) {
   return { doc: walk(doc, []), sources, faults, extra };
 }
 
+/* The CSS names losses.json gives as lost by a measured round trip (trips.mjs TRIP_LOST), each with its why. */
+let tripLosses;
+const TRIP_LOSSES = () => (tripLosses ??= new Map(JSON.parse(fs.readFileSync(new URL('./losses.json', import.meta.url), 'utf8')).losses.filter((l) => l.list === 'css' && l.why.startsWith('trip:')).map((l) => [l.name, l.why])));
+
 /* The facts of one hand-written contract file, and its faults. `table` maps a CSS name to its word. */
-function takeContract(rel, hand, { tokens, table, ids, mapped }) {
+function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped }) {
   const facts = [], unknown = [], told = [], asked = [];
   const u = unwrap(rel, hand);
   const doc = u.doc, faults = [...u.faults];
@@ -276,11 +324,21 @@ function takeContract(rel, hand, { tokens, table, ids, mapped }) {
   const kind = doc.kind || {};
   strange(kind, KNOWN.kind, ['kind']);
   if (typeof kind.is !== 'string') bad(['kind', 'is'], 'the contract states no kind, and none is taken');
+  /* A kind is the person's when its confirmed annotation says so. A role no person confirmed is the tool's reading, a
+     guess the part's element would be taken from (aria-query below), so it is refused by its place and the annotation it
+     lacks. A kind of none drives nothing (draft-7: a component that is no control has none to drive), so its missing
+     confirmation is told, by the same places, and the take goes on. */
+  if (Object.hasOwn(doc, 'kind') && (typeof kind.confirmed !== 'string' || !kind.confirmed.trim())) {
+    const why = `the kind ${JSON.stringify(kind.is)} at ${pointer(['kind'])} is confirmed by no person`;
+    if (kind.is === 'none') told.push(`told: ${rel}: ${pointer(['kind', 'confirmed'])}: ${why}; a kind of none drives nothing, so it is taken`);
+    else bad(['kind', 'confirmed'], `${why}, so it is a guess, and none is taken`);
+  }
   const roles = ariaRoles();
   const role = kind.is && kind.is !== 'none' ? roles.roles[kind.is] : null;
   if (kind.is && kind.is !== 'none' && !role) bad(['kind', 'is'], `${kind.is} is no role aria-query lists`);
   /* The element a role stands for: aria-query's element entry for it that needs no attribute (a plain tag). */
   const roleElement = role ? roles.elements.filter(([e, r]) => r.includes(kind.is) && !e.attributes.length).map(([e]) => e.name) : [];
+  if (Object.hasOwn(doc, 'kind') && !Object.hasOwn(kind, 'parts')) told.push(`told: ${rel}: ${pointer(['kind', 'parts'])}: the kind states no parts, so no part is tied to it by the contract`);
   for (const [rolePart, partId] of Object.entries(kind.parts || {})) if (!partIds.has(partId)) bad(['kind', 'parts', rolePart], `${partId} is not a part`);
   /* The role's part is the one kind.parts names for it. A component whose kind is none has no role on any part: its
      fact is the component's own, said at its root, the part with no parent. A role kind.parts does not place is refused. */
@@ -374,6 +432,11 @@ function takeContract(rel, hand, { tokens, table, ids, mapped }) {
       if (hit) told.push(`told: ${rel}: ${pointer(['props', name])}: the option ${name} shares its name with ${clashSaid(hit)}`);
     }
   }
+  /* What the contract leaves out of its description, events and declared gaps is none, and said so by its place, so the
+     person sees it: nothing is filled for it. */
+  if (typeof doc.description !== 'string' || !doc.description.trim()) told.push(`told: ${rel}: ${pointer(['description'])}: the contract states no description, and none is written`);
+  if (!Object.keys(doc.events || {}).length) told.push(`told: ${rel}: ${pointer(['events'])}: the contract states no events, so the component sends none`);
+  if (!(doc.unstated || []).length) told.push(`told: ${rel}: ${pointer(['unstated'])}: the contract declares no place unstated`);
   for (const [name, e] of Object.entries(doc.events || {})) {
     strange(e, KNOWN.event, ['events', name]);
     const [part] = typeof e.from === 'string' ? e.from.split('.') : [];
@@ -382,10 +445,144 @@ function takeContract(rel, hand, { tokens, table, ids, mapped }) {
   }
 
   const looks = doc.looks ?? [];
+  for (const r of unsourced(looks)) bad(r.at, r.why);
+  /* An option no part, look or state shows is still the author's, stated with its source: it is taken as stated and
+     told by its place, so the person sees that nothing in the component follows it. */
+  const whens = looks.map((l) => l.when || {});
+  for (const name of Object.keys(props)) {
+    const used = parts.some((q) => q.text === name) || Object.values(states).some((s) => s.from === name) || whens.some((w) => Object.hasOwn(w.prop || {}, name));
+    if (!used) told.push(`told: ${rel}: ${pointer(['props', name])}: the option ${name} is shown by no part, look or state, so nothing in the component follows it; it is taken as stated`);
+  }
+  /* A place the start leaves out is filled only with a value a published answer gives it, as a fact whose source names the
+     answer, and told by its place; one nothing gives is refused by its place (the masterplan: no fact without its source,
+     a css rule or the browser's answer among them). Inheritance is one rule: a part that states nothing of an inherited
+     property takes it from the part above that does, whose fact is its source; one that no part states comes in at the
+     root, the part the hosting page holds. */
+  const stateOn = (q, name) => Object.hasOwn(q.attrs || {}, name) || looks.some((l) => l.part === q.id && l.when == null && Object.hasOwn(l.set || {}, name));
+  const valueOn = (q, name) => q.attrs?.[name] ?? looks.filter((l) => l.part === q.id && l.when == null && Object.hasOwn(l.set || {}, name)).map((l) => l.set[name]).pop();
+  const lineUp = (p) => { const line = []; for (let q = p; q; q = parts.find((x) => x.id === q.parent)) { line.push(q); if (!Object.hasOwn(q, 'parent')) break; } return line; };
+  const lookPlace = (q, css) => { const b = looks.findIndex((l) => l.part === q.id && l.when == null); return b < 0 ? ['looks'] : ['looks', b, 'set', css]; };
+  /* A part's element as its part fact holds it: stated, or taken from its kind (aria-query, above). */
+  const elOf = (q) => { const e = facts.find((f) => f.kind === 'part' && f.part === q.id)?.value?.element; return typeof e === 'string' ? e : null; };
+  const filled = new Map();
+  /* A CSS property a part leaves out, written as a look on the part with no condition: the value a rule of the browser's
+     own stylesheet declares for its element, with that rule as its source; else webref's initial value, with its entry
+     and anchor; never a value this machine computes. One a system keyword sets (button's font) has no value to write:
+     told, the browser gives it. One nothing gives is refused by its place. */
+  const answer = (q, css, why) => {
+    const k = `${q.id}\0${css}`;
+    if (filled.has(k)) return filled.get(k);
+    const el = elOf(q), at = lookPlace(q, css), word = table.get(css);
+    const ua = el ? answers.declared?.[el]?.[css] : undefined;
+    if (ua && ua.value == null) { told.push(`told: ${rel}: ${pointer(at)}: the part ${q.id} states no ${css} (${why}); a rule of the browser's own stylesheet sets it for ${el} through its ${ua.shorthand} shorthand, a system keyword, so no value is written and the browser gives it`); filled.set(k, null); return null; }
+    const v = ua?.value ?? initialOf(css);
+    if (typeof v !== 'string' || !v || !word) { bad(at, `the part ${q.id} states no ${css} (${why}), and neither a rule of the browser's own stylesheet for ${el ?? 'its element'} nor webref's initial value gives one, so none is taken`); filled.set(k, null); return null; }
+    const m = initials.properties[css];
+    facts.push(fact({ kind: 'look', component: id, part: q.id, when: null, word }, v, ua ? ua.source : `${initials.from} css.json, ${css}: initial ${v} (${m.href})`));
+    told.push(`told: ${rel}: ${pointer(at)}: the part ${q.id} states no ${css} (${why}); ${ua ? `a rule of the browser's own stylesheet declares ${v} for ${el}` : `its initial ${v} is taken, from ${initials.from}`}`);
+    filled.set(k, v);
+    return v;
+  };
+  const textRows = rows.filter((r) => r.node === 'TEXT' && typeof r.css === 'string' && initials.properties[r.css]?.inherited);
+  /* An inherited text property no part states comes in from the nearest part above whose element a rule of Chrome's
+     own stylesheet sets it for (div > button > text keeps the button's color: buttontext), that rule's declared value
+     taken with its source; one no element on the way sets comes in at the root from the page that hosts it, which the
+     contract does not know: told by its place, no value written. */
+  const fromPage = new Set();
+  for (const t of parts.filter((q) => Object.hasOwn(q, 'text'))) {
+    const line = lineUp(t), top = line[line.length - 1];
+    for (const r of textRows) {
+      if (line.some((q) => stateOn(q, r.css))) continue;
+      const why = `the text of ${t.id} is drawn with it, and it inherits`;
+      const near = line.find((q) => answers.declared?.[elOf(q)]?.[r.css]);
+      if (near && table.get(r.css)) { answer(near, r.css, why); continue; }
+      const k = `${top.id}\0${r.css}`, el = elOf(top);
+      if (fromPage.has(k)) continue;
+      fromPage.add(k);
+      told.push(`told: ${rel}: ${pointer(lookPlace(top, r.css))}: the part ${top.id} states no ${r.css} (${why}); ${el ?? 'its element'} sets none of its own, so it is inherited from the page, and no value is written`);
+    }
+  }
+  const display = (q) => (stateOn(q, 'display') ? valueOn(q, 'display') : null);
+  for (const q of parts.filter((x) => parts.some((k) => k.parent === x.id))) {
+    const shown = display(q) ?? (elOf(q) === 'svg' || answers.computed[elOf(q)] ? answer(q, 'display', 'it holds parts') : null);
+    if (/flex|grid/.test(String(shown ?? ''))) {
+      for (const css of ['align-items', 'justify-content']) if (!stateOn(q, css)) answer(q, css, `it lays its parts out as ${shown}`);
+    }
+  }
+  /* A box part, one Figma draws as a frame (an HTML element that shows no text), whose unconditional look states its box:
+     each box property of the table (a row for any node or a frame, neither inherited nor a shape's, nor a size, which
+     the browser measures from the contents) that it leaves out takes the browser's answer, told by its place. */
+  const boxRows = rows.filter((r) => r.css && !r.exception && (r.node == null || r.node === 'FRAME') && [r.css].flat().every((c) => initials.properties[c] && !initials.properties[c]?.inherited && !/shape|path/i.test(String(initials.properties[c]?.appliesTo ?? '')) && !/size|width|height|^flex$/.test(c)));
+  /* A row Figma draws only with fields another box row carries (border-color within border) is that row's part. */
+  const figmaOf = (r) => [r.figma].flat();
+  const ownRows = boxRows.filter((r) => !boxRows.some((o) => o !== r && figmaOf(r).every((f) => figmaOf(o).includes(f)) && figmaOf(o).length > figmaOf(r).length));
+  for (const q of parts) {
+    const el = elOf(q);
+    if (!el || el === 'svg' || !answers.computed[el] || Object.hasOwn(q, 'text') || !looks.some((l) => l.part === q.id && l.when == null)) continue;
+    for (const r of ownRows) if (![r.css].flat().some((c) => stateOn(q, c))) answer(q, [r.css].flat()[0], 'it is drawn as a box');
+  }
+  /* svg: its view box is an attribute neither webref nor the browser's answer gives, so one left out is refused by its
+     place. Its standing towards assistive technology left out is exposed (WAI-ARIA 1.2, aria-hidden: undefined), but
+     whether the drawing is decorative is the author's call, so it is asked by its place. */
+  parts.forEach((p, i) => {
+    if (p.element !== 'svg') return;
+    /* An svg that holds no part draws nothing: its first shape's place is named, and none is made up. */
+    if (!parts.some((k) => k.parent === p.id)) bad(['parts', parts.length], `the svg ${p.id} holds no part, so it draws nothing, and no shape is made up`);
+    if (!Object.hasOwn(p.attrs || {}, 'viewBox')) bad(['parts', i, 'attrs', 'viewBox'], `the svg ${p.id} states no viewBox, and no published list or browser answer the tool reads gives it, so none is taken`);
+    if (!Object.hasOwn(p.attrs || {}, 'aria-hidden')) ask(['parts', i, 'attrs', 'aria-hidden'], `a question: the svg ${p.id} states no aria-hidden, so assistive technology is shown it; is it decorative (aria-hidden "true") or does it speak? Write the answer in its place`);
+  });
+  /* An svg is not sized by its contents: its inline-size or block-size (css-sizing-3's logical names, the ones a look
+     writes) left out of its unconditional look takes the browser's answer for an svg alone, told by its place; one the
+     answer lacks is refused there. */
+  for (const q of parts) if (elOf(q) === 'svg') for (const css of ['inline-size', 'block-size']) if (!stateOn(q, css)) answer(q, css, 'an svg is not sized by its contents');
+  /* A shape's svg properties, those whose webref applies-to names shapes or the element itself (d: 'path'). The shapes
+     are SVG 2's: path (§9.1's path element) and the basic shapes rect, circle, ellipse, line, polyline, polygon (SVG 2
+     §10). An inherited one no part states comes in from the page that hosts the drawing (fill, stroke: its color
+     around it), which the contract does not know: told at the root's place, no value written. One that does not
+     inherit and that the shape leaves out (a path's d) means the shape draws nothing: refused by its place. */
+  const SHAPES = ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'];
+  const svgRows = rows.filter((r) => typeof r.css === 'string' && /shape|‘\w+’/i.test(String(initials.properties[r.css]?.appliesTo ?? '')));
+  const appliesTo = (css, el) => { const a = String(initials.properties[css].appliesTo); return /shape/i.test(a) || a.includes(`‘${el}’`); };
+  const pageTold = new Set();
+  parts.forEach((p, i) => {
+    if (!SHAPES.includes(p.element)) return;
+    for (const r of svgRows) {
+      const prop = r.css, m = initials.properties[prop], at = ['parts', i, 'attrs', prop];
+      if (!appliesTo(prop, p.element) || stateOn(p, prop) || (m.inherited && lineUp(p).some((q) => stateOn(q, prop)))) continue;
+      if (!m.inherited) { bad(at, `the ${p.element} ${p.id} states no ${prop}, so it draws nothing, and none is made up`); continue; }
+      const top = lineUp(p).pop(), topAt = ['parts', parts.indexOf(top), 'attrs', prop], k = `${top.id}\0${prop}`;
+      if (pageTold.has(k)) continue;
+      pageTold.add(k);
+      told.push(`told: ${rel}: ${pointer(topAt)}: the ${p.element} ${p.id} states no ${prop}, and no part above it does; it inherits, so it comes from the page that holds ${top.id}, and no value is written`);
+    }
+  });
+  const rolePart = parts.find((q) => q.id === rolePartId);
+  const roleEl = rolePart && facts.find((f) => f.kind === 'part' && f.part === rolePartId)?.value?.element;
+  if (typeof roleEl === 'string') for (const r of rows) {
+    const name = typeof r.html === 'string' ? r.html : null;
+    if (!name || !(htmlNames.elements[roleEl] || []).includes(name)) continue;
+    if (Object.hasOwn(kind.settings || {}, name) || Object.hasOwn(rolePart.attrs || {}, name) || Object.values(states).some((st) => typeof st.is === 'string' && st.is.includes(name))) continue;
+    /* A yes-or-no attribute left out is off (html-names.json lists it among boolean). Any other takes the browser's
+       answer, what the element's own DOM property of that name gives when it is left out (HTMLButtonElement.type is
+       "submit"), told by its place; one the answer leaves empty is absent, told; one it does not hold is refused there. */
+    if (htmlNames.boolean.includes(name)) continue;
+    const v = answers.attributes?.[roleEl]?.[name], sat = ['kind', 'settings', name];
+    /* An empty answer (HTMLAnchorElement.type is "") is the attribute absent, with no value of its own: told. */
+    if (v === '') { told.push(`told: ${rel}: ${pointer(sat)}: the ${roleEl} states no ${name}; left out, it is absent, and the browser gives it no value`); continue; }
+    if (typeof v !== 'string') { bad(sat, `the ${roleEl} states no ${name}, and neither a published list nor the browser's answer the tool reads gives its missing value, so none is taken`); continue; }
+    facts.push(fact({ kind: 'attribute', component: id, part: rolePartId, name }, v, `the browser's answer: ${answers.engine}, ${roleEl}, its ${name} left out`));
+    told.push(`told: ${rel}: ${pointer(sat)}: the ${roleEl} states no ${name}; the browser's answer when it is left out, ${v}, is taken`);
+  }
   const refused = cannot(looks, parts, tokens), queried = questions(looks, root, tokens);
   for (const r of refused) bad(r.at, r.why);
   for (const q of queried) ask(q.at, q.why);
   const skip = new Set([...refused, ...queried].map((r) => pointer(r.at)));
+  /* Each word a look sets, with its place, part, condition and value: two words whose CSS reaches one longhand
+     (webref's, table-sources.mjs reach) and whose rows own one Figma field (pad-block and padding-block-start, both
+     padding-top and paddingTop), set on one part under one condition to different values, would leave Figma one of
+     them, chosen by neither: refused, naming both places. */
+  const web = loadSources().web;
+  const said = [];
   looks.forEach((l, i) => {
     const at = ['looks', i];
     strange(l, KNOWN.look, at);
@@ -401,12 +598,22 @@ function takeContract(rel, hand, { tokens, table, ids, mapped }) {
       else if (p.type === 'boolean' && typeof v !== 'boolean') bad([...at, 'when', 'prop', opt], `${opt} is true or false`);
     }
     if (when?.state && !Object.hasOwn(states, when.state)) bad([...at, 'when', 'state'], `${when.state} is not a state`);
+    /* A plain quantity where a token could stand says why no token does in the look's untokened annotation (draft-7:
+       why a number has no token). Without one, each such value is told by its place and the annotation it lacks: the
+       number is the hand's own, written as stated, so nothing is filled, and the take goes on (the scripted session's
+       person writes such a look and is taken, mark 2e). */
+    const plain = Object.entries(l.set || {}).filter(([, v]) => PLAIN.test(String(v).replace(TOKEN_REF, '')));
+    if (plain.length && (typeof l.untokened !== 'string' || !l.untokened.trim())) {
+      for (const [css, v] of plain) told.push(`told: ${rel}: ${pointer([...at, 'set', css])}: the plain quantity ${JSON.stringify(v)} stands where no token does, and the look states no ${pointer([...at, 'untokened'])} saying why`);
+    }
     for (const [css, v] of Object.entries(l.set || {})) {
       const vat = [...at, 'set', css];
       if (skip.has(pointer(vat))) continue;
       const word = table.get(css);
       if (!word) {
-        unknown.push(`${rel}: ${pointer(vat)}: no row of the table holds ${css}; kept, and not carried`);
+        /* a name whose row the round trip measured not to hold is a named loss: said at its place, and the take goes on */
+        const lost = TRIP_LOSSES().get(css);
+        (lost ? told : unknown).push(lost ? `told: ${rel}: ${pointer(vat)}: ${css} is a loss, kept and not carried: ${lost}` : `${rel}: ${pointer(vat)}: no row of the table holds ${css}; kept, and not carried`);
         facts.push(fact({ kind: 'unknown', component: id, at: pointer(vat) }, { [css]: v }, place(vat)));
         continue;
       }
@@ -415,8 +622,33 @@ function takeContract(rel, hand, { tokens, table, ids, mapped }) {
       if (gone.length) { bad(vat, `the token ${gone.join(', ')} is not there`); continue; }
       const whole = refs.length === 1 && v === `{${refs[0]}}`;
       put(vat, { kind: 'look', component: id, part: l.part, when, word, ...(whole ? { token: refs[0] } : {}) }, v, src(vat));
+      said.push({ vat, word, part: l.part, when: JSON.stringify(when), v, reached: new Set(reach(css, web)) });
     }
   });
+  said.forEach((a, i) => {
+    for (const b of said.slice(i + 1)) {
+      if (a.word === b.word || a.part !== b.part || a.when !== b.when || a.v === b.v || ![...a.reached].some((x) => b.reached.has(x))) continue;
+      const shared = [...(fieldsOf.get(a.word) ?? [])].filter((f) => fieldsOf.get(b.word)?.has(f));
+      if (shared.length) bad(b.vat, `${b.word} ${JSON.stringify(b.v)} and ${a.word} ${JSON.stringify(a.v)} at ${place(a.vat)} both set ${shared.join(', ')} of ${a.part} under one condition, to different values, and Figma holds one; state it once`);
+    }
+  });
+  /* A state, or a value of an option past its default, that no look is conditioned on changes nothing: it may rightly, so
+     it is told by its place, never refused. The resting state is the unconditional looks', and a state that follows an
+     option stands for that option's values. */
+  const conds = looks.map((l) => l.when ?? {});
+  for (const [name, s] of Object.entries(states)) {
+    if (!Object.hasOwn(s, 'by') && !Object.hasOwn(s, 'from')) continue;
+    if (!conds.some((w) => w.state === name)) told.push(`told: ${rel}: ${pointer(['states', name])}: ${name}: no look under ${pointer(['looks'])} states a change in it`);
+  }
+  const followed = new Set(Object.values(states).map((s) => s.from).filter(Boolean));
+  for (const [name, p] of Object.entries(props)) {
+    if (followed.has(name)) continue;
+    const values = p.type === 'enum' && Array.isArray(p.values) ? p.values : p.type === 'boolean' ? [true, false] : [];
+    for (const v of values) {
+      if (v === p.default || conds.some((w) => Object.hasOwn(w.prop || {}, name) && w.prop[name] === v)) continue;
+      told.push(`told: ${rel}: ${pointer(['props', name])}: ${name} ${v}: no look under ${pointer(['looks'])} states a change for it`);
+    }
+  }
   return { facts, faults, unknown, told, asked };
 }
 
@@ -445,6 +677,29 @@ function stated(looks, part, names, when) {
 }
 const SIZE = { inline: ['width', 'inline-size'], block: ['height', 'block-size'] };
 
+/* ---- Places nothing in the start sources (the person's ruling: refuse any fact the tool cannot source; mark
+   2f). The places a published answer fills are filled in takeContract, each with its source; what is refused here has
+   no source anywhere: a condition that names nothing, and one place stated twice under one condition. ---- */
+function unsourced(looks) {
+  const out = [];
+  looks.forEach((l, i) => {
+    if (l.when == null || typeof l.when !== 'object') return;
+    const at = ['looks', i, 'when'];
+    if (!Object.keys(l.when).length) out.push({ at, why: 'the condition names nothing, so the look holds under every condition or none, and neither is chosen' });
+    if (Object.hasOwn(l.when, 'prop') && (!l.when.prop || typeof l.when.prop !== 'object' || !Object.keys(l.when.prop).length)) out.push({ at: [...at, 'prop'], why: 'the condition names no option, and none is chosen' });
+  });
+  const key = (l) => JSON.stringify([l.part, l.when?.state ?? null, Object.entries(l.when?.prop || {}).sort()]);
+  const seen = new Map();
+  looks.forEach((l, i) => {
+    for (const [css, v] of Object.entries(l.set || {})) {
+      const k = `${key(l)}\0${css}`;
+      if (seen.has(k) && JSON.stringify(seen.get(k).v) !== JSON.stringify(v)) out.push({ at: ['looks', i, 'set', css], why: `${css} on ${l.part} under this condition is also ${JSON.stringify(seen.get(k).v)} at ${pointer(['looks', seen.get(k).i, 'set', css])}, and neither is chosen` });
+      else if (!seen.has(k)) seen.set(k, { v, i });
+    }
+  });
+  return out;
+}
+
 /* Rows of "Cannot, said so": each refused by name, never written. */
 function cannot(looks, parts, tokens) {
   const out = [];
@@ -466,9 +721,8 @@ function cannot(looks, parts, tokens) {
       }
       if (css === 'border-color' && new Set(words(v)).size > 1) out.push({ at, why: `cannot be translated: lines of ${new Set(words(v)).size} colours; Figma paints a node's lines in one` });
       if (css === 'row-gap' || css === 'column-gap' || css === 'gap') {
-        // flex-direction unstated is row, CSS's own initial value (css-flexbox-1 §5.1, Initial: row,
-        // https://www.w3.org/TR/css-flexbox-1/#flex-direction-property), not a value made up
-        const dir = String(stated(looks, l.part, ['flex-direction'], l.when) ?? 'row');
+        // flex-direction unstated is its initial value as webref gives it (css-initials.json), not a value made up
+        const dir = String(stated(looks, l.part, ['flex-direction'], l.when) ?? initials.properties['flex-direction'].initial);
         const column = dir.startsWith('column');
         const across = css === 'gap' ? words(v).length > 1 && words(v)[0] !== words(v)[1] : (css === 'row-gap') !== column;
         if (across) out.push({ at, why: `cannot be translated: a gap across the flow of a ${column ? 'column' : 'row'}; Figma's gap runs along it alone` });
@@ -504,8 +758,10 @@ function questions(looks, root, tokens) {
 export function take(start, tableRows) {
   const table = new Map();
   for (const r of tableRows) for (const c of [].concat(r.css ?? [])) table.set(c, r.word);
+  /* Each word's Figma fields, which two words may share (a narrower longhand's own row beside its shorthand's). */
+  const fieldsOf = new Map(tableRows.filter((r) => r.word).map((r) => [r.word, new Set([].concat(r.figma ?? []))]));
   const t = takeTokens(start);
-  const facts = [], faults = [...t.faults], unknown = [], told = [], asked = [];
+  const facts = [], faults = [...t.faults], unknown = [], told = [...t.told], asked = [...t.asked];
   for (const m of t.modes) facts.push(fact({ kind: 'modes' }, m.value, m.source));
   /* A token names the resolver's set or modifier it was read from, its collection: Figma holds variables in collections,
      and one of a set has a single mode, `any` (the contract's own key for a value in every mode). */
@@ -559,7 +815,7 @@ export function take(start, tableRows) {
      path stated, and none is made from its file's name (the tests' REFERENCE.md, C.icon: a file named alike ties nothing). */
   const mapped = new Set(Object.values(icons).map((x) => x?.contract));
   for (const [rel, doc] of docs) {
-    const r = takeContract(rel, doc, { tokens: t.tokens, table, ids, mapped });
+    const r = takeContract(rel, doc, { tokens: t.tokens, table, rows: tableRows, fieldsOf, ids, mapped });
     facts.push(...r.facts); faults.push(...r.faults); unknown.push(...r.unknown); told.push(...r.told); asked.push(...r.asked);
   }
   return { facts, faults, unknown, told, asked };
