@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { tripOf, loadTrips, isCssRow, TRIP_LOST } from './trips.mjs';
+import { tripOf, unwrittenOf, loadTrips, isCssRow, TRIP_LOST } from './trips.mjs';
 import { readJson as read } from './contract.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -135,17 +135,28 @@ export function givenRow(r, src = loadSources()) {
    or becomes a row of its own, its word the longhand's name (the person's ruling of 2026-12-31), where no row of its
    node scope holds one of its fields but a wider one (the reader puts the narrower only where the wider is not whole,
    read/figma.mjs heldRows). It stays only when its measured round trip holds measured through Figma (trips.mjs tripOf); else, and
-   where another row holds its field, it is named lost, with why. A cited row whose round trip does not hold is dropped,
-   named with why (trips.mjs TRIP_LOST reads them back, so the writer run again tries each again). */
+   where another row holds its field, it is named lost, with why. A cited row whose round trip holds but never writes a
+   field it names (trips.mjs unwrittenOf) keeps the fields its trip writes: each unwritten field is named in `narrowed`
+   with why, and the row carries them in `narrowed`, so the writer run again tries the whole row again. A cited row whose
+   round trip does not hold otherwise is dropped, named with why (trips.mjs TRIP_LOST reads them back, so the writer run
+   again tries each again). */
 export function generate(table, src = loadSources(), trips = loadTrips()) {
+  const one = (list) => (list.length === 1 ? list[0] : list);
   const rows = table.filter((r) => !r.given).map((r) => {
-    if (!r.joined) return r;
-    const { joined, ...rest } = r;
-    const css = [].concat(rest.css ?? []).filter((c) => !joined.includes(c));
-    return { ...rest, css: css.length === 1 ? css[0] : css };
+    const { joined, narrowed, ...rest } = r;
+    if (joined) rest.css = one([].concat(rest.css ?? []).filter((c) => !joined.includes(c)));
+    if (narrowed) rest.figma = one([...[].concat(rest.figma ?? []), ...narrowed]);
+    return rest;
   });
-  const record = { joined: {}, rows: [], lost: {}, dropped: {} };
+  const record = { joined: {}, rows: [], lost: {}, narrowed: {}, dropped: {} };
   for (const r of rows.filter((x) => isCssRow(x) && !x.given)) {
+    const off = unwrittenOf(r, trips), kept = [].concat(r.figma ?? []).filter((f) => !off?.includes(f));
+    if (off && kept.length) {
+      const written = [].concat(r.figma ?? []).filter((f) => !off.includes(f)).join(', ');
+      record.narrowed[r.word] = Object.fromEntries(off.map((f) => [f, `its round trip never writes it (the row's trip holds ${written})`]));
+      rows[rows.indexOf(r)] = { ...r, figma: one(kept), narrowed: off };
+      continue;
+    }
     const why = tripOf(r, trips);
     if (why) { record.dropped[r.word] = { row: r, lost: `its round trip does not hold: ${why}` }; rows.splice(rows.indexOf(r), 1); }
   }
@@ -185,7 +196,7 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   } else if (!flag) {
     const t = read(TABLE), { rows, record } = generate([...t.rows, ...TRIP_LOST]);
     fs.writeFileSync(TABLE, `${JSON.stringify({ ...t, rows }, null, 1)}\n`);
-    fs.writeFileSync(SOURCES, `${JSON.stringify({ about: 'Written by table-sources.mjs, never by hand: the longhands Figma\'s own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why; dropped: each cited row whose round trip does not hold, with why.', from: { longhands: read(LONGHANDS).from, pairs: read(path.join(HERE, 'css-pairs.json')).hash }, ...record }, null, 1)}\n`);
+    fs.writeFileSync(SOURCES, `${JSON.stringify({ about: 'Written by table-sources.mjs, never by hand: the longhands Figma\'s own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why; narrowed: each field a cited row names that its round trip holding for the rest never writes, with why, the row kept with the rest; dropped: each cited row whose round trip does not hold, with why.', from: { longhands: read(LONGHANDS).from, pairs: read(path.join(HERE, 'css-pairs.json')).hash }, ...record }, null, 1)}\n`);
     console.log(`table.json: ${record.rows.length} rows given, ${Object.values(record.joined).flat().length} longhands joined, ${Object.keys(record.lost).length} named lost`);
   } else { console.error('usage: table-sources.mjs [--webref <css.json>]'); process.exit(2); }
 }

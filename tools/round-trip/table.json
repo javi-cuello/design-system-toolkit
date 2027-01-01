@@ -385,6 +385,25 @@
    "node": "INSTANCE"
   },
   {
+   "word": "edge",
+   "css": "border",
+   "figma": [
+    "strokes",
+    "strokeWeight"
+   ],
+   "narrowed": [
+    "strokeAlign"
+   ]
+  },
+  {
+   "word": "grows",
+   "css": "flex",
+   "figma": "layoutGrow",
+   "narrowed": [
+    "layoutSizingHorizontal"
+   ]
+  },
+  {
    "word": "opacity",
    "css": "opacity",
    "figma": "opacity",

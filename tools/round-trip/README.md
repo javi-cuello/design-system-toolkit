@@ -31,7 +31,7 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `defaults.mjs` | writes the answers `take` fills an unstated place from. With `--webref`, the initial values, read from the one css.json the longhands came from. With `--browser`, what Chrome's own stylesheet declares per element. Each filled fact names its answer |
 | `table.json` | the one table: each neutral word with its CSS and its Figma field |
 | `table.mjs` | the table's check: each row's two sides held to `meanings.json`, and the rows held together; `table` names each wrong row |
-| `table-sources.mjs` | makes the table's generated rows again (`table-sources.json`). Each CSS longhand a Figma field owns in Figma's pairing joins a row. A row is kept only when its measured round trip holds, else named lost |
+| `table-sources.mjs` | makes the table's generated rows again (`table-sources.json`). Each CSS longhand a Figma field owns in Figma's pairing joins a row. A row or field is kept only when its measured round trip holds, else named lost |
 | `css-pairs.mjs`, `css-pairs.json` | Figma's pairing of each settable field with the CSS names `getCSSAsync` changes for it. Its `--script` prints a probe for a scratch file. Its `--record` keeps the answer. Tested by `test-css-pairs.mjs` |
 | `trips.mjs`, `trips.json` | each row's measured round trip: `--script` and `--record` for Figma's fields read back, `--browser` for Chrome's computed values |
 | `css-longhands.json` | generated from @webref/css's css.json: each shorthand's longhands and value syntax, each longhand's logical group |
