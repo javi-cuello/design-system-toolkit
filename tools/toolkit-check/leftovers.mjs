@@ -4,7 +4,7 @@
  * a review branch, two scratch worktrees and two stashes, all weeks old: the Agent tool removes a worktree only when its
  * agent made no commits, and these had commits that reached main under other hashes.
  *
- *   sweep(repo)      bin/closing (the Stop hook): removes, without asking, each linked worktree and its branch, and
+ *   sweep(repo)      bin/closing (the Stop hook), once a day: removes, without asking, each linked worktree and its branch, and
  *                    each other local branch, that is clean, over a day old, and merged into main — no commit of its own
  *                    (rev-list main..<it> is empty), merging it changes nothing, or every commit's patch is on main
  *                    (a rebase or cherry-pick, its lines edited again since)
