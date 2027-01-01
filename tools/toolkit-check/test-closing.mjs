@@ -21,6 +21,7 @@ const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'closing-'));
 const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' } });
 git('init', '-q'); fs.writeFileSync(path.join(repo, 'a.txt'), '1'); git('add', 'a.txt'); git('commit', '-q', '-m', 'one');
 fs.writeFileSync(path.join(repo, 'b.css'), 'x');
+fs.writeFileSync(path.join(repo, 'el año.css'), 'x'); // a space and a letter outside ASCII: named as it is, never in git's quotes
 fs.writeFileSync(path.join(repo, 'a.txt'), '2'); // a modified tracked file sorts first, its status column a space
 const s = repoState(repo);
 assert.equal(s.upstream, '', 'no upstream is said as such');
@@ -48,6 +49,11 @@ assert.deepEqual(upstreamLines(s), ['no upstream branch: nothing here is shipped
   assert.match(lines[0], /^diverged from origin\/main: 1 commit\(s\) here it lacks, 1 there/, 'after a fetch, ahead and behind is said as diverged');
   at(mini)('fetch', '-q');
   assert.match(upstreamLines(repoState(mini))[0] || '', /^$/, 'the machine that pushed is level');
+  at(laptop)('reset', '-q', '--hard', 'HEAD~1');
+  fs.writeFileSync(path.join(laptop, 'botón.css'), 'x'); at(laptop)('add', '-A'); at(laptop)('commit', '-q', '-m', 'a style');
+  assert.deepEqual(repoState(laptop).facing, ['botón.css'], 'a style with a letter outside ASCII in its name faces the user');
+  at(laptop)('mv', 'botón.css', 'moved.css');
+  assert.deepEqual(repoState(laptop).dirty.map((l) => l.slice(3)).sort(), ['botón.css', 'moved.css'], 'a file moved and not committed is named whole, where it was and where it is');
   at(laptop)('reset', '-q', '--hard', 'HEAD~1');
   assert.match(upstreamLines(repoState(laptop))[0], /^1 commit\(s\) behind origin\/main: pull/, 'behind alone is said, with the pull');
   fs.writeFileSync(path.join(mini, 'snapshot.config.json'), JSON.stringify({ check: { exempt: ['content/'] } }));
@@ -88,7 +94,7 @@ assert.equal(quietEnv(repo, { GIT_SSH: '/x/ssh' }).GIT_SSH_COMMAND, "'/x/ssh' -o
 assert.equal(quietEnv(repo, { GIT_SSH: '/x/plink.exe' }).GIT_SSH_COMMAND, undefined, 'a plink-style GIT_SSH takes no ssh options: left alone');
 assert.equal(quietEnv(repo, { GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }).GIT_SSH_COMMAND, 'ssh -o BatchMode=yes -o ConnectTimeout=10', 'each option added unless already there (review 2026-12-16)');
 { const q = quietEnv(repo, {}), again = quietEnv(repo, q); assert.ok(q.GIT_TERMINAL_PROMPT === '0' && q.GCM_INTERACTIVE === 'never' && q.GIT_CONFIG_KEY_0 === 'credential.interactive' && q.GIT_CONFIG_VALUE_0 === 'never' && JSON.stringify(again) === JSON.stringify(q), 'no prompt, no credential dialog, and quiet twice is quiet once'); }
-assert.deepEqual(s.dirty.map((l) => l.slice(3)), ['a.txt', 'b.css'], 'uncommitted files are listed by their whole path, the first line included');
+assert.deepEqual(s.dirty.map((l) => l.slice(3)), ['a.txt', 'b.css', 'el año.css'], 'uncommitted files are listed by their whole path, the first line included');
 assert.deepEqual(tracedCases(repo, []), [], 'no changed cases, nothing traced');
 // a file deleted since the upstream that a workflow still names
 git('add', '-A'); git('commit', '-q', '-m', 'two');

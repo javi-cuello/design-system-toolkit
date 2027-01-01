@@ -29,7 +29,7 @@ await handOff(path.resolve(process.argv[2] || '.'), 'tools/project-check/pre-pus
 const { checkMessages, howTo, said } = await import('../claude-hooks/loose-ends.mjs');
 
 const REPO = path.resolve(process.argv[2] || '.');
-const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (args) => execFileSync('git', ['-C', REPO, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoConfig(REPO, 'pre-push');
 const exempt = (config.check && config.check.exempt) || [];
 const ZERO = /^0+$/;
@@ -70,7 +70,8 @@ for (const l of input) {
      cache another as green (found by review, 2026-10-03). Refused, saying
      what to do, rather than checked wrongly. */
   const head = git(['rev-parse', 'HEAD']).trim();
-  const loose = git(['status', '--porcelain']).split('\n').filter((x) => x.trim() && !exempt.some((e) => x.slice(3).startsWith(e)));
+  // (-z: status quotes a name with a space in it whatever core.quotePath says)
+  const loose = git(['status', '--porcelain', '-z', '--no-renames']).split('\0').filter((x) => x.trim() && !exempt.some((e) => x.slice(3).startsWith(e)));
   // an annotated tag's sha is the tag object: compare the commit it points at
   const pushed = git(['rev-parse', `${localSha}^{commit}`]).trim();
   if (head !== pushed || loose.length) {

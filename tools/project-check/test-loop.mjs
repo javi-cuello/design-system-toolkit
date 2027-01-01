@@ -35,6 +35,15 @@ const bad = undeclared(repo, `${base}..HEAD`, ['content/'], TOOLKIT);
 ok('a commit with no trailer, a thin "none" and a missing file are named; a content-only commit and a good trailer are not',
   JSON.stringify(bad.map((b) => b.subject)) === JSON.stringify(['a fix naming a file that is not there', 'a fix with a thin none', 'a fix that says nothing']));
 
+{
+  const from = g('rev-parse', 'HEAD');
+  commit('contenido/año.txt', 'content with an accent in its name');
+  commit('assets/botón.css', 'a style with an accent in its name\n\nToolkit: none — one button of this project');
+  ok('a file name with a letter outside ASCII is read as it is: exempt by its folder, and found where a render reads',
+    undeclared(repo, `${from}..HEAD`, ['contenido/'], TOOLKIT).length === 0 && renderChanged(repo, from, ['assets/']) === 'assets/botón.css');
+  g('reset', '-q', '--hard', from);
+}
+
 const unseen = undeclared(repo, `${'1'.repeat(40)}..HEAD`, [], TOOLKIT);
 ok('a range whose base this clone has never seen says to fetch, and only that; a bad range of another kind does not say fetch',
   /fetch/.test(unseen[0].why) && !/trailer|commit\(s\)/.test(trailerReport(unseen, 'x..HEAD'))

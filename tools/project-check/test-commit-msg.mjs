@@ -2,6 +2,11 @@
 // node tools/project-check/test-commit-msg.mjs — the commit-msg hook holds a message to the push gate's trailers
 // (report dfd8ec88), with the gate's own words, while the commit can still be fixed.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { messageProblems } from './commit-msg.mjs';
 
 let n = 0;
@@ -26,4 +31,16 @@ ok('…one naming a real page passes', messageProblems(msg(`Toolkit: none — no
 ok('a commit staging only exempt paths needs no trailer', messageProblems('content\n', ['content/posts/a.md'], { exempt: ['content/'] }).length === 0);
 ok('a merge and a fixup are let through', messageProblems('Merge branch x\n', ['src/a.js'], { merging: true }).length === 0 && messageProblems('fixup! A change\n', ['src/a.js']).length === 0);
 ok('git\'s own comment lines are not the message', messageProblems(`${msg('Toolkit: tools/project-check/loop.mjs')}# Please enter the commit message\n# Toolkit: nothing\n`, ['src/a.js']).length === 0);
+{
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'commit-msg-'));
+  try {
+    execFileSync('git', ['init', '-q', repo]);
+    fs.mkdirSync(path.join(repo, 'content')); fs.writeFileSync(path.join(repo, 'content/año.md'), 'x');
+    fs.writeFileSync(path.join(repo, 'snapshot.config.json'), JSON.stringify({ check: { exempt: ['content/'] } }));
+    fs.writeFileSync(path.join(repo, '.git/MSG'), 'A post\n');
+    execFileSync('git', ['-C', repo, 'add', 'content']);
+    const r = spawnSync('node', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'commit-msg.mjs'), path.join(repo, '.git/MSG'), repo], { encoding: 'utf8' });
+    ok('the hook run on an exempt file with a letter outside ASCII in its name asks no trailer', r.status === 0, r.stderr);
+  } finally { fs.rmSync(repo, { recursive: true, force: true }); }
+}
 console.log(`${n}/${n} passed`);

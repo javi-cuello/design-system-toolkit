@@ -87,6 +87,8 @@ export const mixins = (text) => {
 };
 
 const FAMILY = { scss: 'style', sass: 'style', js: 'script', mjs: 'script', cjs: 'script', ts: 'script' };
+/* A repo's tracked files, each by its own name (-z: git quotes a letter outside ASCII without it). */
+export const tracked = (repo) => execFileSync('git', ['-C', repo, 'ls-files', '-z'], { encoding: 'utf8' }).split('\0');
 const keyOf = (f) => {
   const m = basename(f).match(/^(.*)\.([^.]+)$/);
   if (!m) return `${basename(f)} (bin)`;
@@ -104,7 +106,7 @@ if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } c
   const where = new Map();
   for (const [repo, name] of repos) {
     let files;
-    try { files = execFileSync('git', ['-C', repo, 'ls-files'], { encoding: 'utf8' }).split('\n'); } catch { continue; }
+    try { files = tracked(repo); } catch { continue; }
     for (const f of ownCode(files)) {
       if (/\.s[ac]ss$/.test(f) && built(join(repo, f))) continue;
       if (/\.s[ac]ss$/.test(f) && basename(f).replace(/^_|\.s[ac]ss$/g, '') === basename(dirname(f))) continue;

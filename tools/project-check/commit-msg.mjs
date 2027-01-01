@@ -54,11 +54,11 @@ export function messageProblems(message, staged, { exempt = [], toolkit = TOOLKI
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const [file, repoArg] = process.argv.slice(2);
   const REPO = path.resolve(repoArg || '.');
-  const git = (args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  const config = createRequire(import.meta.url)('../shared/repo-config.cjs').repoConfig(REPO, 'commit-msg');
+  const req = createRequire(import.meta.url), { gitIn: git } = req('../shared/quiet-git.cjs');
+  const config = req('../shared/repo-config.cjs').repoConfig(REPO, 'commit-msg');
   const exempt = (config.check && config.check.exempt) || [];
-  const staged = git(['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
-  const gitDir = path.resolve(REPO, git(['rev-parse', '--git-dir']).trim());
+  const staged = git(REPO, 'diff', '--cached', '--name-only').split('\n').filter(Boolean);
+  const gitDir = path.resolve(REPO, git(REPO, 'rev-parse', '--git-dir'));
   const bad = messageProblems(fs.readFileSync(file, 'utf8'), staged, { exempt, merging: fs.existsSync(path.join(gitDir, 'MERGE_HEAD')) });
   if (bad.length) { process.stderr.write(`commit refused (the push gate's trailers, toolkit-standard §D 13):\n${bad.map((b) => `  ${b}`).join('\n')}\n  edit the message and commit again\n`); process.exit(1); }
 }

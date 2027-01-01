@@ -50,8 +50,8 @@ function runGroup(file, args, opts) {
   return { ...r, over: !!(r.error && r.error.code === 'ETIMEDOUT') };
 }
 
-/* git in `dir`, its output trimmed; throws where git fails, what it said in the error's `stderr`. */
-const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/* git in `dir`, its output trimmed, a name with a letter outside ASCII as it is; throws where git fails, what it said in the error's `stderr`. */
+const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
    runGroup's result, with `why` where it failed: "timed out after N s", else git's last line. */

@@ -70,9 +70,9 @@ function inventory(repo, now) {
     const age = now - Math.max(tip, admin ? mtime(path.join(admin, 'index')) : 0, there ? mtime(f.worktree) : 0);
     if (age <= DAY) return;
     // (no optional lock: a plain status writes the index back, whose date is this worktree's age, so one look made it young)
-    const st = there ? git(f.worktree, ['--no-optional-locks', 'status', '--porcelain', '--ignored=matching', '-unormal']) : '';
+    const st = there ? git(f.worktree, ['--no-optional-locks', 'status', '--porcelain', '-z', '--no-renames', '--ignored=matching', '-unormal']) : '';
     const made = (p) => /(^|\/)(node_modules|\.astro)\/?$/.test(p) || (() => { try { return fs.lstatSync(path.join(f.worktree, p.replace(/\/$/, ''))).isSymbolicLink(); } catch { return false; } })();
-    const lines = st === null ? null : st.split('\n').filter(Boolean);
+    const lines = st === null ? null : st.split('\0').filter(Boolean);
     const dirty = lines === null || lines.some((l) => !(l.startsWith('!! ') && made(l.slice(3))));
     // an ignored file someone wrote (.env, notes): git worktree remove deletes it, and a commit leaves it out
     const ignoredOwn = lines === null || lines.some((l) => l.startsWith('!! ') && !made(l.slice(3)));

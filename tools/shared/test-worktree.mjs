@@ -56,15 +56,19 @@ ok('a folder deleted by hand is made again, with its branch\'s commits', again =
 // installed in the worktree where it differs, the main checkout's own folders never written (2026-12-03: three fresh
 // worktrees red or skipped on `Cannot find module 'sass'`).
 {
-  const { prepare } = await import('./worktree.mjs');
+  const { prepare, installs } = await import('./worktree.mjs');
   const m = path.join(tmp, 'deps');
   const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); }; // not-shared: every caller's path is under tmp (m, wt, wt2, cwd)
   execFileSync('git', ['init', '-q', '-b', 'main', m]);
   put(path.join(m, '.gitignore'), '.claude/\nnode_modules/\n');
   put(path.join(m, 'a/package.json'), '{}'); put(path.join(m, 'a/pnpm-lock.yaml'), 'A1');
   put(path.join(m, 'b/package.json'), '{}'); put(path.join(m, 'b/package-lock.json'), 'B1');
+  put(path.join(m, 'el año/package.json'), '{}');
   git(m, 'add', '.'); git(m, 'commit', '-qm', 'packages');
   put(path.join(m, 'a/node_modules/x.txt'), 'main a'); put(path.join(m, 'b/node_modules/y.txt'), 'main b');
+  put(path.join(m, 'el año/node_modules/z.txt'), 'z');
+  ok('an install under a folder with a space or a letter outside ASCII in its name is found by that name', installs(m).sort().join() === 'a/node_modules,b/node_modules,el año/node_modules');
+  fs.rmSync(path.join(m, 'el año/node_modules'), { recursive: true });
   const wt = path.join(m, '.claude/worktrees/agent-1');
   git(m, 'worktree', 'add', '-q', '-b', 'feat', wt);
   put(path.join(wt, 'b/package-lock.json'), 'B2'); git(wt, 'commit', '-qam', 'b moves');
