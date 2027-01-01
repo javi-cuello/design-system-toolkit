@@ -4,7 +4,7 @@
  * §D 0 H3).
  *
  *   node tools/toolkit-check/step-times.mjs --count [--root <dir>] [--items] [--durations <file>]
- *   node tools/toolkit-check/step-times.mjs --record [--root <dir>] [--durations <file>]
+ *   node tools/toolkit-check/step-times.mjs --record [--only <step>] [--root <dir>] [--durations <file>]   --only: that step's line alone
  *   node tools/toolkit-check/step-times.mjs --keep <before> <after> [--root <dir>] [--durations <file>]   bin/check's own
  *
  * It times nothing: it reads the times of green runs in check-durations.json, in the folder this machine keeps (lockDir,
@@ -124,7 +124,7 @@ export function slower(steps, record, runs = new Map(), tell = () => {}) {
   const never = blind ? [] : [...steps].filter(([name, ms]) => ms === null && Object.hasOwn(known, name)).map(([name]) => name);
   if (blind) tell('not measured: no step has a kept time on this machine, so none is judged by its time');
   const lacks = [...steps.keys()].filter((name) => !Object.hasOwn(known, name));
-  if (lacks.length) tell(`not in ${RECORD}, so counted bad: ${lacks.join(', ')}. Run each once here (bin/check --step <its line in bin/check --list>), then add its time: node tools/toolkit-check/step-times.mjs --record`);
+  if (lacks.length) tell(`not in ${RECORD}, so counted bad: ${lacks.join(', ')}. Run each once here (bin/check --step <its line in bin/check --list>), then add its time: node tools/toolkit-check/step-times.mjs --record --only "<step>"`);
   if (never.length) tell(`never timed, so not judged: ${never.join(', ')}`);
   if (loaded.length) tell(`over their time under a higher load than a run within it, so not judged: ${loaded.join(', ')}`);
   for (const name of Object.keys(known)) if (!steps.has(name)) items.push({ file: RECORD, what: name, text: JSON.stringify(name), bad: 1 });
@@ -196,9 +196,17 @@ if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]); }
   const record = readJson(path.join(root, RECORD), { margin: 0, steps: {} });
   if (counting()) sayCount(slower(steps, record, runs, console.error));
   else if (process.argv.includes('--record')) {
-    const next = {}, spread = {}, seen = spreads(last);
-    for (const [name, ms] of [...steps].sort(([a], [b]) => (a < b ? -1 : 1))) { const v = record.steps[name] ?? ms; if (v !== null) next[name] = v; const s = record.spread?.[name] ?? seen.get(name); if (s !== undefined && v !== null) spread[name] = s; }
-    fs.writeFileSync(path.join(root, RECORD), JSON.stringify({ ...record, spread, steps: next }, null, 1) + '\n');
-    console.log(`${Object.keys(next).length} of ${steps.size} steps recorded`);
-  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] [--durations <file>] | --record | --keep <before> <after> [--root <dir>] [--durations <file>]'); process.exit(2); }
+    const nth = process.argv.indexOf('--only'), only = nth > 0 ? process.argv[nth + 1] || '' : null, stop = (why) => { console.error(`step-times: ${why}`); process.exit(2); };
+    if (only !== null && !steps.has(only)) stop(`--only names ${JSON.stringify(only)}, which is no step of bin/check --list`);
+    if (only !== null && steps.get(only) === null && !Object.hasOwn(record.steps, only)) stop(`${only} has no kept time: run it once here (bin/check --step <its line in bin/check --list>)`);
+    const next = {}, spread = {}, seen = spreads(last), all = only === null ? steps : new Map([[only, steps.get(only)]]);
+    for (const [name, ms] of [...all].sort(([a], [b]) => (a < b ? -1 : 1))) {
+       const v = record.steps[name] ?? ms; if (v !== null) next[name] = v; const s = record.spread?.[name] ?? seen.get(name); if (s !== undefined && v !== null) spread[name] = s;
+    }
+    // (one step's line goes in before the first name past it, every other where it stands: the record is not in order)
+    const put = (had, add) => { const l = Object.entries(had || {}); for (const [k, v] of Object.entries(add)) { const own = l.find(([n]) => n === k), i = l.findIndex(([n]) => n > k); if (own) own[1] = v; else l.splice(i < 0 ? l.length : i, 0, [k, v]); } return Object.fromEntries(l); };
+    const now = only === null ? { spread, steps: next } : { spread: put(record.spread, spread), steps: put(record.steps, next) };
+    fs.writeFileSync(path.join(root, RECORD), JSON.stringify({ ...record, ...now }, null, 1) + '\n');
+    console.log(`${Object.keys(now.steps).length} of ${steps.size} steps recorded`);
+  } else { console.error('usage: step-times.mjs --count [--root <dir>] [--items] [--durations <file>] | --record [--only <step>] | --keep <before> <after> [--root <dir>] [--durations <file>]'); process.exit(2); }
 }

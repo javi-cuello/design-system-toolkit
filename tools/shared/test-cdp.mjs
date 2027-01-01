@@ -399,6 +399,6 @@ ok('close removes its profile', !stays);
   const after = (miss) => { rmSync(join(dir, 'once'), { force: true }); chrome(`[ -e ${dir}/once ] || { : > ${dir}/once; ${miss}; }; echo Chrome 98.0`); return chromeVersion(late).trim(); };
   const again = [after('exit 1'), after('exit 0')];
   rmSync(dir, { recursive: true, force: true });
-  ok('a Chrome too slow to say its version, failing or silent at first, is asked once more, for a minute; one that never gives it is not asked a third time', first === '' && second.trim() === 'Chrome 99.0' && broken === '' && asks === 'xx' && again.every((v) => v === 'Chrome 98.0') && VERSION_WAITS.length === 2 && VERSION_WAITS[1] === 60_000); }
+  ok('a Chrome too slow to say its version, failing or silent at first, is asked once more, for a minute; one that never gives it is not asked a third time', first === '' && second.trim() === 'Chrome 99.0' && broken === '' && asks === 'xx' && again.every((v) => v === 'Chrome 98.0') && VERSION_WAITS.join() === '10000,60000'); }
 console.log(`\n${n} passed`);
 process.exit(0);

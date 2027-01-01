@@ -56,7 +56,7 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const RECORDS = () => process.env.TOOLKIT_PROJECT_RED_RECORDS || path.join(os.homedir(), '.toolkit', 'project-red');
 // chosen: two weeks, longer than any branch is judged against one base in this repo's lands (a base a fortnight old reruns)
 const KEEP_DAYS = 14;
-/* The commit this tree is judged from: its merge base with main's. At main's own tip that is the tip itself, so a check there gives
+/* The commit this tree is judged from: its merge base with main's. At main's own tip that is the tip itself, so a check there may give
    TOOLKIT_CHECK_BASE, the last green commit. It is read there alone, with nothing uncommitted: work of one's own that named the tip
    would excuse its own red, and one that named an older commit a red main has mended since. One given that is no commit before the tip is
    '', and nothing is judged. */
