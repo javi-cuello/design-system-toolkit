@@ -21,39 +21,46 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CSS_WIDE, isElement, isAttribute } from '../shared/web-names.mjs';
+import { slashes, tokenAt } from '../shared/strip.mjs';
 import { ok, counted } from '../shared/fixtures/checks.mjs';
 import css from '../component-contract/css-properties.json' with { type: 'json' };
 import { read as counter } from './outside-lists.mjs'; // (the counter, which imports this reader: each asks the other inside a function alone)
 
 // the code of a script as tokens: strings, regexes, words and marks, each with where it starts; comments apart
 export function tokens(src) {
-  const out = [], comments = [], nest = [];
-  // (a / starts a regex where a value cannot have just ended: after a condition's own `)` too. Limit: one opening a statement right after a block's `}` is read as a division)
-  const condition = () => { const o = pair(out, out.length - 1, -1), w = out[o - 1]?.text === 'await' && out[o - 2]?.text === 'for' ? out[o - 2] : out[o - 1]; return !!w && w.kind === 'word' && /^(if|while|for|with)$/.test(w.text) && out[o - 2]?.text !== '.'; };
-  const ended = () => { const t = out[out.length - 1]; return t && (/^(string|regex|template)$/.test(t.kind) || (t.kind === 'word' && !/^(return|typeof|case|in|of|do|else|void|delete|throw|new|await|yield)$/.test(t.text)) || (/^[)\]}]$/.test(t.text) && !(t.text === ')' && condition()))); };
+  const out = [], comments = [], nest = [], at = slashes();
+  // (whether a / starts a regex is strip.mjs's to say)
+  // (it is told `++`, `...` and a private name whole, where a token here is one mark or a plain word)
+  let told = 0;
+  const put = (t) => {
+    out.push(t);
+    if (t.kind !== 'word' && t.kind !== 'mark') return at.saw(t.kind === 'regex' ? '/' : '"');
+    if (src[t.at] !== t.text[0]) return at.saw(t.text); // (a template's ${ and its end, brackets here)
+    if (t.at >= told) { const whole = tokenAt(src, t.at); told = t.at + whole.length; at.saw(whole); }
+  };
   for (let i = 0; i < src.length;) {
     const c = src[i], until = (e, n) => (e < 0 ? src.length : e + n);
     if (/\s/.test(c)) { i++; continue; }
     if ((c === '#' && i === 0) || (c === '/' && src[i + 1] === '/')) { const to = until(src.indexOf('\n', i), 0); comments.push({ at: i, to, text: src.slice(i, to) }); i = to; continue; }
     if (c === '/' && src[i + 1] === '*') { const to = until(src.indexOf('*/', i + 2), 2); comments.push({ at: i, to, text: src.slice(i, to) }); i = to; continue; }
-    if (c === "'" || c === '"') { let j = i + 1; while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1; out.push({ kind: 'string', text: src.slice(i + 1, j), at: i, to: j + 1 }); i = j + 1; continue; }
+    if (c === "'" || c === '"') { let j = i + 1; while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1; put({ kind: 'string', text: src.slice(i + 1, j), at: i, to: j + 1 }); i = j + 1; continue; }
     if (c === '`' || (c === '}' && nest[nest.length - 1] === '`')) {
-      if (c === '}') { nest.pop(); out.push({ kind: 'mark', text: ')', at: i, to: i + 1 }); }
+      if (c === '}') { nest.pop(); put({ kind: 'mark', text: ')', at: i, to: i + 1 }); }
       let j = i + 1; while (j < src.length && src[j] !== '`' && !(src[j] === '$' && src[j + 1] === '{')) j += src[j] === '\\' ? 2 : 1;
       // (a template nothing is put into is a string)
-      out.push({ kind: c === '`' && src[j] !== '$' ? 'string' : 'template', text: src.slice(i + 1, j), at: i, to: j + 1 });
-      if (src[j] === '$') { nest.push('`'); out.push({ kind: 'mark', text: '(', at: j, to: j + 2 }); i = j + 2; } else i = j + 1;
+      put({ kind: c === '`' && src[j] !== '$' ? 'string' : 'template', text: src.slice(i + 1, j), at: i, to: j + 1 });
+      if (src[j] === '$') { nest.push('`'); put({ kind: 'mark', text: '(', at: j, to: j + 2 }); i = j + 2; } else i = j + 1;
       continue;
     }
-    if (c === '/' && !ended()) {
+    if (c === '/' && at.begins()) {
       let j = i + 1, set = false;
       while (j < src.length && src[j] !== '\n' && (set || src[j] !== '/')) { if (src[j] === '\\') j++; else if (src[j] === '[') set = true; else if (src[j] === ']') set = false; j++; }
-      if (src[j] === '/') { out.push({ kind: 'regex', text: src.slice(i + 1, j), at: i, to: j + 1 }); i = j + 1; while (/[a-z]/.test(src[i] || '')) i++; continue; }
+      if (src[j] === '/') { put({ kind: 'regex', text: src.slice(i + 1, j), at: i, to: j + 1 }); i = j + 1; while (/[a-z]/.test(src[i] || '')) i++; continue; }
     }
     const w = /^[\w$]+/.exec(src.slice(i, i + 200));
-    if (w) { out.push({ kind: 'word', text: w[0], at: i, to: i + w[0].length }); i += w[0].length; continue; }
+    if (w) { put({ kind: 'word', text: w[0], at: i, to: i + w[0].length }); i += w[0].length; continue; }
     if (c === '{') nest.push('{'); else if (c === '}') nest.pop();
-    out.push({ kind: 'mark', text: c, at: i, to: i + 1 }); i++;
+    put({ kind: 'mark', text: c, at: i, to: i + 1 }); i++;
   }
   return { out, comments };
 }
@@ -182,6 +189,8 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
     // (2026-12-24: a regex after a condition's `)` was read as a division, and the backtick in it opened a template that turned text and code round)
     const misread = tokens("if (a.if(x) / 2) y; if (f(x)) /`/.test(s); for await (const l of x) /`/.test(l);\n// one\nconst t = `\n// words\n`;\n// two"), texts = misread.comments.map((c) => c.text).join();
     ok("a regex right after a condition is a regex: a backtick in it opens no template, and a template's words are no comment", texts === '// one,// two' && misread.out.filter((x) => x.kind === 'regex').map((x) => x.text).join() === '`,`', texts);
+    const kinds = (s) => tokens(s).out.map((x) => x.kind).join(' '), TOLD = { "f(.../'/[Symbol.split](b), 'q')": ['regex', 1], "i++ / 2, 'q'": ['string', 0], "this.#in / 2, 'q'": ['string', 0], "\u00e9in / 2, 'q'": ['string', 0], "`${a}` / 2, 'q'": ['string', 0] }, off = Object.entries(TOLD).filter(([s, [, n]]) => (kinds(s).match(/regex/g) || []).length !== n || !kinds(s).includes('string'));
+    ok('…and a spread, a ++ and a private name are told whole, so what follows is read for what it is', !off.length, off.map(([s]) => [s, kinds(s)]));
     const read = (src) => outside(src).map((x) => `${x.shape} ${x.line}${x.sourced ? ' sourced' : ''}`).join(), case_ = (name, src, want) => ok(name, read(src) === want, read(src));
     case_('a Set of attribute names typed by hand', "const TAKEN = new Set(['role', 'title', 'lang', 'type']);", 'array 1');
     case_('the same as an object of flags, a split string and a regex', "const a = { role: 1, title: 1, lang: 1 };\nconst b = 'role title lang'.split(' ');\nconst c = /^(role|title|lang)$/;", 'flags 1,split 2,regex 3');
