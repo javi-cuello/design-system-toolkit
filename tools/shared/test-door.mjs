@@ -116,7 +116,8 @@ try {
     const push = (lease) => spawnSync('git', ['-C', sd, 'push', '-q', lease, 'origin', 'HEAD:door/n'], { encoding: 'utf8' }).status;
     const lease = () => (ship.leaseOf ? ship.leaseOf(git, 'n') : '--force-with-lease');
     s.git('checkout', '-qb', 'n', MAIN); s.put('n.txt', 'n\n'); s.git('add', '-A'); s.git('commit', '-qm', 'n');
-    s.git('push', '-q', 'origin', 'HEAD:door/n'); s.git('fetch', '-q', 'origin');
+    s.git('push', '-q', 'origin', 'HEAD:door/n'); s.git('fetch', '-q', 'origin'); s.git(...ship.FETCH);
+    assert.equal(lease(), '--force-with-lease', 'a door/ branch origin holds is leased on what this clone pushed');
     r.git('branch', '-D', 'door/n'); s.git(...ship.FETCH); s.git('commit', '-q', '--amend', '-m', 'n again');
     assert.equal(push(lease()), 0, 'a door/ branch deleted on the origin since this clone pushed it is pushed afresh');
     s.git(...ship.FETCH);
