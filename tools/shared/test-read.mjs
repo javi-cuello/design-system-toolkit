@@ -57,4 +57,13 @@ console.log('ok the record');
   assert.equal(scopeOf({ file: 'piece/a b.md', line: 2 }, d), 'within', 'a find named under piece/ is read as the tree\'s');
   assert.ok(reportArgs(beyond, 'w18').includes('--impact') && !reportArgs(beyond, 'w18').includes('--new'), 'a report gives its impact, and is never filed twice'); }
 assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 }, changedLines('--- a/a b.md\n+++ b/a b.md\n@@ -1,0 +2,1 @@\n+x\n')), 'within', 'a find named by its whole path is read as the tree\'s');
+{ // a find on a line a settled report names reopens it; one open there is joined; elsewhere on the file, a new report (337b35fa)
+  const { filedAt } = await import('./read.mjs'), at = (l, w) => (filedAt ? filedAt(l, w) : 'no filedAt');
+  const { lines } = await import('../claude-hooks/reports.mjs'), near = [{ id: '1a2b3c4d', tool: 'tools/shared', where: 'tools/b.mjs:3', impact: 'wrong', reporters: ['p'], opened: Date.now(), status: 'settled' }, { id: '5e6f7a8b', tool: 'tools/shared', where: 'tools/b.mjs:30', impact: 'minor', reporters: ['p'], opened: Date.now(), held: 'x · y', status: 'open' }];
+  // (the listing as bin/report's exit 3 writes it, from its own lines(): a change to that format reaches this case)
+  const listed = `bin/report: reports already sit on this tool and file; say which:\n${lines(near).map((l, i) => `  ${l} · ${near[i].status}`).join('\n')}\n  the same gap: bin/report open … --same <id>`;
+  assert.deepEqual(at(listed, 'tools/b.mjs:3'), { id: '1a2b3c4d', status: 'settled' }, 'a settled report on the same line is found, to be reopened');
+  assert.deepEqual(at(listed, 'tools/b.mjs:30'), { id: '5e6f7a8b', status: 'open' }, 'an open one on the line is found whole, its held text aside');
+  assert.equal(at(listed, 'tools/b.mjs:4'), null, 'no report on the line: a new one');
+}
 console.log('ok the review');
