@@ -137,6 +137,8 @@ export async function counts(root, { code = root, list = listOf(code), sha = nul
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let c; (c = queue.shift());) await ask(c, limit); }));
   for (const c of all) if (got[c.id]?.late) await ask(c, limit * ALONE);
   if (record) for (const c of all) if (UNKEPT.test(got[c.id]?.why || '')) { const failed = await recorded(code, c, root); if (failed) record.push(`${c.id}: making it failed: ${failed}`); if (failed) got[c.id] = { why: `its reading was not kept, and making it failed: ${failed}` }; else await ask(c, limit * ALONE); }
+  // (a counter names its own --record, which is one of up to three readings owed, each by its own script: report 3f29de4e)
+  if (!record) for (const c of Object.values(got)) if (UNKEPT.test(c.why || '')) c.why = `${c.why.replace(/: node .*$/s, '')}: node tools/toolkit-check/principles.mjs --record makes every one missing, here and at its base`;
   return Object.fromEntries(all.map((c) => [c.id, got[c.id] || { unasked: true }]));
 }
 
