@@ -50,6 +50,16 @@ export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${bod
    opened or a program that cannot start is said, never thrown: the merge is done whatever happens here. */
 /* Started from `dir`, any worktree of the clone: the log goes in the git common dir, and the job is the main checkout's
    (worktree.mjs mainOf), never the piece's tree's, which is removed once it lands and may hold an older job (report 49c05fc4). */
+/* A piece merged: said, and the Mac's job started at the new tip, detached (it outlives this wait, and holds the measuring
+   lock while it runs); `start` is startAfterMain, given for the test. */
+export async function onMerged(n, at, dir, start = startAfterMain) {
+  console.log(`#${n} merged onto main at ${at}`);
+  let s = null;
+  try { s = await start(dir); } catch (e) { s = { ok: false, said: `bin/after-main not started (${e.message}): run bin/after-main` }; }
+  (s.ok ? console.log : console.error)(s.said);
+  return s;
+}
+
 export async function startAfterMain(dir, bin) {
   let log;
   try {
@@ -131,14 +141,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   for (;;) {
     let got = null;
     try { got = ended({ pull: api(`repos/${repo}/pulls/${n}`), comments: api(`repos/${repo}/issues/${n}/comments?per_page=100&since=${since}`), since }); } catch (e) { console.error(`bin/ship: #${n} not read this time: ${e.message}`); }
-    if (got?.end === 'merged') {
-      console.log(`#${n} merged onto main at ${got.at}`);
-      // the Mac's job at the new tip, detached: it outlives this wait, and holds the measuring lock while it runs
-      let s = null;
-      try { s = await startAfterMain(process.cwd()); } catch (e) { s = { ok: false, said: `bin/after-main not started (${e.message}): run bin/after-main` }; }
-      (s.ok ? console.log : console.error)(s.said);
-      process.exit(0);
-    }
+    if (got?.end === 'merged') { await onMerged(n, got.at, process.cwd()); process.exit(0); }
     if (got?.end === 'back') { console.log(`#${n} back from the door:\n${got.lines.join('\n')}`); process.exit(1); }
     if (got?.end === 'closed') { console.log(`#${n} closed unmerged`); process.exit(2); }
     unmarked = got?.end === 'unmarked' ? unmarked + 1 : 0; // the door answers before it takes the mark off, save where it failed
