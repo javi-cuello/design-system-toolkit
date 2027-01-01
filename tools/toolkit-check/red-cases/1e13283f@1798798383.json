@@ -1,0 +1,7 @@
+{
+ "report": "1e13283f",
+ "at": 1798798383,
+ "test": "tools/shared/test-door.mjs",
+ "case": "a file that says it is generated is counted apart, a hand file and a plain JSON counted",
+ "red": "2027-01-01"
+}
