@@ -23,6 +23,7 @@
  * before it and passes at it. The record keeps that own case, and it is the one a test must hold today.
  * --code leaves that one file, changed by the commit, as it was before the fix, where a file among the tests is otherwise the
  * commit's own on both sides (report 84c85109). It is never the test that holds the case, nor a fixture; the record names it.
+ * A record counts under its own name alone, <report>@<its at>.json: one that says inside it is another fix's stands for neither, and the list names it.
  * The count reads the record and that a test still holds the case; it reruns nothing, so a record written by hand passes
  * it, and so does a case since weakened under its name. A fix that names no report is not seen. A fix of prose alone has
  * no code to test, and one of several commits is proven at those that touch a test.
@@ -48,6 +49,13 @@ export const recordOf = (f) => (path.posix.dirname(f) === RECORDS && /^([0-9a-f]
 const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files.test);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
+/* The record a file of that name holds, or null where what it says inside is another report or date than its name. */
+export const recordIn = (f, text) => {
+  let r; try { r = JSON.parse(text); } catch (e) { throw new Error(`the red record ${f} is no JSON: ${e.message}`); }
+  return path.posix.basename(f, '.json') === idOf(r?.report, r?.at) ? r : null;
+};
+/* Whether a record says what ran red: its test, its case and the day. */
+export const saysRed = (r) => !!(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red));
 const FIXTURE = /(^|\/)fixtures?\//;
 const today = (r) => (r.reversed ? r.reversed.case || '\0' : r.case); // the case a test must still hold: a reversed fix's is the one that turned it round
 
@@ -55,8 +63,8 @@ export function read(root) {
   if (git(root, 'rev-parse', '--is-shallow-repository').trim() === 'true') throw new Error(`${root} has no whole history, so its fixes cannot be read`);
   const { commits, unread } = readMain(root, 'HEAD');
   if (unread || !commits.length) throw new Error(unread || `no commit under ${root} settles a report`);
-  const dir = path.join(root, RECORDS), records = new Map();
-  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => recordOf(`${RECORDS}/${x}`)) : []) { const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); records.set(idOf(r.report, r.at), r); }
+  const dir = path.join(root, RECORDS), records = new Map(), misfiled = [];
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => recordOf(`${RECORDS}/${x}`)) : []) { const r = recordIn(f, fs.readFileSync(path.join(dir, f), 'utf8')); if (r) records.set(idOf(r.report, r.at), r); else misfiled.push(f); }
   const tests = records.size ? git(root, 'ls-files', '-z').split('\0').filter((f) => TEST.test(f) && fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8')) : [];
   // the records whose own commit is gone, squashed or dated anew: each goes to one fix, oldest first, so a second fix of a report still needs its own
   const dated = new Set(commits.flatMap((c) => c.ids.map((report) => idOf(report, c.authored))));
@@ -70,12 +78,12 @@ export function read(root) {
   for (const c of commits) for (const report of c.ids) {
     const id = idOf(report, c.authored), r = records.get(id);
     const lack = c.prose || (!c.tests && tested.has(report)) ? '' : !c.tests ? 'changes code and no test' : !r ? 'no red run on record'
-      : !(r.test && r.case && /^20\d\d-\d\d-\d\d$/.test(r.red)) ? 'its record names no test, case or day' : unknown(r) ? 'its record names a later commit by a day no commit was written' : !tests.some((t) => names(t, today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
+      : !saysRed(r) ? 'its record names no test, case or day' : unknown(r) ? 'its record names a later commit by a day no commit was written' : !tests.some((t) => names(t, today(r))) ? `no test holds its case any more: "${today(r)}"` : '';
     if (items.has(id)) continue; // (one commit picked twice into this history)
     items.set(id, { file: OWN, id, bad: lack ? 1 : 0 });
     if (lack) why.push(`${id} (${c.sha}): ${lack}`);
   }
-  return { items: [...items.values()], why };
+  return { items: [...items.values()], why, misfiled };
 }
 
 /* Whether a test's text holds the case a run prints as `name`: as typed, or with its quotes escaped as its string needs. */
@@ -188,8 +196,8 @@ if (isMain) {
   if (process.argv.includes('--prove')) {
     try { console.log(`red before, green after: ${record(root, prove(root, flag('--prove'), { test: flag('--test'), name: flag('--case'), report: flag('--report'), from: flag('--from'), reversed: flag('--reversed'), own: flag('--own'), code: flag('--code') })).join(', ')}`); } catch (e) { console.error(e.message); process.exit(1); }
   } else {
-    const { items, why } = read(root);
+    const { items, why, misfiled } = read(root);
     if (counting()) sayCount(items);
-    else console.log([...why, `${why.length} of ${items.length} fixes have no red run on record`].join('\n'));
+    else console.log([...why, ...misfiled.map((f) => `${RECORDS}/${f}: what it holds is not the record of that name, so it counts for no fix`), `${why.length} of ${items.length} fixes have no red run on record`].join('\n'));
   }
 }

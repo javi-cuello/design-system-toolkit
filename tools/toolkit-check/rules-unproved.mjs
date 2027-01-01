@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { readMain } from '../claude-hooks/reports.mjs';
-import { RECORDS, recordOf } from './red-first.mjs';
+import { RECORDS, recordIn, recordOf, saysRed } from './red-first.mjs';
 import { STANDARDS, rulesOf } from './rules.mjs';
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -37,8 +37,8 @@ try {
     }
     if (!fresh.length) continue;
     const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
-    const kept = () => git('ls-tree', '--name-only', shas[0], `${RECORDS}/`).split('\n').map(recordOf);
-    const why = !fix ? 'no Report: trailer' : fix.prose && !fix.ids.some((id) => kept().includes(id)) ? `no test, and no red run of report ${fix.ids.join(', ')} on record` : '';
+    const kept = () => git('ls-tree', '--name-only', shas[0], `${RECORDS}/`).split('\n').filter((f) => fix.ids.includes(recordOf(f))).map((f) => recordIn(f, git('show', `${shas[0]}:${f}`))).filter((r) => r && saysRed(r));
+    const why = !fix ? 'no Report: trailer' : fix.prose && !kept().length ? `no test, and no red run of report ${fix.ids.join(', ')} on record` : '';
     if (why) console.log(`${git('show', '-s', '--format=%h %s', sha).trim().slice(0, 71)} — gives ${fresh.join(', ')} a check with ${why}`);
   }
 } catch (e) { console.error(`the commits could not be read: ${String(e.stderr || e.message).trim()}`); process.exit(2); }

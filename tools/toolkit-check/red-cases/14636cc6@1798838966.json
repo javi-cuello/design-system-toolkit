@@ -1,0 +1,7 @@
+{
+ "report": "14636cc6",
+ "at": 1798838966,
+ "test": "tools/toolkit-check/test-red-first.mjs",
+ "case": "a record counts under its own name alone: one that holds another fix's is no record of either",
+ "red": "2027-01-01"
+}
