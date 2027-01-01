@@ -87,16 +87,29 @@ assert.equal(openReport(new Map([...reports].slice(0, 2))), null, 'settled or an
     assert.throws(() => baseOf(d), /not a commit/, 'a base given that is not there judges nothing: thrown, so the step fails, never main\'s instead nor a skip');
   } finally { if (was === undefined) delete process.env.TOOLKIT_CHECK_BASE; else process.env.TOOLKIT_CHECK_BASE = was; fs.rmSync(d, { recursive: true, force: true }); } }
 
+// the job bin/ship starts is the main checkout's, from any worktree of it: a worktree is removed once its piece lands and
+// may hold an older job (report 49c05fc4)
+{ const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-home-')));
+  try {
+    const { gitIn } = createRequire(import.meta.url)('./quiet-git.cjs'), g = (dir, ...a) => gitIn(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
+    const main = path.join(d, 'main'); fs.mkdirSync(main); g(main, 'init', '-q', '-b', 'main'); g(main, 'commit', '-q', '--allow-empty', '-m', 'one');
+    g(main, 'worktree', 'add', '-q', path.join(d, 'piece'), '-b', 'piece');
+    const common = g(path.join(d, 'piece'), 'rev-parse', '--path-format=absolute', '--git-common-dir');
+    fs.mkdirSync(path.join(d, 'piece', 'bin')); fs.writeFileSync(path.join(d, 'piece', 'bin', 'after-main'), '#!/bin/sh\n', { mode: 0o755 });
+    const s = await startAfterMain(common);
+    assert.ok(!s.ok && s.said.includes(path.join(main, 'bin', 'after-main')), `from a worktree: the main checkout's bin/after-main (none here), never the piece's:\n${s.said}`);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); } }
+
 // bin/ship's start of it after a merge: a log that cannot be opened, or a program that cannot start, is said and never
 // throws (the merge is done; review, 2026-12-31: the log's openSync could kill bin/ship there)
 { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'after-main-start-'));
   try {
-    const noLog = await startAfterMain(path.join(d, 'no-such-dir', 'after-main.log'), '/usr/bin/true');
+    const noLog = await startAfterMain(path.join(d, 'no-such-dir'), '/usr/bin/true');
     assert.equal(noLog.ok, false, 'a log that cannot be opened: not started');
     assert.match(noLog.said, /could not be opened.*ENOENT.*run bin\/after-main/, `and said, with the error:\n${noLog.said}`);
-    const noBin = await startAfterMain(path.join(d, 'after-main.log'), path.join(d, 'no-such-program'));
+    const noBin = await startAfterMain(d, path.join(d, 'no-such-program'));
     assert.ok(!noBin.ok && /could not start/.test(noBin.said), `a program that cannot start: said:\n${noBin.said}`);
-    const started = await startAfterMain(path.join(d, 'after-main.log'), '/usr/bin/true');
+    const started = await startAfterMain(d, '/usr/bin/true');
     assert.ok(started.ok && /its log is/.test(started.said), `one that starts: its log named:\n${started.said}`);
   } finally { fs.rmSync(d, { recursive: true, force: true }); } }
 
