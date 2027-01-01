@@ -73,6 +73,13 @@ export async function startAfterMain(dir, bin) {
    which the push's --force-with-lease reads as what this clone last pushed, is left as it was. */
 export const DOORS = 'refs/door-read/door/';
 export const FETCH = ['fetch', '-q', '--prune', '--refmap=', 'origin', '+refs/heads/main:refs/remotes/origin/main', `+refs/heads/door/*:${DOORS}*`];
+/* The push's lease: what this clone last pushed (origin/door/<name>), unless origin holds no door/<name> now (FETCH, run by
+   the read, pruned DOORS of it): a branch deleted on GitHub (a request closed with --delete-branch) is pushed afresh, on
+   the lease that it is still absent, where the old lease could never hold (report 2d00beac). */
+export function leaseOf(git, name) {
+  const ref = `refs/heads/door/${name}`;
+  try { git('rev-parse', '--verify', '--quiet', `${DOORS}${name}`); return '--force-with-lease'; } catch (e) { if (e.status === 1) return `--force-with-lease=${ref}:`; throw e; }
+}
 /* Where a piece's read starts: the nearest of main's merge-base and each door/* tip (DOORS) under HEAD, not its own, above
    that merge-base, and passed by this clone's reader (`passed`, passedIn's; `git` gives what git said, trimmed, and throws
    with its exit status). A piece stacked on another that waits is read from that one's tip, so it never reads the part
@@ -106,7 +113,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || branch.replace(/^worktree-/, ''), head = `door/${name}`;
       { const said = namesCheck(); if (said) console.log(`bin/ship: ${said}`); } // (report 690282ee: said, never a stop)
       read(name, run);
-      execFileSync('git', ['push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:${head}`], { stdio: 'inherit' });
+      execFileSync('git', ['push', '-q', '-u', leaseOf((...a) => run('git', ...a), name), 'origin', `HEAD:${head}`], { stdio: 'inherit' });
       const [owner] = repo.split('/');
       const found = api(`repos/${repo}/pulls?head=${owner}:${head}&state=open`)[0], subject = run('git', 'log', '-1', '--format=%s');
       n = found?.number;

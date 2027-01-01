@@ -109,6 +109,21 @@ try {
   }
 
 
+  // bin/ship pushes a door/ branch deleted on GitHub afresh: the lease expects it absent, where this clone's old copy could
+  // never hold (report 2d00beac, round-trip's door/round-trip-part3)
+  {
+    const sd = clone('lease'), s = scratchRepo(sd), git = (...a) => s.git(...a);
+    const push = (lease) => spawnSync('git', ['-C', sd, 'push', '-q', lease, 'origin', 'HEAD:door/n'], { encoding: 'utf8' }).status;
+    const lease = () => (ship.leaseOf ? ship.leaseOf(git, 'n') : '--force-with-lease');
+    s.git('checkout', '-qb', 'n', MAIN); s.put('n.txt', 'n\n'); s.git('add', '-A'); s.git('commit', '-qm', 'n');
+    s.git('push', '-q', 'origin', 'HEAD:door/n'); s.git('fetch', '-q', 'origin');
+    r.git('branch', '-D', 'door/n'); s.git(...ship.FETCH); s.git('commit', '-q', '--amend', '-m', 'n again');
+    assert.equal(push(lease()), 0, 'a door/ branch deleted on the origin since this clone pushed it is pushed afresh');
+    s.git(...ship.FETCH);
+    assert.equal(lease(), '--force-with-lease', 'and once it is there again, the lease is what this clone pushed');
+    r.git('branch', '-D', 'door/n');
+  }
+
   // pick: the oldest open request onto main that carries the mark and comes from a branch of this repository
   const pr = (number, created, o2 = {}) => ({ number, state: 'open', created_at: created, base: { ref: 'main' }, head: { repo: { full_name: 'o/r' } }, labels: [{ name: 'ship' }], ...o2 });
   const pulls = [pr(4, '2026-12-30T10:05:00Z'), pr(3, '2026-12-30T10:00:00Z'), pr(5, '2026-12-30T09:00:00Z', { labels: [] }),
