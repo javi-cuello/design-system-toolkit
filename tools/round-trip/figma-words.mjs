@@ -264,7 +264,14 @@ const paintField = (field) => ({
   get: (p) => (!Array.isArray(p) ? undefined : !p.length ? { v: 'none' } : p.length === 1 && p[0].type === 'SOLID' && p[0].opacity === 1 ? { v: p[0].color } : undefined),
 });
 export const SVG_FIELD = {
-  vectorPaths: { samples: ['M 0 0 L 7 7 Z'], put: (v) => { const d = absolutePath(v); return d.why ? d : { fields: { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] } }; }, get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
+  vectorPaths: { samples: ['M 0 0 L 7 7 Z'],
+    put: (v) => {
+      const d = absolutePath(v);
+      if (d.why) return d;
+      const fields = { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] }, back = pathBack(figmaSpelling(d.data));
+      return back === d.data ? { fields } : { fields, why: `${JSON.stringify(d.data)} comes back ${JSON.stringify(back)}: Figma spells every closed subpath's line back to its start, closes an open one that ends there, and keeps a quadratic as its cubic, so a line back to the start that the path states reads as one Figma added, and a quadratic reads as a cubic` };
+    },
+    get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
   fills: { samples: ['#123456', 'none'], ...paintField('fills') },
   strokes: { samples: ['#123456', 'none'], ...paintField('strokes') },
   strokeWeight: { samples: ['2'], put: (v) => { const n = Number(v); return Number.isFinite(n) ? { fields: { strokeWeight: n } } : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
@@ -305,10 +312,36 @@ function absolutePath(d) {
   return { data: out.join(' ') };
 }
 
+/* A path as Figma gives it back once set (measured 2027-01-01, the Desktop Bridge, VectorNode.vectorPaths set and read):
+   a subpath closed away from its start gains the line back to it ("M 0 0 L 7 7 Z" reads "M 0 0 L 7 7 L 0 0 Z", and
+   "M 0 0 L 7 7 L 0 0 Z" reads the same); an open subpath that ends at its start, by a line or a curve, is closed
+   ("M 0 0 L 7 7 L 0 7 L 0 0" reads "... L 0 0 Z", "M 0 0 C 1 1 2 2 0 0" reads "... 0 0 Z"); a quadratic reads as the cubic
+   of the same curve ("M 0 0 Q 3 3 0 0 Z" reads "M 0 0 C 2 2 2 2 0 0 Z"); any other subpath reads as set. In absolutePath's spelling: the writer's forecast of the read. */
+function figmaSpelling(data) {
+  const seg = String(data).match(/[MLQCZ][^MLQCZ]*/g) || [], out = [];
+  let start = null, at = null, back = false;
+  const end = () => { if (back) out.push('Z'); back = false; };
+  for (const x of seg) {
+    const s = x.trim(), nums = s.slice(1).trim();
+    if (s[0] === 'M') { end(); start = at = nums; out.push(s); continue; }
+    if (s[0] === 'Z') { if (at !== start) out.push(`L ${start}`); out.push('Z'); at = start; back = false; continue; }
+    const n = nums.split(' ');
+    if (s[0] === 'Q') {
+      /* a quadratic is kept as the cubic of the same curve: each control point two thirds of the way to the quadratic's */
+      const [x0, y0] = at.split(' ').map(Number), [cx, cy, ex, ey] = n.map(Number), t = (a, b) => String(Math.round((a + (2 / 3) * (b - a)) * 1e6) / 1e6);
+      out.push(`C ${t(x0, cx)} ${t(y0, cy)} ${t(ex, cx)} ${t(ey, cy)} ${n[2]} ${n[3]}`);
+    } else out.push(s);
+    at = n.slice(-2).join(' ');
+    back = at === start;
+  }
+  end();
+  return out.join(' ');
+}
+
 /* A path Figma gives back, as the same shape in the spelling absolutePath writes: Figma spells a subpath's closing
-   segment out, "M 0 0 L 7 7 Z" set reads back "M 0 0 L 7 7 L 0 0 Z" (trips.json), and Z draws a straight line back to the
-   subpath's start (SVG 2, paths.html#PathDataClosePathCommand), so a line to that start just before Z is the same
-   shape: it is dropped. */
+   segment out (figmaSpelling), and Z draws a straight line back to the subpath's start (SVG 2,
+   paths.html#PathDataClosePathCommand), so a line to that start just before Z is the same shape: it is dropped. A line
+   back to the start the path itself states reads the same, so the writer names that loss (SVG_FIELD.vectorPaths.put). */
 function pathBack(data) {
   const seg = String(data).match(/[MLQCZ][^MLQCZ]*/g) || [];
   let start = null;

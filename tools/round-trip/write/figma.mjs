@@ -59,7 +59,8 @@ function visibilityPart(name, looks) {
    the writer and the reader. viewBox "0 0 w h" is the frame's own size, the coordinates its children are drawn in, and
    its text kept in the writer's own data (pluginData, PluginDataMixin), since no Figma field says a frame's size was a
    viewBox. An attribute no row holds, a row whose field has no converter yet, or a value the field cannot hold
-   (currentColor) is a named loss. */
+   (currentColor) is a named loss; one it holds in part (a converter's put with both fields and why) is written and its
+   loss named. */
 function svgFields(attrs, node, holds, lose, rows) {
   for (const a of attrs) {
     const v = String(a.value).trim(), no = (why) => lose(a.i, 'attribute', `${a.name} on ${a.part}: ${why}`);
@@ -72,8 +73,10 @@ function svgFields(attrs, node, holds, lose, rows) {
     if (!row) { no('no row of the table holds it'); continue; }
     const conv = SVG_FIELD[row.figma];
     if (!conv) { no(`the table's ${row.figma} is not written yet`); continue; }
+    /* a value the field holds in part: its fields written, and what does not come back named */
     const r = conv.put(v);
-    if (r.why) no(r.why); else Object.assign(node.fields, r.fields);
+    if (r.fields) Object.assign(node.fields, r.fields);
+    if (r.why) no(r.why);
   }
 }
 

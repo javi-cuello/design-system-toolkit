@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
-import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE } from './figma-words.mjs';
+import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD } from './figma-words.mjs';
 import { drawCode } from './draw/plugin.mjs';
 
 let failed = 0;
@@ -77,6 +77,25 @@ test('svgConverter maps an svg attribute\'s one field both ways, and gives none 
   assert.deepEqual(svgConverter({ word: 'dash', css: 'stroke-dasharray', figma: 'dashPattern' }).put('4 2'), { bound: {}, fields: { dashPattern: [4, 2] } });
   assert.equal(svgConverter({ word: 'see', css: 'opacity', figma: 'opacity' }), undefined);
   assert.equal(svgConverter({ word: 'two', css: 'stroke', figma: ['strokes', 'fills'] }), undefined);
+});
+/* What Figma gave back for each path set on a vector (the Desktop Bridge, 2027-01-01): the read the writer forecasts. */
+const FIGMA_READ = {
+  'M 0 0 L 7 7 Z': 'M 0 0 L 7 7 L 0 0 Z',
+  'M 0 0 L 7 7 L 0 0 Z': 'M 0 0 L 7 7 L 0 0 Z',
+  'M 0 0 L 7 7 Z M 10 10 L 14 10 L 10 10 Z': 'M 0 0 L 7 7 L 0 0 Z M 10 10 L 14 10 L 10 10 Z',
+  'M 0 0 L 7 7 L 0 7 L 0 0': 'M 0 0 L 7 7 L 0 7 L 0 0 Z',
+  'M 0 0 C 1 1 2 2 0 0': 'M 0 0 C 1 1 2 2 0 0 Z',
+  'M 0 0 L 7 7 L 0 7': 'M 0 0 L 7 7 L 0 7',
+  'M 0 0 Q 3 3 0 0 Z': 'M 0 0 C 2 2 2 2 0 0 Z',
+};
+test('a path comes back from Figma as written, or the writer keeps its shape and names what does not come back lost', () => {
+  const { put, get } = SVG_FIELD.vectorPaths;
+  for (const [d, read] of Object.entries(FIGMA_READ)) {
+    const r = put(d), back = get([{ windingRule: 'NONZERO', data: read }]).v;
+    assert.equal(r.fields?.vectorPaths[0].data, d, `${d} is written whole`);
+    if (back === d) assert.equal(r.why, undefined, `${d} comes back, and no loss is named`);
+    else assert.match(r.why || '', /comes back/, `${d} comes back ${back}, and no loss is named`);
+  }
 });
 test('each field of FIELD_WORDS has its own converter, which writes that field alone and reads its sample back; a field outside it has none', () => {
   assert.ok(FIELD_WORDS.includes('paddingTop') && FIELD_WORDS.includes('opacity'));
