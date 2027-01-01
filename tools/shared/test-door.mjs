@@ -58,7 +58,7 @@ try {
   {
     const sd = clone('stack'), s = scratchRepo(sd), tip = () => s.git('rev-parse', 'HEAD');
     const commit = (f) => { s.put(f, `${f}\n`); s.git('add', '-A'); s.git('commit', '-qm', f); return tip(); };
-    const doors = () => s.git('fetch', '-q', '--prune', 'origin', '+refs/heads/door/*:refs/remotes/origin/door/*');
+    const doors = () => s.git('fetch', '-q', '--prune', 'origin', `+refs/heads/door/*:${ship.DOORS}*`);
     const base = (passed) => ship.readBase?.((...a) => s.git(...a), 'b', passed);
     s.git('checkout', '-qb', 'b', MAIN);
     assert.equal(base([]), MAIN, 'a piece on main alone is read from its merge-base');
@@ -73,6 +73,15 @@ try {
     assert.equal(base([A, B, MAIN0]), MAIN, 'a base moved since its read is no base: the part below is read again');
     s.git('push', '-q', 'origin', `${A}:refs/heads/door/a`); doors(); s.git('push', '-q', 'origin', ':door/a'); doors();
     assert.equal(base([A, B, MAIN0]), MAIN, 'nor a base deleted since');
+    const A2 = (() => { s.git('checkout', '-q', '-b', 'a2', MAIN); commit('part-a2.txt'); s.git('push', '-q', 'origin', 'HEAD:door/a'); return tip(); })();
+    s.git('checkout', '-q', '-b', 'b2', A2); commit('part-b3.txt'); doors();
+    assert.equal(base([A, B, A2]), A2, 'a base amended since, whose new tip passed here, is the base again');
+    r.put('later.txt', 'later\n'); r.git('add', '-A'); r.git('commit', '-qm', 'main moves on'); // (origin's main moves on, set back below)
+    s.git('fetch', '-q', 'origin', 'main'); s.git('merge', '-q', '--no-edit', 'origin/main');
+    assert.equal(base([A, B, A2]), s.git('merge-base', 'origin/main', 'HEAD'), "a stacked piece that merged main since is read from main's merge-base, not charged main's new lines");
+    const dir = path.join(tmp, 'door-read'); assert.deepEqual(ship.passedIn?.(dir), [], 'no read passed yet, none recorded');
+    ship.pass(dir, A); ship.pass(dir, A2); assert.deepEqual(ship.passedIn(dir), [A, A2], "each passed read's commit is recorded, in order");
+    r.git('reset', '-q', '--hard', MAIN);
     assert.throws(() => ship.readBase((...a) => (a[0] === 'merge-base' && a[1] === '--is-ancestor' ? (() => { throw Object.assign(new Error('bad object'), { status: 128 }); })() : s.git(...a)), 'b', [A, B, MAIN0]), /bad object/, "git failing is said, never read as 'not under'");
   }
 
