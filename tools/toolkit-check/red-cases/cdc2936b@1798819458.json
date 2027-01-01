@@ -1,0 +1,7 @@
+{
+ "report": "cdc2936b",
+ "at": 1798819458,
+ "test": "tools/shared/test-read.mjs",
+ "case": "a renamed file's lines are the piece's",
+ "red": "2027-01-01"
+}
