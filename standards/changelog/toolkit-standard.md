@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.152.0 (2027-01-01): §D 13: a review past a tree's Root-cause round says whether its approach stays, on an `Approach:` line (report b914f568: six readings of one small piece, each mending the next hole of an approach an owner of the fact made needless).
 - 2.151.0 (2027-01-01): §D 23: a recording of a live program's answer says so in its head and is counted as recorded, not proven; a head with a part left out or false is bad (the round trip's answers from Figma).
 - 2.150.0 (2027-01-01): §C clause D: a commit that gives a rule its *Checked:* names its report, so the check's red run is on record; one without is refused, a rule moved or brought back by a revert aside (report 5dc72384: eight commits since 10 December gave rules checks no record shows failing).
 - 2.149.1 (2026-12-31): §D 13 names test-answers.mjs for the case of how a cited line is read, where it moved from test-gates.mjs; no rule changed.
