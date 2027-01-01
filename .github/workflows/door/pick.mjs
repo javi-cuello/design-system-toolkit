@@ -7,7 +7,7 @@
  * With TRIAL_BRANCH set (a new door's trial, turn.mjs), it takes that branch's tip instead of a request.
  * Its outputs: n, main, head, at, sha (empty on a conflict or a refusal), conflict (a JSON list of files) and refused (a
  * JSON list of the door's refusals, W1.6, which close answers); none where nothing waits.
- * The refusals run the door's own tools (turn.mjs TOOLS: worktree.mjs fresh, red-first.mjs read, widened.mjs raisedIn),
+ * The refusals run the door's own tools (turn.mjs TOOLS: worktree.mjs fresh, red-first.mjs read and recordOf, widened.mjs raisedIn),
  * from the tree door.yml takes out at the door's ref (DOOR_TREE), never main's checkout, so they change only by a trial.
  * W1.6's remaining part: a private-name refusal, judged from a door secret.
  */
@@ -69,9 +69,10 @@ export function boundBeside(files, { raisedIn, numbersOf }) {
 }
 /* Why a change to the door is refused, or '': the door (turn.mjs touchesDoor: its scripts, door.yml, check-parts.yml)
    changes in a piece of its own, its suite beside it, so its trial tries the door alone. Its tools are not held so: a fix
-   to one carries its own test. */
-const SUITE = 'tools/shared/test-door.mjs', RED_CASE = /^tools\/toolkit-check\/red-cases\/[0-9a-f]{8}@\d+\.json$/; // (a fix's red record, red-first.mjs --prove, rides with it where it adds it: `added`, never one it edits or takes away)
-export const doorBeside = (files, added = []) => (touchesDoor(files) && files.some((f) => f !== SUITE && !(RED_CASE.test(f) && added.includes(f)) && !touchesDoor([f]))
+   to one carries its own test. A fix's red record (red-first.mjs's own recordOf says which file is one) rides with it where
+   it adds it (`added`), never one it edits or takes away. */
+const SUITE = 'tools/shared/test-door.mjs';
+export const doorBeside = (files, added, { recordOf }) => (touchesDoor(files) && files.some((f) => f !== SUITE && !(recordOf(f) && added.includes(f)) && !touchesDoor([f]))
   ? `it changes the door (${files.filter((f) => touchesDoor([f])).join(', ')}) beside other files: the door changes in a piece of its own, its suite (${SUITE}) with it` : '');
 /* Every refusal of a piece, a line each; none, it is taken. */
 export const refusalsOf = ({ branch, body, commits, lines, shared, unrecorded: fixes, bound, door }) => [badName(branch), ...tooBig(commits, lines), ...shared, noAsk(body), ...fixes, bound, door].filter(Boolean);
@@ -109,7 +110,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       }).filter(Boolean);
     const show = (at, f) => { try { return git('show', `${at}:${f}`); } catch { return ''; } };
     const files = git('diff', '--name-only', '--no-renames', base, HEAD).split('\n').filter(Boolean).map((file) => ({ file, before: show(base, file), after: show(HEAD, file) }));
-    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), door: doorBeside(files.map((f) => f.file), git('diff', '--name-only', '--no-renames', '--diff-filter=A', base, HEAD).split('\n').filter(Boolean)) } };
+    return { mine, facts: { branch: p.head.ref, body: p.body, commits: mine.length, lines, shared: sharedWith(mine, others), unrecorded: [], bound: boundBeside(files, tools), door: doorBeside(files.map((f) => f.file), git('diff', '--name-only', '--no-renames', '--diff-filter=A', base, HEAD).split('\n').filter(Boolean), tools.redFirst) } };
   };
   for (const p of list) {
     const HEAD = p.head.sha, N = p.number, AT = Math.floor(Date.now() / 1000);
