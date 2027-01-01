@@ -1,0 +1,7 @@
+{
+ "report": "e0249359",
+ "at": 1798825790,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "review rounds: each refusal says a new piece goes to a worktree of its own, where its first round opens",
+ "red": "2027-01-01"
+}

@@ -609,6 +609,21 @@ test('review rounds: the review that opens a tree\'s third round is refused unti
   for (const r of RS) fs.rmSync(r, { recursive: true, force: true });
 });
 
+test('review rounds: each refusal says a new piece goes to a worktree of its own, where its first round opens', () => {
+  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rounds-own-'))), W = (t) => path.join(R, '.claude/worktrees', t), at = ticking();
+  spawnSync('git', ['init', '-q', R]); gitIn(R, 'commit', '-q', '--allow-empty', '-m', 'x');
+  for (const t of ['used', 'fresh']) { gitIn(R, 'worktree', 'add', '-q', '-b', `worktree-${t}`, W(t)); fs.writeFileSync(path.join(W(t), 'a.mjs'), 'a\n'); }
+  const s = session([user('fix it')]), SAID = / take the new one to a worktree of its own /;
+  const ask = (t, description = 'Review the fix', more = '') => planGate(s.id, s.file, [R], { id: 'next', name: 'Agent', input: { description, subagent_type: description.startsWith('Review') ? 'Explore' : 'general-purpose', prompt: `${description} in ${W(t)}${more}` } }, R);
+  const read = (id, more = '') => { fs.appendFileSync(path.join(W('used'), 'a.mjs'), id); fs.appendFileSync(s.file, `${JSON.stringify(at(withId(review({ prompt: `Review the diff in ${W('used')}${more}` }), id)))}\n`); advance(s.id, s.file, [R]); };
+  read('r1'); read('r2'); fs.appendFileSync(path.join(W('used'), 'a.mjs'), 'next');
+  assert.match(String(ask('used')), SAID, 'a third round'); assert.match(String(ask('used', 'Fix the findings')), SAID, 'a fix brief');
+  assert.equal(ask('fresh'), null, 'and the way it names is open'); assert.equal(ask('fresh', 'Fix the findings'), null);
+  read('r3', '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)'); fs.appendFileSync(path.join(W('used'), 'a.mjs'), 'next');
+  const capped = String(ask('used')); assert.match(capped, /^Review cap: /); assert.match(capped, SAID, 'the cap after the third');
+  s.clean(); fs.rmSync(R, { recursive: true, force: true });
+});
+
 test('feedback gate: a turn that ran a review ends with the toolkit question answered', () => {
   const s = session([user('build it'), edit('a.mjs', 200), review()]);
   assert.match(stopGate(s.id, s.file, REPOS, 'Done.'), /"Toolkit:" and a line starting "Open:"/);
