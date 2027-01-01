@@ -1,0 +1,7 @@
+{
+ "report": "0886ce67",
+ "at": 1798838924,
+ "test": "tools/shared/test-status-progress.mjs",
+ "case": "a \"No. | Milestone\" row inside another table",
+ "red": "2027-01-01"
+}
