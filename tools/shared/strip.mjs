@@ -8,7 +8,7 @@ import { basename } from "node:path";
 // after an operator, an opening bracket or a word no value is named by, after the `)` that closes an if's, a while's, a for's
 // or a with's own brackets, and after a block's `}`; never after `++` or `--`, a name, a number (`5.` whole), another `)` or the
 // `}` of an object, a function or a class that stands where a value is due. A `!` right after a
-// value, on its line, is TypeScript's and says nothing. A word after a dot is a name.
+// value, on its line, is TypeScript's and says nothing; a line ends at "\n" alone, here and in each reader. A word after a dot is a name.
 // (the second class is every letter, digit, `_`, `$`, `#` and character past ASCII that is no space, said by what it leaves out)
 const TOKEN = /\d[\w.]*|[^\0-"%-/:-@[-^`{-\x7f\s]+|\+\+|--|\.\.\.|\n|\S/g, MARK = /^(?:[(,=:[!&|?{;+\-*%<>~^]|\.\.\.)$/;
 const OPENS = /^(?:return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield|default|instanceof|debugger)$/, HEAD = /^(?:if|while|for|with)$/;
@@ -85,7 +85,7 @@ export function code(src, { blank = false, keep = false } = {}) {
       if (ch === "{") stack[stack.length - 1]++;
       else if (ch === "}") { if (top === 0) { stack.pop(); at.saw(ch); out += ch; continue; } stack[stack.length - 1]--; }
     }
-    if (two === "/*") { const e = src.indexOf("*/", i + 2); const end = e < 0 ? src.length : e + 2; out += gone(src.slice(i, end)); i = end - 1; continue; }
+    if (two === "/*") { const e = src.indexOf("*/", i + 2); const end = e < 0 ? src.length : e + 2, left = gone(src.slice(i, end)); out += left; if (left.includes("\n")) at.saw("\n"); i = end - 1; continue; }
     if (two === "//" && src[i - 1] !== ":") { const e = src.indexOf("\n", i); const end = e < 0 ? src.length : e; out += gone(src.slice(i, end)); i = end - 1; continue; }
     // A regex literal is code, copied whole: a quote inside one (/`([^`]+)`/) opened a string that swallowed
     // the comments after it. A `/` starts one where a value may begin, not after a value (a division).
