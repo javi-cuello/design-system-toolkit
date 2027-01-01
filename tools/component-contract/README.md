@@ -4,7 +4,7 @@ This folder turns a component's Figma drawing into a contract: what the drawing 
 
 ## Status
 
-Paused since 29 December 2026: a new round trip replaces it. Change code here only to mend what breaks a project or a landing, or to hand a part over. The commit says which: `Old-tool: <why>`.
+Paused since 29 December 2026: a new round trip replaces it. Change code only to mend what breaks a project or a landing, or to hand a part over. A commit without its `Old-tool: <why>` is refused.
 
 Each library snapshot writes its contracts, and `check-rebuild.mjs` rebuilds every stored variant from them.
 
