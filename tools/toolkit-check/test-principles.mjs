@@ -272,9 +272,10 @@ console.log(JSON.stringify([{ file: 'tools/t.mjs', bad: Number(fs.existsSync(pat
   const LATE = list(['  - `A1` n: `tools/late.mjs --count`']), late = (await counts(root, { list: LATE, limit: 4000 })).A1;
   ok('a counter that ran past its limit is run again alone, once', late.of === 1, JSON.stringify(late));
   // (2026-12-24, twice: a land joined a branch with a main nobody had read it on, and was red for the missing reading alone)
-  put('tools/kept.mjs', `import fs from 'node:fs'; const at = process.argv[process.argv.indexOf('--root') + 1], f = at + '/kept'; if (process.argv.includes('--record')) { if (fs.existsSync(at + '/broken')) { console.error('no browser'); process.exit(1); } fs.writeFileSync(f, ''); } else if (!fs.existsSync(f)) { console.error('not recorded here: no reading'); process.exit(1); } else console.log('[{"file":"a","bad":0}]');`);
+  put('tools/kept.mjs', `import fs from 'node:fs'; const at = process.argv[process.argv.indexOf('--root') + 1], f = at + '/kept'; if (process.argv.includes('--record')) { if (fs.existsSync(at + '/broken')) { console.error('no browser'); process.exit(1); } fs.writeFileSync(f, ''); } else if (!fs.existsSync(f)) { console.error('not recorded here: no reading: node tools/kept.mjs --record [--root <that tree>]'); process.exit(1); } else console.log('[{"file":"a","bad":0}]');`);
   const UNREAD = list(['  - `A1` n: `tools/kept.mjs --count`']), kept = async (record) => (await counts(root, { list: UNREAD, record: record ? [] : null })).A1;
   ok('a reading nobody kept is not measured where none is asked for', /^not recorded here/.test((await kept(false)).why));
+  ok('a reading not kept names the one command that makes each one owed, never the counter\'s own (report 3f29de4e)', /^not recorded here: no reading: node tools\/toolkit-check\/principles\.mjs --record makes every one missing/.test((await kept(false)).why));
   put('broken', ''); ok('…its making, failed, is not measured either, and says why', /making it failed: no browser/.test((await kept(true)).why)); rmSync(join(root, 'broken'));
   ok('…and with --record it is made, then counted', (await kept(true)).of === 1);
   // (a stage's exit counts with no land above it: ended while a reading is made, it leaves none running)

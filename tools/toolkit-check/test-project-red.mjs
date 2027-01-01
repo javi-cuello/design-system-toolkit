@@ -185,7 +185,7 @@ assert.equal(step(tip).code, 0, 'with no base given the tip is compared with its
 const since = step(tip, { TOOLKIT_CHECK_BASE: green });
 assert.equal(since.code, 1, `red since the base given: a block\n${since.out}`);
 assert.match(since.out, new RegExp(`green on main's toolkit at ${green.slice(0, 8)}`));
-for (const none of ['no-such-commit', '', 'HEAD']) assert.equal(step(tip, { TOOLKIT_CHECK_BASE: none }).code, 1, `a base that is no commit before the tip excuses nothing: "${none}"`);
+for (const none of ['no-such-commit', '', 'HEAD']) { const r = step(tip, { TOOLKIT_CHECK_BASE: none }); assert.equal(r.code, 1, `a base that is no commit before the tip excuses nothing: "${none}"`); assert.match(r.out, /not judged: TOOLKIT_CHECK_BASE=.* is (?:not a commit here|the tip itself)/, 'and the reason is said'); }
 assert.equal(step(only, { TOOLKIT_CHECK_BASE: 'HEAD' }).code, 1, 'a branch that names its own tip is judged from main all the same');
 const again = fixture('again', { base: { 'extra.txt': 'a failure main has mended\n' }, head: { 'extra.txt': null } }), old = git(again.repo, 'rev-parse', 'HEAD^');
 git(again.repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
