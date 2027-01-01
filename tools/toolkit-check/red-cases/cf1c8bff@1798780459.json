@@ -1,0 +1,7 @@
+{
+ "report": "cf1c8bff",
+ "at": 1798780459,
+ "test": "tools/claude-hooks/test-landed-size.mjs",
+ "case": "plan gate: a planned tree no review was owed for leaves the size once its last commit is on main, its branch gone with it (report cf1c8bff)",
+ "red": "2027-01-01"
+}

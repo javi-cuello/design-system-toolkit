@@ -1,0 +1,7 @@
+{
+ "report": "79477482",
+ "at": 1798780460,
+ "test": "tools/claude-hooks/test-rules-read.mjs",
+ "case": "a commit in the text a sed writes is none, one run beside it is (report 79477482)",
+ "red": "2027-01-01"
+}

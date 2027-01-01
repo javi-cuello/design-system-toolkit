@@ -134,6 +134,10 @@ heardAs('every fault of an answer is told at once, and a removed file asks for i
   const hunt = {}; hearHunt(hunt, FOUND, dir, ['r1'], ['r1']); // (another tree's reviewer: its "read" is not judged, its form is)
   hearHunt(hunt, hunted([{ file: 'x.mjs:1' }], [], [{ at: `${dir}/a.mjs:1`, what: 'the timeout is raised', by: 'withdrawn: it is fine really' }]), dir, [], ['r1']);
   assert.match(huntOwed(hunt, dir), /left 1 shortcut/);
+  // (found there again after its end, it is open again; the same message twice is one)
+  const theirs = hunted(['x.mjs:1'], [row(`${dir}/a.mjs:1`, 'the timeout is raised')]), open = () => hunt.rows.filter((r) => !r.closed).length;
+  hunt.rows[0].closed = true; hearHunt(hunt, theirs, dir, [], ['r1']); assert.equal(open(), 1);
+  hunt.rows.at(-1).closed = true; hearHunt(hunt, theirs, dir, [], ['r1']); assert.equal(open(), 0);
   const gone = () => fs.rmSync(path.join(dir, 'b.mjs'));
   assert.match(owed(NONE, gone), /- b\.mjs \(it is removed, so name one of its old lines\)/);
   put('base\n', 'b.mjs'); assert.match(owed(gone, hunted(['a.mjs:1', 'b.mjs:7'])), /"read" names "b\.mjs:7", which is no line the change touched: it is removed/);
@@ -186,6 +190,7 @@ heardAs('a row of a refused answer is closed as one found, and told where the ne
   assert.match(owed(FOUND, fix, ['r3', later], closing('a.mjs:1')), /does not close a\.mjs:1/, 'found again while open, after a change: that change did not end it');
   assert.equal(owed(FOUND, fix, closing('a.mjs:1'), later, () => put('once\ntwo\n'), closing('a.mjs:1')), '', 'and its second end, in the words of the first, is heard');
   assert.equal(owed(FOUND, fix, both('a.mjs:1'), both('withdrawn: it was never one')), '', 'an answer that closes what it says was found opens nothing');
+  assert.equal(owed(FOUND, fix, hunted(['a.mjs:1'], [row('a.mjs:1', 'the timeout is raised', 'said otherwise')], [{ at: 'a.mjs:1', what: 'the timeout is raised', by: 'a.mjs:1' }])), '', 'its fix in other words too');
   assert.equal(owed(bad, fix, FOUND, closing('a.mjs:1'), bad, NONE), '', 'a refused answer delivered again holds nothing anew');
   assert.match(owed(bad, fix, ['r3', bad], ['r3', shut('a.mjs:1')]), /does not close a\.mjs:1/, 'found again after a change, that change did not end it');
   assert.match(owed('Shortcuts: {"read": ["a.mjs:1"], "found": [{"at": "a.mjs:1", "what": "the timeout is raised"}], "closed": []}', NONE), empty, 'a row refused for its missing fix is held too');
@@ -258,8 +263,8 @@ test('a reviewer who read a tree before it owed anything is its reviewer once it
     return [st.principles[A].by, st.principles[B].by];
   };
   // (what it found then is owed too)
-  { fs.writeFileSync(path.join(A, 'x.mjs'), 'x\n');
-    const s = session([user('build it'), work(A, 5), withId(review({ prompt: `Review ${A}` }), 'ra'), checkResult('ra', hunted(['x.mjs:1'], [row('x.mjs:1', 'a sleep')])), work(A, 200), work(B, 200), withId(review({ prompt: `Review ${B}` }), 'rb')]);
+  for (const sent of ['x.mjs:1', 'gone.mjs:1']) { fs.writeFileSync(path.join(A, 'x.mjs'), 'x\n'); // (in an answer sent back too)
+    const s = session([user('build it'), work(A, 5), withId(review({ prompt: `Review ${A}` }), 'ra'), checkResult('ra', hunted([sent], [row('x.mjs:1', 'a sleep')])), work(A, 200), work(B, 200), withId(review({ prompt: `Review ${B}` }), 'rb')]);
     planGate(s.id, s.file, all, { id: 'm1', name: 'Bash', input: { command: 'ls' } }, TOOLKIT);
     const { said, read, rows } = JSON.parse(fs.readFileSync(statePath(s.id), 'utf8')).principles[A].hunt; s.clean(); fs.rmSync(path.join(A, 'x.mjs'));
     assert.deepEqual([said, read, rows.map((r) => [r.at, r.what, !!r.closed])], [false, [], [['x.mjs:1', 'a sleep', false]]], 'its finding stands, and it still answers for the grown tree'); }

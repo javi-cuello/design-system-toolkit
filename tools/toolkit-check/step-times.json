@@ -177,6 +177,7 @@
   "s_suite tools/claude-hooks/test-hooks-loop.mjs": 12600,
   "s_suite tools/claude-hooks/test-hooks.mjs": 29347,
   "s_suite tools/claude-hooks/test-knowledge-read.mjs": 80,
+  "s_suite tools/claude-hooks/test-landed-size.mjs": 2960,
   "s_suite tools/claude-hooks/test-loose-ends.mjs": 6504,
   "s_suite tools/claude-hooks/test-opened.mjs": 78,
   "s_suite tools/claude-hooks/test-owners.mjs": 101,
