@@ -44,12 +44,15 @@ const SCHEMA = { type: 'object', additionalProperties: false, required: ['faults
 /* Reads the piece at `head` over `base` in repo `root` → { faults, changed, seconds }, or throws with why it was not read. The
    piece is copied to a folder of its own without its instruction files, settings or links, and read in restricted mode with
    Read, Grep and Glob alone. `prior`, the finds returned before, makes it the look at the fix. */
+/* How the reader diffs a piece, for what it reads and for the lines it marks: as text, no textconv (a piece's
+   .gitattributes cannot hide a file), and no renames, so a file moved is taken away and added and its lines are the
+   piece's (report cdc2936b: a renamed file's finds were dropped as off its lines). */
+export const DIFF = ['diff', '--no-renames', '--text', '--no-ext-diff', '--no-textconv', '--no-color'];
 export function readPiece({ root, base, head, ask = '', prior = null, model = 'opus' }) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1e8 }); if (r.status) throw new Error(`git ${a[0]}: ${r.stderr.trim()}`); return r.stdout; };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'read-')), piece = path.join(dir, 'piece');
   try {
-    // (--text, no textconv: a piece's .gitattributes cannot hide a file from the diff)
-    const diff = git('diff', '--text', '--no-ext-diff', '--no-textconv', '--no-color', base, head);
+    const diff = git(...DIFF, base, head);
     fs.writeFileSync(path.join(dir, 'piece.diff'), diff);
     fs.writeFileSync(path.join(dir, 'request.md'), ask);
     if (prior) fs.writeFileSync(path.join(dir, 'returned.json'), JSON.stringify(prior, null, 1));
@@ -63,7 +66,7 @@ export function readPiece({ root, base, head, ask = '', prior = null, model = 'o
     const r = spawnSync('claude', ['-p', brief, '--model', model, '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--allowedTools', 'Read,Grep,Glob', '--no-session-persistence', '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA)], { cwd: dir, encoding: 'utf8', timeout: 600e3, maxBuffer: 1e8, env: { ...process.env, DISABLE_AUTOUPDATER: '1' } });
     let a = {}; try { a = JSON.parse(r.stdout); } catch { /* said below */ }
     if (r.status || a.is_error || !a.structured_output) throw new Error(`not read: ${String(a.result ?? r.stderr ?? r.error).slice(0, 300)}`);
-    return { faults: a.structured_output.faults, changed: changedLines(git('diff', '-U0', '--text', '--no-ext-diff', '--no-textconv', '--no-color', base, head)), seconds: Math.round((a.duration_ms || 0) / 1000) };
+    return { faults: a.structured_output.faults, changed: changedLines(git(...DIFF, '-U0', base, head)), seconds: Math.round((a.duration_ms || 0) / 1000) };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

@@ -67,4 +67,14 @@ assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 },
   assert.deepEqual(at(listed, 'tools/b.mjs:30'), { id: '5e6f7a8b', status: 'open' }, 'an open one on the line is found whole, its held text aside');
   assert.equal(at(listed, 'tools/b.mjs:4'), null, 'no report on the line: a new one');
 }
+{ // a file renamed unchanged is the piece's, so a find on it is within (report cdc2936b)
+  const { DIFF: READ } = await import('./read.mjs'), { execFileSync } = await import('node:child_process'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'read-rename-')), git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'diff.renames=true', ...a], { encoding: 'utf8' });
+  try {
+    git('init', '-q'); fs.writeFileSync(path.join(d, 'test-a.mjs'), 'one\ntwo\n'); git('add', '-A'); git('commit', '-qm', 'base');
+    git('mv', 'test-a.mjs', 'test-b.mjs'); git('commit', '-qm', 'renamed');
+    const c = changedLines(git(...(READ || ['diff', '--text', '--no-ext-diff', '--no-textconv', '--no-color']), '-U0', 'HEAD~1', 'HEAD')); // (the form before DIFF, for the red run)
+    assert.equal(scopeOf({ file: 'test-b.mjs', line: 2 }, c), 'within', "a renamed file's lines are the piece's, even where the repo diffs renames");
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+}
 console.log('ok the review');
