@@ -4,7 +4,8 @@
  * push takes the quick check), opens its pull request onto main or finds it, marks it `ship`, wakes the door, then waits
  * until the door ends it. Run it in the background: its end is the session's wake.
  *
- *   bin/ship [<name>]          send this worktree's branch and wait; <name> defaults to the branch's, less "worktree-"
+ *   bin/ship [<name>]          send this worktree's commit and wait; <name> defaults to the worktree's folder, else its branch's
+ *                              less "worktree-" (a tree on no branch and in no worktree is refused)
  *   bin/ship --wait <request>  wait only, for a request already asked
  *
  * Before it asks, one reader reads the piece on this Mac (read.mjs, W1.8): its finds on lines the piece wrote come back once
@@ -22,7 +23,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { noAsk } from '../../.github/workflows/door/pick.mjs';
 import { nextRead, readPiece, lookOf, reportArgs } from './read.mjs';
-import { mainOf } from './worktree.mjs';
+import { mainOf, nameOf } from './worktree.mjs';
 
 /* EVERY: a door run takes ten minutes or more (door-time's record), so a look each 30 s costs little and wakes within one;
    LONGEST: three hours is past any door run's ceiling (the parts' 45 minutes, behind a few waiting pieces). */
@@ -40,10 +41,15 @@ export function ended({ pull, comments, since, mark = MARK }) {
   const from = body.indexOf('```text'), to = body.indexOf('```', from + 1);
   return { end: 'back', lines: [head, ...(from < 0 ? [] : body.slice(from + 1, to < 0 ? undefined : to))] };
 }
-/* The body of the request it opens: its "Ask:" line, the last commit's subject, which the door refuses a request without (W1.6). */
 /* The piece at `dir`'s HEAD pushed to origin's door branch `head` (door/<name>), made where it is new: named in full
-   (refs/heads/), since a tree on no branch gives git no kind of ref to make (report 9a16500a). */
-export const pushPiece = (dir, head) => execFileSync('git', ['-C', dir, 'push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:refs/heads/${head}`], { stdio: 'inherit' });
+   (refs/heads/), since a tree on no branch gives git no kind of ref to make (report 9a16500a). Throws with what git said. */
+export function pushPiece(dir, head) {
+  try { execFileSync('git', ['-C', dir, 'push', '-q', '-u', '--force-with-lease', 'origin', `HEAD:refs/heads/${head}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] }); } catch (e) { throw new Error(`git push to ${head}: ${String(e.stderr || e.message).trim()}`); }
+}
+/* The piece's name: the one given, else its worktree's (nameOf, folder first, as phase-checkout reads a tree), else its
+   branch's less "worktree-"; on no branch and in no such tree, none: '' and bin/ship refuses. */
+export const pieceName = (given, branch, tree) => given || nameOf(tree) || (branch === 'HEAD' ? '' : branch.replace(/^worktree-/, ''));
+/* The body of the request it opens: its "Ask:" line, the last commit's subject, which the door refuses a request without (W1.6). */
 export const bodyOf = (subject) => `Ask: ${subject}\n\nSent with bin/ship.`;
 /* The body a request it finds open needs, its "Ask:" line put on top, or null where it has one (a request opened before). */
 export const askedBody = (body, subject) => (noAsk(body) ? `Ask: ${subject}${body ? `\n\n${body}` : ''}` : null);
@@ -82,8 +88,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       if (!n) throw new Error('usage: bin/ship --wait <request>');
       since = api(`repos/${repo}/issues/${n}/events?per_page=100`).filter((e) => e.event === 'labeled' && e.label?.name === MARK).map((e) => e.created_at).sort().at(-1) || since;
     } else {
-      const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), name = arg[0] || (branch === 'HEAD' ? '' : branch.replace(/^worktree-/, '')), head = `door/${name}`;
-      if (!name) throw new Error('this tree stands on no branch: name the piece, bin/ship <name>');
+      const branch = run('git', 'rev-parse', '--abbrev-ref', 'HEAD'), tree = run('git', 'rev-parse', '--show-toplevel');
+      const name = pieceName(arg[0], branch, tree), head = `door/${name}`;
+      if (!name) throw new Error('this tree stands on no branch and in no worktree of bin/worktree: name the piece, bin/ship <name>');
       read(name, run);
       pushPiece('.', head);
       const [owner] = repo.split('/');

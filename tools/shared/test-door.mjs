@@ -13,7 +13,7 @@ import { join } from '../../.github/workflows/door/join.mjs';
 import { waiting, badName, tooBig, sharedWith, noAsk, unrecorded, boundBeside, doorBeside, refusalsOf, toolsAt, COMMITS_MAX, LINES_MAX } from '../../.github/workflows/door/pick.mjs';
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
-import * as ship from './ship.mjs';
+import * as ship from './ship.mjs'; // (pushPiece read off the module: a ship.mjs without it fails at its case, not at import)
 import { ended, bodyOf, askedBody } from './ship.mjs';
 import * as widened from '../toolkit-check/widened.mjs';
 import { touchesDoor, toolFiles, TOOLS, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
@@ -63,10 +63,17 @@ try {
 
   { // bin/ship from a tree on no branch makes its new door branch (report 9a16500a): the push names the ref in full
     const d = path.join(tmp, 'detached'), bare = path.join(tmp, 'detached.git');
-    spawnSync('git', ['init', '-q', '--bare', '-b', 'main', bare]); spawnSync('git', ['clone', '-q', bare, d]);
+    assert.equal(spawnSync('git', ['init', '-q', '--bare', '-b', 'main', bare]).status, 0, 'a bare origin'); assert.equal(spawnSync('git', ['clone', '-q', bare, d]).status, 0, 'its clone');
     const c = scratchRepo(d); c.git('commit', '-q', '--allow-empty', '-m', 'a'); c.git('push', '-q', 'origin', 'HEAD:main'); c.git('checkout', '-q', '--detach');
-    let pushed = true; try { ship.pushPiece?.(d, 'door/detached-piece'); } catch { pushed = false; }
-    assert.ok(pushed && /refs\/heads\/door\/detached-piece/.test(c.git('ls-remote', 'origin')), 'a tree on no branch pushes its new door branch');
+    let pushed = ''; try { ship.pushPiece?.(d, 'door/detached-piece'); } catch (e) { pushed = e.message; }
+    assert.equal(ship.pieceName?.('', 'HEAD', '/m/.claude/worktrees/w-a'), 'w-a', 'on no branch, the worktree\'s folder names the piece');
+    assert.equal(ship.pieceName?.('', 'worktree-b', '/m/.claude/worktrees/c'), 'c', '…the folder first on a branch too');
+    assert.equal(ship.pieceName?.('', 'worktree-b', '/elsewhere'), 'b', '…the branch less worktree- outside one');
+    assert.equal(ship.pieceName?.('', 'HEAD', '/elsewhere'), '', '…and none on no branch outside one, so bin/ship refuses');
+    assert.equal(ship.pieceName?.('given', 'HEAD', '/elsewhere'), 'given', 'a name given wins');
+    let said = ''; try { ship.pushPiece?.(path.join(tmp, 'no-such-clone'), 'door/x'); } catch (e) { said = e.message; }
+    assert.match(said, /git push to door\/x: .*(cannot change|No such|not a git)/i, `a refused push says what git said: ${said}`);
+    assert.ok(!pushed && /refs\/heads\/door\/detached-piece/.test(c.git('ls-remote', 'origin')), `a tree on no branch pushes its new door branch${pushed ? `: ${pushed}` : ''}`);
   }
 
   // the door's refusals (W1.6): judged in pick from git and the API, before any piece code runs
