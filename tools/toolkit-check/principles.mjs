@@ -339,7 +339,7 @@ export async function against(root, { at = null, from, list, own = list, after, 
   } finally { base.clear(); }
 }
 
-const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : [`${c.n} of ${c.of}`, ...(c.beside || []).filter((l) => l.startsWith('not measured: '))].join('; '));
+const said = (x, c) => (x.none ? `no check (${x.none})` : x.test ? 'by a test' : c.why ? `not measured: ${c.why}` : [`${c.n} of ${c.of}`, ...[(c.items || []).filter((i) => i.recorded).length].filter(Boolean).map((n) => `${n} recorded, not proven`), ...(c.beside || []).filter((l) => l.startsWith('not measured: '))].join('; '));
 export const table = (list, got) => list.flatMap((p) => [`${p.id}  ${p.name}`, ...p.parts.map((x) => `   ${(x.id || '-').padEnd(3)} ${said(x, got[x.id]).padEnd(13)} ${x.text}`)]);
 
 const NUMBERS = (k, v) => (['items', 'beside'].includes(k) ? undefined : v);
