@@ -1,0 +1,7 @@
+{
+ "report": "d4f0121b",
+ "at": 1798764520,
+ "test": "tools/claude-hooks/test-answers.mjs",
+ "case": "a reviewer who read a tree before it owed anything is its reviewer once it does (report d4f0121b)",
+ "red": "2027-01-01"
+}
