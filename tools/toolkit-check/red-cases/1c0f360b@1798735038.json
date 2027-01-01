@@ -1,0 +1,10 @@
+{
+ "report": "1c0f360b",
+ "at": 1798735038,
+ "test": "tools/round-trip/tests/test-home-case.mjs",
+ "case": "the HOME case holds for a sound exit.mjs while the plan rules are kept",
+ "red": "2027-01-01",
+ "from": {
+  "at": 1798765630
+ }
+}

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadLists } from './capabilities.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -56,12 +56,31 @@ for (const [k, v, refused] of [['ROUND_TRIP_HIDDEN', TMP, true], ['ROUND_TRIP_KE
   const said = new RegExp(`refused: ${k} is set`).test(r.stdout);
   want(refused ? r.status === 2 && said : !said, `exit.mjs ${refused ? 'refuses' : 'takes'} ${k} (exit ${r.status}: ${r.stdout.trim().split('\n')[0]})`);
 }
-/* HOME set by the caller moves nothing: the plan folder comes from the user record (tests/plan-folder.mjs). */
+/* HOME set by the caller moves nothing: the plan folder comes from the user record (tests/plan-folder.mjs). Read from
+   where the run is logged, whatever the plan's state (swap 6, report 1c0f360b): the rows exit.mjs adds to runs.tsv in
+   the folder plan-folder.mjs gives under the same environment, which must lie in the Projects folder of the user record's home, and
+   nothing written under the moved HOME. This run's row is the one row whose commit column (exit.mjs's `git -C <root>
+   rev-parse HEAD`) is a commit made for this run alone, in a repository under the temporary folder that GIT_DIR points
+   exit.mjs's git at (its children run on a clean environment, so only that column follows it): another run logging at
+   the same moment writes the toolkit's commit, never this one, and a run that logged nothing fails. */
 {
   const e = { ...process.env, HOME: TMP };
-  for (const n of ['ROUND_TRIP_TOOL', 'ROUND_TRIP_PLAN', 'ROUND_TRIP_HIDDEN', 'ROUND_TRIP_KEEP_QUESTIONS', 'TOOLKIT_PROJECTS_ROOT', 'NODE_OPTIONS']) delete e[n];
+  for (const n of ['ROUND_TRIP_TOOL', 'ROUND_TRIP_PLAN', 'ROUND_TRIP_HIDDEN', 'ROUND_TRIP_KEEP_QUESTIONS', 'TOOLKIT_PROJECTS_ROOT', 'NODE_OPTIONS', 'GIT_DIR', 'GIT_WORK_TREE']) delete e[n];
+  const repo = path.join(TMP, 'run-commit'), g = (...a) => spawnSync('git', ['-c', 'user.name=test-sound', '-c', 'user.email=test-sound@localhost', '-C', repo, ...a], { env: e, encoding: 'utf8' });
+  fs.mkdirSync(repo);
+  g('init', '-q');
+  g('commit', '-q', '--allow-empty', '-m', `test-sound ${process.pid} ${Date.now()} ${Math.random()}`);
+  const stamp = (g('rev-parse', 'HEAD').stdout || '').trim();
+  e.GIT_DIR = path.join(repo, '.git');
+  const where = spawnSync(process.execPath, ['--input-type=module', '-e', `import { PLAN } from ${JSON.stringify(pathToFileURL(path.join(HERE, 'plan-folder.mjs')).href)}; console.log(PLAN);`], { env: e, encoding: 'utf8' }).stdout.trim();
+  const log = path.join(where, 'runs.tsv'), rows = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const before = rows().length, since = new Date().toISOString();
   const r = spawnSync(process.execPath, [path.join(HERE, '..', 'exit.mjs'), '2', 'button'], { env: e, encoding: 'utf8' });
-  want(!r.stdout.includes(TMP) && r.stdout.includes(path.join(os.userInfo().homedir, 'Projects')), `exit.mjs keeps its plan folder when HOME is moved (${r.stdout.trim().split('\n')[0]})`);
+  const until = new Date().toISOString();
+  const added = rows().slice(before).map((l) => l.split('\t')), mine = added.filter((c) => c[3] === stamp && c[0] >= since && c[0] <= until && c[1] === '2' && c[2] === 'button' && c[5] === String(r.status));
+  const underHome = where.startsWith(path.join(os.userInfo().homedir, 'Projects') + path.sep);
+  const strayed = fs.readdirSync(TMP, { recursive: true }).filter((f) => path.basename(String(f)) === 'runs.tsv');
+  want(/^[0-9a-f]{40}$/.test(stamp) && underHome && mine.length === 1 && !strayed.length && !r.stdout.includes(TMP), `exit.mjs keeps its plan folder when HOME is moved (logged in ${where}: ${mine.length} row(s) of 2 button with exit ${r.status} under this run's own commit ${stamp.slice(0, 12) || '(none made)'}; ${strayed.length} runs.tsv under the moved HOME; exit ${r.status}: ${r.stdout.trim().split('\n')[0]})`);
 }
 
 /* A copy of the stand-in with take's source check off (REFERENCE.md, Testing the tests): it takes a fact with no source,
