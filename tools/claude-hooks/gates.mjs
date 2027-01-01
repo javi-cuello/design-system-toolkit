@@ -631,12 +631,12 @@ function writesIn(bare, base, held, word) {
 // git (by any path), its own options (-C dir, -c k=v, --git-dir x, --no-pager, -p), then push; a dry run sends nothing
 const PUSH = /(?:^|[;&|(]\s*|\s)(?:\S*\/)?git((?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-[pP]))*)\s+push\b([^;&|(\n]*)/;
 /* Every push in the command that sends: a dry run beside it, or a -n in a comment or on the next line, is not its own,
-   and one a comment, an echo or a search only mentions is none (report ff47615e). A command with a backslash, a ${ }, a
+   and one a comment, an echo, a search or a sed's own text only mentions is none (reports ff47615e, 79477482). A command with a backslash, a ${ }, a
    $(( )) or a quote in a comment, whose comments may be misread, is read whole: a mention held is better than a push missed. */
-export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg)\s/;
+export const MENTIONS = /^\s*(?:\S*\/)?(?:echo|printf|e?grep|fgrep|rg|sed)\s/;
 // …and nothing is only mentioned where the command runs a shell, an eval, a source, a ./script or what a $( )
-// prints, anywhere: the text may be what it reads
-export const RUNS_TEXT = /(?:^|[\s/|;&({'"])(?:(?:ba|z|da|k|fi)?sh|\$\{?SHELL|eval|source)(?![\w.-])|(?:^|[;&|({\n])[ \t]*(?:\.\s|\.\/|\$\()/;
+// prints, anywhere: the text may be what it reads; nor where a sed runs its own (GNU's e command, and the e flag of its s)
+export const RUNS_TEXT = /(?:^|[\s/|;&({'"])(?:(?:ba|z|da|k|fi)?sh|\$\{?SHELL|eval|source)(?![\w.-])|(?:^|[;&|({\n])[ \t]*(?:\.\s|\.\/|\$\()|\bsed(?=\s)[^]*?(?:[\s'";{}\d$\/!,]e(?=[\s'"]|$)|[\/|#,@!%:+~][gpIiMm\d]*e[gpIiMm\d]*(?=[\s'";}]|$))/;
 export const mentioned = (before) => MENTIONS.test(before.split(/[;&|()`\n]/).at(-1));
 const sends = (cmd, bare) => {
   const whole = RUNS_TEXT.test(cmd) || /\\|\$\{|\$\(\(|(?:^|\s)#[^\n]*['"`]/.test(cmd), text = whole ? bare : uncomment(bare);
