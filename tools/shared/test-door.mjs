@@ -173,6 +173,9 @@ try {
       g.git('commit', '-qm', 'a piece', '--author=dev <dev@acmeweb.example>'); // (the suite's env names the committer)
       const got = pick.carried?.((...a) => g.git(...a), base, g.git('rev-parse', 'HEAD'), addedLines);
       assert.deepEqual(got?.files, ['blob.bin'], 'a path it deletes is no path it carries');
+      fs.writeFileSync(path.join(nd, 'café-acmeweb.txt'), 'x\n'); g.git('add', '-A'); g.git('commit', '-qm', 'an accented path');
+      assert.deepEqual(pick.carried((...a) => g.git(...a), base, g.git('rev-parse', 'HEAD'), addedLines).files, ['blob.bin', 'café-acmeweb.txt'], 'an accented path is read as written, not quoted, so a name in it is seen');
+      g.git('reset', '-q', '--hard', 'HEAD~1');
       assert.deepEqual(named(got || {}), [`commit ${g.git('rev-parse', 'HEAD').slice(0, 10)}'s message carries a private project name`, 'blob.bin:1 carries a private project name'], 'a binary file is read as text, and the author\'s address with the message');
     }
     const diff = 'diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,2 @@\n-made for Acme Web\n+made for a project\n keep\n';
