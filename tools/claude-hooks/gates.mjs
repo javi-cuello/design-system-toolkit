@@ -285,10 +285,24 @@ export function reviewedTrees(st, c, repos, sigs = {}, all = false) {
 }
 // the review joins the tree's open round: it is in it, launched in the same message, or the tree has not changed since
 const joins = (st, t, c, msg, sigs) => { const r = st.rounds[t]; return !!r && ((c.id && r.ids.includes(c.id)) || (msg && r.msgs.includes(msg)) || !moved(st, t, sigs)); };
-// the trees whose third (or later) round this review would open, its prompt lacking its root cause or its class
+/* A review past the Root-cause round says whether the approach itself stays. Six readings went to one small piece, each
+   finding the next hole of a way of telling a fact the worktree already held, under one outcome of land (report b914f568). */
+const APPROACH = /^[ \t>*_#-]*approach[ \t*_]*:[ \t*_`]*(?:kept|dropped)[*_`]*[ \t]*(?:—|–|--?|:)(?![ \t]*<wh)[^\p{L}\n]{0,4}\p{L}.{18,}/imu; // (its reason opens with a word, the template's own <what …> aside)
+// the trees whose third (or later) round this review would open, its prompt lacking its root cause or its class, or past that round its approach
 export function rootless(st, c, trees, msg, sigs = {}) {
-  if (ROOT_CAUSE.test(promptOf(c)) && CLASS.test(promptOf(c))) return [];
-  return trees.filter((t) => st.rounds[t]?.n >= ROUNDS && !joins(st, t, c, msg, sigs));
+  const said = promptOf(c), most = ROOT_CAUSE.test(said) && CLASS.test(said) ? (APPROACH.test(said) ? Infinity : ROUNDS) : ROUNDS - 1; // (the rounds a tree may have had for what the prompt says)
+  return trees.filter((t) => st.rounds[t]?.n > most && !joins(st, t, c, msg, sigs));
+}
+/* Why this review may open no round, and of which trees, or null. Asked where a review is counted (advance, its call often
+   in the transcript before its own hook runs) and where it is refused, so neither lets by what the other stops. After the
+   Root-cause round, none until the plan settles the piece (§D 28); a settled one still has its lines to give. */
+function noRound(st, c, trees, msg, sigs, session) {
+  const over = trees.filter((t) => st.rounds[t]?.n > ROUNDS && !joins(st, t, c, msg, sigs)), plan = planPath(session), text = over.length && fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : null;
+  // (the piece's start record first, whoever's call asks: with none, an earlier piece's outcome would settle this one)
+  if (text !== null) pieceStart(text, plan, section(text, 'Goal'), section(text, 'Budget'));
+  if (over.length && !(text !== null && settled(text, plan))) return { trees: over, why: `${reviewCap(over)}${earlierOutcome(text, plan)} Where the plan has said so since this call was written, launch it again.` };
+  const held = rootless(st, c, trees, msg, sigs);
+  return held.length ? { trees: held, why: rootCause(held, over.length > 0) } : null;
 }
 /* A fix brief after a tree's second review round names the fact's whole class. Four review rounds on one fact
    (currentColor provenance) each found a sibling path, because each fix brief fixed only the one path its review named
@@ -338,10 +352,14 @@ export function messageOf(transcript, id) {
 // a round as this version keeps it; an older shape (a list of reviews) is dropped, never read as one
 const isRound = (r) => !!r && !Array.isArray(r) && Number.isFinite(r.n) && Array.isArray(r.ids) && Array.isArray(r.msgs) && typeof r.sig === 'string';
 const shown = (keys) => [...new Set(keys.map((k) => path.basename(k)))].join(', ');
-export const rootCause = (trees) => `Third review round of ${shown(trees)}: ${ROUNDS} rounds already reviewed it, the tree changed after each, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
-  + NEW_PIECE + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Under it put a line "Class: <the fact the findings are about; each reader or state of it, file:line, and whether it is fixed or why not; for a comparison, every pair of its two sides\' states>", found by grep, whoever made the fixes; or "Class: none — <why the findings share no fact>". Each on one line that starts with its label, no list under it. Until it has both, the review is refused and never counted as one.';
+export const rootCause = (trees, past = false) => `${past ? 'Review past the third round' : 'Third review round'} of ${shown(trees)}: ${past ? 'several' : ROUNDS} rounds already reviewed it, the tree changed after each, and a defect each round finds anew in the same area is the sign of a flaw beneath the patches (toolkit-standard §D 13). `
+  + NEW_PIECE + 'Before this review, step back: name the root cause the findings share (a design flaw, not a patch), test a different design if the findings point to one, and put a line "Root cause: <what the findings share, and why the change now addresses it>" in this review\'s prompt. Under it put a line "Class: <the fact the findings are about; each reader or state of it, file:line, and whether it is fixed or why not; for a comparison, every pair of its two sides\' states>", found by grep, whoever made the fixes; or "Class: none — <why the findings share no fact>". Each on one line that starts with its label, no list under it. '
+  + (past ? 'This one comes after the Root-cause round, so the approach itself may be what cannot work: grep for what already holds the fact, drop the approach if something does, and put a third line, "Approach: kept — <what was weighed in its place, and why this one can hold>" or "Approach: dropped — <what holds the fact now>", its reason a clause or more. ' : '')
+  + `Until it has ${past ? 'all three' : 'both'}, the review is refused and never counted as one.`;
+// a held review refused at its own hook: the push has nothing more to say of it
+const unheld = (st, id) => { delete st.held[id]; st.rootless = st.rootless.filter((r) => r.id !== id); };
 // the refused reviews' trees, those of the repo a push names
-const rootNote = (st, repo) => { const t = st.rootless.flatMap((r) => r.trees).filter((k) => k === repo); return t.length ? ` A review launched on ${shown(t)} was not counted: ${rootCause(t)}` : ''; };
+const rootNote = (st, repo) => { const r = st.rootless.findLast((x) => x.trees.includes(repo)); return r ? ` A review launched on ${shown([repo])} was not counted: ${r.why || rootCause([repo])}` : ''; };
 /* The plan's brief is its own UserPromptSubmit entry (hooks.mjs brief): where prompt is wired and brief not, a start
    says so, since nothing else would. */
 export function briefHookGap(files) {
@@ -367,7 +385,7 @@ export function reviewHookGap(files) {
       if (ok) return '';
     }
   }
-  return found ? 'The edit hook\'s PreToolUse matcher leaves out Agent, so a third review round without its "Root cause:" and "Class:" lines is not refused, only left uncounted (gates.mjs rootless). Add Agent|Task|Skill|Workflow to its matcher, as tools/claude-hooks/README.md (Install) shows.' : '';
+  return found ? 'The edit hook\'s PreToolUse matcher leaves out Agent, so a third review round without its "Root cause:" and "Class:" lines, or a later one without its "Approach:" line, is not refused, only left uncounted (gates.mjs rootless). Add Agent|Task|Skill|Workflow to its matcher, as tools/claude-hooks/README.md (Install) shows.' : '';
 }
 
 const lineCount = (s) => (s ? String(s).split('\n').length : 0);
@@ -1084,7 +1102,7 @@ function heardPrinciples(st, by, text) {
   for (const [t, r] of Object.entries(st.readers || {})) { const who = r.by.filter(by); if (who.length && !owed.includes(t) && fs.existsSync(t)) hearHunt(r.hunt, text, t, who, r.by); }
 }
 
-function record(st, line, repos, sub) {
+function record(st, line, repos, sub, session) {
   if (!line) return;
   let rec;
   try { rec = JSON.parse(line); } catch { return; }
@@ -1159,11 +1177,11 @@ function record(st, line, repos, sub) {
     if (c.type !== 'tool_use' || st.denied.includes(c.id)) continue;
     // a subagent's own reviews are not the session's; its edits are
     if (!sub && isReview(c)) {
-      const sigs = {}, msg = rec.message?.id || '', trees = reviewedTrees(st, c, repos, sigs), held = rootless(st, c, trees, msg, sigs), stamp = rec.timestamp || new Date().toISOString();
-      // held: refused at its own hook whatever a sibling clears; rootless: what the push gate says until a review with its root cause and its class runs
-      if (held.length) { if (c.id) st.held[c.id] = { trees: held, at: Date.parse(stamp) }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', trees: held, at: Date.parse(stamp) }); continue; }
+      const sigs = {}, msg = rec.message?.id || '', trees = reviewedTrees(st, c, repos, sigs), held = noRound(st, c, trees, msg, sigs, session), stamp = rec.timestamp || new Date().toISOString();
+      // held: refused at its own hook whatever a sibling clears; rootless: what the push gate says until a review that may open its round runs
+      if (held) { const at = Date.parse(stamp); if (c.id) st.held[c.id] = { ...held, at }; if (!st.rootless.some((r) => c.id && r.id === c.id)) st.rootless.push({ id: c.id || '', ...held, at }); continue; }
       countRound(st, c, trees, msg, stamp, sigs);
-      st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review with its root cause and its class clears the one refused
+      st.rootless = st.rootless.filter((r) => !r.trees.some((t) => trees.includes(t))); // a review that opens its round clears the one refused
       // an agent's tree the review never named keeps its lines: they are still owed a review before its branch lands
       const said = JSON.stringify(c.input || {});
       const agents = (f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo), kept = Object.keys(st.since.files).filter(agents);
@@ -1225,7 +1243,7 @@ function record(st, line, repos, sub) {
 
 /* Read a transcript from where the last call stopped, so a hook on every edit
    stays cheap on a session of hundreds of MB. */
-function readFrom(st, file, repos, sub, persist) {
+function readFrom(st, file, repos, sub, persist, session) {
   let from = st.offsets[file] || 0;
   const size = fs.statSync(file).size;
   if (size < from) from = 0; // a new file under the same name
@@ -1233,7 +1251,7 @@ function readFrom(st, file, repos, sub, persist) {
   // nothing new: the file is not opened, so a call on a session of thousands of subagent logs stats them and reads none (W1.7)
   if (size === from) return;
   for (const b of transcriptBlocks(fs, file, from)) {
-    for (const line of b.lines) record(st, line, repos, sub);
+    for (const line of b.lines) record(st, line, repos, sub, session);
     st.offsets[file] = b.end; persist(); // a hook killed mid-read resumes here, not at 0; a line still being written is read next time
   }
 }
@@ -1243,9 +1261,9 @@ function readFrom(st, file, repos, sub, persist) {
 export function advance(session, transcript, repos, st = load(session, repos)) {
   if (!hasTranscript(fs, transcript)) return st;
   const persist = () => save(session, st);
-  readFrom(st, transcript, repos, false, persist);
+  readFrom(st, transcript, repos, false, persist, session);
   const subs = path.join(transcript.replace(/\.jsonl$/, ''), 'subagents');
-  for (const f of inFolder(fs, subs).filter((n) => n.endsWith('.jsonl'))) readFrom(st, path.join(subs, f), repos, true, persist);
+  for (const f of inFolder(fs, subs).filter((n) => n.endsWith('.jsonl'))) readFrom(st, path.join(subs, f), repos, true, persist, session);
   restored(st, repos);
   // a review that never reported back (killed with its session) stops being waited on after a day
   st.reviewing = st.reviewing.filter((r) => Date.now() - r.at < 24 * 3600 * 1000);
@@ -1576,21 +1594,18 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   const spent = !sub && planText !== null ? appetiteSpent(planText, plan) : '';
   // (a worktree made by hand counts where it is made: one in a scratch repo is no new run here)
   const starts = !begun && (!madeByHand(call) || addsWorktree(call, cwd, repos));
-  if (spent && starts && spawns(call)) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return spent; }
+  if (spent && starts && spawns(call)) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; unheld(st, call.id); } save(session, st); return spent; }
   // a branch holding too many unlanded commits: nothing that builds starts until it lands (§D 28, report bdaeed5f), from an
   // agent of this session too. bin/worktree refuses its own (capRefusal), which alone knows a folder it reopens
   const full = starts && builds(call) ? repos.map((r) => overFronts(r, session)[0]).find(Boolean) : null;
   if (full) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return overSaid(full); }
-  // a third review of one tree waits for its root cause and its class (the call may be in the transcript already, judged the same way)
+  // a third review of one tree waits for its root cause and its class, a later one for its outcome and its approach too (the call may be in the transcript already, judged the same way)
   if (!sub && isReview(call)) {
     const was = call.id && st.held[call.id];
     const counted = call.id && Object.values(st.rounds).some((r) => r.ids.includes(call.id));
     const sigs = {}, msg = counted || was ? '' : messageOf(transcript, call.id), trees = was || counted ? [] : reviewedTrees(st, call, repos, sigs);
-    // after the Root-cause round, no further round until the plan settles the piece (§D 28); a settled one still names its root cause and its class
-    const over = trees.filter((t) => st.rounds[t]?.n > ROUNDS && !joins(st, t, call, msg, sigs));
-    if (over.length && !(planText !== null && settled(planText, plan))) { if (call.id) st.denied.push(call.id); save(session, st); return reviewCap(over) + earlierOutcome(planText, plan); }
-    const held = was ? was.trees : counted ? [] : rootless(st, call, trees, msg, sigs);
-    if (held.length) { if (call.id) { st.denied.push(call.id); delete st.held[call.id]; st.rootless = st.rootless.filter((r) => r.id !== call.id); } save(session, st); return rootCause(held); }
+    const held = was || (counted ? null : noRound(st, call, trees, msg, sigs, session));
+    if (held) { if (call.id) { st.denied.push(call.id); unheld(st, call.id); } save(session, st); return held.why || rootCause(held.trees); }
   }
   // a fix brief after a tree's second review round names every reader of the fact (report 06c3bbee)
   if (!sub && fixBrief(call)) { const held = classless(st, call, reviewedTrees(st, call, repos, {}, true)); if (held.length) { if (call.id) st.denied.push(call.id); save(session, st); return classNeeded(held); } }

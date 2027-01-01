@@ -535,6 +535,8 @@ test('stage size: a stage past its Size in days takes no new full-size piece unt
   s.clean();
 });
 
+const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
+const KEPT = '\nApproach: kept — a second table was weighed and would hold the slot twice; grep finds no owner of it';
 test('review cap: after the Root-cause round, a further review is refused until the outcome says land or park (§D 28)', () => {
   const git = gitIn;
   const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cap-')));
@@ -544,7 +546,6 @@ test('review cap: after the Root-cause round, a further review is refused until 
   let k = 0;
   const at = ticking();
   const touch = () => fs.appendFileSync(path.join(W, 'a.mjs'), `x${k++}\n`);
-  const ROOT = '\nRoot cause: both findings came from deriving the slot twice; the derive now has one owner.\nClass: the slot; readers a.mjs:3 (fixed), b.mjs:9 (reads the derived one)';
   const on = (id, extra = '') => at(withId(review({ prompt: `Review the diff in ${W}${extra}` }), id));
   const s = session([user('fix it')]);
   const add = (rec) => { fs.appendFileSync(s.file, JSON.stringify(rec) + '\n'); return advance(s.id, s.file, [R]); };
@@ -559,13 +560,47 @@ test('review cap: after the Root-cause round, a further review is refused until 
   plan('x\noutcome: split into two');
   assert.match(String(gate(`Review ${W}`)), /^Review cap/, 'split is no outcome that lifts the cap');
   plan('x\noutcome: land');
-  assert.equal(gate(`Review ${W}${ROOT}`), null, 'an outcome of land lets the landing review run');
+  assert.equal(gate(`Review ${W}${ROOT}${KEPT}`), null, 'an outcome of land lets the landing review run');
   fs.appendFileSync(startFile(), JSON.stringify({ plan: path.resolve(planPath(s.id)), goal: goalHash('x\noutcome: land'), outcomes: 'outcome: land', at: Date.now() }) + '\n');
   assert.match(String(gate(`Review ${W}${ROOT}`)), /^Review cap[^\n]*written before this piece began/, 'an outcome the piece started with lifts nothing, and the refusal says why');
   plan('x\noutcome: land, the parser alone');
-  assert.equal(gate(`Review ${W}${ROOT}`), null, 'the same outcome in new words is this piece\'s');
+  assert.equal(gate(`Review ${W}${ROOT}${KEPT}`), null, 'the same outcome in new words is this piece\'s');
   s.clean();
   fs.rmSync(R, { recursive: true, force: true });
+});
+
+test('review cap: past the Root-cause round each review says whether its approach stays, whatever the outcome says', () => {
+  const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'approach-'))), W = path.join(R, '.claude/worktrees/w1'), at = ticking();
+  spawnSync('git', ['init', '-q', R]); gitIn(R, 'commit', '-q', '--allow-empty', '-m', 'x'); gitIn(R, 'worktree', 'add', '-q', '-b', 'worktree-w1', W);
+  const s = session([user('fix it')]), touch = (x) => fs.appendFileSync(path.join(W, 'a.mjs'), x);
+  const next = (more, id = 'next') => ({ id, name: 'Agent', input: { description: 'Review the fix', subagent_type: 'Explore', prompt: `Review ${W}${ROOT}${more}` } }), gate = (...a) => String(planGate(s.id, s.file, [R], next(...a), R));
+  // (its call in the transcript before its own hook runs, as the host writes most)
+  let w = 0; const written = (more) => { const c = next(more, `w${w++}`); fs.appendFileSync(s.file, `${JSON.stringify(at({ type: 'assistant', message: { content: [{ type: 'tool_use', ...c }] } }))}\n`); return [gate(more, c.id), advance(s.id, s.file, [R]).rounds[W].n]; };
+  const read = (id) => { touch(id); fs.appendFileSync(s.file, `${JSON.stringify(at(withId(review({ prompt: `Review ${W}${ROOT}${KEPT}` }), id)))}\n`); return advance(s.id, s.file, [R]).rounds[W].n; };
+  const plan = (goal) => fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('# Plan', `# Approach plan ${s.id}`).replace('## Goal\nx', `## Goal\n${goal}`));
+  plan('x'); read('r1'); read('r2'); touch('next'); assert.equal(gate(''), 'null', 'the Root-cause round is asked nothing more');
+  assert.equal(read('r3'), 3); touch('next');
+  const [cap, kept] = written(KEPT); assert.match(cap, /^Review cap: w1 /, 'no outcome yet: one already written is capped too'); assert.equal(kept, 3, 'and opens no round');
+  plan('x\noutcome: land');
+  const ASKED = /^Review past the third round of w1: [^\n]*what already holds the fact[^\n]*all three/;
+  const asked = (n) => {
+    for (const empty of ['', '\nApproach: kept', '\nApproach: kept|dropped — what was weighed in its place, or what holds it', '\nApproach: `kept` | dropped — what was weighed in its place', '\nApproach: kept (or dropped) — what was weighed in its place', '\nApproach: kept ------------------------------', '\nApproach: sound — it is the right one for this fact', '\nApproach: kept — <what was weighed in its place, and why this one can hold>', '\nApproach: yes, it is the right one and it stays', '\nThe approach: kept since nothing else holds the fact']) assert.match(gate(empty), ASKED, `after round ${n}: ${empty}`);
+    const [said, rounds] = written(''); assert.match(said, ASKED, 'one already written is refused too'); assert.equal(rounds, n, 'and opens no round');
+    for (const full of [KEPT, '\nApproach: kept — `noRound` is asked at both moments, so neither lets by what the other stops', '\n- **Approach:** _dropped_ — the worktree holds where a piece ends; the refusal names it']) assert.equal(gate(full), 'null', full);
+  };
+  asked(3);
+  for (const n of [4, 5]) { assert.equal(read(`r${n}`), n); assert.equal(gate(''), 'null', 'a parallel reviewer joins the open round'); touch('next'); asked(n); }
+  plan('another goal\noutcome: land'); assert.match(written(KEPT)[0], /^Review cap[^\n]*written before this piece began[^\n]*launch it again/, 'an outcome an earlier piece left lifts nothing for one already written either');
+  // (and so whoever's hook runs first: a subagent's own call counts the review before the session's does)
+  plan('a third goal\noutcome: land'); const before = advance(s.id, s.file, [R]).rounds[W].n, late = next(KEPT, 'sub');
+  plan('a fourth goal\noutcome: land'); fs.appendFileSync(s.file, `${JSON.stringify(at({ type: 'assistant', message: { content: [{ type: 'tool_use', ...late }] } }))}\n`);
+  planGate(s.id, s.file, [R], { id: 'its', name: 'Read', input: { file_path: path.join(W, 'a.mjs') } }, R, true);
+  assert.match(gate(KEPT, 'sub'), /^Review cap/, 'counted by a subagent\'s hook, held all the same'); assert.equal(advance(s.id, s.file, [R]).rounds[W].n, before);
+  // no hook on the call (an older matcher): the push says why the last one was not counted
+  const unhooked = (more, id) => fs.appendFileSync(s.file, [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: `e${id}`, name: 'Edit', input: { file_path: path.join(W, 'a.mjs'), old_string: 'a', new_string: Array(200).fill('b').join('\n') } }] } }, { type: 'assistant', message: { content: [{ type: 'tool_use', ...next(more, id) }] } }].map((x) => `${JSON.stringify(at(x))}\n`).join(''));
+  unhooked(KEPT, 'u1'); advance(s.id, s.file, [R]); plan('another goal\noutcome: land, this one'); unhooked('', 'u2');
+  assert.match(String(planGate(s.id, s.file, [R], { id: 'push', name: 'Bash', input: { command: `cd ${W} && bin/land` } }, W)), /^Not pushed[^]*was not counted: Review past the third round/, 'the last refusal, not the first');
+  s.clean(); fs.rmSync(R, { recursive: true, force: true });
 });
 
 test('a stage\'s exit takes "met" on a whole letter: every number of it at 0, shown by its counter, its listed test, or what the reviewed diff touched', () => {
