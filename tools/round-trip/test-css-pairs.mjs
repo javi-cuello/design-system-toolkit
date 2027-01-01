@@ -436,4 +436,58 @@ test('whether a text property inherits is mdn-data\'s, the Figma writer\'s reade
   const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'label', parent: 'root', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { opacity: '1' } }] }, rows);
   assert.ok(r.told.some((t) => /states no white-space .*inherited from the page/.test(t)), r.told.join('\n'));
 });
+const plateWord = converterOf({ word: 'plate' }), opacityWord = converterOf({ word: 'w', css: 'opacity', figma: 'opacity' });
+const solid = (opacity) => ({ fills: [{ type: 'SOLID', color: '#123456', opacity }] });
+test('an opacity Figma holds that is no byte\'s alpha reads back as a why, never as another colour', () => {
+  assert.match(plateWord.get(solid(Math.fround(0.123))).why || '', /no byte's alpha/);
+  assert.match(plateWord.get(solid(0.2000000000005)).why || '', /no byte's alpha/);
+  assert.deepEqual(plateWord.get(solid(Math.fround(0.3))), { v: 'rgba(18, 52, 86, 0.3)' }, 'what Figma holds once 0.3 is put');
+});
+test('put takes every alpha get writes: a byte\'s b/255 reads back as CSS Color 4\'s shortest word, and that word is put again', () => {
+  for (let b = 0; b <= 255; b++) {
+    for (const held of [b / 255, Math.fround(b / 255)]) {
+      const g = plateWord.get(solid(held));
+      assert.equal(g.why, undefined, `byte ${b}: ${g.why}`);
+      const p = plateWord.put(g.v, {});
+      assert.equal(p.why, undefined, `byte ${b}: ${g.v} is refused: ${p.why}`);
+      assert.deepEqual(plateWord.get(p.fields), g, `byte ${b}`);
+      if (!p.fields.fills[0].opacity) continue;
+      assert.deepEqual(plateWord.get(solid(Math.fround(p.fields.fills[0].opacity))), g, `byte ${b}, as Figma holds it`);
+    }
+  }
+});
+test('an alpha is exact: one a hair off a byte is refused, as is one outside 0 to 1', () => {
+  assert.match(colourOf('rgba(18, 52, 86, 0.2000000000005)').why || '', /no whole byte/);
+  assert.match(colourOf('rgba(0, 0, 0, 2)').why || '', /outside 0 to 1/);
+  assert.match(converterOf({ word: 'shade' }).put('rgba(0, 0, 0, 2) 1px 2px 3px 4px').why || '', /outside 0 to 1/);
+});
+test('a number Figma holds as a 32-bit float reads back as the shortest decimal of that float, and a value it does not hold comes back changed', () => {
+  assert.deepEqual(opacityWord.get({ opacity: Math.fround(0.2) }), { v: '0.2' });
+  const pad = converterOf({ word: 'w', css: 'x', figma: 'paddingTop' });
+  assert.deepEqual(pad.get({ paddingTop: Math.fround(7.1) }, {}), { v: '7.1px' });
+  assert.deepEqual(converterOf({ word: 'shade' }).get({ effects: [{ type: 'DROP_SHADOW', color: '#123456', offset: { x: Math.fround(0.1), y: 2 }, radius: 3, spread: 4, visible: true, blendMode: 'NORMAL' }] }), { v: '#123456 0.1px 2px 3px 4px' });
+  const p = opacityWord.put('0.1234567891');
+  assert.notEqual(opacityWord.get(p.fields).v, '0.1234567891', 'the writer names it lost');
+  assert.deepEqual(opacityWord.get({ opacity: Math.fround(0.1234567891) }), opacityWord.get(p.fields));
+});
+test('a path keeps every digit a 32-bit float holds, and names the ones it does not', () => {
+  const { put, get } = SVG_FIELD.vectorPaths;
+  const r = put('M 0 0 L 0.1234567 1e-7 Z');
+  assert.equal(r.fields.vectorPaths[0].data, 'M 0 0 L 0.1234567 1e-7 Z');
+  assert.equal(get([{ windingRule: 'NONZERO', data: `M 0 0 L ${Math.fround(0.1234567)} ${Math.fround(1e-7)} L 0 0 Z` }]).v, 'M 0 0 L 0.1234567 1e-7 Z');
+  assert.match(put('M 0 0 L 0.1234567891 1 Z').why || '', /0\.1234567891 comes back 0\.12345679/);
+  assert.equal(put('m 0.1 0.2 l 0.2 0').why, undefined, 'a relative sum is the decimal it states');
+});
+test('a stroke weight or miter limit is a decimal number, and a dash length\'s unit lost is named', () => {
+  for (const v of ['', '0x10', ' ', '1e', 'Infinity']) {
+    assert.equal(SVG_FIELD.strokeWeight.put(v).why, 'not a number', JSON.stringify(v));
+    assert.match(SVG_FIELD.strokeMiterLimit.put(v).why || '', /not a number/, JSON.stringify(v));
+  }
+  assert.deepEqual(SVG_FIELD.strokeWeight.put('2'), { fields: { strokeWeight: 2 } });
+  assert.match(SVG_FIELD.strokeWeight.put('0.1234567891').why || '', /comes back "0.12345679"/);
+  const d = SVG_FIELD.dashPattern.put('4px 2px');
+  assert.deepEqual(d.fields, { dashPattern: [4, 2] });
+  assert.match(d.why || '', /comes back "4 2"/);
+  assert.deepEqual(SVG_FIELD.dashPattern.put('4 2'), { fields: { dashPattern: [4, 2] } });
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

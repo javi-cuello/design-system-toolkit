@@ -34,15 +34,34 @@ export function lengthOf(v) {
   const m = /^(-?\d*\.?\d+)px$/.exec(s);
   return m ? Number(m[1]) : null;
 }
+/* A number as Figma gives it back: Figma keeps its number fields as 32-bit floats (0.2 set reads back
+   0.20000000298023224, trips.json), so a number read is written as the shortest decimal whose 32-bit float
+   (Math.fround, ECMA-262 §21.3.2.17) is the one Figma holds, 1 to 17 significant digits (toPrecision's range, §21.1.3.5,
+   17 being enough for any double): 0.2 reads "0.2", 7.1 reads "7.1". A value put whose word this is not comes back
+   as this word, and the writer names the difference. */
+export function float32Word(n) {
+  const t = Math.fround(n);
+  for (let p = 1; p <= 17; p++) { const x = Number(t.toPrecision(p)); if (Math.fround(x) === t) return String(x); }
+  return String(t);
+}
 /* A length written back: Figma's layout fields hold pixels (plugin-api.d.ts, "in pixels" on each), so `<n>px`. */
-const px = (n) => `${n}px`;
+const px = (n) => `${float32Word(n)}px`;
 const hex2 = (n) => n.toString(16).padStart(2, '0');
-/* An alpha as a byte, where the byte holds it exactly; null where it does not. Figma keeps a paint's opacity as a 32-bit
-   float (0.2 set reads back 0.20000000298023224, trips.json), so a byte holds an alpha that is the byte's own decimal or
-   that decimal's 32-bit float (Math.fround, ECMA-262 §21.3.2.17), and no other. */
-function alphaByte(a) {
-  const b = Math.round(a * 255), x = b / 255;
-  return Math.abs(x - a) < 1e-12 || a === Math.fround(x) ? b : null;
+/* An alpha as a byte, where the byte holds it exactly; null where it does not. A byte b's alpha is b/255, that number's
+   32-bit float (Figma keeps a paint's opacity as one, float32Word), or alphaWord(b), the decimal this side writes back,
+   and nothing else, never one near them. `stored`, an alpha read from Figma, also takes alphaWord(b)'s 32-bit float,
+   what Figma holds once that word is put. */
+function alphaByte(a, stored = false) {
+  if (typeof a !== 'number' || !(a >= 0 && a <= 1)) return null;
+  /* a 32-bit float can sit on the other side of a half than its decimal (0.7 is byte 179, its float byte 178.49...), so the
+     bytes beside the nearest are asked too; at most one matches, the forms of two bytes being 1/255 apart */
+  const near = Math.round(a * 255);
+  for (const b of [near, near - 1, near + 1]) {
+    if (b < 0 || b > 255) continue;
+    const x = b / 255, w = Number(alphaWord(b));
+    if (a === x || a === Math.fround(x) || a === w || (stored && a === Math.fround(w))) return b;
+  }
+  return null;
 }
 /* The shortest decimal of a byte's alpha that gives the byte again, as CSS Color 4 serialises an alpha
    (https://www.w3.org/TR/css-color-4/#serializing-alpha-values: "the shortest ... that round-trips"). */
@@ -62,17 +81,21 @@ export function colourOf(v) {
   m = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*(\d*\.?\d+))?\s*\)$/.exec(s);
   if (m && [m[1], m[2], m[3]].every((x) => Number(x) <= 255)) {
     const a = m[4] === undefined ? 1 : Number(m[4]);
+    if (a > 1) return { why: `the alpha ${m[4]} is outside 0 to 1 (css-color-4 §4.1 <alpha-value>)` };
     if (alphaByte(a) === null) return { why: `the alpha ${m[4]} is no whole byte, which a hex colour holds` };
     return { color: `#${[m[1], m[2], m[3]].map((x) => hex2(Number(x))).join('')}`, opacity: a };
   }
   return { why: `${JSON.stringify(v)} is no colour this side reads: a hex, rgb(), rgba() or transparent` };
 }
-/* A colour written back as the contract writes one: transparent, a hex, or rgba() with Chrome's spacing. */
+/* A colour written back as the contract writes one: transparent, a hex, or rgba() with Chrome's spacing: { v }, or
+   { why } where the opacity Figma holds is no byte's alpha (alphaByte), which no rgba() this side writes states. */
 function colourWord(color, opacity = 1) {
-  if (opacity === 0 && color === '#000000') return 'transparent';
-  if (opacity === 1) return color;
+  const byte = alphaByte(opacity, true);
+  if (byte === null) return { why: `the opacity ${opacity} is no byte's alpha, so no colour this side writes gives it` };
+  if (byte === 0 && color === '#000000') return { v: 'transparent' };
+  if (byte === 255) return { v: color };
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  return `rgba(${r}, ${g}, ${b}, ${alphaWord(alphaByte(opacity))})`;
+  return { v: `rgba(${r}, ${g}, ${b}, ${alphaWord(byte)})` };
 }
 
 /* A token's value in the mode Figma shows by default: its `any`, or its value in the default mode. */
@@ -114,7 +137,7 @@ const lengthBack = (n, bound) => (bound ? `{${tokenOf(bound)}}` : px(n));
 function paintBack(paints) {
   if (!Array.isArray(paints) || paints.length !== 1 || paints[0].type !== 'SOLID') return { why: 'not one solid paint' };
   const p = paints[0];
-  return { v: p.bound ? `{${tokenOf(p.bound)}}` : colourWord(p.color, p.opacity ?? 1) };
+  return p.bound ? { v: `{${tokenOf(p.bound)}}` } : colourWord(p.color, p.opacity ?? 1);
 }
 
 /* Flexbox's places and Figma's (css-align-3, https://www.w3.org/TR/css-align-3/; the Plugin API's primaryAxisAlignItems
@@ -146,7 +169,8 @@ function shadowBack(effects) {
   if (!effects.length) return { v: 'none' };
   if (effects.length !== 1 || effects[0].type !== 'DROP_SHADOW' || effects[0].blendMode !== 'NORMAL' || effects[0].visible !== true) return { why: 'not one visible drop shadow' };
   const e = effects[0], color = e.color.slice(0, 7), a = e.color.length === 9 ? parseInt(e.color.slice(7), 16) / 255 : 1;
-  return { v: `${colourWord(color, a)} ${px(e.offset.x)} ${px(e.offset.y)} ${px(e.radius)} ${px(e.spread)}` };
+  const c = colourWord(color, a);
+  return c.why ? c : { v: `${c.v} ${px(e.offset.x)} ${px(e.offset.y)} ${px(e.radius)} ${px(e.spread)}` };
 }
 
 /* Each word: put(value, ctx) → { fields, bound } or { why }; get(fields, bound) → { v } or { why }; `node` the node type
@@ -234,7 +258,7 @@ const WORDS = {
      grow n. Back the same: grow 0 is none, grow n is `<n> 0 auto`. Any other flex is named lost by the writer. */
   grows: { samples: ['none', '1 0 auto'],
     put: (v) => { const s = String(v).trim(), m = /^(\d*\.?\d+) 0 auto$/.exec(s); return s === 'none' ? { fields: { layoutGrow: 0 }, bound: {} } : m ? { fields: { layoutGrow: Number(m[1]) }, bound: {} } : { why: `flex: ${v} is not none or <grow> 0 auto, which Figma holds` }; },
-    get: (f) => (typeof f.layoutGrow !== 'number' ? { why: 'no layoutGrow' } : { v: f.layoutGrow === 0 ? 'none' : `${f.layoutGrow} 0 auto` }),
+    get: (f) => (typeof f.layoutGrow !== 'number' ? { why: 'no layoutGrow' } : { v: f.layoutGrow === 0 ? 'none' : `${float32Word(f.layoutGrow)} 0 auto` }),
   },
   across: { samples: ['7px'], put: (v, c) => one('width', lengthField(v, c)), get: (f, b) => num(f, b, 'width') },
   down: { samples: ['7px'], put: (v, c) => one('height', lengthField(v, c)), get: (f, b) => num(f, b, 'height') },
@@ -255,6 +279,11 @@ export const svgRow = (rows, name) => rows.find((r) => typeof r.figma === 'strin
 const CAP = { butt: 'NONE', round: 'ROUND', square: 'SQUARE' }, JOIN = { miter: 'MITER', round: 'ROUND', bevel: 'BEVEL' };
 const backOf = (m, v) => Object.keys(m).find((k) => m[k] === v);
 const numberOf = (v) => (/^-?(\d+\.?\d*|\.\d+)(px)?$/.test(v) ? Number(v.replace(/px$/, '')) : null);
+/* A bare decimal number (as lengthOf reads one, no unit, no hex or empty string Number() would take), or null. */
+const decimalOf = (v) => (/^-?(\d+\.?\d*|\.\d+)$/.test(String(v).trim()) ? Number(v) : null);
+/* A number field's fields, and what does not come back named: Figma holds a 32-bit float (float32Word). */
+const numberField = (field, n, v) => (float32Word(n) === String(v).trim() ? { fields: { [field]: n } }
+  : { fields: { [field]: n }, why: `${JSON.stringify(v)} comes back ${JSON.stringify(float32Word(n))}: Figma holds the number as a 32-bit float` });
 /* Each svg attribute's Figma field, by the table's field name: put(value) → { fields } or { why }; get(field's value)
    → { v } or nothing where the field says nothing of it. strokeMiterLimit is SVG's miter limit
    (https://developers.figma.com/docs/plugins/api/properties/nodes-strokemiterlimit/); dashPattern the dash and gap
@@ -270,34 +299,49 @@ export const SVG_FIELD = {
       const d = absolutePath(v);
       if (d.why) return d;
       const fields = { vectorPaths: [{ windingRule: 'NONZERO', data: d.data }] }, back = pathBack(figmaSpelling(d.data));
+      if (d.lost.length) return { fields, why: `${d.lost.map(([a, b]) => `${a} comes back ${b}`).join(', ')}: Figma holds each number of a path as a 32-bit float` };
       return back === d.data ? { fields } : { fields, why: `${JSON.stringify(d.data)} comes back ${JSON.stringify(back)}: Figma spells every closed subpath's line back to its start, closes an open one that ends there, and keeps a quadratic as its cubic, so a line back to the start that the path states reads as one Figma added, and a quadratic reads as a cubic` };
     },
     get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
   fills: { samples: ['#123456', 'none'], ...paintField('fills') },
   strokes: { samples: ['#123456', 'none'], ...paintField('strokes') },
-  strokeWeight: { samples: ['2'], put: (v) => { const n = Number(v); return Number.isFinite(n) ? { fields: { strokeWeight: n } } : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  strokeWeight: { samples: ['2'], put: (v) => { const n = decimalOf(v); return n !== null ? numberField('strokeWeight', n, v) : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: float32Word(n) } : undefined) },
   strokeCap: { samples: ['butt', 'round', 'square'], put: (v) => (CAP[v] ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
   strokeJoin: { samples: ['miter', 'round', 'bevel'], put: (v) => (JOIN[v] ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
-  strokeMiterLimit: { samples: ['4'], put: (v) => { const n = Number(v); return Number.isFinite(n) && n >= 1 ? { fields: { strokeMiterLimit: n } } : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: String(n) } : undefined) },
+  strokeMiterLimit: { samples: ['4'], put: (v) => { const n = decimalOf(v); return n !== null && n >= 1 ? numberField('strokeMiterLimit', n, v) : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: float32Word(n) } : undefined) },
   dashPattern: { samples: ['4 2', 'none'],
-    put: (v) => { if (v === 'none') return { fields: { dashPattern: [] } }; const n = v.split(/[\s,]+/).map(numberOf); return n.some((x) => x === null) ? { why: 'a dash length not in px' } : n.length % 2 ? { why: 'an odd count of dashes, which SVG repeats and Figma is not said to' } : { fields: { dashPattern: n } }; },
-    get: (p) => (!Array.isArray(p) ? undefined : { v: p.length ? p.join(' ') : 'none' }),
+    put: (v) => {
+      if (v === 'none') return { fields: { dashPattern: [] } };
+      const n = v.trim().split(/[\s,]+/).map(numberOf);
+      if (n.some((x) => x === null)) return { why: 'a dash length not in px' };
+      if (n.length % 2) return { why: 'an odd count of dashes, which SVG repeats and Figma is not said to' };
+      /* Figma's dashes are numbers in px, with no unit written, each a 32-bit float: what does not read back is named */
+      const back = n.map(float32Word).join(' ');
+      return back === v.trim() ? { fields: { dashPattern: n } } : { fields: { dashPattern: n }, why: `${JSON.stringify(v)} comes back ${JSON.stringify(back)}: Figma holds the dashes as numbers in px, no unit, each a 32-bit float` };
+    },
+    get: (p) => (!Array.isArray(p) ? undefined : { v: p.length ? p.map(float32Word).join(' ') : 'none' }),
   },
 };
 
 /* A path's d in Figma's own spelling (VectorPath.data: absolute M, L, Q, C and Z, numbers apart by spaces): the shape
-   the same, its spelling not (relative commands and H, V made absolute L). S, T and A have no Figma command: { why }. */
+   the same, its spelling not (relative commands and H, V made absolute L). S, T and A have no Figma command: { why }.
+   Each number is written as Figma gives it back (float32Word), and `lost` holds each the path states that does not
+   come back, [stated, back]: a relative one is stated as its sum to 15 significant digits, what a double holds of
+   any decimal (DBL_DIG, ISO C §5.2.4.2.2), so the double's own rounding of the sum is not taken for Figma's. */
 function absolutePath(d) {
   const tokens = String(d).match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
   const out = [];
   let x = 0, y = 0, sx = 0, sy = 0, cmd = null, i = 0;
+  const lost = [];
   const num = () => { const n = Number(tokens[i++]); if (!Number.isFinite(n)) throw new Error('a command lacks its numbers'); return n; };
-  const fmt = (n) => String(Math.round(n * 1e6) / 1e6);
+  let rel = false;
+  const fmt = (n) => { const w = float32Word(n), stated = rel ? Number(n.toPrecision(15)) : n; if (Number(w) !== stated) lost.push([String(stated), w]); return w; };
   try {
     while (i < tokens.length) {
       if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
       else if (!cmd) return { why: 'a path that starts with no command' };
-      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+      rel = cmd === cmd.toLowerCase();
+      const C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
       if (C === 'Z') { out.push('Z'); x = sx; y = sy; cmd = null; continue; }
       if (C === 'M' || C === 'L') { x = ox + num(); y = oy + num(); out.push(`${C} ${fmt(x)} ${fmt(y)}`); if (C === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; } }
       else if (C === 'H') { x = ox + num(); out.push(`L ${fmt(x)} ${fmt(y)}`); }
@@ -310,7 +354,7 @@ function absolutePath(d) {
       } else return { why: `the command ${cmd} has no Figma command` };
     }
   } catch (e) { return { why: e.message }; }
-  return { data: out.join(' ') };
+  return { data: out.join(' '), lost };
 }
 
 /* A path as Figma gives it back once set (measured 2027-01-01, the Desktop Bridge, VectorNode.vectorPaths set and read):
@@ -329,7 +373,7 @@ function figmaSpelling(data) {
     const n = nums.split(' ');
     if (s[0] === 'Q') {
       /* a quadratic is kept as the cubic of the same curve: each control point two thirds of the way to the quadratic's */
-      const [x0, y0] = at.split(' ').map(Number), [cx, cy, ex, ey] = n.map(Number), t = (a, b) => String(Math.round((a + (2 / 3) * (b - a)) * 1e6) / 1e6);
+      const [x0, y0] = at.split(' ').map(Number), [cx, cy, ex, ey] = n.map(Number), t = (a, b) => float32Word(a + (2 / 3) * (b - a));
       out.push(`C ${t(x0, cx)} ${t(y0, cy)} ${t(ex, cx)} ${t(ey, cy)} ${n[2]} ${n[3]}`);
     } else out.push(s);
     at = n.slice(-2).join(' ');
@@ -344,7 +388,8 @@ function figmaSpelling(data) {
    paths.html#PathDataClosePathCommand), so a line to that start just before Z is the same shape: it is dropped. A line
    back to the start the path itself states reads the same, so the writer names that loss (SVG_FIELD.vectorPaths.put). */
 function pathBack(data) {
-  const seg = String(data).match(/[MLQCZ][^MLQCZ]*/g) || [];
+  /* each number as Figma holds it, a 32-bit float, in its shortest word (float32Word) */
+  const seg = String(data).replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g, (m) => float32Word(Number(m))).match(/[MLQCZ][^MLQCZ]*/g) || [];
   let start = null;
   const out = [];
   seg.forEach((x, i) => {
@@ -406,7 +451,7 @@ export const noteOf = {
    (css-color-4 §4.1 <alpha-value>, the Plugin API's opacity): its converter, for a row the table generates. */
 const LENGTH_FIELDS = new Set(['paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'itemSpacing', 'cornerRadius', 'fontSize', ...Object.keys(SIZE_SCOPE).filter((f) => SIZE_SCOPE[f] === 'WIDTH_HEIGHT')]);
 const fieldWord = (field, node) => (LENGTH_FIELDS.has(field) ? { samples: ['7px'], put: (v, c) => one(field, lengthField(v, c)), get: (f, b) => num(f, b, field) }
-  : field === 'opacity' ? { samples: ['0.5'], put: (v) => (/^(0|1|0?\.\d+)$/.test(String(v).trim()) ? { fields: { opacity: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no opacity from 0 to 1` }), get: (f) => (typeof f.opacity === 'number' ? { v: String(f.opacity) } : { why: 'no opacity' }) }
+  : field === 'opacity' ? { samples: ['0.5'], put: (v) => (/^(0|1|0?\.\d+)$/.test(String(v).trim()) ? { fields: { opacity: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no opacity from 0 to 1` }), get: (f) => (typeof f.opacity === 'number' ? { v: float32Word(f.opacity) } : { why: 'no opacity' }) }
     : undefined);
 /* The converter of a table row: its word's own, else its one field's (fieldWord), with the row's node; or undefined. */
 export function converterOf(row) {
