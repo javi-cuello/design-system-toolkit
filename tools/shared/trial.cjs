@@ -456,21 +456,30 @@ const homeOf = (p) => (typeof p === 'string' && /^~(?=$|\/)/.test(p) ? path.join
 const ROUTING = /(```json snapshot-routing\s*\n)([\s\S]*?)(\n```)/;
 
 /* A branch's copy (copy() without `into`) carries in MARK each branch that wrote it, a line each (two names can sanitise to
-   one folder); a marked copy whose every branch is gone is removed at the next such copy, its land being over (S62: 102
-   of them, 57 GB, pruned by hand 2026-12-18). A copy with no mark (a hand-named one, `into`'s, a detached HEAD's) is
-   never touched. Returns the names removed. */
-const MARK = '.trial-branch';
+   one folder), and in CLONES beside it the git folder of the clone each is in: another clone beside this one shares the trial
+   folder, and each branch is looked for in its own (report 8e1aea7c). Two files, since a worktree on older code reads MARK
+   alone, a branch a line, and would take any more on it for a branch that is gone. A copy whose every branch is gone is
+   removed at the next such copy, its land being over (S62: 102 of them, 57 GB, pruned by hand 2026-12-18). A branch whose
+   clone is not said (an older copy) or does not answer (deleted, moved) keeps its copy, for a person to remove; one with no
+   mark (a hand-named one, `into`'s, a detached HEAD's) is never touched. Both are only added to, so two clones at once lose
+   no line. Returns the names removed. */
+const MARK = '.trial-branch', CLONES = '.trial-clones';
+const linesOf = (f) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch { return []; /* none written */ } };
+const cloneOf = () => { const r = git(TOOLKIT, 'rev-parse', '--path-format=absolute', '--git-common-dir'); return r.status === 0 ? real(r.stdout.trim()) : null; };
 /* The projects root each label of a copy was copied from, { label: root } (copy writes it; bin/train ready reads it). */
 const SOURCES = '.trial-sources.json';
 const sourcesOf = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, SOURCES), 'utf8')) || {}; } catch { return {}; } };
 function sweepTrial() {
-  const refs = git(TOOLKIT, 'for-each-ref', '--format=%(refname:short)', 'refs/heads');
-  if (refs.status !== 0) return [];
-  const live = new Set(refs.stdout.split('\n').filter(Boolean)), gone = [];
+  const live = new Map(), gone = [];
+  const branches = (clone) => {
+    if (!live.has(clone)) { const r = git(clone, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'); live.set(clone, r.status === 0 ? new Set(r.stdout.split('\n')) : null); }
+    return live.get(clone);
+  };
   let names = []; try { names = fs.readdirSync(TRIAL); } catch { return gone; /* no trial folder yet */ }
   for (const e of names) {
-    let bs = []; try { bs = fs.readFileSync(path.join(TRIAL, e, MARK), 'utf8').split('\n').filter(Boolean); } catch { continue; /* unmarked: never ours */ }
-    if (bs.length && !bs.some((b) => live.has(b))) { fs.rmSync(path.join(TRIAL, e), { recursive: true, force: true }); gone.push(e); }
+    const bs = linesOf(path.join(TRIAL, e, MARK)), said = linesOf(path.join(TRIAL, e, CLONES)).map((l) => l.split('\t'));
+    const over = (b) => { const its = said.filter(([name]) => name === b); return its.length > 0 && its.every(([, at]) => { const has = at && branches(at); return !!has && !has.has(b); }); };
+    if (bs.length && bs.every(over)) { fs.rmSync(path.join(TRIAL, e), { recursive: true, force: true }); gone.push(e); }
   }
   return gone;
 }
@@ -509,9 +518,8 @@ function copy(label, { into = null, judged = false, committed = false } = {}) {
   const root = into || trialRoot(branch);
   if (!into && branch !== 'HEAD') {
     sweepTrial(); fs.mkdirSync(root, { recursive: true });
-    const mark = path.join(root, MARK);
-    let had = []; try { had = fs.readFileSync(mark, 'utf8').split('\n').filter(Boolean); } catch { /* the first mark */ }
-    if (!had.includes(branch)) fs.writeFileSync(mark, [...had, branch].join('\n') + '\n');
+    // (the clone first: a branch marked with none said is kept)
+    for (const [f, line] of [[CLONES, `${branch}\t${cloneOf() || ''}`], [MARK, branch]]) if (!linesOf(path.join(root, f)).includes(line)) fs.appendFileSync(path.join(root, f), `${line}\n`);
     // (and the projects root each label was copied from: bin/train ready holds the copy's readings to that root's)
     const from = sourcesOf(root); from[label] = real(require('../snapshot/projects.cjs').root());
     fs.writeFileSync(path.join(root, SOURCES), JSON.stringify(from, null, 2) + '\n');
