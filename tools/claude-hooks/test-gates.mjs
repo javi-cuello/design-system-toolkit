@@ -1836,7 +1836,7 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   const work = (d, f) => edit(path.relative(TOOLKIT, path.join(d, f)), 200), odd = (d) => `Shortcuts: {"read": ["${path.basename(d)}.mjs:1"]}`;
   const s = session([user('build it'), work(A, 'a.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${A}` }), 'va'), withId(review({ prompt: `Review ${B}` }), 'vb'), checkResult('va', odd(A)), checkResult('vb', odd(B))]);
   fs.writeFileSync(planPath(s.id), PLAN_TEXT);
-  const land = (id, d) => String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command: `cd ${d} && bin/land` } }, TOOLKIT));
+  const land = (id, d, q = s) => String(planGate(q.id, q.file, REPOS, { id, name: 'Bash', input: { command: `cd ${d} && bin/land` } }, TOOLKIT));
   for (const [id, own, other] of [['l1', A, B], ['l2', B, A]]) {
     const said = land(id, own);
     assert.match(said, /gave 1 "Shortcuts" answer/);
@@ -1847,6 +1847,9 @@ test('push gate: a review that names a worktree answers for that tree alone, one
   fs.appendFileSync(s.file, [withId(review({ prompt: 'Review the work' }), 'vc'), checkResult('vc', 'No High.')].map((x) => JSON.stringify(x)).join('\n') + '\n');
   land('l3', A);
   assert.deepEqual(by(), [[['va', 'vc'], ['vb', 'vc']], [['va', 'vc'], ['vb', 'vc']]]);
+  // (who read it small owes the toolkit's two answers as well: d4f0121b, whole in test-answers.mjs)
+  { const q = session([user('build it'), edit(path.relative(TOOLKIT, path.join(A, 'a.mjs')), 5), withId(review({ prompt: `Review ${A}` }), 'ra'), work(A, 'a.mjs'), work(B, 'b.mjs'), withId(review({ prompt: `Review ${B}` }), 'rb')]);
+  land('m1', A, q); assert.deepEqual(JSON.parse(fs.readFileSync(statePath(q.id), 'utf8')).answers[A].by, ['ra']); q.clean(); }
   s.clean();
   for (const d of [A, B]) for (const f of ['bin/check', 'tools/claude-hooks/gates.mjs', 'tools/claude-hooks/moves.mjs']) { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.copyFileSync(path.join(TOOLKIT, f), path.join(d, f)); } // the places the answers cite
   // what B's reviewer finds at a whole path in A holds A too, B small or not, and a place of B's own holds B alone; read as A's own reviewer's is

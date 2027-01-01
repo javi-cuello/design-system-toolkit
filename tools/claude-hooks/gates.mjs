@@ -1076,6 +1076,9 @@ function heardPrinciples(st, by, text) {
     if (!who.length) continue; // (another tree's reviewer: its rows in this one, no more)
     for (const [id, said] of Object.entries(principleAnswers(text))) if (p.got[id] !== true) p.got[id] = said.some((t) => !judged(t, { trees: [repo] })) || [...(p.got[id] || []), ...said].slice(-3);
   }
+  // (a tree that owes nothing yet: what its reviewer finds is kept, as read then, for when it does)
+  const owed = Object.keys(st.principles || {}).map(realPath);
+  for (const [t, r] of Object.entries(st.readers || {})) { const who = r.by.filter(by); if (who.length && !owed.includes(t) && fs.existsSync(t)) hearHunt(r.hunt, text, t, who, r.by); }
 }
 
 function record(st, line, repos, sub) {
@@ -1127,6 +1130,7 @@ function record(st, line, repos, sub) {
           // (alone, the trees still owing keep their debt; one answered in full is done, and its next batch opens its own)
           if (alone && st.answers) { for (const t of Object.keys(st.answers)) if (t === pushed || !unanswered(st, [t]).length) delete st.answers[t]; } else if (isToolkit(pushed)) delete st.answers; // shipped: the next batch's review answers for itself
           if (st.principles) delete st.principles[pushed];
+          if (st.readers) delete st.readers[realPath(pushed)];
           for (const k of ['since', 'unread']) st[k] = sift(st[k], (f) => !gone.includes(f));
           prune(st, repos);
         }
@@ -1137,7 +1141,7 @@ function record(st, line, repos, sub) {
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }
       const agent = backgroundId('Agent', out), self = agent || out.match(/^agentId: ([\w-]+)/m)?.[1]; // (a foreground one is named at its report's end, and asked again by that name)
-      for (const o of [...Object.values(st.answers || {}), ...Object.values(st.principles || {})]) for (const ids of [o.by, o.others || []]) if (self && ids.includes(r.tool_use_id)) ids.push(self);
+      for (const o of [...Object.values(st.answers || {}), ...Object.values(st.principles || {}), ...Object.values(st.readers || {})]) for (const ids of [o.by, o.others || []]) if (self && ids.includes(r.tool_use_id)) ids.push(self);
       if (!agent) heard(st, (id) => id === r.tool_use_id, out);
       if (!agent) heardPrinciples(st, (id) => id === r.tool_use_id || id === self, out);
       if (agent === null) st.reviewing = st.reviewing.filter((x) => x.id !== r.tool_use_id);
@@ -1162,10 +1166,14 @@ function record(st, line, repos, sub) {
       const agents = (f) => agentsTree(st, f, repos) && !named(said, where(f, repos).repo), kept = Object.keys(st.since.files).filter(agents);
       // the trees it is about: the worktrees it names, and every tree when it names none; a tree that is no worktree, or is gone, is every review's
       const its = new Set([...namedTrees(c, repos)].map(realPath)), about = (t) => !its.size || !where(t, repos)?.worktree || !fs.existsSync(t) || its.has(realPath(t));
+      // (who read a tree before it owed anything is its reviewer still, and is heard when asked again: report d4f0121b)
+      const before = (t) => [...(st.readers?.[realPath(t)]?.by || [])];
+      // (what it found is owed with it; its letters and the files it read were the smaller change's)
+      const rowsOf = (t) => { const h = st.readers?.[realPath(t)]?.hunt; return h?.rows ? { said: false, read: [], rows: h.rows, odd: [], refused: h.refused } : {}; };
       const hears = (t) => !!c.id && about(t), read = (f) => about(where(f, repos)?.repo || '');
       if (size(sessionsOwn(st, st.since, repos)).full) {
         st.owed = true; // (a tree it does not name owes too, however small: its lines leave the count here with the rest)
-        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: [], got: [], files: [] };
+        for (const t of new Set(Object.keys(st.since.files).filter((f) => !kept.includes(f)).map((f) => where(f, repos)?.repo).filter(isToolkit))) (st.answers ||= {})[t] ||= { by: before(t), got: [], files: [] };
       }
       for (const [t, a] of Object.entries(st.answers || {})) if (hears(t)) { a.by.push(c.id); if (fs.existsSync(t)) { delete a.own; delete a.on; } } // (what it reads may be a new piece: the last one's commit says nothing of it)
       // each repo whose own work is full-size is answered for, letter by letter; a later review of any adds to it
@@ -1173,8 +1181,8 @@ function record(st, line, repos, sub) {
       const all = plus(plus(st.since, sift(st.unread, (f) => read(f) && !agents(f) && fs.existsSync(where(f, repos)?.repo || ''))), st.inherited), seen = Object.keys(all.files).filter((f) => !kept.includes(f));
       for (const repo of new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean))) {
         const own = seen.filter((f) => where(f, repos).repo === repo);
-        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: [], got: {}, hunt: {} };
-        if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: hears(repo) ? [c.id] : [], got: [], files: [] }; // (an agent's full-size tree too)
+        if (size({ files: Object.fromEntries(own.map((f) => [f, all.files[f]])), wide: all.wide.filter((f) => own.includes(f)) }).full) (st.principles ||= {})[repo] ||= { by: before(repo), got: {}, hunt: rowsOf(repo) };
+        if (st.principles?.[repo] && isToolkit(repo)) (st.answers ||= {})[repo] ||= { by: [...before(repo), ...(hears(repo) ? [c.id] : [])], got: [], files: [] }; // (an agent's full-size tree too)
       }
       // the files each review answers for: those counted, and what git says the tree holds (a debt kept before they were has none, and stays unknown)
       for (const [t, a] of Object.entries(st.answers || {})) {
@@ -1182,6 +1190,7 @@ function record(st, line, repos, sub) {
         if (a.files && more) a.files = [...new Set([...a.files, ...mine, ...more])]; else delete a.files;
       }
       for (const [t, p] of Object.entries(st.principles || {})) if (c.id) (hears(t) ? p.by : (p.others ||= [])).push(c.id); // others: the reviews of other trees
+      if (c.id) for (const t of its.size ? its : new Set(seen.map((f) => where(f, repos)?.repo).filter(Boolean).map(realPath))) ((st.readers ||= {})[t] ||= { by: [], hunt: {} }).by.push(c.id); // (one naming none read every tree with lines then)
       const keep = { files: Object.fromEntries(kept.map((f) => [f, st.since.files[f]])), wide: st.since.wide.filter((f) => kept.includes(f)) };
       settle(st, Object.keys(st.since.files).filter((f) => !kept.includes(f)));
       st.cleared.push(...Object.keys({ ...st.since.files, ...st.unread.files, ...st.inherited?.files }).filter((f) => !kept.includes(f) && read(f))); st.inherited = empty();
@@ -1542,6 +1551,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   advance(session, transcript, repos, st);
   // (asked before a shell call alone: no other pushes, commits or removes a tree. One let go is kept as landed, for the size of what comes after)
   for (const t of Object.keys(st.landed || {})) if (fs.existsSync(t)) delete st.landed[t]; // (a new piece of its name)
+  for (const t of Object.keys(st.readers || {})) if (!fs.existsSync(t)) delete st.readers[t]; // (who read a tree that is gone read nothing of the next one of its name)
   if (call.name === 'Bash') for (const [t, a] of Object.entries(st.answers || {})) {
     if (landedAway(t, st)) { delete st.answers[t]; (st.landed ||= {})[t] = true; continue; }
     // (`on`: the commit seen on main while the tree stood; asked once it is gone, a later edit of the same lines would hide it)

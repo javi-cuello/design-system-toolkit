@@ -7,8 +7,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { answered, counter, hearHunt, huntOwed, judged, movesOf, principleAnswers, principleList } from './moves.mjs';
-import { isReview, reviewLaunch } from './gates.mjs';
-import { TOOLKIT, gitIn, hunted, realCount, realTouched, row, touched } from './gates-bench.mjs';
+import { isReview, planGate, reviewLaunch, statePath } from './gates.mjs';
+import { REPOS, TOOLKIT, checkResult, edit, gatesBench, gitIn, hunted, realCount, realTouched, review, row, touched, user, withId } from './gates-bench.mjs';
+
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'test-answers-')));
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+process.env.TOOLKIT_STATE_DIR = tmp; // never the real plans
+process.env.TOOLKIT_LOCK_DIR = path.join(tmp, 'toolkit-measure.lock'); // never the real lock
+const { session } = gatesBench(tmp);
 
 test('an answer on a principle or a class ends where the hunt\'s begins', () => {
   const [a] = principleList(), hunt = hunted(['gone dir/x.mjs:3']);
@@ -235,4 +241,30 @@ test('answers: "nothing" with its reason is one, and a cited line is one the cha
     assert.equal(says(`Replaced:\nClass: a guess nobody checked, a.mjs:2`), 'Class', 'either way round');
     assert.equal(says(`Class: a guess\nnobody checked, a.mjs:2\n${two}`), 'Class,Replaced', 'an answer over two lines is whole');
   } finally { touched.of = stub; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a reviewer who read a tree before it owed anything is its reviewer once it does (report d4f0121b)', () => {
+  const R = fs.mkdtempSync(path.join(tmp, 'repo-')), A = path.join(R, '.claude/worktrees/a'), B = path.join(R, '.claude/worktrees/b');
+  const add = (d) => assert.equal(gitIn(R, 'worktree', 'add', '-q', '--detach', d).status, 0), remove = (d) => gitIn(R, 'worktree', 'remove', '--force', d);
+  gitIn(R, 'init', '-q'); gitIn(R, 'commit', '-q', '--allow-empty', '-m', 'x'); for (const d of [A, B]) add(d);
+  const work = (d, n) => edit(path.relative(TOOLKIT, path.join(d, 'x.mjs')), n), all = [...REPOS, R];
+  // A is read while small; then it grows, and B's review makes both owe
+  const readers = (prompt, between = () => {}) => {
+    const s = session([user('build it'), work(A, 5), withId(review({ prompt }), 'ra'), checkResult('ra', 'No High.\nagentId: aa11bb22')]);
+    const gate = (id) => { planGate(s.id, s.file, all, { id, name: 'Bash', input: { command: 'ls' } }, TOOLKIT); return JSON.parse(fs.readFileSync(statePath(s.id), 'utf8')); };
+    between(gate);
+    fs.appendFileSync(s.file, [work(A, 200), work(B, 200), withId(review({ prompt: `Review ${B}` }), 'rb')].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    const st = gate('m9'); s.clean();
+    return [st.principles[A].by, st.principles[B].by];
+  };
+  // (what it found then is owed too)
+  { fs.writeFileSync(path.join(A, 'x.mjs'), 'x\n');
+    const s = session([user('build it'), work(A, 5), withId(review({ prompt: `Review ${A}` }), 'ra'), checkResult('ra', hunted(['x.mjs:1'], [row('x.mjs:1', 'a sleep')])), work(A, 200), work(B, 200), withId(review({ prompt: `Review ${B}` }), 'rb')]);
+    planGate(s.id, s.file, all, { id: 'm1', name: 'Bash', input: { command: 'ls' } }, TOOLKIT);
+    const { said, read, rows } = JSON.parse(fs.readFileSync(statePath(s.id), 'utf8')).principles[A].hunt; s.clean(); fs.rmSync(path.join(A, 'x.mjs'));
+    assert.deepEqual([said, read, rows.map((r) => [r.at, r.what, !!r.closed])], [false, [], [['x.mjs:1', 'a sleep', false]]], 'its finding stands, and it still answers for the grown tree'); }
+  const both = (a) => [a, ['rb']];
+  assert.deepEqual(readers(`Review ${A}`), both(['ra', 'aa11bb22']), 'one that named it');
+  assert.deepEqual(readers('Review the work'), both(['ra', 'aa11bb22']), 'and one that named no tree');
+  assert.deepEqual(readers(`Review ${A}`, (gate) => { gate('m1'); remove(A); gate('m2'); add(A); }), both([]), 'a tree removed and made again is a new one');
 });
