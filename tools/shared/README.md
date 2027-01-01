@@ -38,7 +38,7 @@ node tools/shared/plan-gaps.mjs <plan folder> --final              # before a pl
 node tools/shared/kb-facts.mjs --spec                              # check each fact's spec pointer resolves in the pinned sources
 node tools/shared/cloud-draw.mjs --broker                         # one cloud session served to the runs a draw starts; ends when its input closes
 node tools/shared/door-time.mjs [<request>]                      # the door's landed pieces recorded; one request beside their median and 90th, exit 1 past it
-node tools/shared/ship.mjs [<name>] | --wait <request>           # bin/ship: a branch through the door, waiting for its end (W1.3), read first by read.mjs's one reader (W1.8), from the nearest door/* tip under it that a read here passed, when stacked
+node tools/shared/ship.mjs [<name>] | --wait <request>           # bin/ship: a branch through the door, waiting for its end (W1.3), read first by read.mjs's one reader (W1.8), refused, unread, while another door/* piece holds its commits (one piece of a stack at a time)
 node tools/shared/after-main.mjs                                 # bin/after-main
 node tools/shared/door-names.mjs --set | --check                 # bin/door-names: the door's private names (DOOR_NAMES) set from project-names.sh, or checked
 node tools/shared/gate-base.mjs --check-base                     # a check run's base
