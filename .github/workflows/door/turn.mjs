@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gitIn, pushWithKey } from './join.mjs';
+import { changedIn, gitIn, pushWithKey } from './join.mjs';
 
 export const TRIAL = 'trial';
 const BRANCH = 'door/next';
@@ -78,7 +78,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     const proof = MODE === 'next' ? marker : SHA;
     let landed = false;
     try { if (proof) { git('merge-base', '--is-ancestor', proof, mainNow); landed = true; } } catch { /* not on main */ }
-    const files = landed ? git('diff', '--name-only', MAIN, SHA).split('\n').filter(Boolean) : [];
+    const files = landed ? changedIn(git, MAIN, SHA) : [];
     // the files the live door's tools run through, in their tree (DOOR_TREE, door.yml)
     const tools = landed && MODE !== 'next' ? await toolFiles(process.env.DOOR_TREE) : [];
     const { act } = settleOf({ mode: MODE, landed, closed: CLOSED, files, tools }); // (CLOSED: the close's end, door.yml)

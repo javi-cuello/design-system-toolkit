@@ -9,7 +9,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { scratchRepo } from './scratch-repo.mjs';
-import { join } from '../../.github/workflows/door/join.mjs';
+import { join, gitIn } from '../../.github/workflows/door/join.mjs';
+import * as joining from '../../.github/workflows/door/join.mjs'; // (changedIn read off the module: an old door fails at its case, not at import)
 import { waiting, badName, tooBig, sharedWith, noAsk, unrecorded, boundBeside, doorBeside, refusalsOf, toolsAt, COMMITS_MAX, LINES_MAX } from '../../.github/workflows/door/pick.mjs';
 import { verdict, failedLines, answer } from '../../.github/workflows/door/close.mjs';
 import { refusedOf, gather } from '../../.github/workflows/door/refused.mjs';
@@ -181,22 +182,35 @@ try {
   assert.equal(typeof tools.saysGenerated, 'function', "says-generated.mjs's saysGenerated");
   // the picker run whole, with the door's tools from this tree: a door piece with the red record it adds is joined, one with another file refused
   {
-    const po = path.join(tmp, 'pick-origin'), bin = path.join(tmp, 'pick-bin'), listed = path.join(tmp, 'pulls.json'); fs.mkdirSync(po); fs.mkdirSync(bin);
+    const po = path.join(tmp, 'pick-origin'), bin = path.join(tmp, 'pick-bin'), listed = path.join(tmp, 'pulls.json'), redAt = (at) => `${redFirst.RECORDS}/0a0b0c0d@${at}.json`; fs.mkdirSync(po); fs.mkdirSync(bin);
     const pr = scratchRepo(po); pr.git('init', '-q', '-b', 'main'); pr.git('config', 'uploadpack.allowAnySHA1InWant', 'true');
-    pr.put('a.txt', 'one\n'); pr.git('add', '-A'); pr.git('commit', '-qm', 'main\n\nReport: 0a0b0c0d');
+    const quoting = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'true' }; // (git's own default, whatever this machine sets)
+    pr.put('a.txt', 'one\n'); pr.put(redAt(4), '{"at":4}\n'); pr.git('add', '-A'); pr.git('commit', '-qm', 'main\n\nReport: 0a0b0c0d');
     fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\ncat "$PULLS"\n', { mode: 0o755 });
-    const picked = (name, beside) => {
-      pr.git('checkout', '-qb', `door/${name}`, 'main'); pr.put('.github/workflows/door/x.mjs', '1\n'); pr.put(beside, '{}\n'); pr.git('add', '-A'); pr.git('commit', '-qm', name);
+    const picked = (name, beside, door = '.github/workflows/door/x.mjs', text = '1\n') => {
+      pr.git('checkout', '-qb', `door/${name}`, 'main'); pr.put(door, text); pr.put(beside, '{}\n'); pr.git('add', '-A'); pr.git('commit', '-qm', name);
       const sha = pr.git('rev-parse', 'HEAD'), work = path.join(tmp, `pick-${name}`), out = path.join(tmp, `${name}.out`); pr.git('checkout', '-q', 'main');
-      spawnSync('git', ['clone', '-q', po, work]);
+      pr.git('clone', '-q', po, work);
       fs.writeFileSync(listed, JSON.stringify([[{ number: 5, state: 'open', created_at: '2027-01-01T00:00:00Z', body: bodyOf(name), labels: [{ name: 'ship' }], base: { ref: 'main' }, head: { ref: `door/${name}`, sha, repo: { full_name: 'a/b' } } }]]));
-      const ranPick = spawnSync(process.execPath, [path.join(FLOWS, 'door/pick.mjs')], { cwd: work, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PULLS: listed, GITHUB_REPOSITORY: 'a/b', MARK: 'ship', GITHUB_OUTPUT: out, DOOR_TREE: ROOT, TRIAL_BRANCH: '' } });
+      const ranPick = spawnSync(process.execPath, [path.join(FLOWS, 'door/pick.mjs')], { cwd: work, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, PULLS: listed, ...quoting, GITHUB_REPOSITORY: 'a/b', MARK: 'ship', GITHUB_OUTPUT: out, DOOR_TREE: ROOT, TRIAL_BRANCH: '' } });
       assert.equal(ranPick.status, 0, ranPick.stderr);
-      return Object.fromEntries(fs.readFileSync(out, 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+      return Object.fromEntries([['said', ranPick.stdout], ...fs.readFileSync(out, 'utf8').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])]);
     };
-    const joined = picked('with-record', 'tools/toolkit-check/red-cases/0a0b0c0d@5.json'), turned = picked('with-other', 'tools/x.mjs');
+    const joined = picked('with-record', redAt(5)), turned = picked('with-other', 'tools/x.mjs');
     assert.deepEqual([/^[0-9a-f]{40}$/.test(joined.sha), joined.conflict, joined.refused], [true, '[]', '[]'], 'the picker run whole takes a door piece with the red record it adds');
     assert.deepEqual([turned.sha, turned.conflict, JSON.parse(turned.refused).length, /changes the door/.test(turned.refused)], ['', '[]', 1, true], '…and refuses one with another file beside it, for that alone');
+    assert.match(picked('with-old-record', redAt(4)).refused, /changes the door/, '…or with a red record it edits, which it did not add');
+    assert.match(picked('with-accent', 'tools/x.mjs', '.github/workflows/door/é.mjs').refused, /changes the door/, "a door file whose name git would put in quotes is known as the door's");
+    assert.match(picked('with-space', ' tools/shared/test-door.mjs').refused, /changes the door/, 'nor is a file whose name opens with a space taken for the suite');
+    const broken = picked('with-break', 'tools/x.mjs', '.github/workflows/door/a\n::error::x.mjs');
+    assert.deepEqual([/changes the door/.test(broken.refused), JSON.parse(broken.refused).join('').includes('\n'), /^::/m.test(broken.said)], [true, false, false], 'a line break in a name writes no line of its own, here or where the close prints it');
+    const made = picked('with-generated', 'b.txt', 'made\n::x.mjs', '// Generated by tools/x.mjs\n');
+    assert.deepEqual([/counts apart .*made ::x\.mjs/.test(made.said), /^::/m.test(made.said)], [true, false], 'nor does the name of a file counted apart');
+    pr.git('checkout', '-qb', 'clash-a', 'main'); pr.put('é\n::x.txt', 'a\n'); pr.git('add', '-A'); pr.git('commit', '-qm', 'a'); pr.git('checkout', '-qb', 'clash-b', 'main'); pr.put('é\n::x.txt', 'b\n'); pr.git('add', '-A'); pr.git('commit', '-qm', 'b');
+    const clashing = path.join(tmp, 'pick-clash'); pr.git('clone', '-q', po, clashing);
+    assert.deepEqual(join({ MAIN: pr.git('rev-parse', 'clash-a'), HEAD: pr.git('rev-parse', 'clash-b'), AT: '1767000000', N: '8' }, clashing), { conflict: ['é ::x.txt'] }, 'a conflict names its file as it is, in one line');
+    pr.git('checkout', '-qb', 'moved', 'door/with-other'); pr.git('mv', '.github/workflows/door/x.mjs', 'tools/y.mjs'); pr.git('commit', '-qm', 'moved');
+    assert.ok(touchesDoor(joining.changedIn(gitIn(po), 'door/with-other', 'moved')), 'a file moved out of the door is a change to it');
   }
   await assert.rejects(toolsAt(''), /no tree of the door's own/, 'no tree given: a throw, which the pick answers like a conflict');
   const ran = await toolFiles(ROOT);
@@ -280,6 +294,7 @@ try {
   const same = (job, m) => job.replaceAll(`door-${m}`, 'D').replaceAll(`parts-${m}`, 'X').replaceAll(`'${m}'`, "'M'");
   assert.equal(same(jobs['parts-live'], 'live'), same(jobs['parts-next'], 'next'), 'the two differ only in their door');
   for (const job of ['pick', 'close']) assert.match(jobs[job], /node "\$RUNNER_TEMP\/door\/[a-z]+\.mjs"/, `${job} runs the door's code at the turn's ref, never main's`);
+  for (const f of fs.readdirSync(path.join(FLOWS, 'door'))) if (f !== 'join.mjs') assert.doesNotMatch(fs.readFileSync(path.join(FLOWS, 'door', f), 'utf8'), /--name-(only|status)/, `${f} reads a diff's file names through join.mjs's changedIn alone`);
   assert.match(jobs.settle, /node "\$RUNNER_TEMP\/door\/turn\.mjs" --settle/, 'the settle runs the live door\'s turn.mjs');
   for (const f of fs.readdirSync(path.join(FLOWS, 'door'))) if (f !== 'turn.mjs') assert.doesNotMatch(fs.readFileSync(path.join(FLOWS, 'door', f), 'utf8'), /refs\/tags|door-live|door-next/, `${f}: only turn.mjs moves the door's tags`);
   jobs.parts = jobs['parts-live'];

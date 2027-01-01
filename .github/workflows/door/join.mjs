@@ -13,8 +13,16 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// (hooks off: a piece's hooks never run in the door's jobs)
-export const gitIn = (dir) => (...a) => execFileSync('git', ['-C', dir, '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+// (hooks off: a piece's hooks never run in the door's jobs; only the end is trimmed, as a file's name may open with a space)
+export const gitIn = (dir) => (...a) => execFileSync('git', ['-C', dir, '-c', 'core.hooksPath=/dev/null', ...a], { encoding: 'utf8', maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
+
+/* The files changed from `from` to `to`, a moved one under both its names, each name as it is: without -z git puts one with
+   a letter outside ASCII in quotes, and no reader knows it then (`how`: more of git diff's own options). */
+export const changedIn = (git, from, to, ...how) => git('diff', '--name-only', '-z', '--no-renames', ...how, from, to).split('\0').filter(Boolean);
+
+/* Words the door says, in one line: a file's name may hold a line break, and the runner reads a line that opens with :: as
+   a command. Taken where the words are made, as the pick, the close and the request's answer all print them. */
+export const oneLine = (words) => words.replace(/[\r\n]+/g, ' ');
 
 /* { sha } of the join, or { conflict: [files] } where the piece does not merge onto main. */
 export function join({ MAIN, HEAD, AT, N }, dir = '.') {
@@ -23,10 +31,10 @@ export function join({ MAIN, HEAD, AT, N }, dir = '.') {
   git('fetch', '-q', 'origin', MAIN, HEAD);
   git('checkout', '-q', '--force', '--detach', MAIN);
   try { git('merge', '-q', '--no-ff', '-m', `Request #${N} through the door`, HEAD); } catch (e) {
-    const files = git('diff', '--name-only', '--diff-filter=U');
-    if (!files) throw e;
+    const files = git('diff', '--name-only', '-z', '--diff-filter=U').split('\0').filter(Boolean);
+    if (!files.length) throw e;
     git('merge', '--abort');
-    return { conflict: files.split('\n') };
+    return { conflict: files.map(oneLine) };
   }
   return { sha: git('rev-parse', 'HEAD') };
 }
