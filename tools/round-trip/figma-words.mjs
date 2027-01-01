@@ -39,7 +39,7 @@ export function lengthOf(v) {
    (Math.fround, ECMA-262 §21.3.2.17) is the one Figma holds, 1 to 17 significant digits (toPrecision's range, §21.1.3.5,
    17 being enough for any double): 0.2 reads "0.2", 7.1 reads "7.1". A value put whose word this is not comes back
    as this word, and the writer names the difference. */
-export function float32Word(n) {
+function float32Word(n) {
   const t = Math.fround(n);
   for (let p = 1; p <= 17; p++) { const x = Number(t.toPrecision(p)); if (Math.fround(x) === t) return String(x); }
   return String(t);
@@ -119,6 +119,19 @@ function lengthField(v, ctx) {
   const n = lengthOf(v);
   return n === null ? { why: `${JSON.stringify(v)} is no length in px` } : { value: n };
 }
+/* The least number a field takes, with the source that says so: the Plugin API's doc comment on each field
+   (@figma/plugin-typings 1.142.0, plugin-api.d.ts), resize's for a width and a height. A field not here is one whose
+   typings state no least value (a padding, a gap: Figma's gap may be negative). */
+const LEAST = {
+  cornerRadius: [0, 'a corner radius "must be non-negative" (plugin-api.d.ts:9002)'],
+  strokeWeight: [0, 'a stroke weight "must be non-negative" (plugin-api.d.ts:8726)'],
+  fontSize: [1, 'a font size "has minimum value of 1" (plugin-api.d.ts:9773)'],
+  width: [0.01, 'a width set by resize "must be >= 0.01" (plugin-api.d.ts:7504)'],
+  height: [0.01, 'a height set by resize "must be >= 0.01" (plugin-api.d.ts:7505)'],
+};
+/* A number field's value { value } as it is, or { why } where it is below the least its field takes (LEAST). */
+const inRange = (field, l) => (l.why || !Object.hasOwn(LEAST, field) || l.value >= LEAST[field][0] ? l
+  : { why: `${float32Word(l.value)} is below ${LEAST[field][0]}: ${LEAST[field][1]}` });
 /* A solid paint from a colour or a whole token: [paint] or { why }. */
 function paintOf(v, ctx) {
   const t = wholeToken(v);
@@ -165,6 +178,7 @@ function shadowOf(v) {
   const c = colourOf(colour[0]);
   if (c.why) return c;
   const [x, y, blur = 0, spread = 0] = lengths;
+  if (blur < 0) return { why: `the blur ${float32Word(blur)}px is below 0: a shadow's blur radius "must be >= 0" (plugin-api.d.ts:4365)` };
   /* a box-shadow paints with no blend of its own: Figma's NORMAL (css-backgrounds-3 §7.1 names none) */
   return [{ type: 'DROP_SHADOW', color: c.opacity === 1 ? c.color : `${c.color}${hex2(alphaByte(c.opacity))}`, offset: { x, y }, radius: blur, spread, visible: true, blendMode: 'NORMAL' }];
 }
@@ -214,7 +228,12 @@ const WORDS = {
   /* the weight as figma.json's fontWeight, the field Figma reads it from; it is set through fontName (WEIGHT_CODE) */
   'type-weight': { samples: ['600'],
     node: 'TEXT',
-    put: (v) => (/^\d+$/.test(String(v).trim()) ? { fields: { fontWeight: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no numeric weight` }),
+    put: (v) => {
+      if (!/^\d+$/.test(String(v).trim())) return { why: `${JSON.stringify(v)} is no numeric weight` };
+      const n = Number(v);
+      /* the Plugin API states no range for fontWeight (plugin-api.d.ts:9800); CSS's is 1 to 1000 (css-fonts-4 §2.2) */
+      return n >= 1 && n <= 1000 ? { fields: { fontWeight: n }, bound: {} } : { why: `the weight ${String(v).trim()} is outside 1 to 1000, font-weight's range (css-fonts-4 §2.2); the Plugin API states none (plugin-api.d.ts:9800)` };
+    },
     get: (f) => (typeof f.fontWeight === 'number' ? { v: String(f.fontWeight) } : { why: 'no font weight' }),
   },
   /* fontName holds one family and a style (FontName, figma-nodes.json objects.FontName): the list's first family is
@@ -230,9 +249,10 @@ const WORDS = {
   shade: { samples: ['#123456 1px 2px 3px 4px', 'none'], put: (v) => { const e = shadowOf(v); return e.why ? e : { fields: { effects: e }, bound: {} }; }, get: (f) => shadowBack(f.effects) },
   edge: { samples: ['1px solid #123456'],
     put: (v, c) => {
-      const w = String(v).trim().split(/\s+/);
-      if (w.length !== 3 || w[1] !== 'solid') return { why: `${JSON.stringify(v)} is not <width> solid <colour>` };
-      const width = lengthField(w[0], c), p = paintOf(w[2], c);
+      /* the width and the style are one word each, the colour the rest, which may hold spaces (rgba()) */
+      const w = /^(\S+)\s+solid\s+(\S.*)$/.exec(String(v).trim());
+      if (!w) return { why: `${JSON.stringify(v)} is not <width> solid <colour>` };
+      const width = inRange('strokeWeight', lengthField(w[1], c)), p = paintOf(w[2], c);
       if (width.why) return width;
       if (p.why) return p;
       return { fields: { strokeWeight: width.value, strokes: p }, bound: width.bound ? { strokeWeight: width.bound } : {} };
@@ -240,8 +260,8 @@ const WORDS = {
     get: (f, b) => { const p = paintBack(f.strokes); return p.why ? p : typeof f.strokeWeight === 'number' ? { v: `${lengthBack(f.strokeWeight, b.strokeWeight)} solid ${p.v}` } : { why: 'no stroke weight' }; },
   },
   'edge-tint': { samples: ['#123456'], put: (v, c) => paints('strokes', paintOf(v, c)), get: (f) => paintBack(f.strokes) },
-  'main-place': { samples: ['center', 'start', 'end', 'space-between'], put: (v) => (MAIN[v] ? { fields: { primaryAxisAlignItems: MAIN[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(MAIN, f.primaryAxisAlignItems) },
-  'cross-place': { samples: ['center', 'start', 'end', 'baseline'], put: (v) => (CROSS[v] ? { fields: { counterAxisAlignItems: CROSS[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(CROSS, f.counterAxisAlignItems) },
+  'main-place': { samples: ['center', 'start', 'end', 'space-between'], put: (v) => (Object.hasOwn(MAIN, v) ? { fields: { primaryAxisAlignItems: MAIN[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(MAIN, f.primaryAxisAlignItems) },
+  'cross-place': { samples: ['center', 'start', 'end', 'baseline'], put: (v) => (Object.hasOwn(CROSS, v) ? { fields: { counterAxisAlignItems: CROSS[v] }, bound: {} } : { why: `${v} has no Figma place` }), get: (f) => back(CROSS, f.counterAxisAlignItems) },
   /* display: none is a hidden layer; flex and inline-flex are a row of auto layout (flex-direction unstated is row, CSS's
      initial value, css-flexbox-1 §5.1), and Figma holds no difference between them, so back it is not read. Unsized, a
      box's height is its content's (CSS 2.2 §10.6.3) and an inline-level box's width shrinks to fit (§10.3.9): Figma's
@@ -270,7 +290,7 @@ const WORDS = {
   ring: { put: () => ({ why: "exception 3: the ring is a layer of its own, sized from Figma's laid-out size when drawn" }), get: () => ({ why: 'not written' }) },
   'ring-offset': { put: () => ({ why: "exception 3: the ring is a layer of its own, sized from Figma's laid-out size when drawn" }), get: () => ({ why: 'not written' }) },
 };
-function one(field, l) { return l.why ? l : { fields: { [field]: l.value }, bound: l.bound ? { [field]: l.bound } : {} }; }
+function one(field, m) { const l = inRange(field, m); return l.why ? l : { fields: { [field]: l.value }, bound: l.bound ? { [field]: l.bound } : {} }; }
 function paints(field, p) { return p.why ? p : { fields: { [field]: p }, bound: {} }; }
 function num(f, b, field) { return typeof f[field] === 'number' ? { v: lengthBack(f[field], b[field]) } : { why: `no ${field}` }; }
 
@@ -321,15 +341,16 @@ export const SVG_FIELD = {
     get: (p) => (p?.length === 1 ? { v: pathBack(p[0].data) } : undefined) },
   fills: { samples: ['#123456', 'none'], ...paintField('fills') },
   strokes: { samples: ['#123456', 'none'], ...paintField('strokes') },
-  strokeWeight: { samples: ['2'], put: (v) => { const n = decimalOf(v); return n !== null ? numberField('strokeWeight', n, v) : { why: 'not a number' }; }, get: (n) => (typeof n === 'number' ? { v: float32Word(n) } : undefined) },
-  strokeCap: { samples: ['butt', 'round', 'square'], put: (v) => (CAP[v] ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
-  strokeJoin: { samples: ['miter', 'round', 'bevel'], put: (v) => (JOIN[v] ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
+  strokeWeight: { samples: ['2'], put: (v) => { const n = decimalOf(v), r = n === null ? null : inRange('strokeWeight', { value: n }); return n === null ? { why: 'not a number' } : r.why ? r : numberField('strokeWeight', n, v); }, get: (n) => (typeof n === 'number' ? { v: float32Word(n) } : undefined) },
+  strokeCap: { samples: ['butt', 'round', 'square'], put: (v) => (Object.hasOwn(CAP, v) ? { fields: { strokeCap: CAP[v] } } : { why: `${v} has no StrokeCap` }), get: (x) => (backOf(CAP, x) ? { v: backOf(CAP, x) } : undefined) },
+  strokeJoin: { samples: ['miter', 'round', 'bevel'], put: (v) => (Object.hasOwn(JOIN, v) ? { fields: { strokeJoin: JOIN[v] } } : { why: `${v} has no StrokeJoin` }), get: (x) => (backOf(JOIN, x) ? { v: backOf(JOIN, x) } : undefined) },
   strokeMiterLimit: { samples: ['4'], put: (v) => { const n = decimalOf(v); return n !== null && n >= 1 ? numberField('strokeMiterLimit', n, v) : { why: 'not a number of 1 or more' }; }, get: (n) => (typeof n === 'number' ? { v: float32Word(n) } : undefined) },
   dashPattern: { samples: ['4 2', 'none'],
     put: (v) => {
       if (v === 'none') return { fields: { dashPattern: [] } };
       const n = v.trim().split(/[\s,]+/).map(numberOf);
       if (n.some((x) => x === null)) return { why: 'a dash length not in px' };
+      if (n.some((x) => x < 0)) return { why: 'a negative dash length: SVG 2 makes such a dasharray invalid (painting.html#StrokeDasharrayProperty), and the Plugin API states no range for dashPattern (plugin-api.d.ts:8759)' };
       if (n.length % 2) return { why: 'an odd count of dashes, which SVG repeats and Figma is not said to' };
       /* Figma's dashes are numbers in px, with no unit written, each a 32-bit float: what does not read back is named */
       const back = n.map(float32Word).join(' ');
@@ -485,7 +506,7 @@ const fieldWord = (field, node) => (LENGTH_FIELDS.has(field) ? { samples: ['7px'
 /* The converter of a table row: its word's own, else its one field's (fieldWord), with the row's node; or undefined. */
 export function converterOf(row) {
   if (!row) return undefined;
-  if (WORDS[row.word]) return WORDS[row.word];
+  if (Object.hasOwn(WORDS, row.word)) return WORDS[row.word];
   const f = [].concat(row.figma ?? []);
   const w = f.length === 1 && !row.html && !Object.hasOwn(row, 'contract') ? fieldWord(f[0]) : undefined;
   return w && (row.node === 'TEXT' ? { ...w, node: 'TEXT' } : w);
@@ -493,7 +514,7 @@ export function converterOf(row) {
 /* The converter of an svg attribute's row (its one field's, SVG_FIELD), shaped as a word's: put(value) → { fields },
    get(fields) → { v } or { why }; undefined for any other row. */
 export function svgConverter(row) {
-  const f = typeof row?.figma === 'string' && !WORDS[row.word] && SVG_FIELD[row.figma];
+  const f = typeof row?.figma === 'string' && !Object.hasOwn(WORDS, row.word) && Object.hasOwn(SVG_FIELD, row.figma) && SVG_FIELD[row.figma];
   return f ? { samples: f.samples, put: (v) => ({ bound: {}, ...f.put(v) }), get: (x) => f.get(x[row.figma]) ?? { why: 'nothing read' } } : undefined;
 }
 /* The fields a generated row's own converter writes (fieldWord): a trip is measured for each, whatever the table holds. */

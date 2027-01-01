@@ -519,4 +519,26 @@ test('a relative path sums exactly, a lost digit and a changed spelling are both
   assert.match(both, /spells every closed subpath/);
   for (const d of ['L 1 1', 'Q 1 1 2 2', 'z']) assert.match(put(d).why || '', /begins with a moveto/, d);
 });
+test('a value outside its field\'s range is refused, naming the range\'s source; a border\'s colour may hold spaces; a word is found only as an own key', () => {
+  const w = (word) => converterOf({ word });
+  for (const [word, v] of [['edge', '-1px solid #123456'], ['shade', '#123456 1px 2px -3px 4px'], ['corner', '-4px'], ['across', '-7px'], ['down', '-7px'], ['type-size', '-1px'], ['type-size', '0.5px'], ['type-weight', '0'], ['type-weight', '99999']]) {
+    assert.match(w(word).put(v, {}).why || '', /plugin-api\.d\.ts|css-fonts-4/, `${word} ${v}`);
+  }
+  assert.match(converterOf({ word: 'w', css: 'x', figma: 'width' }).put('-7px', {}).why || '', /0\.01/);
+  assert.match(SVG_FIELD.strokeWeight.put('-1').why || '', /non-negative/);
+  assert.match(SVG_FIELD.dashPattern.put('-4 2').why || '', /negative/);
+  assert.equal(w('shade').put('#123456 1px 2px 3px -4px', {}).why, undefined, 'a negative spread shrinks the shadow');
+  assert.equal(w('type-weight').put('1000', {}).why, undefined);
+  const e = w('edge').put('1px solid rgba(18, 52, 86, 0.2)', {});
+  assert.equal(e.why, undefined);
+  assert.deepEqual(w('edge').get(e.fields, e.bound), { v: '1px solid rgba(18, 52, 86, 0.2)' });
+  for (const v of ['constructor', 'toString', '__proto__']) {
+    assert.match(w('main-place').put(v).why || '', /no Figma place/, v);
+    assert.match(w('cross-place').put(v).why || '', /no Figma place/, v);
+    assert.match(SVG_FIELD.strokeCap.put(v).why || '', /no StrokeCap/, v);
+    assert.match(SVG_FIELD.strokeJoin.put(v).why || '', /no StrokeJoin/, v);
+    assert.equal(converterOf({ word: v }), undefined, v);
+    assert.equal(svgConverter({ word: 'w', figma: v }), undefined, v);
+  }
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
