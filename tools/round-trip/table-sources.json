@@ -2,7 +2,7 @@
  "about": "Written by table-sources.mjs, never by hand: the longhands Figma's own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why.",
  "from": {
   "longhands": "@webref/css 8.8.4",
-  "pairs": "f26dd65388c7e7a6"
+  "pairs": "55ba21b25a97c18f"
  },
  "joined": {
   "pad-start": [
