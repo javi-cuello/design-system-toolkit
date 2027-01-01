@@ -25,6 +25,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/status --machines` | Lists project origins' `wip/*` branches holding commits main lacks. Exits 1 while any. |
 | `bin/status --due` | Lists the reports this session must handle before its checkout: its claims, and those routed to it unclaimed. Exits 1 while any. |
 | `bin/ship [<name>]` | Sends a branch through the door and waits in the background: merged, or back with what was refused; `--wait <request>` only waits. |
+| `bin/door-names [--check]` | Sets the names the door refuses, or checks them. |
 | `bin/land [<branch or folder>]` | Lands a worktree's branch on main. Its quick check and touched suites run first (red: not queued), then one queue is checked and pushed as a batch. A red batch is split by which branch its failed steps cover. |
 | `bin/train ready · run --max --min --now --watch --plan · measure --stopped · stop · status · next --rank · claim · unclaim · replanned` | Lands reviewed branches together. |
 | `bin/check-lib.sh` | Sourced by `bin/check`, not run: its step helpers and the closing summary. |
@@ -36,7 +37,7 @@ Every command needs Node 22.12 or later. `bin/deploy` also needs `npx wrangler l
 | `bin/audit <project> [fileKey]` | Runs the session's stages of a project's Figma audit from a Claude session, with no API key. |
 | `bin/deploy <project> --public` or `--password` | Publishes a project's built docs site to Cloudflare ([tools/docs-site](../tools/docs-site/README.md)). |
 | `bin/set-key [name] [--again]` | macOS only. The one command that writes the toolkit's keys. |
-| `bin/relay [--on <host>] <session> <text>` | Messages a Claude Code session on the other machine or under another Claude account, which built-in messaging cannot reach. A one-shot headless session there delivers it. |
+| `bin/relay [--on <host>] <session> <text>` | Messages a Claude Code session on another machine or account, through a one-shot headless session there. |
 | `bin/host-bound` | Not a command: says whether a skill works in one agent host only, from its `**Host:**` line. |
 | `bin/keys.conf.example` | Not a command: the `keys.conf` `bin/set-key` starts from, with the format of a line. |
 
