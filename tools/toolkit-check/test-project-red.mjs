@@ -154,10 +154,12 @@ assert.match(si.out, /neither side printed a failure line to compare/);
 
 // Main's run past what is left of the step's ceiling: its whole process group is stopped, a child it started too.
 const hang = fixture('hang', { base: { 'hang-here.txt': '' }, head: { 'hang-here.txt': null }, project: { 'fail.txt': 'own 1\n' } });
-const hg = step(hang, { TOOLKIT_CHECK_STEP_CEILING_MS: '3000', TOOLKIT_STEP_STARTED: String(Math.floor(Date.now() / 1000)) });
+// (a slow machine may not have started the child in 3 s, which says nothing of whether it is stopped: asked again with 15)
+const up = path.join(hang.proj, 'sleeper.pid');
+let hg; for (const s of [3, 15]) if (!fs.existsSync(up)) { if (hg) console.log('(no child had started in 3 s: asked again with 15)'); hg = step(hang, { TOOLKIT_CHECK_STEP_CEILING_MS: String(s * 1000), TOOLKIT_STEP_STARTED: String(Math.floor(Date.now() / 1000)) }); }
 assert.equal(hg.code, 1, `main's run timed out: a block\n${hg.out}`);
 assert.match(hg.out, /whole process group stopped/);
-const sleeper = +fs.readFileSync(path.join(hang.proj, 'sleeper.pid'), 'utf8');
+const sleeper = +fs.readFileSync(up, 'utf8');
 const aliveP = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
 for (let i = 0; i < 20 && aliveP(sleeper); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 const stillAlive = aliveP(sleeper); if (stillAlive) process.kill(sleeper, 'SIGKILL');
