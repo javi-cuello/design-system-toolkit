@@ -25,7 +25,7 @@ export function predates(repo, marker, tip = 'HEAD') {
    ignores it too. There, a value set but empty, not a commit, the tip itself, or no ancestor of it judges nothing: base null, `bad` says why, and the step fails, never skips or passes. Unset with no main
    to read: base null and bad null, the caller's own skip as before. Read by bin/check (s_specs, through `--check-base`),
    offline-figma.mjs baseOf (the offline Figma step and the reading gate), phases.mjs --check, check-cache.mjs
-   judgedKey and trial.cjs defaultBase. */
+   judgedKey, project-red.mjs and trial.cjs defaultBase. */
 export function checkBase(repo, { tip = 'HEAD', mains = ['origin/main', 'main'], given = process.env.TOOLKIT_CHECK_BASE } = {}) {
   const g = (...a) => { const r = spawnSync('git', ['-C', repo, ...a], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
   let usual = '';

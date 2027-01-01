@@ -4,7 +4,7 @@
  * the project's (bin/check-lib.sh project_bad calls it from the per-project steps). The step is run again, alone, on
  * main's toolkit over the same project: this tree's merge base with origin/main (else main), as the stored-specs and
  * offline Figma steps take it, which in bin/land's integration worktree is main before the batch; at main's own tip, the
- * commit TOOLKIT_CHECK_BASE names (mergeBase). Checked out in a
+ * commit TOOLKIT_CHECK_BASE names (checkBase). Checked out in a
  * temporary worktree with the main checkout's installs linked (worktree.mjs temp), run as `bin/check --step`.
  *
  *   Red there too, with the same failure lines: the project's own red. Said, naming the
@@ -37,6 +37,7 @@ import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { temp } from '../shared/worktree.mjs';
+import { checkBase } from '../shared/gate-base.mjs';
 import { endsWithMe } from '../shared/owned-run.mjs';
 import { stepLeftMs } from './ceiling.mjs';
 
@@ -56,16 +57,6 @@ const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const RECORDS = () => process.env.TOOLKIT_PROJECT_RED_RECORDS || path.join(os.homedir(), '.toolkit', 'project-red');
 // chosen: two weeks, longer than any branch is judged against one base in this repo's lands (a base a fortnight old reruns)
 const KEEP_DAYS = 14;
-/* The commit this tree is judged from: its merge base with main's. At main's own tip that is the tip itself, so a check there may give
-   TOOLKIT_CHECK_BASE, the last green commit. It is read there alone, with nothing uncommitted: work of one's own that named the tip
-   would excuse its own red, and one that named an older commit a red main has mended since. One given that is no commit before the tip is
-   '', and nothing is judged. */
-const mergeBase = (repo) => {
-  const usual = tryGit(repo, 'merge-base', 'HEAD', 'origin/main') || tryGit(repo, 'merge-base', 'HEAD', 'main'), given = process.env.TOOLKIT_CHECK_BASE;
-  if (given === undefined || !usual || usual !== tryGit(repo, 'rev-parse', 'HEAD') || tryGit(repo, 'status', '--porcelain')) return usual;
-  const base = given && tryGit(repo, 'rev-parse', '--verify', `${given}^{commit}`);
-  return base && base !== usual && base === tryGit(repo, 'merge-base', usual, base) ? base : ''; // (one on another line would stand for where it forked, an older main)
-};
 const sha1 = (x) => createHash('sha1').update(x).digest('hex');
 /* The frozen root this step judges in (bin/check-lib.sh judged_in: TOOLKIT_PROJECTS_ROOT, a trial.cjs freeze, given as
    the step's last argument), else null: a step over a live or stand-in root is never recorded nor looked up. */
@@ -204,8 +195,8 @@ function compare(repo, args, mineText, theirsText, dirs, at, short) {
 export async function judge(repo, fn, args, detail, full = '') {
   // main's toolkit asked about itself would ask itself again, without end: its own red is plain red
   if (process.env.TOOLKIT_CHECK_ON_BASE) return { warn: false, say: 'not judged: this run is already main\'s toolkit' };
-  const base = mergeBase(repo);
-  if (!base) return { warn: false, say: 'not judged: this tree has no merge base with origin/main, or with the TOOLKIT_CHECK_BASE given, so main\'s toolkit cannot be asked' };
+  const { base, bad } = checkBase(repo); // (the commit this tree is judged from)
+  if (!base) return { warn: false, say: `not judged: ${bad || 'this tree has no merge base with origin/main'}, so main's toolkit cannot be asked` };
   const at = `main's toolkit at ${base.slice(0, 8)}`;
   // this tree is main's toolkit (main's own check, a branch with nothing of its own): its red is the project's, never re-run
   if (tryGit(repo, 'rev-parse', 'HEAD^{tree}') === tryGit(repo, 'rev-parse', `${base}^{tree}`) && !tryGit(repo, 'status', '--porcelain'))
