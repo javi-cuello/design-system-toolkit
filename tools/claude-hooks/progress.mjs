@@ -92,19 +92,22 @@ function staged(rows, stages, unread) {
    The phase in work is the one its "Current stage:" line names, by id or in its row ("S26 W0 Ready"), else the first not finished.
    Milestones stand in the plan, or in the document its Source line names (plans/<plan>/<file>.md). */
 export function progressOf(text) {
-  const { rows, unread } = progressRows(text), stages = stageRows(text), phases = staged(rows.map((r) => ({ ...r, ...named(r.item) })), stages, unread);
-  const said = currentStages(text).flatMap((s) => [s, ...String(cellOf(stages.find((r) => r.id === s), 'stage') || '').split(/[\s*`]+/)]);
-  const phase = phases.find((r) => r.id && said.includes(r.id)) || phases.find((r) => r.id && r.pct < 100);
+  const { rows, unread } = progressRows(text), stages = stageRows(text), listed = staged(rows.map((r) => ({ ...r, ...named(r.item) })), stages, unread);
   const source = sourceOf(text), at = source.endsWith('.md') ? path.join(plansDir(), source) : null;
   let doc = null, failed = '';
   if (at) try { doc = fs.readFileSync(at, 'utf8'); } catch (e) { failed = e.code || e.message; }
-  // (the milestones of the phase in work: the plan's own over its Source's; the phases drawn: the master's, its Source, where it heads any)
-  const from = phase && milestonesOf(text, phase.id).rows.length ? text : at ? doc : text, heads = doc !== null && phasesIn(doc).length ? doc : at && doc === null ? null : text;
+  // (the phases drawn: the master's, its Source, where it heads any; a phase a stage row names in its Stage cell, "S34 R0 The whole", is that row's)
+  const heads = doc !== null && phasesIn(doc).length ? doc : at && doc === null ? null : text;
+  const aliases = (r) => [r.id, ...String(cellOf(stages.find((x) => x.id === r.id), 'stage') || '').split(/[\s*`]+/).filter((w) => PHASE.test(w))];
+  const lost = [], phases = heads === null ? listed : whole(listed, heads, aliases, lost);
+  const said = currentStages(text).flatMap((s) => [s, ...String(cellOf(stages.find((r) => r.id === s), 'stage') || '').split(/[\s*`]+/)]);
+  // (the one in work: the one named, else the first not finished in the whole plan's order, listed or added: report 019cc5f6)
+  const phase = phases.find((r) => r.id && said.includes(r.id)) || phases.find((r) => r.id && !(r.pct >= 100));
+  // (the milestones of the phase in work: the plan's own over its Source's)
+  const from = phase && milestonesOf(text, phase.id).rows.length ? text : at ? doc : text;
   const got = !phase ? { rows: [], unread: [] } : from === null ? { rows: [], unread: [] } : milestonesOf(from, phase.id);
   if (at && doc === null) got.unread.push(phase ? `the milestones of ${phase.id}, in plans/${source}: ${failed}` : `the phases in plans/${source}: ${failed}`);
-  // (a phase a stage row names in its Stage cell, "S34 R0 The whole", is that row's)
-  const aliases = (r) => [r.id, ...String(cellOf(stages.find((x) => x.id === r.id), 'stage') || '').split(/[\s*`]+/).filter((w) => PHASE.test(w))];
-  return { rows: heads === null ? phases : whole(phases, heads, aliases), milestones: got.rows, unread, missed: got.unread };
+  return { rows: phases, milestones: got.rows, unread, missed: [...new Set([...lost, ...got.unread])] };
 }
 /* The phases a document heads, "### W2 Phases that end", in its order, each id once: a heading whose id stands alone and takes the
    letters its milestones are numbered under (W1.1 makes W a phase's letters, so "## Q4 review" is no phase). */
@@ -122,12 +125,15 @@ function phasesIn(doc) {
 }
 /* The phases of the whole plan: each its document heads, in that order, one the plan's own lines do not list drawn counted
    from its milestones (the person, 2026-12-31: "show whole masterplan progress"). */
-function whole(phases, doc, aliases) {
+function whole(phases, doc, aliases, unread) {
   const heads = phasesIn(doc);
   if (!heads.length) return phases;
   const added = heads.filter((h) => !phases.some((r) => aliases(r).includes(h.id))).map((h) => {
-    const top = milestonesOf(doc, h.id).rows.filter((r) => !r.item.startsWith('└ ')), n = top.filter((r) => r.pct === 100).length;
-    return { id: h.id, item: `${h.id} ${h.name}`.trim(), done: top.length ? `${n}/${top.length}` : '', pct: top.length ? (100 * n) / top.length : 0, waits: '' };
+    const got = milestonesOf(doc, h.id), top = got.rows.filter((r) => !r.item.startsWith('└ ')), n = top.filter((r) => r.pct === 100).length;
+    unread.push(...got.unread); // (a Done it cannot read is named, as the phase in work's are)
+    // (no milestones, or none whose Done says anything, say no progress, so neither does their phase)
+    const told = top.some((r) => r.pct !== null);
+    return { id: h.id, item: `${h.id} ${h.name}`.trim(), done: told ? `${n}/${top.length}` : '', pct: told ? (100 * n) / top.length : null, waits: '' };
   });
   const all = [...phases, ...added], at = (r) => Math.min(...aliases(r).map((id) => heads.findIndex((h) => h.id === id)).filter((i) => i >= 0), Infinity);
   // (a row it does not head keeps to the headed row it followed, or to the top)
@@ -139,7 +145,8 @@ function whole(phases, doc, aliases) {
 
 /* The progress tables in a text as one list, its rows { item, pct }, or null. They are box or markdown tables, in any letter case,
    under TABLE_HEAD or MILESTONE_HEAD, or under PROGRESS_HEAD as they were drawn before. Of a row shown twice the last counts.
-   A row's further lines are the rest of its name. A line is split at the border it starts with: a "|" in a box's cell is text. */
+   A box row's further lines are the rest of its name; a markdown row is one line. A row with no bar is its own, its pct null.
+   A line is split at the border it starts with: a "|" in a box's cell is text. */
 export function tableIn(text) {
   const rows = [], heads = [PROGRESS_HEAD, TABLE_HEAD, MILESTONE_HEAD].map((h) => h.join('|').toLowerCase());
   let inside = 0, last = null; // (`inside`: the column its percent stands in)
@@ -151,7 +158,10 @@ export function tableIn(text) {
     if (head >= 0 || !c) { inside = head < 0 ? 0 : head === 0 ? 1 : 2; last = null; continue; }
     if (!inside) continue;
     const pct = (c[inside] || '').match(/(\d+)\s*%/);
-    if (pct) rows.push(last = { item: c[0], pct: Number(pct[1]) }); else if (last && c[0]) last.item += ` ${c[0]}`;
+    // (markdown rows have no line between them, so a bar-less one joined the row above: "W0 Ready W1 Next", report 019cc5f6)
+    if (last && !pct && l[0] === '│') { if (c[0]) last.item += ` ${c[0]}`; continue; }
+    if (pct || c[0]) rows.push(last = { item: c[0], pct: pct ? Number(pct[1]) : null });
+    if (l[0] === '|') last = null;
   }
   return rows.length ? rows.filter((r, i) => !rows.slice(i + 1).some((x) => x.item === r.item)) : null;
 }
@@ -193,9 +203,11 @@ function dueWhy(rows, shown) {
   if (!shown.rows) return [];
   const left = [...shown.rows], why = [];
   for (const r of rows) {
+    if (r.pct === null) continue; // (a row with no bar is never read back from a table, so it is no news)
     const same = left.findIndex((s) => s.item === r.item), i = same < 0 ? left.findIndex((s) => sameItem(r.item, s.item)) : same;
     if (i < 0) { why.push(`"${r.item}" is new since the last table`); continue; }
     const [was] = left.splice(i, 1);
+    if (was.pct === null) { why.push(`"${r.item}" has a bar since the last table`); continue; }
     if (Math.abs(r.pct - was.pct) >= MOVED || (r.pct === 100 && was.pct < 100)) why.push(`"${r.item}" went from ${was.pct}% to ${r.pct}%`);
   }
   return why;
