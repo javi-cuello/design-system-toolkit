@@ -1,0 +1,7 @@
+{
+ "report": "78096635",
+ "at": 1798834627,
+ "test": "tools/claude-hooks/test-reports.mjs",
+ "case": "the session start: its own reports over a day old with nobody on them are said first, as overdue",
+ "red": "2027-01-01"
+}
