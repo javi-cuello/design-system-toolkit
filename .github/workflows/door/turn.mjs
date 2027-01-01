@@ -23,7 +23,7 @@ const DOOR = [/^\.github\/workflows\/door\//, /^\.github\/workflows\/(check-part
 
 /* The toolkit's own tools the pick's refusals run (W1.6): door.yml takes them out with the door's code at its ref, never
    main's, so they too change only through a trial. */
-export const TOOLS = { worktree: 'tools/shared/worktree.mjs', redFirst: 'tools/toolkit-check/red-first.mjs', widened: 'tools/toolkit-check/widened.mjs', saysGenerated: 'tools/toolkit-check/says-generated.mjs', looseEnds: 'tools/claude-hooks/loose-ends.mjs' };
+export const TOOLS = { worktree: 'tools/shared/worktree.mjs', redFirst: 'tools/toolkit-check/red-first.mjs', widened: 'tools/toolkit-check/widened.mjs', saysGenerated: 'tools/toolkit-check/says-generated.mjs', addedLines: 'tools/shared/added-lines.mjs' };
 /* The data files those tools read beside their imports, which an import closure cannot see (red-first.mjs reads loose-ends.json). */
 const READS = ['tools/claude-hooks/loose-ends.json'];
 /* Every file the tools run through in `tree` (its own import-closure.mjs, and READS), relative to it. */
