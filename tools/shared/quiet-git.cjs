@@ -54,10 +54,13 @@ function runGroup(file, args, opts) {
 const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 /* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
-   runGroup's result, with `why` where it failed: "timed out after N s", else git's last line. */
+   runGroup's result, with `why` where it failed: "timed out after N s", else the lines where git said it refused (a
+   ` ! [rejected]` ref, `error:`, `fatal:`), joined, else its last line: a fetch prints its refusals among the refs it took. */
 function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
   const r = runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
-  return r.status === 0 ? r : { ...r, why: r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}` };
+  if (r.status === 0) return r;
+  const said = (r.stderr || '').trim().split('\n'), refused = said.filter((l) => /^( ! |error:|fatal:)/.test(l)).map((l) => l.trim());
+  return { ...r, why: r.over ? `timed out after ${ms / 1000} s` : refused.join('; ') || said.pop() || `git exited ${r.status}` };
 }
 
 module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, ownRepoEnv, runGroup, gitIn, quietGit };

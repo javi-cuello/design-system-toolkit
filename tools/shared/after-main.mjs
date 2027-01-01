@@ -86,8 +86,9 @@ const run = (cmd, args, cwd, { timeout = 0 } = {}) => new Promise((resolve) => {
 /* What it fetches: main and the green tags, the two it reads. Never every tag: the door's door-live and door-next move
    (.github/workflows/door/turn.mjs), and a plain `fetch --tags` refuses to clobber a moved tag, exits 1, and ran nothing
    on W1.9's first live run (2027-01-01). A green tag never moves, so its refspec needs no force. Not quiet: -q hides the
-   line naming a ref git refused, so a refused fetch said only "git exited 1" (report c8590250); its stderr is captured. */
-export const fetchArgs = () => ['fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/tags/${GREEN}*:refs/tags/${GREEN}*`];
+   line naming a ref git refused, so a refused fetch said only "git exited 1" (report c8590250); its stderr is captured.
+   No tag is followed beyond the two refspecs (--no-tags): it reads no other. */
+export const fetchArgs = () => ['fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/tags/${GREEN}*:refs/tags/${GREEN}*`];
 
 async function main() {
   const repo = mainOf(ROOT); // (the main checkout: its origin, its tags, its bin/report)
