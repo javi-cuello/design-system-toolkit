@@ -482,9 +482,9 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
     const el = elOf(q), at = lookPlace(q, css), word = table.get(css);
     const names = [].concat(rows.find((r) => [].concat(r.css ?? []).includes(css))?.css ?? css);
     const ua = el ? names.map((n) => answers.declared?.[el]?.[n]).find(Boolean) : undefined;
+    if (ua?.internal) { bad(at, `the part ${q.id} states no ${css} (${why}), and the browser's answer for ${el}, ${ua.internal}, is Chrome's own internal value, not CSS, so none is taken`); filled.set(k, null); return null; }
     if (ua && ua.value == null) { told.push(`told: ${rel}: ${pointer(at)}: the part ${q.id} states no ${css} (${why}); a rule of the browser's own stylesheet sets it for ${el} through its ${ua.shorthand} shorthand, a system keyword, so no value is written and the browser gives it`); filled.set(k, null); return null; }
     const v = ua?.value ?? initialOf(css);
-    if (/^-internal-/.test(v ?? '')) { bad(at, `the part ${q.id} states no ${css} (${why}), and the browser's answer for ${el}, ${v}, is Chrome's own internal value, not CSS, so none is taken`); filled.set(k, null); return null; }
     if (typeof v !== 'string' || !v || !word) { bad(at, `the part ${q.id} states no ${css} (${why}), and neither a rule of the browser's own stylesheet for ${el ?? 'its element'} nor webref's initial value gives one, so none is taken`); filled.set(k, null); return null; }
     const m = initials.properties[css];
     facts.push(fact({ kind: 'look', component: id, part: q.id, when: null, word }, v, ua ? ua.source : `${initials.from} css.json, ${css}: initial ${v} (${m.href})`));

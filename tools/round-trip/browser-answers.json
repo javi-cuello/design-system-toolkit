@@ -6,7 +6,7 @@
   "by": "tools/round-trip/defaults.mjs",
   "on": "2027-01-01",
   "from": "chrome 160.0.8195.44",
-  "checkedBy": "tools/round-trip/test-css-pairs.mjs \"browser-answers.json answers every element on every CSS name the table holds\""
+  "checkedBy": "tools/round-trip/test-css-pairs.mjs \"browser-answers.json answers every element on every CSS name the table holds, each declared or computed, never both, under the engine and date it was recorded\""
  },
  "elements": [
   "a",
@@ -201,7 +201,8 @@
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, audio"
    },
    "display": {
-    "value": "none !important",
+    "value": "none",
+    "important": true,
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, audio"
    }
   },
@@ -495,10 +496,6 @@
   "frameset": {
    "display": {
     "value": "block",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, frameset"
-   },
-   "border-color": {
-    "value": "inherit",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, frameset"
    }
   },
@@ -851,28 +848,33 @@
   },
   "option": {
    "font-weight": {
-    "value": "-internal-auto-base(normal, inherit)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
+    "value": null,
+    "internal": "-internal-auto-base(normal, inherit)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option, a value Chrome marks internal, no CSS value: not stated"
    },
    "display": {
-    "value": "-internal-auto-base(block, flex)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
+    "value": null,
+    "internal": "-internal-auto-base(block, flex)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option, a value Chrome marks internal, no CSS value: not stated"
    },
    "padding-block-start": {
     "value": "0px",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
    },
    "padding-block-end": {
-    "value": "-internal-auto-base(1px, 0)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
+    "value": null,
+    "internal": "-internal-auto-base(1px, 0)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option, a value Chrome marks internal, no CSS value: not stated"
    },
    "align-items": {
-    "value": "-internal-auto-base(unset, center)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
+    "value": null,
+    "internal": "-internal-auto-base(unset, center)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option, a value Chrome marks internal, no CSS value: not stated"
    },
    "gap": {
-    "value": "-internal-auto-base(unset, 0.5em)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option"
+    "value": null,
+    "internal": "-internal-auto-base(unset, 0.5em)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, option, a value Chrome marks internal, no CSS value: not stated"
    }
   },
   "output": {
@@ -992,48 +994,57 @@
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, its font shorthand, a system keyword Chrome does not report"
    },
    "color": {
-    "value": "-internal-auto-base(FieldText, inherit)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(FieldText, inherit)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "letter-spacing": {
-    "value": "-internal-auto-base(normal, inherit)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(normal, inherit)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "line-height": {
     "value": "normal",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
    },
    "display": {
-    "value": "-internal-auto-base(inline-block, inline-flex)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(inline-block, inline-flex)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "align-items": {
-    "value": "-internal-auto-base(center, unset)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(center, unset)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "background-color": {
-    "value": "-internal-auto-base(Field, transparent)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(Field, transparent)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "border-color": {
     "value": "light-dark(rgb(118, 118, 118), rgb(133, 133, 133))",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
    },
    "border-radius": {
-    "value": "-internal-auto-base(0, 0.5em)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(0, 0.5em)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "border": {
-    "value": "1px solid -internal-auto-base(light-dark(#767676, #858585), currentColor)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "1px solid -internal-auto-base(light-dark(#767676, #858585), currentColor)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "gap": {
-    "value": "-internal-auto-base(initial, 0.5em)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(initial, 0.5em)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    },
    "padding-block": {
-    "value": "-internal-auto-base(0, 0.25em)",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select"
+    "value": null,
+    "internal": "-internal-auto-base(0, 0.25em)",
+    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, select, a value Chrome marks internal, no CSS value: not stated"
    }
   },
   "slot": {
@@ -1087,10 +1098,6 @@
   "tbody": {
    "display": {
     "value": "table-row-group",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tbody"
-   },
-   "border-color": {
-    "value": "inherit",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tbody"
    }
   },
@@ -1186,10 +1193,6 @@
    "display": {
     "value": "table-footer-group",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tfoot"
-   },
-   "border-color": {
-    "value": "inherit",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tfoot"
    }
   },
   "th": {
@@ -1222,10 +1225,6 @@
    "display": {
     "value": "table-header-group",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, thead"
-   },
-   "border-color": {
-    "value": "inherit",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, thead"
    }
   },
   "title": {
@@ -1237,10 +1236,6 @@
   "tr": {
    "display": {
     "value": "table-row",
-    "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tr"
-   },
-   "border-color": {
-    "value": "inherit",
     "source": "user-agent stylesheet, Google Chrome 160.0.8195.44, tr"
    }
   },
@@ -3404,6 +3399,7 @@
    "background-color": "rgba(0, 0, 0, 0)",
    "block-size": "469px",
    "border": "0px none rgb(0, 0, 0)",
+   "border-color": "rgb(0, 0, 0)",
    "border-radius": "0px",
    "box-shadow": "none",
    "color": "rgb(0, 0, 0)",
@@ -6725,6 +6721,7 @@
    "background-color": "rgba(0, 0, 0, 0)",
    "block-size": "0px",
    "border": "0px none rgb(0, 0, 0)",
+   "border-color": "rgb(0, 0, 0)",
    "border-radius": "0px",
    "box-shadow": "none",
    "color": "rgb(0, 0, 0)",
@@ -6875,6 +6872,7 @@
    "background-color": "rgba(0, 0, 0, 0)",
    "block-size": "0px",
    "border": "0px none rgb(0, 0, 0)",
+   "border-color": "rgb(0, 0, 0)",
    "border-radius": "0px",
    "box-shadow": "none",
    "color": "rgb(0, 0, 0)",
@@ -6953,6 +6951,7 @@
    "background-color": "rgba(0, 0, 0, 0)",
    "block-size": "0px",
    "border": "0px none rgb(0, 0, 0)",
+   "border-color": "rgb(0, 0, 0)",
    "border-radius": "0px",
    "box-shadow": "none",
    "color": "rgb(0, 0, 0)",
@@ -7079,6 +7078,7 @@
    "background-color": "rgba(0, 0, 0, 0)",
    "block-size": "0px",
    "border": "0px none rgb(0, 0, 0)",
+   "border-color": "rgb(0, 0, 0)",
    "border-radius": "0px",
    "box-shadow": "none",
    "color": "rgb(0, 0, 0)",
