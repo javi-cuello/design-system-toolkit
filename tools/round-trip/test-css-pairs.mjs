@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { take } from './take.mjs';
-import { figmaEntries } from './losses.mjs';
+import { figmaEntries, tripLost } from './losses.mjs';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok: ${name}`); } catch (e) { failed++; console.log(`FAIL: ${name}: ${e.message}`); } };
@@ -298,8 +298,8 @@ test('a shorthand and its longhand agree when the shorthand gives that longhand 
   assert.match(real[0], /padding-block-start "6px" and \S+ "8px 4px" at .*#\/looks\/0\/set\/padding-block .*paddingTop/);
 });
 /* take on one in-memory contract, each fact wrapped with a source as a hand-written start states it. */
-const takeOf = (d) => {
-  const S = (v) => ({ value: v, source: 'test' }), rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+const takeOf = (d, rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows) => {
+  const S = (v) => ({ value: v, source: 'test' });
   const doc = { form: 1, id: 'x', name: S('X'), folder: S('x'), kind: { is: S('generic') }, props: Object.fromEntries(Object.entries(d.props ?? {}).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).map(([a, b]) => [a, S(b)]))])),
     parts: d.parts.map((q, i) => ({ id: q.id, order: S(i), ...Object.fromEntries(['parent', 'element', 'text'].filter((k) => Object.hasOwn(q, k)).map((k) => [k, S(q[k])])) })),
     looks: d.looks.map((l) => ({ ...l, untokened: 'test', set: Object.fromEntries(Object.entries(l.set).map(([k, v]) => [k, S(v)])) })) };
@@ -412,5 +412,28 @@ test('a field a kept row\'s trip never writes is a loss by table-sources.json\'s
   assert.match(got.losses.find((l) => l.name === 'zzUnheld').why, /^unsupported:/);
   const narrowed = json('table-sources.json').narrowed, file = json('losses.json').losses;
   for (const [word, fields] of Object.entries(narrowed)) for (const f of Object.keys(fields)) assert.match(file.find((l) => l.list === 'figma' && l.name === f)?.why ?? '', new RegExp(`^narrowed: the row ${word} `), f);
+});
+test('a fill looks up the name it fills first, and names of one row the browser answers differently are refused, in either list order', () => {
+  const rows = json('table.json').rows, flipped = rows.map((r) => (Array.isArray(r.css) ? { ...r, css: [...r.css].reverse() } : r));
+  const d = { parts: [{ id: 'in', element: 'input' }], looks: [{ part: 'in', set: { opacity: '1' } }] };
+  const [a, b] = [takeOf(d), takeOf(d, flipped)];
+  const pads = (r) => ['pad-start', 'pad-end'].map((w) => filledOn(r, 'in')[w]);
+  assert.deepEqual([pads(a), pads(b)], [[undefined, undefined], [undefined, undefined]]);
+  assert.ok(b.faults.some((f) => /padding-left 0px, padding-inline-start 2px|padding-inline-start 2px, padding-left 0px/.test(f)), b.faults.join('\n'));
+  assert.ok(a.faults.some((f) => /padding-inline-start 2px, padding-left 0px/.test(f)), a.faults.join('\n'));
+});
+test('an inherited text property comes from the nearest part that states it or whose element a browser rule sets it for', () => {
+  const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'btn', parent: 'root', element: 'button' }, { id: 'label', parent: 'btn', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { color: 'red' } }] });
+  assert.equal(filledOn(r, 'btn').ink, 'buttontext');
+});
+test('a name a measured round trip lost is told with tripOf\'s why, as losses.mjs builds it', () => {
+  if (!TRIP_LOST.length) { console.log('not checked: no row of the table is lost by its round trip (table-sources.json dropped)'); return; }
+  const name = [TRIP_LOST[0].css].flat()[0], r = takeOf({ parts: DIV, looks: [{ part: 'root', set: { [name]: '1px' } }] });
+  assert.ok(r.told.some((t) => t.endsWith(`${name} is a loss, kept and not carried: ${tripLost('css').get(name)}`)), r.told.join('\n'));
+});
+test('whether a text property inherits is mdn-data\'s, the Figma writer\'s reader: white-space, which webref leaves unstated', () => {
+  const rows = [...json('table.json').rows, { word: 'ws', node: 'TEXT', css: 'white-space', figma: 'x' }];
+  const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'label', parent: 'root', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { opacity: '1' } }] }, rows);
+  assert.ok(r.told.some((t) => /states no white-space .*inherited from the page/.test(t)), r.told.join('\n'));
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

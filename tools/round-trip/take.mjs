@@ -10,6 +10,8 @@ import { clashOf, clashSaid } from '../shared/web-names.mjs';
 import { fileURLToPath } from 'node:url';
 import { fact, FORM, MODE_TAKEN, pointer, readJson, TOKEN_REF } from './contract.mjs';
 import { reach, expand, loadSources } from './table-sources.mjs';
+import { INHERITED } from './css-words.mjs';
+import { tripLost } from './losses.mjs';
 
 const CONTRACTS = 'contracts';
 const TOKENS = 'tokens';
@@ -233,9 +235,9 @@ function unwrap(rel, doc) {
   return { doc: walk(doc, []), sources, faults, extra };
 }
 
-/* The CSS names losses.json gives as lost by a measured round trip (trips.mjs TRIP_LOST), each with its why. */
+/* The CSS names a measured round trip lost (trips.mjs TRIP_LOST), each with tripOf's why, as losses.mjs builds them. */
 let tripLosses;
-const TRIP_LOSSES = () => (tripLosses ??= new Map(JSON.parse(fs.readFileSync(new URL('./losses.json', import.meta.url), 'utf8')).losses.filter((l) => l.list === 'css' && l.why.startsWith('trip:')).map((l) => [l.name, l.why])));
+const TRIP_LOSSES = () => (tripLosses ??= tripLost('css'));
 
 /* The facts of one hand-written contract file, and its faults. `table` maps a CSS name to its word. */
 function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped }) {
@@ -480,8 +482,12 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
     const k = `${q.id}\0${css}`;
     if (filled.has(k)) return filled.get(k);
     const el = elOf(q), at = lookPlace(q, css), word = table.get(css);
-    const names = [].concat(rows.find((r) => [].concat(r.css ?? []).includes(css))?.css ?? css);
-    const ua = el ? names.map((n) => answers.declared?.[el]?.[n]).find(Boolean) : undefined;
+    /* the name filled first, then the row's other names; names of one row the browser answers differently are refused */
+    const names = [css, ...[].concat(rows.find((r) => [].concat(r.css ?? []).includes(css))?.css ?? []).filter((n) => n !== css)];
+    const said = el ? names.filter((n) => answers.declared?.[el]?.[n]) : [];
+    const ua = said.length ? answers.declared[el][said[0]] : undefined;
+    const sayOf = (n) => { const a = answers.declared[el][n]; return a.value ?? a.internal ?? `its ${a.shorthand} shorthand`; };
+    if (new Set(said.map(sayOf)).size > 1) { bad(at, `the part ${q.id} states no ${css} (${why}), and the browser's own stylesheet answers the row's names differently for ${el} (${said.map((n) => `${n} ${sayOf(n)}`).join(', ')}), so none is taken`); filled.set(k, null); return null; }
     if (ua?.internal) { bad(at, `the part ${q.id} states no ${css} (${why}), and the browser's answer for ${el}, ${ua.internal}, is Chrome's own internal value, not CSS, so none is taken`); filled.set(k, null); return null; }
     if (ua && ua.value == null) { told.push(`told: ${rel}: ${pointer(at)}: the part ${q.id} states no ${css} (${why}); a rule of the browser's own stylesheet sets it for ${el} through its ${ua.shorthand} shorthand, a system keyword, so no value is written and the browser gives it`); filled.set(k, null); return null; }
     const v = ua?.value ?? initialOf(css);
@@ -492,7 +498,8 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
     filled.set(k, v);
     return v;
   };
-  const textRows = rows.filter((r) => r.node === 'TEXT' && typeof r.css === 'string' && initials.properties[r.css]?.inherited);
+  /* whether a property inherits: mdn-data's, the one reader write/figma.mjs uses too (css-words.mjs INHERITED) */
+  const textRows = rows.filter((r) => r.node === 'TEXT' && typeof r.css === 'string' && INHERITED.has(r.css));
   /* An inherited text property no part states comes in from the nearest part above whose element a rule of Chrome's
      own stylesheet sets it for (div > button > text keeps the button's color: buttontext), that rule's declared value
      taken with its source; one no element on the way sets comes in at the root from the page that hosts it, which the
@@ -501,9 +508,10 @@ function takeContract(rel, hand, { tokens, table, rows, fieldsOf, ids, mapped })
   for (const t of parts.filter((q) => Object.hasOwn(q, 'text'))) {
     const line = lineUp(t), top = line[line.length - 1];
     for (const r of textRows) {
-      if (line.some((q) => stateOn(q, r.css))) continue;
+      /* the nearest part that states it or whose element a browser rule sets it for wins; one above it never reaches */
+      const near = line.find((q) => stateOn(q, r.css) || answers.declared?.[elOf(q)]?.[r.css]);
+      if (near && stateOn(near, r.css)) continue;
       const why = `the text of ${t.id} is drawn with it, and it inherits`;
-      const near = line.find((q) => answers.declared?.[elOf(q)]?.[r.css]);
       if (near && table.get(r.css)) { answer(near, r.css, why); continue; }
       const k = `${top.id}\0${r.css}`, el = elOf(top);
       if (fromPage.has(k)) continue;

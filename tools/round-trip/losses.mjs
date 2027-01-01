@@ -122,7 +122,7 @@ const FIGMA_NAMED = {
 
 /* Each name of a row the round trip measured not to hold (trips.mjs TRIP_LOST, trips.json) is a loss, its why tripOf's
    measured reason, never typed here. Each name of a lost row, with its measured why: Map name → why, for the list ('figma' or 'css'). */
-function tripLost(field) {
+export function tripLost(field) {
   const trips = loadTrips(), by = new Map();
   for (const r of TRIP_LOST) {
     const why = tripOf(r, trips);

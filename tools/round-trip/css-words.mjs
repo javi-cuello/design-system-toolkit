@@ -43,6 +43,8 @@ const LITERAL = {
   number: /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/,
   duration: new RegExp(`^-?(\\d+\\.?\\d*|\\.\\d+)(${unitsOf('ms', 's')})$`),
 };
+/* The CSS properties that inherit, by mdn-data's properties.json `inherited`: the one reader take and the Figma writer share. */
+export const INHERITED = new Set(Object.entries(mdn('properties.json')).filter(([, p]) => p.inherited === true).map(([n]) => n));
 export const independent = (type, v) => Boolean(LITERAL[type]?.test(String(v).trim())) && !/currentcolor/i.test(String(v));
 
 /* An svg attribute written as its presentation property (SVG 2, https://www.w3.org/TR/SVG2/styling.html#PresentationAttributes):
