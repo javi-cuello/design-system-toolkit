@@ -1,0 +1,7 @@
+{
+ "report": "2d00beac",
+ "at": 1798832140,
+ "test": "tools/shared/test-door.mjs",
+ "case": "a door/ branch deleted on the origin",
+ "red": "2027-01-01"
+}
