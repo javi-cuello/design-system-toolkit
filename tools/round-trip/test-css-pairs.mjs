@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
-import { converterOf, svgConverter, FIELD_WORDS } from './figma-words.mjs';
+import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE } from './figma-words.mjs';
+import { drawCode } from './draw/plugin.mjs';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok: ${name}`); } catch (e) { failed++; console.log(`FAIL: ${name}: ${e.message}`); } };
@@ -86,5 +87,16 @@ test('each field of FIELD_WORDS has its own converter, which writes that field a
     assert.deepEqual(c.get(put.fields, put.bound), { v: c.samples[0] }, field);
   }
   assert.equal(converterOf({ word: 'w', css: 'x', figma: 'rotation' }), undefined);
+});
+test('the drawer fills its code before its data, and reads no pattern in the data', () => {
+  const set = { name: '__WEIGHT__', description: 'say $& and $1 and __DATA__', contract: 'c', properties: {}, variants: [{ name: '__WEIGHT__=a', node: { children: [] } }] };
+  const { code } = drawCode({ collections: [], variables: [], sets: [set] }, { page: 'P' });
+  const first = code.split('\n')[0];
+  assert.ok(first.startsWith('const F = ') && first.endsWith(';'), first.slice(0, 80));
+  const F = JSON.parse(first.slice('const F = '.length, -1));
+  assert.equal(F.sets[0].name, '__WEIGHT__');
+  assert.equal(F.sets[0].description, 'say $& and $1 and __DATA__');
+  assert.equal(F.sets[0].variants[0].name, '__WEIGHT__=a');
+  assert.equal(code.split(WEIGHT_CODE).length, 2, 'the weight code is in the code once');
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

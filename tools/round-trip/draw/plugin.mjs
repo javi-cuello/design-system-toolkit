@@ -29,7 +29,8 @@ export function drawCode(figma, { page }) {
   });
   const mark = sets.map((s) => s.contract).sort().join(' ');
   const data = JSON.stringify({ collections: figma.collections, variables: figma.variables, sets, page, mark });
-  return { code: `${BODY.replace('__DATA__', data).replace('__WEIGHT__', WEIGHT_CODE)}`, losses };
+  /* the code's own placeholders first, the data last and through a function: data may hold a placeholder's text or a `$` pattern */
+  return { code: BODY.replace('__WEIGHT__', () => WEIGHT_CODE).replace('__DATA__', () => data), losses };
 }
 
 /* The code Figma runs, a function body: everything it makes is listed in `made`, and removed again where a step throws;
