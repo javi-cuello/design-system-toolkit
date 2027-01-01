@@ -38,12 +38,13 @@ The 103 facts, how each is read in both places, and the interface the builder mu
 - **2a every fact has a home**: each fact of `facts.json` is in the tool's contract, as its `facts` verb lists it.
 - **2b written to Figma's words and to CSS, read back the same, values holding**: each side reads back what it can hold (`extra`). Each fact it cannot hold is a loss named at its home (`unnamed`). Every answer of `expected.json` holds on milestone 1's readings (`padding`). Without Figma, of the fixed plants only `echo` turns it red.
 - **2c a planted wrong row of the table is caught**: the tool refuses each planted row and names it.
-- **2d each word pairs with a Figma field**: moved alone to its own value, the field moves its look or its loss is named (`swap2`). A row's side or axis is what its paired CSS property moves in the browser, never read from a name (`axis`). A field the test cannot move excuses, as "not checked", only looks no measured field moves (`unmovable`, `blamed`). No round trip is no pairing (`nowrite`).
+- **2d each word pairs with a Figma field**: it judges only words the looks use (`spare`). Moved alone to its own value, the field moves its look or its loss is named (`swap2`). A look a property reference carries pairs only when moving the reference changes it (`refheld`, `refstuck`).
+- 2d's measure: a row's side or axis is what its CSS moves in the browser (`axis`). A field the test cannot move excuses, as "not checked", only looks no measured field moves (`unmovable`, `blamed`). No round trip is no pairing (`nowrite`).
 - **2e a person writes and edits a contract with the tool and is told what is wrong**: a scripted session.
 - **2f a fact without its source stops the tool**: the whole start stops, not the one field (the masterplan's no-guess rule). Guesses the hand hides, on no list, are stopped too. An unknown word in a hand-written contract is refused by its place and named, and the rest goes round.
 - decides: whether the contract holds the button's every fact both ways, so milestone 1 may build on it. A no counts a miss.
-- time: 0.03 s, measured 2026-12-29 with no tool yet (it stops at the plan's rules). The tool's runs are not timed yet.
-- How the tool is kept from the answers, and how 2b, 2c and 2d are held: [REFERENCE.md](REFERENCE.md#how-the-marks-are-held).
+- time: the tool's runs are not timed yet; 0.03 s without it (2026-12-29, stopping at the plan's rules).
+- How the tool is kept from the answers, and the marks held: [REFERENCE.md](REFERENCE.md#how-the-marks-are-held).
 - leaves out: the alert; React's leg of test-judge.mjs; pictures (milestone 3's); the hidden plants (2c and 2f say "not checked" without them).
 
 ## Milestone 1
@@ -52,7 +53,7 @@ The tool draws the start into the scratch file and makes React and a web compone
 
 - React: the made `.tsx` is compiled, rendered by `react-dom/server` into a page, and read like the web component's page. A React warning fails the leg. Without React installed it says "not checked".
 - decides: whether the button stands right in Figma, React and the web component from its contract alone. Yes opens milestone 3; no counts a miss.
-- time: 0.03 s, measured 2026-12-29 with no tool yet. A run with the tool is not timed yet.
+- time: the tool's runs are not timed yet; 0.03 s without it (2026-12-29).
 - leaves out: behaviour beyond the root's element, type, spoken name and disabled state; a hidden caret's values; Figma's font fallbacks; pictures of each mode.
 - Figma: reached by the route `tools/shared/figma-route.mjs` chooses, into the scratch file the project names.
 

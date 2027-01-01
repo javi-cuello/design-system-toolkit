@@ -116,10 +116,11 @@ function paintBack(paints) {
 }
 
 /* Flexbox's places and Figma's (css-align-3, https://www.w3.org/TR/css-align-3/; the Plugin API's primaryAxisAlignItems
-   and counterAxisAlignItems): each CSS word to its Figma word. Back, a Figma word several CSS words give (MIN: start,
-   flex-start, normal) is not read. */
-const MAIN = { center: 'CENTER', 'flex-start': 'MIN', start: 'MIN', 'flex-end': 'MAX', end: 'MAX', 'space-between': 'SPACE_BETWEEN' };
-const CROSS = { center: 'CENTER', 'flex-start': 'MIN', start: 'MIN', 'flex-end': 'MAX', end: 'MAX', baseline: 'BASELINE' };
+   and counterAxisAlignItems): one CSS word to each Figma word, so every Figma word reads back. MIN and MAX are css-align-3's
+   logical start and end (§4.2), and the distributed places share their names (§5.3), the words the person's ruling of 2026-12-31 keeps; flex-start and flex-end, the same
+   places in a row in left-to-right, are not written, and the writer names each lost. */
+const MAIN = { center: 'CENTER', start: 'MIN', end: 'MAX', 'space-between': 'SPACE_BETWEEN', 'space-around': 'SPACE_AROUND', 'space-evenly': 'SPACE_EVENLY' };
+const CROSS = { center: 'CENTER', start: 'MIN', end: 'MAX', baseline: 'BASELINE' };
 const back = (map, w) => { const k = Object.keys(map).filter((x) => map[x] === w); return k.length === 1 ? { v: k[0] } : { why: `${w} is ${k.length ? k.join(' or ') : 'no word'} in CSS` }; };
 
 /* A box-shadow of one drop shadow, `<colour> <x> <y> <blur> <spread>` (css-backgrounds-3 §7.1), as Figma's
@@ -152,9 +153,20 @@ export const WORDS = {
   between: { put: (v, c) => one('itemSpacing', lengthField(v, c)), get: (f, b) => num(f, b, 'itemSpacing') },
   'pad-start': { put: (v, c) => one('paddingLeft', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingLeft') },
   'pad-end': { put: (v, c) => one('paddingRight', lengthField(v, c)), get: (f, b) => num(f, b, 'paddingRight') },
+  /* padding-block is its start and end, one value for both or two (css-logical-1 §6.4); in left-to-right horizontal its
+     start is the top, its end the bottom. Back, equal paddings are one value, else the two. */
   'pad-block': {
-    put: (v, c) => { const l = lengthField(v, c); return l.why ? l : { fields: { paddingTop: l.value, paddingBottom: l.value }, bound: l.bound ? { paddingTop: l.bound, paddingBottom: l.bound } : {} }; },
-    get: (f, b) => (f.paddingTop === f.paddingBottom && b.paddingTop === b.paddingBottom ? num(f, b, 'paddingTop') : { why: 'the top and bottom paddings differ' }),
+    put: (v, c) => {
+      const w = String(v).trim().split(/\s+/);
+      if (w.length > 2) return { why: `${JSON.stringify(v)} is not one or two lengths` };
+      const [t, b] = [w[0], w[1] ?? w[0]].map((x) => lengthField(x, c));
+      if (t.why || b.why) return t.why ? t : b;
+      return { fields: { paddingTop: t.value, paddingBottom: b.value }, bound: { ...(t.bound ? { paddingTop: t.bound } : {}), ...(b.bound ? { paddingBottom: b.bound } : {}) } };
+    },
+    get: (f, b) => {
+      const t = num(f, b, 'paddingTop'), d = num(f, b, 'paddingBottom');
+      return t.why ? t : d.why ? d : { v: t.v === d.v ? t.v : `${t.v} ${d.v}` };
+    },
   },
   corner: { put: (v, c) => one('cornerRadius', lengthField(v, c)), get: (f, b) => num(f, b, 'cornerRadius') },
   'type-size': { node: 'TEXT', put: (v, c) => one('fontSize', lengthField(v, c)), get: (f, b) => num(f, b, 'fontSize') },
@@ -173,9 +185,14 @@ export const WORDS = {
     put: (v) => (/^\d+$/.test(String(v).trim()) ? { fields: { fontWeight: Number(v) }, bound: {} } : { why: `${JSON.stringify(v)} is no numeric weight` }),
     get: (f) => (typeof f.fontWeight === 'number' ? { v: String(f.fontWeight) } : { why: 'no font weight' }),
   },
-  /* fontName holds a family and a style (FontName); the contract states families with fallbacks, and a style's name is
-     the font's own, so neither way is written. */
-  'type-family': { node: 'TEXT', put: () => ({ why: "Figma's fontName holds one family and the font's own style name; the contract states a family list and a numeric weight" }), get: () => ({ why: 'not written' }) },
+  /* fontName holds one family and a style (FontName, figma-nodes.json objects.FontName): the list's first family is
+     written, and back it is the whole value, so the writer names the fallbacks lost. The style is the font's own name for
+     a weight, which no fact here gives: it is left for the drawer, which reads the font's styles, never guessed. */
+  'type-family': {
+    node: 'TEXT',
+    put: (v) => { const first = String(v).split(',')[0].trim().replace(/^(["'])(.*)\1$/, '$2'); return first ? { fields: { fontName: { family: first } }, bound: {} } : { why: 'no family' }; },
+    get: (f) => (typeof f.fontName?.family === 'string' ? { v: f.fontName.family } : { why: 'no font family' }),
+  },
   plate: { put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
   ink: { node: 'TEXT', put: (v, c) => paints('fills', paintOf(v, c)), get: (f) => paintBack(f.fills) },
   shade: { put: (v) => { const e = shadowOf(v); return e.why ? e : { fields: { effects: e }, bound: {} }; }, get: (f) => shadowBack(f.effects) },
@@ -199,15 +216,22 @@ export const WORDS = {
      AUTO sizing, the axes HUG; a block's auto width takes its container's, which a component's root has none of. Back, a
      horizontal row is flex, the one of the two it states whole; the writer names inline-flex's inline lost, as the
      tests' ruling on a box's inline display has it. Any other layoutMode is not read. */
+  /* display: block on a layer is a frame with no auto layout (layoutMode NONE): its children placed, not flowed, and
+     its size its own; back, NONE is block. */
   show: {
     put: (v) => (v === 'none' ? { fields: { visible: false }, bound: {} }
+      : v === 'block' ? { fields: { layoutMode: 'NONE' }, bound: {} }
       : v === 'inline-flex' ? { fields: { layoutMode: 'HORIZONTAL', primaryAxisSizingMode: 'AUTO', counterAxisSizingMode: 'AUTO' }, bound: {} }
         : v === 'flex' ? { fields: { layoutMode: 'HORIZONTAL', counterAxisSizingMode: 'AUTO' }, bound: {} } : { why: `display: ${v} has no Figma field` }),
-    get: (f) => (f.visible === false ? { v: 'none' } : f.layoutMode === 'HORIZONTAL' ? { v: 'flex' } : { why: `layoutMode ${f.layoutMode ?? 'unset'} is not read` }),
+    get: (f) => (f.visible === false ? { v: 'none' } : f.layoutMode === 'HORIZONTAL' ? { v: 'flex' } : f.layoutMode === 'NONE' ? { v: 'block' } : { why: `layoutMode ${f.layoutMode ?? 'unset'} is not read` }),
   },
-  /* flex: none is grow 0 (and shrink 0, basis auto: Figma holds no shrink, README's leave-outs); back, grow 0 is also
-     flex's initial 0 1 auto, so it is not read. */
-  grows: { put: (v) => (v === 'none' ? { fields: { layoutGrow: 0 }, bound: {} } : { why: `flex: ${v} is not written yet` }), get: () => ({ why: 'layoutGrow 0 is flex: none or flex: 0 1 auto' }) },
+  /* flex is grow, shrink and basis (css-flexbox-1 §7.1). Figma's layoutGrow is the grow; an auto-layout child never
+     shrinks below its own size and starts from it, so shrink 0 and basis auto: flex: none is grow 0, and `<n> 0 auto`
+     grow n. Back the same: grow 0 is none, grow n is `<n> 0 auto`. Any other flex is named lost by the writer. */
+  grows: {
+    put: (v) => { const s = String(v).trim(), m = /^(\d*\.?\d+) 0 auto$/.exec(s); return s === 'none' ? { fields: { layoutGrow: 0 }, bound: {} } : m ? { fields: { layoutGrow: Number(m[1]) }, bound: {} } : { why: `flex: ${v} is not none or <grow> 0 auto, which Figma holds` }; },
+    get: (f) => (typeof f.layoutGrow !== 'number' ? { why: 'no layoutGrow' } : { v: f.layoutGrow === 0 ? 'none' : `${f.layoutGrow} 0 auto` }),
+  },
   across: { put: (v, c) => one('width', lengthField(v, c)), get: (f, b) => num(f, b, 'width') },
   down: { put: (v, c) => one('height', lengthField(v, c)), get: (f, b) => num(f, b, 'height') },
   /* exception 3: the ring is a layer of its own, sized from Figma's laid-out size, the drawer's; figma.json holds no field for it */

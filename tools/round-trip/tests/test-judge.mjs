@@ -224,7 +224,6 @@ for (const l of layers) {
     ['a mapping mirrored both ways', row('padding-inline-start', 'paddingRight'), look('padding-inline-start', { fields: ['paddingRight'] }), 'names paddingRight (right), yet in left-to-right horizontal padding-inline-start moves left'],
     ['a side not measured', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start'), 'was not measured', {}],
     ['a look no field moves', row('padding-inline-start', 'paddingLeft'), look('padding-inline-start', { fields: [] }), 'moves with no field whose own value came back'],
-    ['a word no look uses', row('row-gap', 'itemSpacing'), null, 'neither paired by a measured round trip nor a named loss (no look'],
     ['a field whose axis was not measured', row('min-width', 'maxWidth'), look('min-width', { fields: ['maxWidth'] }), 'yet where max-width acts in left-to-right horizontal was not measured', { ...sides, 'max-width': null }],
     ['an axis its CSS does not move', row('line-height', 'minHeight'), look('line-height', { fields: ['minHeight'] }), 'names minHeight (height), yet in left-to-right horizontal line-height moves no axis', { ...sides, 'min-height': ['height'] }],
   ];
@@ -232,6 +231,15 @@ for (const l of layers) {
     const got = unpairedWords([r], t ? [t] : [], fields, s).faults;
     if (got.length === 1 && got[0].startsWith(`${r.word}: `) && got[0].includes(want)) console.log(`2d refuses ${what}: ${got[0]}`);
     else { bad++; console.log(`2d took or misnamed ${what}: ${JSON.stringify(got)}`); }
+  }
+  /* Swap 5: a row no look uses is not 2d's, so it is never judged, not even for a field no node has; a look whose word
+     the table has no row for must still come back through a field of its row, so it fails by name. */
+  {
+    const unused = unpairedWords([row('row-gap', 'rowSpace')], [], fields, sides), rowless = unpairedWords([], [look('padding-inline-start')], fields, sides).faults;
+    if (!unused.faults.length && !unused.unmeasured.length) console.log('2d leaves a row no look uses to capabilities and 2b, even one naming no node field');
+    else { bad++; console.log(`2d judged a row no look uses: ${JSON.stringify(unused)}`); }
+    if (rowless.length === 1 && rowless[0] === 'padding-inline-start: came back from Figma, yet the table has no row for it') console.log(`2d refuses a look whose word has no row: ${rowless[0]}`);
+    else { bad++; console.log(`2d took or misnamed a look whose word has no row: ${JSON.stringify(rowless)}`); }
   }
   /* A field the test cannot move (report 8ddffaa0) excuses only the looks no measured field moves, never its row: a look
      that moves with another field is still the tool's fault, and an excused look leaves the row not measured, not holding. */
@@ -252,6 +260,16 @@ for (const l of layers) {
   const ok = at(l).fields.paddingLeft === markOf(0).n && at(r2).fields.paddingRight === markOf(1).n && at(l).fields.paddingRight === at(doc).fields.paddingRight && !at(l).bound.paddingLeft && modes.includes(at(m).fields.layoutMode) && at(m).fields.layoutMode !== base && at(e).fields.effects.length === 1 && at(e).fields.effects[0].color === markOf(3).hex && none === null && at(doc).fields.paddingLeft === 12 && !!font && canon(at(font).children[0].fields.fontName) === canon({ family: `Mark ${markOf(5).n}`, style: 'Medium' }) && seen.map((x) => x.marked).join() === 'true,true,false,true,true';
   if (ok) console.log('2d\'s probe: each field moved alone to its own mark, unbound; a word to another of its own values, unmarked; an empty list given one; a font\'s family to its own mark; a field no node holds left unmoved');
   else { bad++; console.log(`2d's probe: ${JSON.stringify([at(l).fields, at(r2).fields, at(m).fields, at(e).fields, none, font && at(font).children[0].fields, seen])}`); }
+  /* Swap 5: the probe moves a field's references alone: pointed at the set's next property of the same type, dropped
+     where none is left, its value and every other node untouched; null where no node references the field. */
+  {
+    const rdoc = { sets: [{ properties: { Shown: { type: 'BOOLEAN' }, Label: { type: 'TEXT' }, Hidden: { type: 'BOOLEAN' } }, variants: [{ node: { type: 'FRAME', visible: true, fields: {}, references: { visible: 'Shown', characters: 'Label' }, children: [{ type: 'TEXT', fields: { opacity: 1 }, references: { visible: 'Hidden' } }] } }] }] };
+    const rs = {}, vis = moveField(rdoc, 'visible', 0, values, rs, 0, true), chars = moveField(rdoc, 'characters', 1, values, {}, 0, true), none = moveField(rdoc, 'opacity', 2, values, {}, 0, true);
+    const ok = !!vis && at(vis).references.visible === 'Hidden' && at(vis).children[0].references.visible === 'Shown' && at(vis).visible === true && at(vis).references.characters === 'Label'
+      && !!chars && !('characters' in at(chars).references) && at(chars).references.visible === 'Shown' && none === null && at(rdoc).references.visible === 'Shown';
+    if (ok) console.log('2d\'s probe moves a reference alone: to the next property of its type, dropped where none is left, null where no node has one');
+    else { bad++; console.log(`2d's probe of references: ${JSON.stringify([vis && at(vis), chars && at(chars), none])}`); }
+  }
   /* A look moves with a field only when the field's mark comes back exactly in it: a look that changed for another reason,
      or holds the mark inside a longer number, is not paired; one that went is paired only where a look of its own word now
      holds the mark; a word's move, which has no mark, pairs by any change. */
@@ -429,7 +447,10 @@ for (const l of layers) {
     ['unsided', tablePlant('unsided'), { '2d': 'padstart: names paddingLeft, yet where zz-planted acts in left-to-right horizontal was not measured' }],
     ['mirror', tablePlant('mirror'), { '2d': 'padstart: names paddingRight (right), yet in left-to-right horizontal padding-inline-start, padding-left moves left' }],
     ['axis', tablePlant('axis'), { '2d': 'across: names height (height), yet in left-to-right horizontal inline-size moves width' }],
-    ['spare', tablePlant('spare'), { '2d': 'seethrough: neither paired by a measured round trip nor a named loss (no look of the contract uses it' }],
+    /* Swap 5: a row no look uses leaves 2d as it was; a look a reference carries pairs through its reference's move, and fails by name when that move never changes it. */
+    ['spare', tablePlant('spare'), { '2d': 'holds' }],
+    ['refheld', { ROUND_TRIP_PLANT: 'refheld' }, { '2d': 'holds' }],
+    ['refstuck', { ROUND_TRIP_PLANT: 'refstuck' }, { '2d': ['fails: ', 'show: names visible, yet contract.json#/facts/', ' moves with no field whose own value came back'] }],
     ['nobrowser', { CHROME: path.join(tmp, 'no-such-chrome') }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser did not start: ' }],
     ['brokenbrowser', { CHROME: broken }, { '2d': 'fails: the sides in left-to-right horizontal were not measured: the browser run broke: ' }],
   ];
