@@ -138,6 +138,11 @@ assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming 
   g(clone, ...fetchArgs());
   assert.equal(g(clone, 'rev-parse', 'origin/main'), g(work, 'rev-parse', 'HEAD'), 'main is fetched past a moved door tag');
   assert.equal(g(clone, 'rev-parse', 'green/20270101T010000Z^{commit}'), g(work, 'rev-parse', 'HEAD'), 'and the new green tag with it');
+  // a fetch git refuses says why: a local green tag on another commit than origin's is a ref git will not clobber, and
+  // under -q its refusal printed nothing, so the job said only "git exited 1" (report c8590250, 2027-01-01 06:10, 06:29)
+  g(clone, 'tag', 'green/20270101T020000Z', 'HEAD'); g(work, 'tag', 'green/20270101T020000Z'); g(work, 'push', '-q', 'origin', 'green/20270101T020000Z');
+  const { quietGit } = createRequire(import.meta.url)('./quiet-git.cjs'), refused = quietGit(clone, fetchArgs());
+  assert.ok(refused.status !== 0 && /green\/20270101T020000Z.*clobber/.test(refused.why), `a refused fetch names its ref and reason: ${refused.why}`);
   fs.rmSync(fx, { recursive: true, force: true }); }
 
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');
