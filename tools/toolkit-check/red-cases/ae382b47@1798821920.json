@@ -1,0 +1,7 @@
+{
+ "report": "ae382b47",
+ "at": 1798821920,
+ "test": "tools/shared/test-after-main.mjs",
+ "case": "a checkout behind the tip in its job's code",
+ "red": "2027-01-01"
+}
