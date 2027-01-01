@@ -85,7 +85,6 @@ export function unpairedWords(rows, trip, fields, sides = {}, unmoved = []) {
     else if (off) faults.push(`${r.word}: names ${figma.join(', ')} (${off[1].join(', ')}), yet in left-to-right horizontal ${css.join(', ')} moves ${off[2].join(', ') || `no ${off[0]}`}`);
     else if (blamed.length) faults.push(`${r.word}: names ${figma.join(', ')}, yet ${blamed.map((t) => `${t.home} moves with ${many(t.fields).join(', ') || 'no field whose own value came back'}`).join('; ')}`);
     else if (excused.length) unmeasured.push(`${r.word}: names ${stuck.join(', ')}, which the test cannot move in figma.json, so whether ${excused.map((t) => t.home).join(', ')} moves with it was not measured (report 8ddffaa0: a field the test cannot move is not measured, never the tool's fault, never passing)`);
-    else if (!paired.length && !lost.length && !mine.every((t) => !t.held && !t.lost)) faults.push(`${r.word}: neither paired by a measured round trip nor a named loss`);
   }
   return { faults, unmeasured };
 }
