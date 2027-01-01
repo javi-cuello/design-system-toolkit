@@ -2,6 +2,7 @@
 // or its conflicting files; the oldest marked request of this repository is taken; what close does with a piece; and the
 // workflow keeps every secret out of the jobs that run piece code, and merges with its own key, never GITHUB_TOKEN.
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,8 +55,9 @@ try {
   const pr = (number, created, o2 = {}) => ({ number, state: 'open', created_at: created, base: { ref: 'main' }, head: { repo: { full_name: 'o/r' } }, labels: [{ name: 'ship' }], ...o2 });
   const pulls = [pr(4, '2026-12-30T10:05:00Z'), pr(3, '2026-12-30T10:00:00Z'), pr(5, '2026-12-30T09:00:00Z', { labels: [] }),
     pr(6, '2026-12-30T08:00:00Z', { head: { repo: { full_name: 'stranger/r' } } }), pr(8, '2026-12-30T07:00:00Z', { base: { ref: 'other' } }), pr(9, '2026-12-30T06:00:00Z', { state: 'closed' })];
-  assert.deepEqual(waiting(pulls, 'o/r', 'ship').map((p) => p.number), [3, 4], "unmarked, a fork's, onto another branch and closed are not taken; the oldest first");
-  console.log('ok pick');
+  test('the door takes only a request marked for it, the oldest first', () => {
+    assert.deepEqual(waiting(pulls, 'o/r', 'ship').map((p) => p.number), [3, 4], "unmarked, a fork's, onto another branch and closed are not taken; the oldest first");
+  });
 
   // the door's refusals (W1.6): judged in pick from git and the API, before any piece code runs
   assert.equal(badName('door/w16-refusals'), '', 'a door/<name> branch is taken');
@@ -106,9 +108,11 @@ try {
   assert.equal(verdict({ ...base, pull: { ...base.pull, head: { sha: 'h2' } } }).act, 'again', 'pushed to while proven: taken again');
   assert.deepEqual(verdict({ ...base, conflict: ['a.txt'], parts: 'skipped' }), { act: 'back', why: 'it conflicts with main', lines: ['conflict in a.txt'] }, 'a conflict goes back with its files');
   assert.deepEqual(verdict({ ...base, conflict: ['the door could not take it: fetch failed'], parts: 'skipped' }), { act: 'back', why: 'the door could not take it', lines: ['the door could not take it: fetch failed'] }, 'a piece the door could not take goes back as such, not as a conflict');
-  assert.deepEqual(verdict({ ...base, parts: 'failure' }), { act: 'back', why: 'its check is red' }, 'a red check goes back');
-  assert.equal(verdict({ ...base, parts: 'cancelled' }).act, 'back', 'a check that never ended is no pass');
-  assert.equal(verdict({ ...base, parts: 'failure', mainNow: 'm2' }).act, 'back', 'a red piece goes back whether main moved or not');
+  test('a piece goes back unless its check in parts passed', () => {
+    assert.deepEqual(verdict({ ...base, parts: 'failure' }), { act: 'back', why: 'its check is red' }, 'a red check goes back');
+    assert.equal(verdict({ ...base, parts: 'cancelled' }).act, 'back', 'a check that never ended is no pass');
+    assert.equal(verdict({ ...base, parts: 'failure', mainNow: 'm2' }).act, 'back', 'a red piece goes back whether main moved or not');
+  });
   assert.equal(verdict({ ...base, mainNow: 'm2' }).act, 'again', 'main moved while it was proven: never pushed untested, taken again');
   assert.deepEqual(verdict({ ...base, refuses: ['5 commits over main, over 4: split it'], parts: 'skipped' }), { act: 'back', why: 'the door refuses it', lines: ['5 commits over main, over 4: split it'] }, "a piece the pick refused goes back with the pick's lines");
   assert.deepEqual(failedLines([{ name: 'parts / part (3)', conclusion: 'failure', steps: [{ name: 'this part of bin/check', conclusion: 'failure' }, { name: 'pnpm', conclusion: 'success' }] }, { name: 'pick', conclusion: 'success' }]),
@@ -127,20 +131,21 @@ try {
   const said = answer('its check is red', ['part 1', '  x'], 'ship');
   assert.match(said, /^\*\*Not merged: its check is red\.\*\*/, 'the answer leads with why');
   assert.match(said, /\nrefused:\n```text\npart 1\n  x\n```$/, 'and holds one refused: list');
-  console.log('ok close');
 
   // ship: the session's wait ends when the door ends the piece, merged or back with its list (W1.3)
   const since = '2026-12-31T10:00:00Z', open = { state: 'open', merged_at: null, labels: [{ name: 'ship' }] };
-  assert.equal(ended({ pull: open, comments: [], since, mark: 'ship' }), null, 'still marked: still waiting');
-  assert.deepEqual(ended({ pull: { ...open, state: 'closed', merged_at: '2026-12-31T10:12:00Z' }, comments: [], since, mark: 'ship' }), { end: 'merged', at: '2026-12-31T10:12:00Z' }, 'merged: done');
-  const back = { created_at: '2026-12-31T10:13:00Z', body: `${said}\n\n[The door's run](u), on abc` };
-  assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [back], since, mark: 'ship' }), { end: 'back', lines: ['Not merged: its check is red.', 'part 1', '  x'] }, "back: the door's answer, its refused: list");
-  assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [{ ...back, created_at: '2026-12-31T09:00:00Z' }], since, mark: 'ship' }), { end: 'unmarked' }, "an answer from before this ask is not this one's: unmarked with no answer, which the wait ends on if it lasts");
-  assert.deepEqual(ended({ pull: { ...open, state: 'closed' }, comments: [], since, mark: 'ship' }), { end: 'closed' }, 'closed unmerged: done, said');
+  test('the end of a request reaches its bin/ship, a refusal as its list', () => {
+    assert.equal(ended({ pull: open, comments: [], since, mark: 'ship' }), null, 'still marked: still waiting');
+    assert.deepEqual(ended({ pull: { ...open, state: 'closed', merged_at: '2026-12-31T10:12:00Z' }, comments: [], since, mark: 'ship' }), { end: 'merged', at: '2026-12-31T10:12:00Z' }, 'merged: done');
+    const back = { created_at: '2026-12-31T10:13:00Z', body: `${said}\n\n[The door's run](u), on abc` };
+    assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [back], since, mark: 'ship' }), { end: 'back', lines: ['Not merged: its check is red.', 'part 1', '  x'] }, "back: the door's answer, its refused: list");
+    assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [{ ...back, created_at: '2026-12-31T09:00:00Z' }], since, mark: 'ship' }), { end: 'unmarked' }, "an answer from before this ask is not this one's: unmarked with no answer, which the wait ends on if it lasts");
+    assert.deepEqual(ended({ pull: { ...open, state: 'closed' }, comments: [], since, mark: 'ship' }), { end: 'closed' }, 'closed unmerged: done, said');
+    assert.deepEqual(ended({ pull: { ...open, labels: [] }, comments: [{ created_at: '2026-12-31T10:14:00Z', body: 'lgtm' }], since, mark: 'ship' }), { end: 'unmarked' }, "a later comment that is not the door's answer is no refusal");
+  });
   assert.match(askedBody('A piece\n\nSent with bin/ship.', 'A piece'), /^Ask: A piece\n\nA piece\n\nSent with bin\/ship\.$/, "a request opened before, with no Ask: line, gets its line on top");
   assert.equal(noAsk(askedBody('', 'A piece')), '', 'which the door takes');
   assert.equal(askedBody(bodyOf('A piece'), 'A piece'), null, 'one that has it is left as it is');
-  console.log('ok ship');
 
   // turn: a new door takes over only once its own code has landed a test change (W1.4)
   assert.equal(touchesDoor(['README.md', '.github/workflows/door/close.mjs']), true, "a door script is the door");

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // tools/shared/read.mjs: the one reader bin/ship runs on this Mac before it asks the door (plan wow, W1.8)
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { changedLines, scopeOf, lookOf } from './read.mjs';
 
 const DIFF = `diff --git a/tools/a.mjs b/tools/a.mjs
@@ -34,9 +35,11 @@ const beyond = { file: 'tools/b.mjs', line: 3, input: 'x', got: 'y', expected: '
 assert.deepEqual(lookOf({ faults: [], changed }), { end: 'pass', returned: [], reports: [] }, 'nothing found: it goes to the door');
 assert.deepEqual(lookOf({ faults: [within, beyond], changed }), { end: 'return', returned: [within], reports: [beyond] }, 'a find within: returned once; one beyond: a report, never a refusal');
 assert.deepEqual(lookOf({ faults: [beyond], changed }), { end: 'pass', returned: [], reports: [beyond] }, 'only beyond: it goes, and the find is reported');
-assert.deepEqual(lookOf({ prior: [within], faults: [], changed }), { end: 'pass', returned: [], reports: [] }, 'the look at the fix: mended, it goes');
-assert.deepEqual(lookOf({ prior: [within], faults: [within], changed }), { end: 'refuse', returned: [within], reports: [] }, 'still there at the one look: refused for good, cut it smaller');
-console.log('ok the look');
+test('the one look at the fix: a find still there refuses the piece', () => {
+  assert.deepEqual(lookOf({ prior: [within], faults: [], changed }), { end: 'pass', returned: [], reports: [] }, 'the look at the fix: mended, it goes');
+  assert.deepEqual(lookOf({ prior: [within], faults: [within], changed }), { end: 'refuse', returned: [within], reports: [] }, 'still there at the one look: refused for good, cut it smaller');
+  console.log('ok the look');
+});
 
 import { nextRead, reportArgs } from './read.mjs';
 assert.deepEqual(nextRead(null, 'a1'), { act: 'read' }, 'a piece never read is read');
