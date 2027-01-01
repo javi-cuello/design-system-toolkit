@@ -57,4 +57,11 @@ console.log('ok the record');
   assert.equal(scopeOf({ file: 'piece/a b.md', line: 2 }, d), 'within', 'a find named under piece/ is read as the tree\'s');
   assert.ok(reportArgs(beyond, 'w18').includes('--impact') && !reportArgs(beyond, 'w18').includes('--new'), 'a report gives its impact, and is never filed twice'); }
 assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 }, changedLines('--- a/a b.md\n+++ b/a b.md\n@@ -1,0 +2,1 @@\n+x\n')), 'within', 'a find named by its whole path is read as the tree\'s');
+{ // a find on a line a settled report names reopens it; one open there is joined; elsewhere on the file, a new report (337b35fa)
+  const { filedAt } = await import('./read.mjs'), at = (l, w) => (filedAt ? filedAt(l, w) : 'no filedAt');
+  const listed = 'bin/report: reports already sit on this tool and file; say which:\n  1a2b3c4d · tools/shared · tools/b.mjs:3 · impact: wrong · 1 reporter · 2d · settled\n  5e6f7a8b · tools/shared · tools/b.mjs:30 · impact: minor · 1 reporter · 1d · held: x · y · open\n  the same gap: bin/report open … --same <id>';
+  assert.deepEqual(at(listed, 'tools/b.mjs:3'), { id: '1a2b3c4d', status: 'settled' }, 'a settled report on the same line is found, to be reopened');
+  assert.deepEqual(at(listed, 'tools/b.mjs:30'), { id: '5e6f7a8b', status: 'open' }, 'an open one on the line is found whole, its held text aside');
+  assert.equal(at(listed, 'tools/b.mjs:4'), null, 'no report on the line: a new one');
+}
 console.log('ok the review');

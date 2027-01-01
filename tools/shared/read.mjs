@@ -81,4 +81,13 @@ export function nextRead(record, head) {
 
 /* The bin/report open arguments for a find beyond a piece's mark: a report, never a refusal and never a commit on the branch. */
 // (no --new: bin/report names one open on the same file and stops, so a find read again on the next ship is not filed twice)
+/* Of the reports bin/report open lists when some already sit on the file (exit 3, "  <id> · <tool> · <where> · … · <status>"
+   a line each on stderr), the one at `where`, the line named whole (never a.mjs:3 inside a.mjs:30): { id, status }, or null. */
+export const filedAt = (listed, where) => {
+  for (const l of String(listed || '').split('\n')) {
+    const f = l.trim().split(' · ');
+    if (f.length > 3 && /^[0-9a-f]{8}$/.test(f[0]) && f[2] === where) return { id: f[0], status: f.at(-1) };
+  }
+  return null;
+};
 export const reportArgs = (f, name) => ['open', '--where', `${treePath(f.file)}:${f.line}`, '--impact', 'wrong', '--repro', `${f.input} (read by bin/ship on door/${name})`, '--expected', f.expected, '--actual', f.got];
