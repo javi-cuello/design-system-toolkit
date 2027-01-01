@@ -69,12 +69,12 @@ assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 },
 }
 { // a file renamed unchanged is the piece's, so a find on it is within (report cdc2936b)
   const { DIFF: READ } = await import('./read.mjs'), { execFileSync } = await import('node:child_process'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'read-rename-')), git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'diff.renames=true', ...a], { encoding: 'utf8' });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'read-rename-')), git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'diff.renames=true', '-c', 'diff.noprefix=true', ...a], { encoding: 'utf8' });
   try {
-    git('init', '-q'); fs.writeFileSync(path.join(d, 'test-a.mjs'), 'one\ntwo\n'); git('add', '-A'); git('commit', '-qm', 'base');
-    git('mv', 'test-a.mjs', 'test-b.mjs'); git('commit', '-qm', 'renamed');
+    git('init', '-q'); fs.mkdirSync(path.join(d, 'b')); fs.writeFileSync(path.join(d, 'b/test-a.mjs'), 'one\ntwo\n'); git('add', '-A'); git('commit', '-qm', 'base');
+    git('mv', 'b/test-a.mjs', 'b/test-b.mjs'); git('commit', '-qm', 'renamed');
     const c = changedLines(git(...(READ || ['diff', '--text', '--no-ext-diff', '--no-textconv', '--no-color']), '-U0', 'HEAD~1', 'HEAD')); // (the form before DIFF, for the red run)
-    assert.equal(scopeOf({ file: 'test-b.mjs', line: 2 }, c), 'within', "a renamed file's lines are the piece's, even where the repo diffs renames");
+    assert.equal(scopeOf({ file: 'b/test-b.mjs', line: 2 }, c), 'within', "a renamed file's lines are the piece's, even where the repo diffs renames or drops prefixes (a folder named b/ then reads as one)");
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
 console.log('ok the review');

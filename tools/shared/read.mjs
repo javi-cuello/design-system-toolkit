@@ -46,8 +46,9 @@ const SCHEMA = { type: 'object', additionalProperties: false, required: ['faults
    Read, Grep and Glob alone. `prior`, the finds returned before, makes it the look at the fix. */
 /* How the reader diffs a piece, for what it reads and for the lines it marks: as text, no textconv (a piece's
    .gitattributes cannot hide a file), and no renames, so a file moved is taken away and added and its lines are the
-   piece's (report cdc2936b: a renamed file's finds were dropped as off its lines). */
-export const DIFF = ['diff', '--no-renames', '--text', '--no-ext-diff', '--no-textconv', '--no-color'];
+   piece's (report cdc2936b: a renamed file's finds were dropped as off its lines); its a/ and b/ prefixes set, so a
+   repo's diff.noprefix cannot move the headers the marks read. */
+export const DIFF = ['diff', '--no-renames', '--text', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/'];
 export function readPiece({ root, base, head, ask = '', prior = null, model = 'opus' }) {
   const git = (...a) => { const r = spawnSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1e8 }); if (r.status) throw new Error(`git ${a[0]}: ${r.stderr.trim()}`); return r.stdout; };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'read-')), piece = path.join(dir, 'piece');
