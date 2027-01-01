@@ -9,6 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { readMain } from '../claude-hooks/reports.mjs';
+import { RECORDS, recordOf } from './red-first.mjs';
 import { STANDARDS, rulesOf } from './rules.mjs';
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -36,7 +37,7 @@ try {
     }
     if (!fresh.length) continue;
     const fix = readMain(root, sha).commits.find((c) => sha.startsWith(c.sha));
-    const kept = () => git('ls-tree', '--name-only', shas[0], 'tools/toolkit-check/red-cases/').split('\n').map((f) => path.basename(f).split('@')[0]);
+    const kept = () => git('ls-tree', '--name-only', shas[0], `${RECORDS}/`).split('\n').map(recordOf);
     const why = !fix ? 'no Report: trailer' : fix.prose && !fix.ids.some((id) => kept().includes(id)) ? `no test, and no red run of report ${fix.ids.join(', ')} on record` : '';
     if (why) console.log(`${git('show', '-s', '--format=%h %s', sha).trim().slice(0, 71)} — gives ${fresh.join(', ')} a check with ${why}`);
   }

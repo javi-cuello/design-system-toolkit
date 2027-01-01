@@ -40,7 +40,11 @@ import { readMain } from '../claude-hooks/reports.mjs';
 import { DEFAULT_CEILING_MS } from './ceiling.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const OWN = 'tools/toolkit-check/red-first.mjs', RECORDS = 'tools/toolkit-check/red-cases';
+const OWN = 'tools/toolkit-check/red-first.mjs';
+/* Where red runs are recorded, and the report one of its files is of (null for any other path): asked by whoever reads
+   them by path, as rules-unproved.mjs does. */
+export const RECORDS = 'tools/toolkit-check/red-cases';
+export const recordOf = (f) => (path.posix.dirname(f) === RECORDS && /^([0-9a-f]{8})@\d+\.json$/.exec(path.posix.basename(f))?.[1]) || null;
 const TEST = new RegExp(JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files.test);
 const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
 const idOf = (report, at) => `${report}@${at}`;
@@ -52,7 +56,7 @@ export function read(root) {
   const { commits, unread } = readMain(root, 'HEAD');
   if (unread || !commits.length) throw new Error(unread || `no commit under ${root} settles a report`);
   const dir = path.join(root, RECORDS), records = new Map();
-  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')) : []) { const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); records.set(idOf(r.report, r.at), r); }
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => recordOf(`${RECORDS}/${x}`)) : []) { const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); records.set(idOf(r.report, r.at), r); }
   const tests = records.size ? git(root, 'ls-files', '-z').split('\0').filter((f) => TEST.test(f) && fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8')) : [];
   // the records whose own commit is gone, squashed or dated anew: each goes to one fix, oldest first, so a second fix of a report still needs its own
   const dated = new Set(commits.flatMap((c) => c.ids.map((report) => idOf(report, c.authored))));
