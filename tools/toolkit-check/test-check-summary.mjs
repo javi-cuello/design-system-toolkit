@@ -20,6 +20,12 @@ assert.equal(tail[2], '  - ui-check', 'the last failure is named');
 assert.deepEqual(tail.slice(3), ['   what each failure said, in brief:', '   | history lines fit:', '   |   CHANGELOG 1.20.0 over 300', '   | ui-check:', '   |   crash'], 'what each failure said comes again under the names');
 const cutLong = run(`step "x"; bad "$(printf 'l%s\\n' 1 2 3 4 5 6 7 8 9)"; summary`).trim().split('\n');
 assert.deepEqual(cutLong.slice(-7), ['   |   l1', '   |   l2', '   |   l3', '   |   … 3 line(s) left out …', '   |   l7', '   |   l8', '   |   l9'], 'a long one its first and last lines');
+// A suite's failing cases mid-output are kept ahead of the cut, its counts last (2027-01-02: PR 110's refused note showed
+// six passes and "104 passed, 2 failed", never which two). bin/check's s_suite keeps them too, at its 20.
+{ const n = (p, k) => Array.from({ length: k }, (_, i) => `ok ${p}${i + 1}`), D = [...n('a', 4), 'FAIL b1', 'why b1', ...n('c', 5), 'FAIL d1', ...n('e', 4), '14 passed, 2 failed'].join('\n');
+  const mid = run('step "s"; bad "$D"; summary', { D }).trim().split('\n'), from = mid.indexOf('   | s:');
+  assert.deepEqual(mid.slice(from + 1), ['   |   ok a1', '   |   ok a2', '   |   … 2 line(s) left out …', '   |   FAIL b1', '   |   … 6 line(s) left out …', '   |   FAIL d1', '   |   … 3 line(s) left out …', '   |   ok e4', '   |   14 passed, 2 failed'], 'a failing step keeps its FAIL lines from the middle');
+  assert.equal(run('printf "%s\\n" "$D" | keep_lines 20', { D }).trim(), D, 'under the budget a detail is whole'); }
 { const { summaryNames } = await import('../shared/land.mjs'), { CHECK_TAIL } = await import('../claude-hooks/gates.mjs');
   const red = run('step "x"; bad "green\n== 3 FAILED\n  - other"; summary'), from = red.split('\n').findIndex((l) => new RegExp(CHECK_TAIL).test(l) && /^==.*above/.test(l));
   assert.deepEqual(summaryNames(red), ['x'], 'a land still reads the failed names alone');

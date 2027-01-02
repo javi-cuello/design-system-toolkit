@@ -736,7 +736,7 @@ s_suite() {
         # (TAP's `not ok` where output is not a terminal's, as in CI; the spec reporter's `✖ failing tests:` here)
         if printf '%s\n' "$OUT" | grep -q '^not ok'; then bad "$(printf '%s\n' "$OUT" | grep -A24 '^not ok' | grep -vE '^ +at ' | head -30)"
         elif printf '%s\n' "$OUT" | grep -q '^✖ failing tests:'; then bad "$(printf '%s\n' "$OUT" | sed -n '/^✖ failing tests:/,$p' | grep -vE '^ +at ' | head -30)"
-        else bad "$(printf '%s' "$OUT" | tail -20)"; fi
+        else bad "$(printf '%s\n' "$OUT" | keep_lines 20)"; fi   # its FAIL lines kept, wherever they sat
     fi
 }
 
