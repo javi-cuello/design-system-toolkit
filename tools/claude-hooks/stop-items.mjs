@@ -70,6 +70,8 @@ export function* transcriptBlocks(fs, file, from = 0) {
     }
   } finally { fs.closeSync(fd); }
 }
+/* The text of a tool's result, written as one string or in parts. */
+export const resultText = (c) => (typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : '');
 /* its lines, a last one with no line end included */
 export function* transcriptLines(fs, file) {
   let rest = null;

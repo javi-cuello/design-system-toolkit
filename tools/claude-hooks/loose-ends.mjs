@@ -25,6 +25,7 @@ import * as STAGES from './stages.mjs';
 import { tablesOf } from '../shared/plan-gaps.mjs';
 import { ruled, rulingLines } from './rulings.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
+import { resultText } from './stop-items.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 import { KINDS as STORES } from '../shared/facts.mjs';
 import { spaces } from '../shared/strip.mjs';
@@ -443,8 +444,10 @@ export function unownedFindings({ own, name = '', dir = plansDir(), ctx = defaul
    what is still open and named in no reply of the session is stateFindings'. Only a turn that wrote: one that answered
    a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
    and line, an item by its text, an empty `Open:` once per turn (the person's message). → { reason, keys } or null */
-export function stopCheck(message, { wrote, stepped = true, turn = '', seen = new Set(), ctx = defaultCtx(), state = null, failed = null, findings = [] } = {}) {
+export function stopCheck(message, { wrote, stepped = true, turn = '', seen = new Set(), ctx = defaultCtx(), state = null, failed = null, findings = [], unran = [] } = {}) {
   const found = [];
+  // (a check told as passed that nothing ran: ran-or-said.mjs, said of any turn, one that wrote nothing too)
+  for (const u of unran) found.push({ key: `unran|${u.name}|${turn}`, say: `${u.name} is told as passed and no command of this session or its agents ran it: run it, or say it "did not run": ${u.line.slice(0, 120)}` });
   const open = openItems(message);
   // (an item waiting on the session's own agent, lock or land is blocked only if the turn took a step: one that only
   // waits has stopped, and stepped is false only on a turn with no tool call, so it never wrote)
@@ -542,10 +545,9 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
   }
   // (a hand-back's agent was launched in an earlier turn as a rule: its launch is looked for back through the whole
   // transcript, only while a hand-back's agent is still unmapped, and only the Agent calls and their launch results)
-  const textOf = (r) => typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '';
   const isAgent = (c) => c && (c.name === 'Agent' || c.name === 'Task');
   const byAgent = new Map();
-  const mapAgents = (cs, rs) => { for (const r of rs) { const c = cs.get(r.tool_use_id); if (!isAgent(c)) continue; const a = backgroundId(c.name, textOf(r)); if (a) byAgent.set(a, c); } };
+  const mapAgents = (cs, rs) => { for (const r of rs) { const c = cs.get(r.tool_use_id); if (!isAgent(c)) continue; const a = backgroundId(c.name, resultText(r)); if (a) byAgent.set(a, c); } };
   mapAgents(calls, results);
   const wanted = new Set(notes.flatMap((n) => [...n.matchAll(HANDBACK)].map((m) => m[1])).filter((a) => !byAgent.has(a)));
   if (wanted.size) {
@@ -553,7 +555,7 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
     for (const line of lines) {
       if (line.includes('"tool_result"') && mayAgentLaunch(line)) {
         let rec; try { rec = JSON.parse(line); } catch { continue; }
-        for (const c of rec.message?.content || []) if (c.type === 'tool_result') { const a = backgroundId('Agent', textOf(c)); if (a && wanted.has(a)) { launched.push(c); ids.set(c.tool_use_id, a); } }
+        for (const c of rec.message?.content || []) if (c.type === 'tool_result') { const a = backgroundId('Agent', resultText(c)); if (a && wanted.has(a)) { launched.push(c); ids.set(c.tool_use_id, a); } }
       } else if (ids.size && line.includes('"tool_use"')) {
         let rec; try { rec = JSON.parse(line); } catch { continue; }
         for (const c of rec.message?.content || []) if (c.type === 'tool_use' && ids.has(c.id)) { earlier.set(c.id, c); wanted.delete(ids.get(c.id)); }
@@ -585,7 +587,7 @@ export async function failureCheck(transcript, { turn = '', rounds = {}, session
     }
   }
   for (const r of results) {
-    const c = calls.get(r.tool_use_id), text = typeof r.content === 'string' ? r.content : Array.isArray(r.content) ? r.content.map((x) => x.text || '').join('\n') : '';
+    const c = calls.get(r.tool_use_id), text = resultText(r);
     if (!c || REFUSAL.test(text)) continue; // (a gate's refusal: the call never ran)
     const cmd = String(c.input?.command || ''), launched = backgroundId(c.name, text) !== null, agent = c.name === 'Agent' || c.name === 'Task';
     if (c.name === 'Bash' && TIMEOUT.test(text)) said(`a command killed by its timeout: ${cmd.split('\n')[0].slice(0, 80)}`);
@@ -747,7 +749,6 @@ export function makes({ dir, text: raw }) {
   return null;
 }
 
-const resultText = (c) => (typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((x) => x.text || '').join('\n') : '');
 const inside = (f, dirs) => dirs.some((d) => f === d || f.startsWith(d.endsWith('/') ? d : d + '/'));
 
 /* What this session made and still holds, from its own tool calls in its transcript, checked against git and the disk
