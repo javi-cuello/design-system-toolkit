@@ -5,7 +5,8 @@
 # what, and drops the move where it answers no (https://git-scm.com/docs/githooks, reference-transaction): so what counts is
 # what happens to the branch, a commit, a merge, a rebase, a cherry-pick or a fast-forward, and an amend, which puts one
 # commit in another's place, adds none. One that landed under a new sha is known by its author time and subject; a fixup is
-# not counted, the land takes none unfolded. A new branch on commits a branch here, or one fetched, already holds adds none.
+# not counted, the land takes none unfolded. A new branch on commits a branch here, or one fetched, already holds adds none,
+# nor does a branch moved onto commits a remote already holds.
 # Installed with the other hooks (core.hooksPath). Git has no flag that skips it.
 [ "$1" = prepared ] || exit 0
 # (all of main's since the oldest of them was written: a branch main was merged into holds the landed copy too)
@@ -23,7 +24,7 @@ while read -r _ NEW REF; do
   [ -n "$MAX" ] || { echo "reference-transaction: the limit on a branch's commits could not be read (tools/shared/worktree.mjs, UNLANDED_MAX)" >&2; exit 0; }
   N=$(waiting "$NEW"); [ "$N" -gt "$MAX" ] || continue
   # (git gives no old value for a move it forces, so the branch is asked where it stands)
-  if OLD=$(git rev-parse -q --verify "$REF"); then [ "$N" -gt "$(waiting "$OLD")" ] || continue
+  if OLD=$(git rev-parse -q --verify "$REF"); then [ "$N" -gt "$(waiting "$OLD")" ] && [ -n "$(git rev-list -1 "$NEW" --not --remotes)" ] || continue
   elif [ -z "$(git rev-list -1 "$NEW" --not --branches --remotes)" ]; then continue; fi
   echo "reference-transaction: not committed: this branch would hold $N commits main lacks, over $MAX (toolkit-standard §D 28). Land it (bin/land), or its first part alone: git branch <new name> <commit>, then bin/land <new name>. A red or a review's finding is mended inside a commit it already has: git commit --fixup <commit>, then git rebase --autosquash origin/main" >&2
   exit 1

@@ -202,6 +202,10 @@ try {
         if (loud.status === 0) cg('branch', '-D', 'pile');
         cg('checkout', '-q', 'second'); back();
         for (const [name, ...a] of [['a fast-forward to it', 'merge', '-q', '--ff-only', apart], ['a reset forward to it', 'reset', '-q', '--hard', apart], ['a cherry-pick of it', 'cherry-pick', apart]]) { adds(name, ...a); spawnSync('git', ['-C', cm, 'cherry-pick', '--quit'], { env }); back(); }
+        // (what a remote holds is taken up by a branch that stands here too, and nothing of this machine's with it)
+        cg('update-ref', 'refs/remotes/origin/theirs-full', apart); c = by('merge', '-q', '--ff-only', 'origin/theirs-full'); ok('…a fast-forward to a fetched branch over the limit is made', c.made, c.said);
+        put('w/past', 'past\n'); cg('add', '.'); c = by('commit', '-q', '-m', 'past it'); ok('…and a commit on top of it is refused', !c.made && c.said.includes(`would hold ${MAX + 2}`), c.said);
+        back(); cg('update-ref', '-d', 'refs/remotes/origin/theirs-full');
         cg('branch', 'copy'); cg('branch', '-m', 'copy', 'renamed'); cg('branch', '-D', 'renamed'); ok('…a branch made where a full one stands, renamed and deleted, adds none', true);
         // one over the limit from before the hook: mended, copied and cut back, never grown
         cg('-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--ff-only', apart); ok('…one over it already is amended', by('commit', '-q', '--amend', '-m', 'over, reworded').made);
