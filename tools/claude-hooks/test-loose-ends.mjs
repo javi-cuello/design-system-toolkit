@@ -587,12 +587,13 @@ test('the session\'s earlier replies name an Open: item only with its blocker, a
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('commits not on origin/main block unless a land is queued or running, or an Open: item names the land', () => {
+test('commits not on origin/main block unless a ship is running, or an Open: item names the ship', () => {
   const u = { repo: '/r', branch: 'worktree-le3b', sha: 'abcdef1234', landing: false };
   assert.deepEqual(skeys('Done.\nOpen: nothing', { unlanded: [u] }), ['unlanded|/r']);
-  assert.deepEqual(skeys('Done.\nOpen: nothing', { unlanded: [{ ...u, landing: true }] }), [], 'a land queued or running');
+  assert.deepEqual(skeys('Done.\nOpen: nothing', { unlanded: [{ ...u, landing: true }] }), [], 'a ship running');
   assert.deepEqual(skeys('Done.\nOpen: the land, blocked by the red on main', { unlanded: [u] }), []);
-  assert.match(stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't', ctx, state: state({ unlanded: [u] }) }).reason, /bin\/land/);
+  assert.match(stopCheck('Done.\nOpen: nothing', { wrote: true, turn: 't', ctx, state: state({ unlanded: [u] }) }).reason, /ship them \(bin\/ship, from their worktree\)/);
+  assert.deepEqual(skeys('Done.\nOpen: the ship, blocked by the door', { unlanded: [u] }), [], 'the ship named under Open:');
 });
 
 test('a temp file this session left blocks; "Open: nothing" with a background task running blocks', () => {
