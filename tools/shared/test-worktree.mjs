@@ -282,5 +282,16 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   fs.mkdirSync(path.dirname(aside), { recursive: true }); fs.renameSync(at('same', 'node_modules'), aside); link(repo, wt, from);
   ok('what a killed install left aside comes back', has(repo, 'same/node_modules/x.txt') === 'one' && !fs.existsSync(aside)); }
 
+// W1.13: no tree until the piece's end is written in the session's plan Goal: outcome, check, looked:, mark:
+{ const { endRefusal } = await import('./worktree.mjs');
+  const goal = (...l) => `# Plan\n\n## Goal\n\n${l.join('\n')}\n\n## Budget\n\nappetite: 1h\n`;
+  const all = ['outcome: the door refuses X', 'check: test-x.mjs case "x refused"', 'looked: old code tools/x.mjs:12 took; trials none; outside none', 'mark: W1.13'];
+  ok('a piece asked with no plan is refused', /outcome/.test(endRefusal('') || ''));
+  ok('a piece asked with no end is refused', /outcome/.test(endRefusal(goal('fix it')) || ''));
+  ok('a piece with no looked: is refused', /looked:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('looked')))) || ''));
+  ok('a piece with no mark: is refused', /mark:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('mark')))) || ''));
+  ok('a piece with no check is refused', /check:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('check')))) || ''));
+  ok('a one-line fix with its end written goes through', endRefusal(goal(...all)) === null); }
+
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });
