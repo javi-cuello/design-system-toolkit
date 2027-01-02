@@ -79,6 +79,8 @@ const plants = [
   { plant: 'rule-17-judge', rule: 17, said: /tests\/judge\.mjs:2: takes or compares a picture \(captureScreenshot\)/ },
   { plant: 'rule-21-data-code', rule: 21, said: /shared\/words\.mjs imports @webref\/css, outside/ },
   { plant: 'rule-21-data-unhashed', rule: 21, said: /shared\/words\.mjs imports @webref\/css\/css\.json, outside/ },
+  { plant: 'rule-21-data-sha-said', rule: 21, said: /shared\/words\.mjs imports @webref\/css\/css\.json, outside/ },
+  { plant: 'rule-21-resolve-reassigned', rule: 21, said: /shared\/words\.cjs imports a module named at run time: r\(process\.env\.X\)/ },
   { plant: 'rule-21-resolve-library', rule: 21, said: /shared\/words\.mjs imports lodash, outside/ },
   { plant: 'rule-17-bridge-picture', rule: 17, said: /tools\/figma-audit\/services\.mjs:2: takes or compares a picture \(exportAsync\)/ },
   { plant: 'rule-17-other-figma-audit', rule: 17, said: /tests\/judge\.mjs imports \.\.\/\.\.\/figma-audit\/audit\.mjs, not a module that reads values/ },
