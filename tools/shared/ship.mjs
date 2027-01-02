@@ -137,11 +137,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     }
   } catch (e) { console.error(`bin/ship: the door could not be asked: ${e.message}`); process.exit(2); }
   const start = Date.now();
+  // (the main checkout, found while the piece's tree is here: a tree removed during the wait left the merge no clone to start
+  // bin/after-main from, three times on 2027-01-02)
+  let home = process.cwd(); try { home = mainOf(home); } catch { /* not a clone: said by startAfterMain at the merge */ }
   let unmarked = 0;
   for (;;) {
     let got = null;
     try { got = ended({ pull: api(`repos/${repo}/pulls/${n}`), comments: api(`repos/${repo}/issues/${n}/comments?per_page=100&since=${since}`), since }); } catch (e) { console.error(`bin/ship: #${n} not read this time: ${e.message}`); }
-    if (got?.end === 'merged') { await onMerged(n, got.at, process.cwd()); process.exit(0); }
+    if (got?.end === 'merged') { await onMerged(n, got.at, home); process.exit(0); }
     if (got?.end === 'back') { console.log(`#${n} back from the door:\n${got.lines.join('\n')}`); process.exit(1); }
     if (got?.end === 'closed') { console.log(`#${n} closed unmerged`); process.exit(2); }
     unmarked = got?.end === 'unmarked' ? unmarked + 1 : 0; // the door answers before it takes the mark off, save where it failed
