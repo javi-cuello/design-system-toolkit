@@ -376,6 +376,15 @@ if (mode === 'edit') {
   let seen = new Set();
   try { if (fs.existsSync(seenFile)) seen = new Set(fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean)); } catch { /* unreadable: nothing seen */ }
   if (broken && seen.has('gate-broken')) broken = '';
+  // (who briefs an agent is told the minutes it gets, once, and again when the plan changes them or a compaction forgot them)
+  if (!gatesOff && ['Agent', 'Task'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
+    try {
+      const [d, { planPath }] = await Promise.all([import('./deadline.mjs'), import('./state-dir.mjs')]), plan = planPath(payload.session_id);
+      const minutes = d.agentMinutes(fs.existsSync(plan) ? fs.readFileSync(plan, 'utf8') : ''), key = `front:minutes:${minutes}`;
+      // (held to what was told last, not ever: minutes changed and changed back are two changes)
+      if (!seen.has(key)) { for (const k of seen) if (k.startsWith('front:minutes:')) seen.delete(k); frontKeys.push(key); front = d.briefNote(minutes); }
+    } catch { /* advice only: a check that fails never blocks */ }
+  }
   const say = async (text) => {
     if (broken) { seen.add('gate-broken'); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
     if (front) { for (const k of frontKeys) seen.add(k); try { fs.writeFileSync(seenFile, [...seen].join('\n')); } catch { /* said again next call */ } }
