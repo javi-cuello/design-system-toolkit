@@ -1,0 +1,7 @@
+{
+ "report": "aa7a40d1",
+ "at": 1798872221,
+ "test": "tools/shared/test-quiet-git.mjs",
+ "case": "an ssh that cannot reach its host is the reason",
+ "red": "2027-01-02"
+}
