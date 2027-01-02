@@ -20,8 +20,8 @@ export const gitIn = (dir) => (...a) => execFileSync('git', ['-C', dir, '-c', 'c
    a letter outside ASCII in quotes, and no reader knows it then (`how`: more of git diff's own options). */
 export const changedIn = (git, from, to, ...how) => git('diff', '--name-only', '-z', '--no-renames', ...how, from, to).split('\0').filter(Boolean);
 
-/* Words the door says, in one line: a file's name may hold a line break, and the runner reads a line that opens with :: as
-   a command. Taken where the words are made, as the pick, the close and the request's answer all print them. */
+/* Words the door says, in one line: a file's name may hold a line break, and a refusal is a line of a list. Taken
+   where the words are made, as the pick, the close and the request's answer all print them. */
 export const oneLine = (words) => words.replace(/[\r\n]+/g, ' ');
 
 /* { sha } of the join, or { conflict: [files] } where the piece does not merge onto main. */
@@ -50,6 +50,6 @@ export function pushWithKey(key, ...refspecs) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const { sha, conflict } = join(process.env, process.argv[2] || '.');
-  if (sha !== process.env.SHA) { console.error(`join: made ${sha || `a conflict in ${conflict}`}, the door proved ${process.env.SHA}`); process.exit(1); }
+  if (sha !== process.env.SHA) { console.error(`join: made ${sha || `a conflict in ${conflict.length} file(s)`}, the door proved ${process.env.SHA}`); process.exit(1); }
   console.log(`joined #${process.env.N}: ${sha}`);
 }
