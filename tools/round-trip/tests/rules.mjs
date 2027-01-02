@@ -61,24 +61,50 @@ const VALUE_MODULES = TEST_DEPS;
    the file naming it checks the bytes by sha256 (test-css-pairs.mjs checks css.json against the sha256 the made files keep). */
 const DATA_DEPS = ['@webref/css'];
 const packageOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
-const SHA256_CALL = /createHash\(\s*['"]sha256['"]\s*\)/;
-/* A file checks a sha256 only where its code calls createHash('sha256'): a comment naming it, or a string or template quoting it,
-   checks nothing. The call is found in the text with comments stripped, and its name must still stand where literals are blanked. */
-const checksSha256 = (t) => {
-  const bare = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true });
-  return [...bare.matchAll(new RegExp(SHA256_CALL.source, 'g'))].some((m) => blank.startsWith('createHash', m.index));
-};
+/* A file checks a sha256 only where its code calls node:crypto's own createHash('sha256'): a comment or a string naming it, a
+   function of another name, or a name of the same spelling bound anywhere else checks nothing. createHash counts when imported by
+   name from node:crypto (every other use of the name a call), or read off a name node:crypto is imported as (every other use of that
+   name followed by `.`), and one such call is given 'sha256'. Names are read where comments are stripped and literals blanked. */
+const CRYPTO = `(['"])(?:node:)?crypto\\1`;
+function checksSha256(t) {
+  const said = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true });
+  const at = (re) => [...said.matchAll(re)].filter((m) => blank.slice(m.index, m.index + 5) === said.slice(m.index, m.index + 5));
+  const onlyAs = (name, skip, next) => [...blank.matchAll(new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, 'g'))]
+    .every((m) => (m.index >= skip[0] && m.index < skip[1]) || next.test(blank.slice(m.index + name.length)));
+  const sha = (re) => [...blank.matchAll(re)].some((m) => /^\s*(['"])sha256\1\s*\)/.test(said.slice(m.index + m[0].length)));
+  const named = [...at(new RegExp(`\\bimport\\s*\\{([^}]*)\\}\\s*from\\s*${CRYPTO.replace('\\1', '\\2')}`, 'g')), ...at(new RegExp(`\\b(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*require\\s*\\(\\s*${CRYPTO.replace('\\1', '\\2')}\\s*\\)`, 'g'))]
+    .filter((m) => /(?:^|,)\s*createHash\s*(?:,|$)/.test(m[1]));
+  if (named.some((m) => onlyAs('createHash', [m.index, m.index + m[0].length], /^\s*\(/)) && sha(/(?<![\w$.])createHash\s*\(/g)) return true;
+  const spaces = [...at(new RegExp(`\\bimport\\s+(?:\\*\\s*as\\s+)?([\\w$]+)\\s+from\\s*${CRYPTO.replace('\\1', '\\2')}`, 'g')), ...at(new RegExp(`\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*require\\s*\\(\\s*${CRYPTO.replace('\\1', '\\2')}\\s*\\)`, 'g'))];
+  return spaces.some((m) => { const x = m[1].replace(/\$/g, '\\$'); return onlyAs(x, [m.index, m.index + m[0].length], /^\s*\./) && sha(new RegExp(`(?<![\\w$.])${x}\\s*\\.\\s*createHash\\s*\\(`, 'g')); });
+}
 /* The Figma bridge's client a judging test reaches Figma through (m1-button.mjs's Figma leg): values only, so allowed to a
    test that decides, never to the tool (node and tools only), and read for a picture like the deciders themselves. */
 const BRIDGE = ['figma-audit', 'services.mjs'];
-/* A name bound once to createRequire(u).resolve('<literal>') (assigned by no other `=`, `&&=`, `||=`, `??=` or compound operator) holds a path, never a require: moduleNames reads it as a bound
-   require and names each use of it a module named at run time. Those uses are dropped, and the literal resolved is judged. */
-const RESOLVED = /(?:\b(?:const|let|var)\s+|,\s*)([\w$]+)\s*=\s*createRequire\s*\([^)]*\)\s*\.\s*resolve\s*\(\s*(['"`])([^'"`$]+)\2\s*\)/g;
+/* require and createRequire are read at every place they stand, never by the names a value passes through: each must be
+   require('<literal>'), require.resolve('<literal>'), createRequire(u)('<literal>') or createRequire(u).resolve('<literal>') (a
+   property of a module object, module.createRequire, the same), or createRequire's own import from node:module; the literal is the
+   module judged. Any other use (a require bound to a name, handed on, assigned, destructured) names a module at run time. moduleNames still reads import, export and import(); its run-time entries for requires give way to this reading. */
+const LIT = `\\s*(['"\`])([^'"\`]*)\\1\\s*\\)`;
+const REQUIRE_FORMS = [new RegExp(`^require\\s*(?:\\.\\s*resolve\\s*)?\\(${LIT}`), new RegExp(`^createRequire\\s*\\([^()]*\\)\\s*(?:\\.\\s*resolve\\s*)?\\(${LIT}`)];
+function requiresOf(t) {
+  const said = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true }), out = [];
+  const imports = [...blank.matchAll(/\b(?:import\s*\{[^}]*\}\s*from\s*(['"])[^'"]*\1|(?:const|let|var)\s*\{[^}]*\}\s*=\s*require\s*\(\s*(['"])[^'"]*\2\s*\))/g)]
+    .filter((m) => /(['"])(?:node:)?module\1/.test(said.slice(m.index, m.index + m[0].length)) && /\{\s*createRequire\s*\}/.test(m[0]));
+  for (const m of blank.matchAll(/(?<![\w$])(require|createRequire)(?![\w$])/g)) {
+    if (imports.some((i) => m.index > i.index && m.index < i.index + i[0].length && !/^require/.test(blank.slice(m.index)))) continue;
+    const shown = said.slice(m.index, m.index + 60).split('\n')[0];
+    const form = REQUIRE_FORMS.map((re) => re.exec(said.slice(m.index))).find((f) => f && re_ok(blank, m.index, f));
+    if (form && !form[2].includes('${')) out.push({ spec: form[2] });
+    else out.push({ spec: null, at: shown });
+  }
+  return out;
+}
+/* A form read from the text with its literals is a form only where the blanked text has the same shape: a literal's contents
+   cannot close the call. */
+const re_ok = (blank, i, f) => { const end = i + f[0].length; return blank[end - 1] === ')' && /^[\s\S]*\(\s*(['"`])[^'"`]*\1\s*\)$/.test(blank.slice(i, end)); };
 function namesOf(t) {
-  const { names, code } = moduleNames(t);
-  const held = [...code.matchAll(RESOLVED)].filter((m) => (code.match(new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\s*(?:\\*\\*|>>>|<<|>>|&&|\\|\\||\\?\\?|[-+*/%&|^])?=(?![=>])`, 'g')) || []).length === 1);
-  const paths = held.map((m) => new RegExp(`^${m[1].replace(/\$/g, '\\$')}(?![\\w$])`));
-  return [...names.filter((n) => !(n.spec === null && paths.some((re) => re.test(n.at)))), ...held.map((m) => ({ spec: m[3] }))];
+  return [...moduleNames(t).names.filter((n) => n.spec !== null || /^import\b/.test(n.at)), ...requiresOf(t)];
 }
 /* A browser asked: a module whose name says puppeteer, playwright, chrome or the DevTools protocol (the toolkit's cdp.mjs). */
 const BROWSER = /puppeteer|playwright|chrome|(^|[/-])cdp([./-]|$)|devtools-protocol|selenium|webdriver/i;

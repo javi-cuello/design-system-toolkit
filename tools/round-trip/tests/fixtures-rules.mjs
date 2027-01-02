@@ -8,10 +8,9 @@ export const draw = (contract) => path.join('out', contract.id);
 `,
   'package.json': `{ "private": true, "devDependencies": { "@webref/css": "8.8.4", "react": "^19.0.0", "react-dom": "^19.0.0", "typescript": "^5.0.0" } }
 `,
-  'read/css.mjs': `// a fake reader: reads CSS back into a contract, through a bound require of node's own (a module named, so inside)
+  'read/css.mjs': `// a fake reader: reads CSS back into a contract, through a require of node's own module (named, so inside)
 import { createRequire } from 'node:module';
-const need = createRequire(import.meta.url);
-const fs = need('node:fs');
+const fs = createRequire(import.meta.url)('node:fs');
 export const read = (f) => fs.readFileSync(f, 'utf8');
 `,
   'shared/words.mjs': `// a fake shared module: the words both sides share
@@ -133,6 +132,25 @@ const { createRequire } = require('node:module');
 let r = createRequire(__filename).resolve('node:fs');
 r &&= require;
 module.exports = r(process.env.X);
+` },
+  'rule-21-resolve-destructured': { 'shared/words.cjs': `// planted: a resolved path's name assigned again, to require, by destructuring
+const { createRequire } = require('node:module');
+let r = createRequire(__filename).resolve('node:fs');
+[r] = [require];
+module.exports = r(process.env.X);
+` },
+  'rule-21-sha-other-name': { 'shared/words.mjs': `// planted: a sha256 "check" by a function whose name only ends in createHash
+import { createRequire } from 'node:module';
+const mycreateHash = (s) => s;
+mycreateHash('sha256');
+export const words = createRequire(import.meta.url)('@webref/css/css.json');
+` },
+  'rule-21-sha-shadowed': { 'shared/words.mjs': `// planted: node:crypto's createHash imported, but the call is to a parameter of the same name
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+const check = (createHash) => createHash('sha256');
+check((s) => s);
+export const words = createRequire(import.meta.url)('@webref/css/css.json');
 ` },
   'rule-21-resolve-library': { 'shared/words.mjs': `// planted: a library's path resolved by a bound resolve, then loaded
 import { createRequire } from 'node:module';
