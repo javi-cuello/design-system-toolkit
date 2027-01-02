@@ -863,11 +863,18 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
         // cannot reverse its own parts, so the set carries both directions.
         // An RTL twin is drawn by hand or by a plugin, so check it against its
         // LTR twin layer by layer: every row's in-flow parts reversed, and every
-        // wide text aligned to the other side. Layers are matched by path of
-        // names, so two siblings with one name are compared as one (a limit).
+        // wide text aligned to the other side. Layers are matched by name, and
+        // siblings of one name by their place among them, counted from the other
+        // end in a row, where the twin's first is this one's last.
         if(TOK.rtlInFigma===true&&dirAxis){ const ax=dirAxis[0];
           const others=o=>Object.entries(o).filter(([k])=>k!==ax).map(([k,x])=>k+"="+x).sort().join(",");
-          const index=(n,path,out)=>{ if(path&&n.visible===false) return out; out[path]=n; if(n.type!=="INSTANCE") for(const c of n.children||[]) index(c,path+"/"+c.name,out); return out; };
+          const across=f=>f.type!=="INSTANCE"&&f.layoutMode==="HORIZONTAL";
+          const pairs=(n,t,path,nth,out)=>{ if(path&&(n.visible===false||t.visible===false)) return out; out.push({n,t,path,nth}); if(n.type==="INSTANCE"||t.type==="INSTANCE") return out;
+            // (a pinned layer takes no part in a row's order: it is counted among the pinned, from the start)
+            const pinned=c=>c.layoutPositioning==="ABSOLUTE", named=(f,c)=>(f.children||[]).filter(x=>x.name===c.name), flips=across(n)&&across(t);
+            for(const c of n.children||[]){ const all=named(n,c), k=all.indexOf(c)+1, like=x=>pinned(x)===pinned(c), theirs=named(t,c).filter(like), at=all.filter(like).indexOf(c);
+              const o=theirs[flips&&!pinned(c)?theirs.length-1-at:at]; if(o) pairs(c,o,path+"/"+c.name+(k>1?"["+k+"]":""),all.length>1?" ("+k+" of "+all.length+")":"",out); }
+            return out; };
           const parts=f=>(f.children||[]).filter(c=>c.layoutPositioning!=="ABSOLUTE").map(c=>c.name);
           const FLIP={LEFT:"RIGHT",RIGHT:"LEFT"};
           for(const v of vs){ const pv=props(v); if(!/^rtl$/i.test(pv[ax]||"")) continue;
@@ -875,14 +882,13 @@ async function checkFacts(facts, T, SCALES, TARGETS, resolveVar, file) {
             if(!twin){ add({sev:"review",rule:"direction",key:"direction|rtl-twin|"+v.name,
               text:'"'+v.name+'" has no Direction=LTR twin with the same other properties, so nothing says what it mirrors',
               advice:'Add the LTR variant matching "'+v.name+'", or remove this RTL one.'}); continue; }
-            const A=index(v,"",{}), B=index(twin,"",{});
-            for(const [path,n] of Object.entries(A)){ const t=B[path]; if(!t) continue; const where=path===""?'"'+v.name+'"':'"'+n.name+'" in "'+v.name+'"';
+            for(const {n,t,path,nth} of pairs(v,twin,"","",[])){ const where=path===""?'"'+v.name+'"':'"'+n.name+'"'+nth+' in "'+v.name+'"';
               // An instance's parts come from its component, which is checked there.
               const same=JSON.stringify(parts(n).slice().sort())===JSON.stringify(parts(t).slice().sort());
-              if(n.type!=="INSTANCE"&&n.layoutMode==="HORIZONTAL"&&t.layoutMode==="HORIZONTAL"&&!same) add({sev:"warning",rule:"direction",key:"direction|rtl-parts|"+v.name+"|"+path,
+              if(across(n)&&across(t)&&!same) add({sev:"warning",rule:"direction",key:"direction|rtl-parts|"+v.name+"|"+path,
                   text:where+" holds "+parts(n).join(", ")+" where its LTR twin holds "+parts(t).join(", ")+", so the two directions differ in more than order",
                   advice:"Rename or replace the layers of "+where+" so it holds "+parts(t).slice().reverse().join(", ")+", the LTR parts reversed."});
-              else if(n.type!=="INSTANCE"&&n.layoutMode==="HORIZONTAL"&&t.layoutMode==="HORIZONTAL"&&JSON.stringify(parts(n))!==JSON.stringify(parts(t).slice().reverse()))
+              else if(across(n)&&across(t)&&JSON.stringify(parts(n))!==JSON.stringify(parts(t).slice().reverse()))
                 add({sev:"warning",rule:"direction",key:"direction|rtl-order|"+v.name+"|"+path,
                   text:where+" does not hold its LTR twin's parts in reverse ("+parts(n).join(", ")+" against "+parts(t).join(", ")+"), so the "+LANGS+" mockup shows an order code will not produce",
                   advice:"Reorder the layers of "+where+" to "+parts(t).slice().reverse().join(", ")+"."});

@@ -750,9 +750,11 @@ An icon a swap property controls is the instance's to change, and gives no reaso
 
 **`by-hand` and `rtlStays`**. `rtlByHand` names media controls, phone numbers, clocks and code fields. A set whose name matches `rtlStays` (charts) raises neither rule. A pattern that is not a string or does not compile is named in the result's `settings`.
 
-**`rtl-order` and `rtl-align`, in full**. Each `RTL` variant is checked against its `LTR` twin, the one with the same other properties. Layers are matched by their path of names, every level down. Each horizontal row's in-flow parts must be the twin's reversed; hidden parts count, since a boolean shows them. Each text box wider than its text must be aligned to the twin's other side.
+**`rtl-order` and `rtl-align`, in full**. Each `RTL` variant is checked against its `LTR` twin, the one with the same other properties. Layers are matched by name, every level down. Siblings of one name are matched by their place among them, counted from the other end in a row. A pinned layer keeps its place, so it is counted among the pinned ones.
 
-An instance's own parts are skipped: they come from its component, checked in its own set. The advice names the exact order, or the layer and the side. **Limit:** two siblings sharing a name are compared as one.
+Each horizontal row's in-flow parts must be the twin's reversed; hidden parts count, since a boolean shows them. Each text box wider than its text must be aligned to the twin's other side.
+
+An instance's own parts are skipped: they come from its component, checked in its own set. The advice names the exact order, or the layer and the side. One of several with a name is named by its place: `"Label" (2 of 3)`.
 
 **Measures.**
 
