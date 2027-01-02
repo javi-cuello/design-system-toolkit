@@ -20,7 +20,7 @@ assert.equal(tail[2], '  - ui-check', 'the last failure is named');
 assert.deepEqual(tail.slice(3), ['   what each failure said, in brief:', '   | history lines fit:', '   |   CHANGELOG 1.20.0 over 300', '   | ui-check:', '   |   crash'], 'what each failure said comes again under the names');
 const cutLong = run(`step "x"; bad "$(printf 'l%s\\n' 1 2 3 4 5 6 7 8 9)"; summary`).trim().split('\n');
 assert.deepEqual(cutLong.slice(-7), ['   |   l1', '   |   l2', '   |   l3', '   |   … 3 line(s) left out …', '   |   l7', '   |   l8', '   |   l9'], 'a long one its first and last lines');
-{ const { summaryNames } = await import('../shared/land.mjs'), { CHECK_TAIL } = await import('../claude-hooks/gates.mjs');
+{ const { summaryNames } = await import('../shared/check-summary.mjs'), { CHECK_TAIL } = await import('../claude-hooks/gates.mjs');
   const red = run('step "x"; bad "green\n== 3 FAILED\n  - other"; summary'), from = red.split('\n').findIndex((l) => new RegExp(CHECK_TAIL).test(l) && /^==.*above/.test(l));
   assert.deepEqual(summaryNames(red), ['x'], 'a land still reads the failed names alone');
   assert.ok(red.split('\n').slice(from).join('\n').includes('|   green'), 'and the filter the gate advises shows the detail'); }

@@ -75,7 +75,8 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`: to main, beside the door |
 | `door-time.mjs` | the door's measure (W1.2) |
-| `land-projects.mjs` | projects' contracts, re-derived after a land |
+| `land-projects.mjs` | projects' contracts, re-derived after a merge (`after-main.mjs`) |
+| `check-summary.mjs` | the failed steps `bin/check`'s summary names |
 | `owed.mjs` | what lands left unjudged |
 | `owned-run.mjs` | what ends with its caller, and what runs under it too |
 | `land-bench.mjs` | what land.mjs's suites share |
