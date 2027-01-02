@@ -40,6 +40,10 @@ ok('a hug the text slack excuses by a pixel or more is reported waived, with the
   (([r]) => r.kind === 'waived' && r.slack === 3 && r.within === 4 && !r.waiver)(diff([doc('Box', [{ kind: 'hugLength', prop: 'height', expected: '40px', within: 4 }])], { Box: { height: '43px' } }))
   && diff([doc('Box', [{ kind: 'hugLength', prop: 'height', expected: '40px', within: 4 }])], { Box: { height: '40.6px' } })[0].kind === 'match'
   && diff([doc('Box', [{ kind: 'hugLength', prop: 'height', expected: '40px', within: 4 }])], { Box: { height: '45px' } })[0].kind === 'differs');
+ok('a hug with a side of its own over the design\'s size is held to it, and says the one it used', (() => {
+  const a = { kind: 'hugLength', prop: 'width', expected: '40px', within: 1, wider: 2 }, at = (width) => diff([doc('Box', [a])], { Box: { width } })[0];
+  return at('41.5px').kind === 'waived' && at('41.5px').within === 2 && at('38.5px').kind === 'differs' && at('42.5px').kind === 'differs' && at('39px').within === 1;
+})());
 ok('a bounded waiver fails past its bound and says why',
   (([r]) => r.kind === 'differs' && r.why === 'waived only within 2, off by 4')(diff([doc('Box', [{ kind: 'length', prop: 'width', expected: '40px' }])],
     { Box: { width: '44px' } }, { waivers: { 'Box.width': { reason: 'r', within: 2 } } })));

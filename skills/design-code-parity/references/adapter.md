@@ -25,9 +25,16 @@ Neither side can fix that. Figma sizes a text box that hugs its words to a whole
 - An instance whose insides the snapshot did not record counts as one box.
 - It is capped at three pixels, however many boxes run in series. The real disagreements measured fall under that, and nearly everything past it was a defect.
 
+**A width has a side.** Figma rounds a text's width up, never to the nearest (`figma-fact:auto-width-text-rounds-up`). It also leaves out the last letter's spacing, which the browser adds.
+
+- In code, a hugging width may be narrower by up to a pixel a text.
+- It may be wider only by that spacing and a 64th of a pixel.
+- Code wider than that is a finding. A divider drawn as a border that takes room once passed as rounding.
+- Words whose spacing the snapshot does not record keep the pixel both ways. So does a height.
+
 A row the slack excuses by a pixel or more is reported waived, with the slack it used. It is never reported as a match.
 
-A FILL axis takes its parent's slack plus what its siblings hug along the parent's run. A heading that fills what two hugging buttons leave over is off by *their* disagreement.
+A FILL axis takes its parent's slack plus what its siblings hug along the parent's run. It gains what they lose. A heading that fills what two hugging buttons leave over is off by *their* disagreement.
 
 Do not count every text run below a box on both axes. The first version did, which gave a page hugging two hundred runs two hundred pixels of height. It let 52 waivers' worth of real differences pass.
 

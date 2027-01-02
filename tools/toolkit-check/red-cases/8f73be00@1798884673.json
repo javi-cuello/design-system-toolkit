@@ -1,0 +1,7 @@
+{
+ "report": "8f73be00",
+ "at": 1798884673,
+ "test": "tools/parity/test-adapt.mjs",
+ "case": "a hugging text is let off only on the side Figma rounds to",
+ "red": "2027-01-02"
+}
