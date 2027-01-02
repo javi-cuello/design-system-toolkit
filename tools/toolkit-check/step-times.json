@@ -186,6 +186,7 @@
   "s_suite tools/claude-hooks/test-opened.mjs": 78,
   "s_suite tools/claude-hooks/test-owners.mjs": 101,
   "s_suite tools/claude-hooks/test-reports.mjs": 7893,
+  "s_suite tools/claude-hooks/test-ran-or-said.mjs": 2432,
   "s_suite tools/claude-hooks/test-rules-read.mjs": 391,
   "s_suite tools/claude-hooks/test-standards-read.mjs": 113,
   "s_suite tools/claude-hooks/test-state.mjs": 5816,

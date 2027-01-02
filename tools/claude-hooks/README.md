@@ -71,7 +71,7 @@ bin/report open --where tools/parity/diff.mjs:40 --repro "<command>" --expected 
 | Hand a report to another session | the session it is routed to | `bin/report route <id> <session>` |
 | Before a checkout or a stage exit | every session | `bin/status --due`; `--exit` refuses with no closed list, a listed report open, or no review |
 
-A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest is in [`reports.mjs`](reports.mjs)'s header.
+A report on a file that already has one asks: `--same <id>` joins it, `--new` opens another. The rest: [`reports.mjs`](reports.mjs)'s header.
 
 A project's start says, once, each reading a land moved in it on purpose: a `Reading:` trailer naming its alias.
 
@@ -117,10 +117,10 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `state.mjs` | the reports log and each project's memory, shared between machines through a private git repo (`bin/state`) |
 | `clear-prune.mjs` | keeps one session per name: other idle copies of a name, and stubs with no message, go to the Trash |
 | `gates-bench.mjs`, `hook-answers.mjs` | what suites share |
-| `loose-ends.mjs`, `loose-ends-history.mjs`, `said-text.mjs`, `rulings.mjs` | loose ends in changes and messages |
+| `loose-ends.mjs`, `loose-ends-history.mjs`, `ran-or-said.mjs`, `said-text.mjs`, `rulings.mjs` | loose ends in changes and messages |
 | `token-measure.mjs` | token use before vs after (`--before`, `--after`, `--project`) |
 
-Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). A plan's Claims weigh who reads the touched files; this command lists them:
+Each file's full job is under [What each file does](REFERENCE.md#what-each-file-does). For a plan's Claims, list who reads the touched files:
 
 ```sh
 node tools/claude-hooks/impact.mjs <file>...
@@ -160,6 +160,7 @@ node tools/claude-hooks/test-rules-read.mjs
 node tools/claude-hooks/test-reports.mjs
 node tools/claude-hooks/test-state.mjs
 node tools/claude-hooks/test-loose-ends.mjs
+node tools/claude-hooks/test-ran-or-said.mjs
 ```
 
 `test-hooks-loop.mjs` runs the whole loop end to end. See [The end-to-end test](REFERENCE.md#the-end-to-end-test).

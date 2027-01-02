@@ -328,7 +328,7 @@ if (mode === 'edit') {
     try {
       const { unread } = await import('./knowledge-read.mjs');
       const own = transcriptOf(payload.agent_id || 'main');
-      const missing = unread(payload.tool_input?.command, own, TOOLKIT);
+      const missing = unread(payload.tool_input?.command, own, TOOLKIT, payload.cwd || process.cwd());
       if (missing.length) refused = `This commit's Knowledge: trailer names pages this session has not read whole (toolkit-standard §D 21). Read each whole with the Read tool, walk it against the work, then retry: a page longer than one Read holds is read on by offset, in parts small enough to be shown, until the parts reach its last line; or name only the pages you did read:\n${missing.map((p) => `  ${SHOWN}/${p}`).join('\n')}`;
     } catch (e) { note = [note, `The Knowledge: read check (${SHOWN}/tools/claude-hooks/knowledge-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
     // a toolkit commit names the rules it applied, each one whose section this session opened (§D 0); its own module,
@@ -643,10 +643,10 @@ if (mode === 'stop') {
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
    an empty Open: line; a plan's open findings with no report (unownedFindings); and the session's state against it (sessionState): a worktree, branch or stash it
    made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
-   nothing" while its background task runs; a failure the turn shows (failureCheck), or a front of this session past its
+   nothing" while its background task runs; a check told as passed that nothing ran (ran-or-said.mjs); a failure the turn shows (failureCheck), or a front of this session past its
    appetite or a lock wait of its too long (slowness, each crossing once), with no "lesson:" line in the reply or the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
-   wrote nothing, or with no transcript to tell, is never touched; a check that throws is said once a turn.
+   wrote nothing is held to its passes and its session alone, one with no transcript to nothing; a check that throws is said once a turn.
    TOOLKIT_LOOSE=off, or TOOLKIT_GATES=off with the gates, turns it off. */
 async function looseEnds(said = '') {
   if (process.env.TOOLKIT_LOOSE === 'off' || process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) return;
@@ -667,7 +667,9 @@ async function looseEnds(said = '') {
     const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '', repos: ecosystemDirs() });
     const plans = turn.wrote ? unownedFindings({ own: (await import('./state-dir.mjs')).planPath(payload.session_id), name: (await import('../shared/lock.mjs')).nameOf(payload.session_id) }) : { found: [], unread: [] };
     note = [note, ...plans.unread].filter(Boolean).join('\n'); // (a plan that cannot be read is said, and hides no other)
-    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed, findings: plans.found });
+    let unran = []; try { unran = (await import('./ran-or-said.mjs')).neverRan(payload.last_assistant_message || '', payload.transcript_path); }
+    catch (e) { note = [note, `The passes this message tells were not held to their runs (${SHOWN}/tools/claude-hooks/ran-or-said.mjs failed): ${String(e?.message ?? e).split('\n')[0]}.`].filter(Boolean).join('\n'); } // (said, and hides no other)
+    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed, findings: plans.found, unran });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made; a slowness crossing is kept
     // asked or met (a lesson already in the reply), so it is said once, never again on a later turn
     const keep = [...new Set([...(found ? found.keys : []), ...failed.slow.flatMap((s) => s.keys || [s.key]).filter((k) => !seen.has(k))])];

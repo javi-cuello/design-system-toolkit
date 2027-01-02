@@ -29,7 +29,7 @@ import { ONLY_READ, isToolkit, movesGaps, readsGaps, READER_LINE, keepPromise, m
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { written, asksBackground, backgroundId, backgroundEnds, transcriptBlocks } from './stop-items.mjs';
+import { written, asksBackground, backgroundId, backgroundEnds, resultText, transcriptBlocks } from './stop-items.mjs';
 import { realPath, expandHome } from '../shared/real-path.mjs';
 import { overFronts, overSaid } from '../shared/worktree.mjs';
 import { merged } from '../toolkit-check/leftovers.mjs';
@@ -1152,7 +1152,7 @@ function record(st, line, repos, sub, session) {
       // (a job refused never runs; one the tool sent to the background later runs on, as if asked to)
       if (r.is_error && st.bg) st.bg = st.bg.filter((id) => id !== r.tool_use_id);
       // (only a shell call's own reply: a read whose output quotes these words is no background job)
-      if (!r.is_error && st.shell[r.tool_use_id] && backgroundId('Bash', typeof r.content === 'string' ? r.content : (r.content || []).map((x) => x.text || '').join('\n')) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
+      if (!r.is_error && st.shell[r.tool_use_id] && backgroundId('Bash', resultText(r)) && !(st.bg ||= []).includes(r.tool_use_id)) st.bg.push(r.tool_use_id);
       const sh = st.shell[r.tool_use_id];
       // a subagent's call that ended before the session's last review is that review's
       // (a call that only reads wrote nothing: files changed in its window are another writer's)
@@ -1174,7 +1174,7 @@ function record(st, line, repos, sub, session) {
         }
       }
       // a foreground review is done when its result comes back; a background one only says it was launched
-      const out = typeof r.content === 'string' ? r.content : (r.content || []).map((x) => x.text || '').join('\n');
+      const out = resultText(r);
       // the repo's check, run and its closing line come back (a background run's comes with its notification, and so
       // does a foreground run sent to the background, by a timeout, its length, a message or the person, each worded differently, after any output so far)
       if (r.tool_use_id in st.checks) { if (CHECK_END.test(out)) checked(st, r.tool_use_id, rec); else if (backgroundId('Bash', out) === null) delete st.checks[r.tool_use_id]; }

@@ -685,7 +685,8 @@ test('a loose-ends block still hands the closing pass\'s items over; a temp file
   fs.writeFileSync(transcript_path, rec({ type: 'user', uuid: 'o1', message: { content: 'fix it' } })
     + rec({ type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: path.join(dir, 'x.md') } }] } }));
   const stop = (msg, active = false) => spawnSync('node', [path.join(dir, 'tools/claude-hooks/hooks.mjs'), 'stop'], { input: JSON.stringify({ session_id, transcript_path, cwd: dir, last_assistant_message: msg, stop_hook_active: active }), encoding: 'utf8', env });
-  assert.match(blocked(stop('Fixed.\nOpen:')) || '', /lists nothing/);
+  // (the copy's gates hold no shell reader: the check of passes told fails, is said, and hides no other)
+  assert.match(blocked(stop('Fixed.\nOpen:')) || '', /lists nothing[^]*were not held to their runs/);
   const pending = path.join(tmp, `toolkit-pending-${session_id}`);
   assert.match(fs.existsSync(pending) ? fs.readFileSync(pending, 'utf8') : '', /the review owed on the order test/, 'handed over though the stop blocked');
   // a temp file the session wrote and left: blocked once, a stop after the block passes, the next stop too

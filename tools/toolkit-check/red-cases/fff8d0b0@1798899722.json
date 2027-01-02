@@ -1,0 +1,7 @@
+{
+ "report": "fff8d0b0",
+ "at": 1798899722,
+ "test": "tools/claude-hooks/test-knowledge-read.mjs",
+ "case": "a message given by a file is read as one given inline",
+ "red": "2027-01-02"
+}
