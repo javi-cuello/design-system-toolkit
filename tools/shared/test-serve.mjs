@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // serve.mjs, the static server a parity run reads a built Storybook through: only this machine's own names are
 // served, so a page elsewhere that points its name here (DNS rebinding) reads nothing (review of 2026-11-12, point 12).
-// Run: node tools/parity/test-serve.mjs
+// Run: node tools/shared/test-serve.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

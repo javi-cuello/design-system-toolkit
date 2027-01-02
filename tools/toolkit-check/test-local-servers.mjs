@@ -49,16 +49,16 @@ try {
   assert.equal(turns.length, 1, 'and its turn is made: the probe can see a turn');
 } finally { broker.close(); }
 
-// 3. a path that does not decode is a bad request, and the server answers the next one: parity's serve.mjs and
+// 3. a path that does not decode is a bad request, and the server answers the next one: shared/serve.mjs and
 // serveSite each threw on `/%` inside the handler, which ends the process (review of 2026-12-10)
 const get = (base, p) => new Promise((ok, no) => { const u = new URL(base); http.get({ host: u.hostname, port: u.port, path: p }, (r) => { r.resume(); r.on('end', () => ok(r.statusCode)); }).on('error', no); });
-const { serve } = await import('../parity/serve.mjs');
+const { serve } = await import('../shared/serve.mjs');
 const { serveSite } = await import('../component-contract/served.mjs');
 const os = await import('node:os');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-servers-')); fs.writeFileSync(path.join(dir, 'index.html'), 'x');
 const parity = await serve(dir), site = await serveSite({ 'index.html': 'x' });
 try {
-  for (const [name, base] of [['parity serve.mjs', parity.base], ['serveSite', site.url]]) {
+  for (const [name, base] of [['shared serve.mjs', parity.base], ['serveSite', site.url]]) {
     assert.equal(await get(base, '/%'), 400, `${name}: a path that does not decode is a bad request`);
     assert.equal(await get(base, '/'), 200, `${name}: and it still answers after it`);
   }

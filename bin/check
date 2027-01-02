@@ -984,7 +984,7 @@ tools/parity/test-project.mjs                                    chrome
 tools/parity/test-propose.mjs                                    chrome
 tools/parity/test-same-as.mjs                                    -
 tools/parity/test-schema.mjs                                     -
-tools/parity/test-serve.mjs                                      -
+tools/shared/test-serve.mjs                                      -
 tools/parity/test-session.mjs                                    chrome
 tools/parity/test-shots.mjs                                      -
 tools/parity/test-spec-keys.mjs                                  -

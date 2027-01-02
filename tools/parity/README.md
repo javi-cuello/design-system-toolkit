@@ -58,7 +58,6 @@ It reads the project's stored Figma snapshot, its mappings and its rendered page
 | `probe.mjs` | reads values off a rendered element |
 | `hosts.mjs` | puts a page on screen |
 | `session.mjs` | builds, serves and opens a project's pages, and says the window each variant is drawn in |
-| `serve.mjs` | the static server for a built story tool |
 | `diff.mjs` | judges expected values against measured ones |
 | `page-only.mjs` | says what the page holds and the design cannot state |
 | `states.mjs` | the pseudo-class a mapping's state word means, by CSS's own list and the library's settings |

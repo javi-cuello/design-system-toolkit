@@ -87,6 +87,7 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `work-metrics.mjs` | whether the work method (toolkit-standard §D 28) helps, per land and branch |
 | `land-gap.mjs` | `GAP`: how far apart one land's commits on main may sit |
 | `cdp.mjs` | the Chrome DevTools client |
+| `serve.mjs` | a folder served on a free port |
 | `outline.mjs` | the outline a style paints (an `auto` one at any width), for reader and parity probe |
 | `page-place.mjs` | a rendered box's grid lines, for the same two |
 | `paint-order.mjs` | which of two elements paints on top, for the same two |
@@ -99,7 +100,7 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it; `--site` a site built from that copy, `--build-site` building one |
+| `judged-run.mjs` | a check's command over a project as a land judges it (`--site`, `--build-site`) |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
 | `import-closure.mjs`, `module-names.mjs`, `strip.mjs` | the files a module runs through; the modules a file names; its code uncommented |

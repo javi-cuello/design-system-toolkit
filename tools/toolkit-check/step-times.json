@@ -329,7 +329,7 @@
   "s_suite tools/parity/test-propose.mjs": 11592,
   "s_suite tools/parity/test-same-as.mjs": 347,
   "s_suite tools/parity/test-schema.mjs": 181,
-  "s_suite tools/parity/test-serve.mjs": 142,
+  "s_suite tools/shared/test-serve.mjs": 142,
   "s_suite tools/parity/test-session.mjs": 10118,
   "s_suite tools/parity/test-shots.mjs": 128,
   "s_suite tools/parity/test-spec-keys.mjs": 159,
