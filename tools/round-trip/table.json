@@ -37,21 +37,24 @@
   },
   {
    "word": "pad-start",
-   "css": "padding-inline-start",
-   "figma": "paddingLeft"
+   "css": [
+    "padding-inline-start",
+    "padding-left"
+   ],
+   "figma": "paddingLeft",
+   "joined": [
+    "padding-left"
+   ]
   },
   {
    "word": "pad-end",
-   "css": "padding-inline-end",
-   "figma": "paddingRight"
-  },
-  {
-   "word": "edge",
-   "css": "border",
-   "figma": [
-    "strokes",
-    "strokeWeight",
-    "strokeAlign"
+   "css": [
+    "padding-inline-end",
+    "padding-right"
+   ],
+   "figma": "paddingRight",
+   "joined": [
+    "padding-right"
    ]
   },
   {
@@ -110,14 +113,6 @@
    "css": "letter-spacing",
    "figma": "letterSpacing",
    "node": "TEXT"
-  },
-  {
-   "word": "grows",
-   "css": "flex",
-   "figma": [
-    "layoutGrow",
-    "layoutSizingHorizontal"
-   ]
   },
   {
    "word": "ring",
@@ -388,6 +383,49 @@
    "contract": "parts.*.placed",
    "figma": "mainComponent",
    "node": "INSTANCE"
+  },
+  {
+   "word": "edge",
+   "css": "border",
+   "figma": [
+    "strokes",
+    "strokeWeight"
+   ],
+   "narrowed": [
+    "strokeAlign"
+   ]
+  },
+  {
+   "word": "grows",
+   "css": "flex",
+   "figma": "layoutGrow",
+   "narrowed": [
+    "layoutSizingHorizontal"
+   ]
+  },
+  {
+   "word": "opacity",
+   "css": "opacity",
+   "figma": "opacity",
+   "given": "Figma pairs opacity with opacity alone on FRAME and COMPONENT (css-pairs.json); @webref/css 8.8.4"
+  },
+  {
+   "word": "padding-block-end",
+   "css": [
+    "padding-block-end",
+    "padding-bottom"
+   ],
+   "figma": "paddingBottom",
+   "given": "Figma pairs paddingBottom with padding-block-end alone on FRAME and COMPONENT (css-pairs.json); @webref/css 8.8.4"
+  },
+  {
+   "word": "padding-block-start",
+   "css": [
+    "padding-block-start",
+    "padding-top"
+   ],
+   "figma": "paddingTop",
+   "given": "Figma pairs paddingTop with padding-block-start alone on FRAME and COMPONENT (css-pairs.json); @webref/css 8.8.4"
   }
  ]
 }

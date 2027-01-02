@@ -92,8 +92,10 @@ const text = JSON.stringify(out); let h = 0x811c9dc5; for (let i = 0; i < text.l
 return { apiVersion: figma.apiVersion, left, removed: made.length - left, sum: h.toString(16), results: out };`;
 }
 
-/* Rows measured not to hold and dropped from the table: losses.mjs names each of their names a loss, its why tripOf's. */
-export const TRIP_LOST = [];
+/* Rows measured not to hold and dropped from the table, as table-sources.mjs generate() recorded them in
+   table-sources.json, each with tripOf's why; generate() tries each again on its next run. */
+const SOURCES = path.join(HERE, 'table-sources.json');
+export const TRIP_LOST = fs.existsSync(SOURCES) ? Object.values(JSON.parse(fs.readFileSync(SOURCES, 'utf8')).dropped ?? {}).map((d) => d.row) : [];
 
 /* A sample's browser case: the element its row's node type stands for, the property and the value. */
 const cssKey = (type, prop, v) => `${type} ${prop}: ${v}`;
@@ -101,33 +103,49 @@ const cssKey = (type, prop, v) => `${type} ${prop}: ${v}`;
 /* The browser cases a tripOf asked for and found unmeasured: --browser measures them too (a row generate() tries). */
 const wanted = new Map();
 
-/* Why a row's measured trip does not hold, or null. `trips`: the recorded Figma answers by key (loadTrips); `browser`: the
-   recorded Chrome answers by cssKey (loadBrowser). */
-export function tripOf(r, trips, browser = loadBrowser()) {
+/* A row's measured trip: { why } where a sample does not hold, else { written }, the Figma fields its samples write.
+   `trips`: the recorded Figma answers by key (loadTrips); `browser`: the recorded Chrome answers by cssKey (loadBrowser). */
+function measured(r, trips, browser) {
   const w = conv(r);
-  if (!w?.samples) return 'no converter writes its CSS to Figma\'s fields, so no round trip measures it';
+  if (!w?.samples) return { why: 'no converter writes its CSS to Figma\'s fields, so no round trip measures it' };
   const type = typeOf(r), written = new Set(), computed = new Map();
   for (const v of w.samples) {
     const p = w.put(v, NOTHING);
-    if (p.why) return `${v} is not written: ${p.why}`;
+    if (p.why) return { why: `${v} is not written: ${p.why}` };
     Object.keys(p.fields).forEach((k) => written.add(k));
     const t = trips[keyOf(type, p.fields)];
-    if (!t) return `${v} on a ${type}: no trip measured (trips.mjs --script, --record)`;
-    if (t.error) return `${v} on a ${type}: Figma refused it: ${t.error}`;
+    if (!t) return { why: `${v} on a ${type}: no trip measured (trips.mjs --script, --record)` };
+    if (t.error) return { why: `${v} on a ${type}: Figma refused it: ${t.error}` };
     const g = w.get(t.back, p.bound || {});
-    if (g.why || g.v !== v) return `${v} came back from Figma ${g.why ? `as nothing: ${g.why}` : g.v}`;
+    if (g.why || g.v !== v) return { why: `${v} came back from Figma ${g.why ? `as nothing: ${g.why}` : g.v}` };
     for (const prop of [].concat(r.css ?? [])) {
       const b = browser[cssKey(type, prop, v)];
-      if (!b) { wanted.set(cssKey(type, prop, v), { type, prop, v }); return `${prop}: ${v} on a ${type}: no browser trip measured (trips.mjs --browser)`; }
-      if (!b.specified) return `${prop}: ${v}: the browser does not take it`;
-      if (b.computed !== b.again) return `${prop}: ${v}: the browser computes ${b.computed}, then ${b.again} from that`;
+      if (!b) { wanted.set(cssKey(type, prop, v), { type, prop, v }); return { why: `${prop}: ${v} on a ${type}: no browser trip measured (trips.mjs --browser)` }; }
+      if (!b.specified) return { why: `${prop}: ${v}: the browser does not take it` };
+      if (b.computed !== b.again) return { why: `${prop}: ${v}: the browser computes ${b.computed}, then ${b.again} from that` };
       const twin = computed.get(`${prop} ${b.computed}`);
-      if (twin !== undefined) return `${prop}: ${v} and ${twin}: the browser computes both as ${b.computed}`;
+      if (twin !== undefined) return { why: `${prop}: ${v} and ${twin}: the browser computes both as ${b.computed}` };
       computed.set(`${prop} ${b.computed}`, v);
     }
   }
-  const off = [].concat(r.figma ?? []).filter((f) => !written.has(f));
-  return off.length ? `the row names ${off.join(', ')}, which its round trip never writes (it writes ${[...written].join(', ')})` : null;
+  return { written };
+}
+
+/* The fields a row names that its measured trip never writes, when nothing else of its trip fails, or null. */
+export function unwrittenOf(r, trips, browser = loadBrowser()) {
+  return unwrittenIn(r, measured(r, trips, browser));
+}
+const unwrittenIn = (r, m) => {
+  const off = m.why ? [] : [].concat(r.figma ?? []).filter((f) => !m.written.has(f));
+  return off.length ? off : null;
+};
+
+/* Why a row's measured trip does not hold, or null. */
+export function tripOf(r, trips, browser = loadBrowser()) {
+  const m = measured(r, trips, browser);
+  if (m.why) return m.why;
+  const off = unwrittenIn(r, m);
+  return off ? `the row names ${off.join(', ')}, which its round trip never writes (it writes ${[...m.written].join(', ')})` : null;
 }
 
 /* The browser cases of some rows: { type, prop, v } for each sample on each CSS property the row names. */

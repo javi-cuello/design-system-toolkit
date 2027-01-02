@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { tripOf, loadTrips, loadBrowser, browserCasesOf, tripsSummed, casesOf, TRIP_LOST, isCssRow } from './trips.mjs';
+import { tripOf, unwrittenOf, loadTrips, loadBrowser, browserCasesOf, tripsSummed, casesOf, TRIP_LOST, isCssRow } from './trips.mjs';
+import { declaredOf } from './defaults.mjs';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
 import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD, colourOf } from './figma-words.mjs';
 import { drawCode } from './draw/plugin.mjs';
 import { generate, sourceFaults, givenRow, physical, reach, expand, loadSources, longhandsFile } from './table-sources.mjs';
 import { initials } from './defaults.mjs';
+const json = (f) => JSON.parse(fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -104,14 +106,36 @@ test('a CSS name Figma pairs with a field is paired with it; a field the probe n
 });
 test('a longhand a field owns joins the row of exactly its fields, or stands as its own row when its round trip holds; else it is lost', () => {
   const cited = [{ word: 'pad-block', css: 'padding-block', figma: ['paddingTop', 'paddingLeft'] }, { word: 'pad-start', css: 'padding-inline-start', figma: 'paddingLeft' }];
-  const { rows, record } = generate(cited, src);
-  assert.deepEqual(rows[1], { word: 'pad-start', css: ['padding-inline-start', 'padding-left'], figma: 'paddingLeft', joined: ['padding-left'] });
-  const own = rows.find((r) => r.word === 'padding-block-start');
-  assert.deepEqual([own.css, own.figma], [['padding-block-start', 'padding-top'], 'paddingTop']);
+  const own = new Set(casesOf([]).map((c) => c.key)), failing = structuredClone(loadTrips());
+  for (const c of casesOf([cited[0]]).filter((x) => !own.has(x.key))) delete failing[c.key];
+  const { rows, record } = generate(cited, src, failing);
+  assert.match(record.dropped['pad-block'].lost, /no trip measured/);
+  assert.ok(!rows.some((r) => r.word === 'pad-block'), 'a cited row with a sample that does not hold is dropped, though it also names a field it never writes');
+  assert.deepEqual(record.narrowed, {});
+  assert.deepEqual(rows[0], { word: 'pad-start', css: ['padding-inline-start', 'padding-left'], figma: 'paddingLeft', joined: ['padding-left'] });
+  const alone = rows.find((r) => r.word === 'padding-block-start');
+  assert.deepEqual([alone.css, alone.figma], [['padding-block-start', 'padding-top'], 'paddingTop']);
   assert.ok(rows.some((r) => r.word === 'opacity' && r.given));
   assert.ok(!rows.some((r) => r.word === 'display'), 'layoutMode moves more than display: owns none');
   assert.deepEqual(record.rows, ['opacity', 'padding-block-start']);
-  assert.deepEqual(generate(rows, src).rows, rows, 'made again from its own output, the same');
+  assert.deepEqual(generate(rows, src, failing).rows, rows, 'made again from its own output, the same');
+});
+test('a cited row whose round trip holds but never writes a field it names keeps the fields it writes, each unwritten one named with why', () => {
+  const trips = loadTrips(), cited = [{ word: 'edge', css: 'border', figma: ['strokes', 'strokeWeight', 'strokeAlign'] }, { word: 'grows', css: 'flex', figma: ['layoutGrow', 'layoutSizingHorizontal'] }];
+  assert.deepEqual(cited.map((r) => unwrittenOf(r, trips)), [['strokeAlign'], ['layoutSizingHorizontal']]);
+  assert.match(tripOf(cited[0], trips), /^the row names strokeAlign, which its round trip never writes/);
+  const { rows, record } = generate(cited, src);
+  assert.deepEqual(rows.filter((r) => !r.given), [{ word: 'edge', css: 'border', figma: ['strokes', 'strokeWeight'], narrowed: ['strokeAlign'] }, { word: 'grows', css: 'flex', figma: 'layoutGrow', narrowed: ['layoutSizingHorizontal'] }]);
+  assert.deepEqual(Object.keys(record.narrowed), ['edge', 'grows']);
+  assert.match(record.narrowed.edge.strokeAlign, /never writes it \(the row's trip holds strokes, strokeWeight\)/);
+  assert.match(record.narrowed.grows.layoutSizingHorizontal, /never writes it/);
+  assert.deepEqual(record.dropped, {});
+  assert.equal(unwrittenOf({ word: 'see', css: 'opacity', figma: ['opacity', 'visible'] }, {}), null, 'a sample that does not hold is no narrowing');
+  const again = generate(rows, src);
+  assert.deepEqual([again.rows, again.record.narrowed], [rows, record.narrowed], 'made again from its own output, the same');
+  const none = generate([{ word: 'edge', css: 'border', figma: 'strokeAlign' }], src);
+  assert.ok(!none.rows.some((r) => r.word === 'edge'), 'a row whose trip writes none of its fields is no narrowing');
+  assert.match(none.record.dropped.edge?.lost || '', /^its round trip does not hold: the row names strokeAlign, which its round trip never writes/);
 });
 test('isCssRow takes a row with a CSS side and a Figma side, and no contract or exception', () => {
   assert.ok(isCssRow({ word: 'see', css: 'opacity', figma: 'opacity' }));
@@ -215,5 +239,47 @@ test('an alpha is a byte only as the byte\'s decimal or its 32-bit float, never 
   assert.deepEqual(colourOf('rgba(18, 52, 86, 0.2)'), { color: '#123456', opacity: 0.2 });
   assert.deepEqual(colourOf('rgba(18, 52, 86, 0.20000000298023224)'), { color: '#123456', opacity: 0.20000000298023224 });
   assert.match(colourOf('rgba(18, 52, 86, 0.20000005)').why || '', /no whole byte/);
+});
+test('each logical longhand webref groups stands for a physical one of its group, inset, overflow, corner and background-position too', () => {
+  const web = loadSources().web;
+  assert.deepEqual(['inset-inline-start', 'inset-block-end', 'overflow-inline', 'overscroll-behavior-block', 'background-position-inline', 'corner-start-start-shape'].map((n) => physical(n, web)), ['left', 'bottom', 'overflow-x', 'overscroll-behavior-y', 'background-position-x', 'corner-top-left-shape']);
+  assert.deepEqual(Object.keys(web).filter((n) => web[n].group && /inline|block|start|end/.test(n) && /inline|block|start|end/.test(physical(n, web))), []);
+  assert.deepEqual([...expand('inset-inline', '1px 2px', web)], [['left', '1px'], ['right', '2px']]);
+});
+test('table.json and table-sources.json are what table-sources.mjs writes from them, a cited row whose trip does not hold dropped with why', () => {
+  const t = json('table.json'), s = json('table-sources.json'), { rows, record } = generate([...t.rows, ...TRIP_LOST]);
+  assert.deepEqual(rows, t.rows);
+  assert.deepEqual({ joined: s.joined, rows: s.rows, lost: s.lost, narrowed: s.narrowed, dropped: s.dropped }, record);
+  for (const w of Object.keys(s.dropped)) assert.ok(!t.rows.some((r) => r.word === w) && TRIP_LOST.some((r) => r.word === w), w);
+  for (const r of t.rows.filter(isCssRow)) assert.equal(tripOf(r, trips), null, r.word);
+});
+test('css-initials.json holds every property webref lists, an initial or an inherited webref does not state named, never false', () => {
+  const p = json('css-initials.json').properties, web = createRequire(import.meta.url)('@webref/css/css.json').properties.filter((x) => !x.legacyAliasOf);
+  assert.equal(Object.keys(p).length, web.length);
+  assert.deepEqual([p['column-width'].initial, p['column-width'].notStated.initial], [null, 'webref\'s css.json gives it no initial']);
+  for (const x of web) assert.equal(p[x.name].inherited, x.inherited === 'yes' ? true : x.inherited === 'no' ? false : null, x.name);
+  assert.ok(Object.values(p).every((v) => (v.inherited === null) === Boolean(v.notStated?.inherited)));
+});
+test('a user-agent rule\'s !important is its priority, inherit in a shorthand entry declares nothing, an -internal- value is not stated', () => {
+  const rule = (props, shorts = []) => ({ rule: { origin: 'user-agent', style: { cssProperties: props, shorthandEntries: shorts } } });
+  const got = declaredOf([rule([{ name: 'display', value: 'none !important' }, { name: 'padding-block', value: '-internal-auto-base(1px, 2px)' }], [{ name: 'border-color', value: 'inherit' }])], ['display', 'padding-block', 'border-color'], 'ua');
+  assert.deepEqual(got.display, { value: 'none', important: true, source: 'ua' });
+  assert.equal(got['border-color'], undefined);
+  assert.equal(got['padding-block'].value, null);
+  assert.match(got['padding-block'].source, /internal, no CSS value: not stated/);
+});
+test('inherit or unset with !important declares nothing either', () => {
+  const rule = (value) => [{ rule: { origin: 'user-agent', style: { cssProperties: [{ name: 'display', value }], shorthandEntries: [] } } }];
+  assert.deepEqual(declaredOf(rule('inherit !important'), ['display'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('UNSET'), ['display'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('none !important'), ['display'], 'ua'), { display: { value: 'none', important: true, source: 'ua' } });
+});
+test('border joins its three entries only where each declares, at one priority', () => {
+  const rule = (w, st, c) => [{ rule: { origin: 'user-agent', style: { cssProperties: [], shorthandEntries: [{ name: 'border-width', value: w }, { name: 'border-style', value: st }, { name: 'border-color', value: c }] } } }];
+  assert.deepEqual(declaredOf(rule('inherit !important', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('INHERIT', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.deepEqual(declaredOf(rule('2px !important', 'solid', 'red'), ['border'], 'ua'), {});
+  assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.value, '2px solid red');
+  assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.important, true);
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

@@ -1,5 +1,5 @@
 {
- "about": "Written by table-sources.mjs, never by hand: the longhands Figma's own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why.",
+ "about": "Written by table-sources.mjs, never by hand: the longhands Figma's own pairing (css-pairs.json) gave the table, joined to a row or as rows of their own, each held by its measured round trip, and those named lost, each with why; narrowed: each field a cited row names that its round trip holding for the rest never writes, with why, the row kept with the rest; dropped: each cited row whose round trip does not hold, with why.",
  "from": {
   "longhands": "@webref/css 8.8.4",
   "pairs": "55ba21b25a97c18f"
@@ -27,5 +27,14 @@
   "text-transform": "its round trip does not hold: no converter writes its CSS to Figma's fields, so no round trip measures it",
   "text-wrap-style": "its round trip does not hold: no converter writes its CSS to Figma's fields, so no round trip measures it",
   "transform": "its round trip does not hold: no converter writes its CSS to Figma's fields, so no round trip measures it"
- }
+ },
+ "narrowed": {
+  "edge": {
+   "strokeAlign": "its round trip never writes it (the row's trip holds strokes, strokeWeight)"
+  },
+  "grows": {
+   "layoutSizingHorizontal": "its round trip never writes it (the row's trip holds layoutGrow)"
+  }
+ },
+ "dropped": {}
 }
