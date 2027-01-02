@@ -8,6 +8,7 @@
  *                                                                        whole-check step's outcome, to $GITHUB_OUTPUT as
  *                                                                        result= and refused= (a JSON list of lines)
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,13 @@ import { fileURLToPath } from 'node:url';
 /* KEEP: bin/check's closing summary names each failure on a line or two, and a part runs a tenth of the steps, so 30 lines
    hold every red of one part; TAIL: with no summary (the check died), its last 10 lines are where it died. */
 const SUMMARY = /^== \d+ FAILED/, KEEP = 30, TAIL = 10, ESC = String.fromCharCode(27);
+
+/* From here to its end, nothing this script prints is a command to the runner, which takes one from any line that opens with
+   :: or holds ##[ (actions/runner, ActionCommand.cs): a piece's words are printed as they are, its file names and its check's
+   lines. A door script speaks to the runner through $GITHUB_OUTPUT alone. The token that would end the stop is made anew, so
+   no piece can name it, and never said: Node prints an error nobody caught as the script's last words, and the stop ends with its
+   step (Handler.cs: each has its own reader of commands). Here, since check-parts takes this file out by itself. */
+export const hush = () => console.log(`::stop-commands::${randomUUID()}`);
 
 /* A red part's lines: its label, then bin/check's closing summary (from its "== <n> FAILED" line), else its last lines. */
 export function refusedOf(text, label) {
@@ -40,6 +48,7 @@ export function gather(dir, whole, n) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) {
   const [a, b, c] = process.argv.slice(2);
   if (a === '--gather') {
+    hush();
     const g = gather(b, c, process.argv[5]);
     fs.appendFileSync(process.env.GITHUB_OUTPUT || '/dev/stdout', `result=${g.result}\nrefused=${JSON.stringify(g.refused)}\n`);
     console.log(g.refused.join('\n') || 'nothing refused');

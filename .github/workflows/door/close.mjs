@@ -14,6 +14,7 @@ import { appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gitIn, join, pushWithKey } from './join.mjs';
 import { waiting } from './pick.mjs';
+import { hush } from './refused.mjs';
 import { TRIAL, standIn } from './turn.mjs';
 
 /* What the door does with a piece, from what it reads now: `drop` (closed, or its mark taken off), `again` (its branch
@@ -37,6 +38,7 @@ export const failedLines = (jobs) => jobs.filter((j) => j.conclusion === 'failur
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const { GITHUB_REPOSITORY: R, GITHUB_SERVER_URL: S, GITHUB_RUN_ID: RUN, N, HEAD, MAIN, SHA, MARK, WAKE, KEY, PARTS } = process.env;
   delete process.env.KEY;
+  hush();
   const git = gitIn('.');
   const gh = (...a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1e9 }), api = (...a) => JSON.parse(gh('api', ...a) || 'null');
   const plain = (s) => String(s).replaceAll('`', "'").slice(0, 400); // inside a fence: names nobody, renders nothing

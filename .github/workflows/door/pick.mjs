@@ -16,6 +16,7 @@ import { appendFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedIn, gitIn, join, oneLine } from './join.mjs';
+import { hush } from './refused.mjs';
 import { TRIAL, TOOLS, touchesDoor } from './turn.mjs';
 
 /* The requests the door takes, oldest first: open, onto main, marked, and from a branch of this repository (a fork's
@@ -86,6 +87,7 @@ export async function toolsAt(tree) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })()) {
   const { GITHUB_REPOSITORY: R, MARK, GITHUB_OUTPUT } = process.env, git = gitIn('.');
+  hush();
   const out = (o) => { for (const [k, v] of Object.entries(o)) appendFileSync(GITHUB_OUTPUT, `${k}=${v}\n`); };
   const pulls = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${R}/pulls?state=open&base=main&per_page=100`], { encoding: 'utf8', maxBuffer: 1e9 })).flat();
   // a new door's trial (turn.mjs) is this run's only piece: its marker commit on its branch, under the stand-in number
