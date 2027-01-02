@@ -49,9 +49,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/door" && git archive door-live .github/workflows/door | tar -x -C "$RUNNER_TEMP/door" --strip-components=3
           node "$RUNNER_TEMP/door/turn.mjs" --turn
 
-  pick: # no piece code: git and the API, and the door's own tools for the refusals, at its ref (pick.mjs). No secret, no write
+  pick: # no piece code: git and the API, and the door's own tools for the refusals, at its ref (pick.mjs). No write; one secret, the private names, not a key
     needs: turn
     runs-on: ubuntu-latest
+    environment: door # for DOOR_NAMES alone (the environment opens to main only)
     timeout-minutes: 5
     permissions:
       contents: read
@@ -78,6 +79,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DOOR_TREE: ${{ runner.temp }}/tree # the door's own tools (turn.mjs TOOLS), never the checkout's
           TRIAL_BRANCH: ${{ needs.turn.outputs.mode == 'next' && 'door/next' || '' }}
+          DOOR_NAMES: ${{ secrets.DOOR_NAMES }} # project-names.sh's pattern, the private-name refusal's (pick.mjs namedIn)
         run: node "$RUNNER_TEMP/door/pick.mjs"
 
   parts-live: # RUNS PIECE CODE: the check in parts, on the joined tip, at door-live; no environment, no secret, read rights only
