@@ -593,16 +593,31 @@ export function shellWrites(cmd, cwd) {
   // a quoted word is held as one opaque token, so a target written in quotes
   // (another repo's path, a name with spaces) is still read, and code inside
   // quotes still never is (2026-10-30 review)
+  // (a $ in single quotes is a letter, kept as the \$ it is out of them)
   const held = [];
   const bare = String(cmd || '').replace(HEREDOC, '$2')
-    .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a ?? b) - 1}\0`);
+    .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a?.replace(/\$/g, '\\$') ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
   return inDirs(bare, cwd, word).flatMap((p) => writesIn(p.text, p.dir, held, word));
+}
+/* The variables a command opens with, each set to a literal in a statement of its own: { name: value }. Only there: further in, a
+   pipe, a condition or a bracket before it decides whether it was set. To set one again a command must name it, so one named anywhere
+   else but as $L or ${L}, inside quotes too, is left out, as is one the shell sets by itself, and all where the command runs a text. */
+const SHELL_SETS = /^(?:_|PWD|OLDPWD|REPLY|OPTARG|OPTIND|RANDOM|SECONDS|LINENO)$/;
+function setFirst(text, word) {
+  const vars = {}, whole = word(text);
+  if (/(?:^|[;&|({\n])[ \t]*\.[ \t]|\b(?:eval|source|IFS)\b/.test(text)) return vars;
+  for (const m of text.matchAll(/\s*(?:export[ \t]+)?(\w+)=([^\s;&|()'"]+)[ \t]*(?:;|\n|&&)/gy)) {
+    // (a value of plain letters alone: a space, a glob or a brace is split or widened where $L stands bare, a quoted ~ is no home)
+    if (/^[\w./@%+,-]+$/.test(word(m[2].replace(/^~\//, ''))) && !SHELL_SETS.test(m[1]) && [...whole.matchAll(new RegExp(`(?<![\\w$]|\\$\\{)${m[1]}\\b`, 'g'))].length === 1) vars[m[1]] = word(m[2]);
+  }
+  return vars;
 }
 /* A command cut at each `cd`, each part with the folder it runs in and where it starts. A cd ends with its subshell; one
    in a comment, a pipe, the background or a function's body moves nothing after it. A folder only the shell knows
    (`cd "$D"`) is read as `cwd`, and so is every relative cd after it, until an absolute one: a write is then never
-   placed in a folder it may not be in. Offsets are `bare`'s own: what is blanked keeps its length. */
+   placed in a folder it may not be in. One the command opens by setting is known (setFirst). Offsets are `bare`'s own: what is
+   blanked keeps its length. */
 function inDirs(bare, cwd, word = (t) => t) {
   const text = uncomment(bare).replace(/\(\)\s*\{[^}]*/g, (b) => b.replace(/\bcd(?=\s)/g, '::'));
   const parts = [], outer = [];
@@ -613,7 +628,8 @@ function inDirs(bare, cwd, word = (t) => t) {
     else if (m[0] === ')') { if (outer.length) { cut(m.index); [dir, last, lost] = outer.pop(); } }
     else {
       cut(m.index);
-      const to = expandHome(word(m[1]));
+      const named = word(m[1]), vars = named.includes('$') ? setFirst(text, word) : {};
+      const to = expandHome(named.replace(/(?<!\\)\$(?:\{(\w+)\}|(\w+)(?![[:\w]))/g, (all, a, b) => vars[a || b] ?? all));
       if (to === '-') [dir, last] = [last, dir];
       else if (/[$`']|^-/.test(to)) { last = dir = cwd; lost = true; }
       else if (path.isAbsolute(to) || !lost) { [last, dir] = [dir, path.resolve(dir, to)]; lost = false; }
