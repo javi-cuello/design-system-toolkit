@@ -56,6 +56,7 @@ console.log('ok the record');
   assert.equal(scopeOf({ file: 'old.test.mjs', line: 1 }, d), 'within', 'and so is a file it deleted');
   assert.equal(scopeOf({ file: 'piece/a b.md', line: 2 }, d), 'within', 'a find named under piece/ is read as the tree\'s');
   assert.ok(reportArgs(beyond, 'w18').includes('--impact') && !reportArgs(beyond, 'w18').includes('--new'), 'a report gives its impact, and is never filed twice'); }
+assert.deepEqual(changedLines('diff --git a/q.sql b/q.sql\n--- a/q.sql\n+++ b/q.sql\n@@ -1 +1 @@\n--- x\n+++ y\n@@ -5 +4,0 @@\n-z\n'), { 'q.sql': new Set([1, 4, 5]) }, 'a line `--- x` then `+++ y` inside a hunk is content: no header starts a new file');
 assert.equal(scopeOf({ file: '/private/var/x/read-ab12/piece/a b.md', line: 2 }, changedLines('--- a/a b.md\n+++ b/a b.md\n@@ -1,0 +2,1 @@\n+x\n')), 'within', 'a find named by its whole path is read as the tree\'s');
 { // a find on a line a settled report names reopens it; one open there is joined; elsewhere on the file, a new report (337b35fa)
   const { filedAt } = await import('./read.mjs'), at = (l, w) => (filedAt ? filedAt(l, w) : 'no filedAt');
