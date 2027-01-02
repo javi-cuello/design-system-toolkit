@@ -59,6 +59,12 @@ assert.match(t, /^┌/, 'a box-drawn table');
 assert.ok(t.split('\n').every((l) => [...l].length < 80), `every line under 80 columns:\n${t}`);
 assert.match(t, /round trip m1[^\n]*m1 button: 2 of 3 legs hold[^\n]*no/, `the m1 row says it does not gate:\n${t}`);
 
+// a cell longer than its column goes on over more lines of its row, and none of it is cut
+const LONG = ['system MCP: 2 projects (each named as a label, its snapshot read whole)', 'FAILED: one tool of the second project gave no answer in its time'];
+const long = table([{ step: LONG[0], result: LONG[1], gated: false }]), column = (n) => long.split('\n').filter((l) => l.startsWith('│')).slice(1).map((l) => l.split('│')[n].trim()).filter(Boolean).join(' ');
+assert.deepEqual([column(1), column(2)], LONG, `a long cell is whole:\n${long}`);
+assert.ok(long.split('\n').every((l) => [...l].length < 80), `and every line under 80 columns:\n${long}`);
+
 // the report: bin/report open, naming the tip, the failed steps and each commit since the last green tag; one still
 // open is joined (--same), never filed again at every run
 const log = 'aaaaaaa1 The first piece\nbbbbbbb2 The second piece';
