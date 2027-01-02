@@ -31,3 +31,21 @@ export async function drawnCases({ js, key, tab, waitedFor, ok, closePart, row, 
   const drawnNow = await js(`JSON.parse(document.querySelector('[data-json]').value).drawn.map((w) => w.size)`);
   ok('an option renamed keeps the combinations it is drawn at, and one added is drawn wherever its prop is', JSON.stringify(drawnNow) === JSON.stringify([['first', 'added'], [...before.slice(1), 'added']]), JSON.stringify(drawnNow));
 }
+
+/* A placed component's option stored in another case is the option it names: marked in its list, not added beside it. */
+export async function spelledOption({ js, key, waitedFor, ok, insp, selectPart, closePart }) {
+  await closePart();
+  const stood = await js(`document.querySelector('[data-json]').value`);
+  const apply = async (text) => { await js(`(() => { const t = document.querySelector('[data-json]'); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); document.querySelector('[data-json-apply]').click(); document.querySelector('[data-view="anatomy"]').click(); const f = document.querySelector('[data-fold-all]'); if (f?.textContent === 'Expand all') f.click(); })()`); };
+  const c = JSON.parse(stood), at = Object.keys(c.anatomy).find((k) => c.anatomy[k].kind === 'instance');
+  c.anatomy[at] = { kind: 'instance', parent: c.anatomy[at].parent, name: 'Placed badge', component: 'Badge', with: { Tone: 'accent' } };
+  await apply(JSON.stringify(c, null, 2));
+  await selectPart('Placed badge');
+  await js(`${insp('[data-picker="Tone"]')}.click()`);
+  await waitedFor(`!!document.querySelector('.ce-picker__pop:popover-open [role=option]')`, { timeout: 3000 });
+  const list = await js(`[...document.querySelectorAll('.ce-picker__pop:popover-open [role=option]')].map((o) => o.dataset.value + (o.getAttribute('aria-selected') === 'true' ? '*' : ''))`);
+  ok(`an instance's option stored in another case is marked as the option it names (${list.join(', ')})`, list.filter((v) => /^accent/i.test(v)).join() === 'Accent*');
+  await key('Escape');
+  await closePart();
+  await apply(stood);
+}

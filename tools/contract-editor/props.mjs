@@ -15,6 +15,10 @@
 
 import { toAnatomy, KINDS } from './anatomy.mjs';
 
+/* The option of `values` that a stored word names: itself, else the one it spells alike, as valueIds tells two apart; no
+   option's, the word as it is. */
+export const optionNamed = (values, word) => values.find((v) => v === word) ?? values.find((v) => spellValue(v) === spellValue(word)) ?? word;
+
 export const TYPES = ['enum', 'boolean', 'string', 'number', 'event', 'instance', 'slot'];
 /* Kinds Figma has no property for: a number (a maximum length, a count) and an event (a click, a change) live in code alone. */
 export const CODE_ONLY = new Set(['number', 'event']);

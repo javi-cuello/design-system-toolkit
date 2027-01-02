@@ -8,6 +8,7 @@ import { HOUSE } from '../component-contract/to-code.mjs';
 import { JS, PHP, HANDLERS, langOf } from '../shared/code-names.mjs';
 import { htmlNames, ariaNames, attributesOf, FRAMEWORK_NAMES } from '../shared/web-names.mjs';
 import { createRequire } from 'node:module';
+import * as P from './props.mjs';
 import { itself } from '../shared/fixtures/answers.mjs';
 const { recordSettings, contractSettings } = createRequire(import.meta.url)('../snapshot/projects.cjs');
 import { blocks, libraryBlocks, toContract, fromContract, problems, scope, move, camel, kebab, draft, applyKind, kindOf, contractProblems, interactionStates, suggest, nameClash } from './props.mjs';
@@ -394,6 +395,14 @@ ok('the editor warns of a name exactly where code renames it, and says the same 
   const c = recordSettings({ contract: 1, component: 'It', ...entry }, { ...HOUSE, textEntry: { placeholder: 'Placeholder', value: 'Value' } }), { drafts } = fromContract(c);
   for (const d of drafts) assert.equal(nameClash(d, drafts, { facts: nameFactsOf(c), framework: 'react' }), '', d.name);
   assert.ok(seen.warned > 5000 && seen.quiet > 5000, JSON.stringify(seen));
+});
+
+ok('a stored word is the option it names, whatever its case, and no other', () => {
+  const named = (list, word) => P.optionNamed?.(list, word);
+  assert.equal(named(['Neutral', 'Accent'], 'accent'), 'Accent', 'a stored word is the option it names, whatever its case');
+  assert.equal(named(['a', 'A'], 'A'), 'A', 'the one written so first');
+  assert.equal(named(['-50', '50'], '-50'), '-50', 'a sign is no case');
+  assert.equal(named(['Neutral'], 'Loud'), 'Loud', 'a word no option has stays as it is');
 });
 
 console.log(`${n} passed`);
