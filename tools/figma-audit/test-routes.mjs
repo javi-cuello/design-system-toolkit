@@ -166,6 +166,14 @@ try {
     fs.writeFileSync(file, JSON.stringify({ ...held, rows: { "n1-1": { ...row, fix: ["kept"] } } }));
     ok("PUT /data keeps the words the record holds", (await sent(["kept"])).json.ok === true);
     fs.writeFileSync(file, before); }
+  // report 44e53d63: a session filing by the CLI while the page ticks is another process writing the same record
+  { const file = path.join(dir, "audit", fs.readdirSync(path.join(dir, "audit")).find((f) => f.endsWith(".json"))), before = fs.readFileSync(file, "utf8");
+    const filed = (i) => new Promise((end) => { const c = spawn("node", [path.join(HERE, "rows.mjs"), "--data", file], { stdio: ["pipe", "ignore", "ignore"] }); c.on("close", end);
+      c.stdin.end(JSON.stringify({ owner: "figma-screens-audit", fileKey: "f", ran: ["x"], findings: [{ where: "C" + i, check: "bad " + i, rule: "x", sev: "low" }] })); });
+    let on = true; const ticks = (async () => { let i = 0; for (; on; i++) await post("/patch", { path: `meta.t${i}`, value: i + 1 }); return i; })();
+    await Promise.all([0, 1, 2, 3].map(filed)); on = false; const n = await ticks, now = JSON.parse(fs.readFileSync(file, "utf8"));
+    ok("a session filing while the page ticks: every tick and every finding is kept", [0, 1, 2, 3].every((i) => Object.values(now.rows).some((r) => r.where === "C" + i)) && Array.from({ length: n }, (_, i) => now.meta[`t${i}`]).every((v, i) => v === i + 1), JSON.stringify([n, Object.keys(now.meta).length, Object.values(now.rows).map((r) => r.where)]));
+    fs.writeFileSync(file, before); }
   // a key no record and no routing names creates no record of its own (/rows's guard, on every writer)
   { const r = await post("/patch", { path: "rows.n1-1", value: { done: true }, lib: "NOT-A-LIBRARY" });
     ok("/patch naming a library this project does not know is refused, and creates no record", r.code === 400 && /does not know the file key/.test(r.json.error) && !fs.existsSync(path.join(dir, "audit", "NOT-A-LIBRARY.json"))); }

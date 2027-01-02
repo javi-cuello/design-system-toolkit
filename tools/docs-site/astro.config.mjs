@@ -3,6 +3,7 @@ import { cpSync, existsSync, createReadStream, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { project, shows } from './src/lib/project.js';
+import { notBeside } from '../figma-audit/rows.mjs';
 
 // Folders from the project served under the site's own origin, in dev and in
 // the build: design previews always, the built Storybook once code exists (a
@@ -40,8 +41,8 @@ const serve = () => ({
     },
     'astro:build:done': ({ dir: out }) => {
       for (const [at, dir] of Object.entries(mounts)) {
-        // Records only: not the writer's `.prev` copy or a scratch `.tmp`.
-        if (dir && existsSync(dir)) cpSync(dir, join(fileURLToPath(out), at), { recursive: true, filter: (src) => !/\.(prev|tmp)$/.test(src) });
+        // Records only: nothing their writers leave beside them.
+        if (dir && existsSync(dir)) cpSync(dir, join(fileURLToPath(out), at), { recursive: true, filter: notBeside });
       }
     },
   },
