@@ -20,6 +20,7 @@ import * as redFirst from '../toolkit-check/red-first.mjs';
 import * as widened from '../toolkit-check/widened.mjs';
 import { touchesDoor, toolFiles, TOOLS, turnOf, settleOf, standIn } from '../../.github/workflows/door/turn.mjs';
 import { held } from './door-time.mjs';
+import { tips, partsFor, closing } from '../../.github/workflows/door/tree.mjs';
 import * as pick from '../../.github/workflows/door/pick.mjs'; // (linesChanged read off the module: an old pick fails at its case, not at import)
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), FLOWS = path.join(ROOT, '.github/workflows');
@@ -356,3 +357,21 @@ try {
   assert.match(parts, /git show "\$\{\{ job\.workflow_sha \}\}:\.github\/workflows\/door\/refused\.mjs"/, 'taken from its own commit');
   console.log('ok the workflow');
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+// the speculation tree (W1.10): each piece checked on main plus every combination of the pieces ahead, so a red ahead forces no rerun
+{
+  const t = tips([12, 14, 15]);
+  assert.equal(t.length, 7, 'three requests give seven tips');
+  assert.equal(new Set(t.map((x) => x.set.join(','))).size, 7, 'none twice');
+  assert.deepEqual(t.filter((x) => x.n === 15).map((x) => x.set.join(',')).sort(), ['12,14,15', '12,15', '14,15', '15'], 'the third is checked on every set of those ahead');
+  assert.deepEqual(t.filter((x) => x.n === 12), [{ n: 12, set: [12] }], 'the first on itself alone');
+  assert.equal(tips([7]).length, 1); assert.equal(tips([]).length, 0);
+  assert.deepEqual([1, 3, 7, 30].map((c) => partsFor(c)), [10, 6, 2, 1], 'parts share the twenty jobs, ten at most, one at least');
+  const all = (red) => Object.fromEntries(t.map((x) => [x.set.join(','), x.set.includes(red) && x.n === red ? 'red' : 'green']));
+  assert.deepEqual(closing([12, 14, 15], all(14)), [{ n: 12, act: 'merge', set: [12] }, { n: 14, act: 'refuse', set: [12, 14] }, { n: 15, act: 'merge', set: [12, 15] }], 'a middle red: the one behind merges on the tip without it, no new check');
+  const r1 = all(12);
+  assert.deepEqual(closing([12, 14, 15], r1).slice(0, 2), [{ n: 12, act: 'refuse', set: [12] }, { n: 14, act: 'merge', set: [14] }], 'the first red: the second merges on itself');
+  assert.deepEqual(closing([12, 14, 15], { ...all(0), '12': undefined }), [{ n: 12, act: 'wait', set: [12] }], 'a running verdict ahead: all behind wait');
+  assert.deepEqual(closing([12, 14, 15], { ...all(0), '12,14,15': undefined }), [{ n: 12, act: 'merge', set: [12] }, { n: 14, act: 'merge', set: [12, 14] }, { n: 15, act: 'wait', set: [12, 14, 15] }], 'only its own deciding tip keeps one waiting');
+  console.log('ok the speculation tree');
+}
