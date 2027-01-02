@@ -272,6 +272,28 @@ ok('a clip is asserted only where a child leaves the frame',
   && of(F({ w: 100, h: 20, sizing: 'FIXED/FIXED', clips: true, children: [{ name: 'L', type: 'TEXT', x: 0, y: 0, w: 140, h: 20, sizing: 'HUG/HUG' }] })).overflow === 'hidden');
 
 // ---- size (A7, A8) ----------------------------------------------------------------------------
+// Report 8f73be00: a width was let off a pixel a text either way, while Figma only rounds a text's width up. A divider
+// drawn as a border that takes room made a row 90.375 wide for the design's 90, and passed.
+// covers probe: width
+// covers parity: size-hug size-fill-main letter-spacing-percent
+ok('a hugging text is let off only on the side Figma rounds to, by its last letter\'s spacing and a 64th over; what a sibling loses the box filling beside it gains; spacing nothing records, and a height, keep both sides', (() => {
+  const W = (name, o) => ({ name, type: 'TEXT', w: 40, h: 16, sizing: 'HUG/HUG', textStyle: 'Heading/lg', ...o });
+  const sides = (node, prop = 'width') => { const a = doc(node).assertions.find((x) => x.prop === prop); return [a.within, a.wider ?? a.within].join(); };
+  const passes = (node, measured) => { const a = doc(node).assertions.find((x) => x.prop === 'width'); return KINDS.hugLength.compare(a.expected, measured, a); };
+  const row = (...children) => F({ w: 90, h: 16, sizing: 'HUG/HUG', layout: 'HORIZONTAL', children });
+  const plain = { letterSpacing: 0 };
+  const fills = adapt(F({ w: 400, h: 16, sizing: 'FIXED/HUG', layout: 'HORIZONTAL', children: [F({ name: 'Rest', w: 310, h: 16, sizing: 'FILL/HUG' }), W('A', plain), W('B', { letterSpacing: 0.5 })] }), { layers: { Rest: '.rest' } }, CTX)
+    .find((d) => d.layer === 'Rest').assertions.find((a) => a.prop === 'width');
+  return sides(row(W('A', plain))) === '1,0.015625' && sides(row(W('A', plain), W('B', plain))) === '2,0.03125'
+    && passes(row(W('A', plain)), '89.2px') && passes(row(W('A', plain)), '90.015625px') && !passes(row(W('A', plain)), '90.03125px') && !passes(row(W('A', plain)), '90.375px') && !passes(row(W('A', plain)), '88.9px')
+    // the browser adds the last letter's spacing: -2% of 48 is 0.96 narrower, 0.5px is wider
+    && sides(row(W('A'))) === '1.96,0.015625' && sides(row(W('A', { letterSpacing: 0.5 }))) === '1,0.515625' && sides(row(W('A', { letterSpacing: '5%' }))) === '1,2.415625'
+    // a size its style binds is the window's own: 10% of the phone's 14, not of the style's 16
+    && adapt(row(W('A', { textStyle: 'Body/md', letterSpacing: '10%' })), { layers: { $root: '.root' } }, { ...CTX, typeTier: 'Mobile' })[0].assertions.find((a) => a.prop === 'width').wider === 1.415625
+    && fills.within === 0.53125 && fills.wider === 2
+    && sides(row(W('A', { textStyle: 'mixed' }))) === '1,1' && sides(row(W('A', { textStyle: undefined }))) === '1,1'
+    && sides(F({ w: 90, h: 32, sizing: 'HUG/HUG', layout: 'VERTICAL', children: [W('A', plain), W('B', plain)] }), 'height') === '2,2';
+})());
 // Project C asserted no hug width and no text height
 // The first engine counted every text run below a box on both axes, so a page
 // hugging 200 runs had 200px of slack on its height. Figma sizes a hugging text

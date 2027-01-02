@@ -179,6 +179,9 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 // The CSS that says how an image fills its box: the properties of capabilities.json's cells that set Figma's scaleMode.
 const IMAGE_FIT = [...new Set(CAPABILITIES.filter((c) => c.figma.some((f) => f.field === 'scaleMode')).flatMap((c) => c.css.map((x) => x.property).filter(Boolean)))];
 
+/* How far a hugLength assertion lets the page's size be off: over the design's (`over`), else under. */
+export const slackOn = (a, over) => (over ? a.wider ?? a.within : a.within) ?? 0;
+
 export const KINDS = {
   colour: { compare: (e, a, _, t = {}) => sameColour(e, a, t.colour) },
   // A length, or a list of them: `12px`, or a number the probe read.
@@ -219,12 +222,13 @@ export const KINDS = {
    * sizes a hugging text box to a whole pixel and a browser does not ("Label"
    * in Inter Medium 14 is 37 in the file and 36.28 in Chrome; adapt.mjs
    * `sizeSlack`). A rule's number, carried on the assertion as `within`,
-   * never a project's; none where nothing in series hugs text.
+   * never a project's; none where nothing in series hugs text. `wider` is
+   * how far over the design's size it may be, where that is not as far as under.
    */
   hugLength: {
     compare: (e, a, asn = {}) => {
       const x = parseFloat(String(e)), y = parseFloat(String(a));
-      return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= (asn.within ?? 0);
+      return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= slackOn(asn, y > x);
     },
   },
 

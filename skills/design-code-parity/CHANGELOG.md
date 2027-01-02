@@ -1,5 +1,6 @@
 # Changelog — design-code-parity
 
+- 1.77.0 (2027-01-02): a hugging width is let off only on the side Figma rounds to, so code wider than its words explain is a finding. Case T109.
 - 1.76.2 (2026-12-28): measurement.md says the toolkit's Chrome starts light on any machine; an unstamped check still measures one tier alone.
 - 1.76.1 (2026-12-23): gates-16-31.md says gate 18's default in shorter sentences; nothing it asks changes.
 - 1.76.0 (2026-12-23): gate 18 compares an instance that states no variant with the set's recorded default, and names one whose variant nothing gives (`<layer>.variant`), never skipped in silence. T108; T91 says pairing as it is: by the markup's names, else the one element showing every value.

@@ -100,27 +100,52 @@ const bound = (node, key, i) => {
  * ways, its upper bound. An instance whose insides the snapshot did not record
  * counts as one box when a text prop gives it words, else none. Counting every text run below a frame on both axes let a
  * page's height pass 52 waivers' worth of real differences.
+ *
+ * A width has a side. Figma rounds a text's width up, never to the nearest, and leaves out the last letter's spacing,
+ * which the browser adds (figma-fact:auto-width-text-rounds-up). So code is narrower by up to a pixel a text, and wider
+ * only by that spacing and the browser's own step (browser-fact:layout-unit-64th). `less` is how far under the design's size the browser's may
+ * be, `more` how far over; for one text that is the width rounded up, compared exactly. Words whose spacing the
+ * snapshot does not record keep a pixel both ways, and so does a height, whose cause is not measured.
  */
+const STEP = 1 / 64;
+/* A text layer's letter spacing in px, its own or its style's ({ px, own }); null where the record does not say it.
+   The plugin records a style's as a ratio of its font size (em), and a layer's as px or `<n>%` of its size, so both are
+   multiplied out by the resolved size: -2% on a 48px heading is -0.96px, which Chrome computes, not -0.02px (item 9 of
+   the 2026-10-02 review). */
+const spacingOf = (node, style, size) => {
+  const raw = node.letterSpacing, own = raw !== undefined, pct = own && /%$/.test(String(raw));
+  const px = own && !pct ? +String(raw).replace(/px$/, '') : typeof size !== 'number' ? NaN : pct ? (parseFloat(raw) / 100) * size : ((style && style.letterSpacing) || 0) * size;
+  return Number.isFinite(px) ? { px, own } : null;
+};
+const NONE = { less: 0, more: 0 }, EITHER = { less: 1, more: 1 };
+const plus = (a, b) => ({ less: a.less + b.less, more: a.more + b.more });
+const larger = (a, b) => ({ less: Math.max(a.less, b.less), more: Math.max(a.more, b.more) });
+const capped = (a) => ({ less: Math.min(SLACK_CAP, a.less), more: Math.min(SLACK_CAP, a.more) });
+/* One text box's own: `spacing` gives a text layer's letter spacing (spacingOf). */
+const textSlack = (n, axis, spacing) => {
+  const ls = axis === 'w' ? spacing(n) : null;
+  return ls ? { less: 1 + Math.max(0, -ls.px), more: STEP + Math.max(0, ls.px) } : EITHER;
+};
 /* component name → its spec, set for the run by adapt() from ctx.library: what types a property (placed.mjs) */
 let PROP_TYPES = null;
 const propType = (n, key) => propTypeIn(PROP_TYPES, n, key);
-function textBoxes(n, axis) {
-  if (n.type === 'TEXT') return 1;
+function textBoxes(n, axis, spacing) {
+  if (n.type === 'TEXT') return textSlack(n, axis, spacing);
   // an instance whose insides were not recorded sets words only if a text
   // prop says so: an icon or a bare checkbox has none, and a hugging one took
   // a pixel of slack per glyph (review 2026-10-02 round 3, S7)
-  if (n.type === 'INSTANCE' && !(n.children || []).length) return (n.propTypes ? Object.values(n.propTypes) : Object.keys(n.props || {}).map((k) => propType(n, k))).includes('TEXT') ? 1 : 0;
+  if (n.type === 'INSTANCE' && !(n.children || []).length) return (n.propTypes ? Object.values(n.propTypes) : Object.keys(n.props || {}).map((k) => propType(n, k))).includes('TEXT') ? EITHER : NONE;
   // a text box counts even where the design fixed it: a fixed text box is a
   // snapped one frozen (textAutoResize NONE), and the browser still sets the
   // words in its own line boxes
-  const each = inFlow(n).map((c) => (c.type === 'TEXT' ? 1 : sizingOn(c, axis) === 'FIXED' ? 0 : textBoxes(c, axis)));
+  const each = inFlow(n).map((c) => (c.type === 'TEXT' ? textSlack(c, axis, spacing) : sizingOn(c, axis) === 'FIXED' ? NONE : textBoxes(c, axis, spacing)));
   const series = n.wrap === true || n.layout === (axis === 'w' ? 'HORIZONTAL' : 'VERTICAL');
-  return series ? each.reduce((a, b) => a + b, 0) : Math.max(0, ...each);
+  return each.reduce(series ? plus : larger, NONE);
 }
 /* The slack on one axis of a layer's size: none where the design fixes it;
    its own text boxes where it hugs; where it fills, its parent's slack plus,
-   along the parent's run, what its siblings hug. `chain` is its ancestors,
-   outermost first.
+   along the parent's run, what its siblings hug, turned about: what a sibling
+   loses this one gains. `chain` is its ancestors, outermost first.
 
    Capped at SLACK_CAP. A pixel a box is an upper bound, and the boxes in a
    long run do not all round the same way. Measured uncapped across both
@@ -136,14 +161,14 @@ function textBoxes(n, axis) {
    answers: it stays in code, and a project that needs more takes a waiver. */
 export const SLACK_CAP = 3;
 
-export function sizeSlack(n, axis, chain) {
+export function sizeSlack(n, axis, chain, spacing) {
   const s = sizingOn(n, axis);
-  if (s === 'FIXED') return 0;
-  if (s !== 'FILL' || !chain.length) return Math.min(SLACK_CAP, textBoxes(n, axis));
+  if (s === 'FIXED') return NONE;
+  if (s !== 'FILL' || !chain.length) return capped(textBoxes(n, axis, spacing));
   const p = chain[chain.length - 1];
   const along = p.wrap === true || p.layout === (axis === 'w' ? 'HORIZONTAL' : 'VERTICAL');
-  const siblings = along ? inFlow(p).filter((c) => c !== n && sizingOn(c, axis) !== 'FIXED').reduce((t, c) => t + textBoxes(c, axis), 0) : 0;
-  return Math.min(SLACK_CAP, sizeSlack(p, axis, chain.slice(0, -1)) + siblings);
+  const siblings = along ? inFlow(p).filter((c) => c !== n && sizingOn(c, axis) !== 'FIXED').reduce((t, c) => plus(t, textBoxes(c, axis, spacing)), NONE) : NONE;
+  return capped(plus(sizeSlack(p, axis, chain.slice(0, -1), spacing), { less: siblings.more, more: siblings.less }));
 }
 
 /* What is said of a style no one entry answers: the name alone where none holds it, else how many do. */
@@ -429,7 +454,7 @@ export function assertionsFor(at, ctx) {
   // ---- size (A7) --------------------------------------------------------------
   /*
    * Every axis. FIXED is exact; HUG and FILL are within the pixel each
-   * whole-pixel text box in series along that axis may add (sizeSlack). Declining
+   * whole-pixel text box in series along that axis may add, on the side it may (sizeSlack). Declining
    * hug axes is how a 44-high button measured 68, in green. A VECTOR's box is
    * its path geometry, not a CSS box, so it is asserted on what holds it. A
    * rotated layer answers with the box the eye sees (`visual`). A layer the
@@ -445,8 +470,15 @@ export function assertionsFor(at, ctx) {
        It is the one width with nothing to observe. */
     const unseen = node.type === 'TEXT' && hSizing === 'FILL' && (!node.textAlign || node.textAlign === 'LEFT' || node.textAlign === 'JUSTIFIED');
     const data = (axis) => (dataSized(node, axis, ancestors) ? { data: DATA } : null);
-    if (!unseen) add(hSizing === 'FIXED' ? 'length' : 'hugLength', 'width', px4(box.w), node.sizing, hSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'w', ancestors), ...data('w') });
-    add(vSizing === 'FIXED' ? 'length' : 'hugLength', 'height', px4(box.h), node.sizing, vSizing === 'FIXED' ? undefined : { within: sizeSlack(node, 'h', ancestors), ...data('h') });
+    const spacing = (n) => {
+      const { style } = styleNamed(ctx.snapshot.textStyles, n.textStyle);
+      const held = style && style.bound && style.bound.fontSize;
+      return spacingOf(n, style, held ? V.bound(held, (name, from) => V.token(name, V.typeTier, from)).value : style && style.size);
+    };
+    // (six places hold a 64th whole, 0.015625; four would cut it)
+    const slack = (axis) => { const { less, more } = sizeSlack(node, axis, ancestors, spacing); return { within: +less.toFixed(6), ...(more === less ? null : { wider: +more.toFixed(6) }) }; };
+    if (!unseen) add(hSizing === 'FIXED' ? 'length' : 'hugLength', 'width', px4(box.w), node.sizing, hSizing === 'FIXED' ? undefined : { ...slack('w'), ...data('w') });
+    add(vSizing === 'FIXED' ? 'length' : 'hugLength', 'height', px4(box.h), node.sizing, vSizing === 'FIXED' ? undefined : { ...slack('h'), ...data('h') });
   }
   // min/max are CSS properties of their own (A7: never `width == minWidth`).
   // A token that names the canvas a frame was drawn in (`parity.canvas`) is
@@ -818,17 +850,10 @@ export function assertionsFor(at, ctx) {
         else if (lh && lh.px) add('length', 'line-height', `${lh.px}px`, node.lineHeight, sty);
       }
       /* A layer's own letter spacing, else the style's; 0 is the browser's
-         `normal`, not `0px`, so it says nothing. The plugin records a style's
-         as a ratio of its font size (em), and a layer's as px or `<n>%` of
-         its size, so both are multiplied out by the resolved size: -2% on a
-         48px heading is -0.96px, which Chrome computes, not -0.02px (item 9
-         of the 2026-10-02 review). */
+         `normal`, not `0px`, so it says nothing. */
       if (size.unresolved === undefined) {
-        const raw = node.letterSpacing;
-        const pct = raw !== undefined && /%$/.test(String(raw));
-        const own = raw === undefined ? undefined : pct ? (parseFloat(raw) / 100) * size.value : +String(raw).replace(/px$/, '');
-        const ls = own !== undefined ? own : (style.letterSpacing || 0) * size.value;
-        if (ls) add('length', 'letter-spacing', `${+ls.toFixed(4)}px`, own !== undefined ? 'the layer' : node.textStyle);
+        const ls = spacingOf(node, style, size.value);
+        if (ls && ls.px) add('length', 'letter-spacing', `${+ls.px.toFixed(4)}px`, ls.own ? 'the layer' : node.textStyle);
       }
     }
   }

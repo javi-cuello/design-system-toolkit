@@ -19,7 +19,7 @@
  * tell which declarations were used.
  */
 import { NUMERIC } from './numeric.mjs';
-import { KINDS, SKIP, isProp } from './schema.mjs';
+import { KINDS, SKIP, isProp, slackOn } from './schema.mjs';
 import { asWaiver, excuses } from './waivers.mjs';
 import { heldBy, tokenRows } from './page-only.mjs';
 import { nameRow } from './part-names.mjs';
@@ -113,7 +113,8 @@ export function diff(docs, measured, { waivers = {}, tolerances = {} } = {}) {
       // a value that follows a # layer's data is reported as such when it differs, never judged
       if (a.data && !same) { rows.push({ layer: doc.layer, prop: a.prop, kind: 'waived', expected: show(a.expected), actual: show(actual), reason: a.data, data: true }); continue; }
       const off = a.kind === 'hugLength' ? Math.abs(parseFloat(a.expected) - parseFloat(actual)) : 0;
-      if (same && off >= 1) { rows.push({ layer: doc.layer, prop: a.prop, kind: 'waived', expected: a.expected, actual, reason: `within the text slack of ${a.within}`, slack: +off.toFixed(4), within: a.within }); continue; }
+      const side = slackOn(a, parseFloat(actual) > parseFloat(a.expected));
+      if (same && off >= 1) { rows.push({ layer: doc.layer, prop: a.prop, kind: 'waived', expected: a.expected, actual, reason: `within the text slack of ${side}`, slack: +off.toFixed(4), within: side }); continue; }
       judge(doc, a.prop, same, show(a.expected), show(actual), a.from, a.hint, !same && K.off ? K.off(a.expected, actual) : undefined);
     }
   }

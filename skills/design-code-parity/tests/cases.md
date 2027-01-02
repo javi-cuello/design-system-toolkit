@@ -1211,3 +1211,9 @@ Fixture: a frame placing a component of several variants: the variant named, giv
 Assert: each is compared with the variant it states, its own drawing, or the recorded default, which the finding names; where none is known, a finding names the instance, and an `overrides` reason for `<layer>.variant` excuses it.
 Negative: the instance is skipped with no line, or compared with the first variant stored.
 Runs: node tools/parity/test-gates.mjs — "an instance of a set that states no variant is compared with the default the walk records, and says so", "…and one the walk records no default for, or that names a variant the spec does not hold, is unresolved by name"
+
+## T109 · [M] Code wider than its words explain is a finding — *executed* 2027-01-02
+Fixture: a hugging row of one or two texts, of letter spacing 0, negative, positive, and unrecorded; a box that fills beside two hugging texts.
+Assert: the row passes up to a pixel a text narrower, and wider only by the last letter's spacing and a 64th; the filling box passes wider by what its siblings lost; unrecorded spacing and heights keep both sides.
+Negative: a row 0.375 px wider than the design's passes as rounding.
+Runs: node tools/parity/test-adapt.mjs — "a hugging text is let off only on the side Figma rounds to"; node tools/parity/test-diff.mjs — "a hug with a side of its own over the design's size is held to it"
