@@ -56,6 +56,23 @@ const TEST_DEPS = ['react', 'react-dom', 'typescript'];
    to a string, TypeScript compiles); node's built-ins and the toolkit's tools/shared/ and tools/round-trip/ aside, any
    other import, a picture library among them, is refused. */
 const VALUE_MODULES = TEST_DEPS;
+/* A package the tool reads as data, never runs: only a .json under it is named (require parses it, no code of it runs), and
+   the file naming it checks the bytes by sha256 (test-css-pairs.mjs checks css.json against the sha256 the made files keep). */
+const DATA_DEPS = ['@webref/css'];
+const packageOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
+const SHA256 = /createHash\(\s*['"]sha256['"]\s*\)/;
+/* The Figma bridge's client a judging test reaches Figma through (m1-button.mjs's Figma leg): values only, so allowed to a
+   test that decides, never to the tool (node and tools only), and read for a picture like the deciders themselves. */
+const BRIDGE = ['figma-audit', 'services.mjs'];
+/* A name bound once to createRequire(u).resolve('<literal>') holds a path, never a require: moduleNames reads it as a bound
+   require and names each use of it a module named at run time. Those uses are dropped, and the literal resolved is judged. */
+const RESOLVED = /(?:\b(?:const|let|var)\s+|,\s*)([\w$]+)\s*=\s*createRequire\s*\([^)]*\)\s*\.\s*resolve\s*\(\s*(['"`])([^'"`$]+)\2\s*\)/g;
+function namesOf(t) {
+  const { names, code } = moduleNames(t);
+  const held = [...code.matchAll(RESOLVED)].filter((m) => (code.match(new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\s*=(?!=)`, 'g')) || []).length === 1);
+  const paths = held.map((m) => new RegExp(`^${m[1].replace(/\$/g, '\\$')}(?![\\w$])`));
+  return [...names.filter((n) => !(n.spec === null && paths.some((re) => re.test(n.at)))), ...held.map((m) => ({ spec: m[3] }))];
+}
 /* A browser asked: a module whose name says puppeteer, playwright, chrome or the DevTools protocol (the toolkit's cdp.mjs). */
 const BROWSER = /puppeteer|playwright|chrome|(^|[/-])cdp([./-]|$)|devtools-protocol|selenium|webdriver/i;
 /* The exceptions translate-not-measure.md §3 numbers: 1 arithmetic, 2 a mixed colour, 3 the ring layer and a slanted gradient. */
@@ -77,7 +94,7 @@ function check(root, n) {
   for (const h of hidden) lines.push({ bad: true, line: `the tool's files: ${h}` });
 
   /* A file's imports resolved: { spec, file (relative to the tool, when inside it), abs }. */
-  const resolved = (f) => moduleNames(text[f]).names.map(({ spec, at }) => {
+  const resolved = (f) => namesOf(text[f]).map(({ spec, at }) => {
     if (spec === null) return { spec, at };
     if (!spec.startsWith('.') && !spec.startsWith('/')) return { spec };
     const abs = path.resolve(path.dirname(path.join(dir, f)), spec);
@@ -183,9 +200,16 @@ function check(root, n) {
       for (const [f, t] of deciders) moduleNames(t).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${f}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
       const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
       /* The tool's own files are held to these by node and tools only; the judging tests and exit.mjs here. */
+      const bridge = path.join(root, 'tools', ...BRIDGE);
       for (const [f, t] of deciders.filter(([f]) => !text[f])) for (const { spec } of moduleNames(t).names) {
         if (spec === null || builtin(spec)) continue;
         const abs = spec.startsWith('.') || spec.startsWith('/') ? path.resolve(path.dirname(path.join(dir, f)), spec) : null;
+        if (abs === bridge) {
+          const b = fs.existsSync(bridge) ? fs.readFileSync(bridge, 'utf8') : null, at = path.relative(root, bridge).split(path.sep).join('/');
+          if (b === null) faults.push(`${f} imports ${spec}, which could not be read`);
+          else moduleNames(b).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${at}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
+          continue;
+        }
         if (abs ? !inside.some((d) => abs.startsWith(d)) : !VALUE_MODULES.includes(spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0])) faults.push(`${f} imports ${spec}, not a module that reads values (${VALUE_MODULES.join(', ')}, node's built-ins, tools/shared/ and tools/round-trip/)`);
       }
       say(17, faults, `holds: none of ${deciders.length} file(s) that decide takes or compares a picture`);
@@ -224,13 +248,14 @@ function check(root, n) {
   if (!files.length) say(21, [], none);
   else {
     const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
-    const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec)))
+    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && SHA256.test(text[f]);
+    const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec) && !data(f, r)))
       .map((r) => r.spec === null ? `${f} imports a module named at run time: ${r.at}` : `${f} imports ${r.spec}, outside node's built-ins, tools/shared/ and tools/round-trip/`));
     for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
       let pkg = {};
       try { pkg = JSON.parse(text[f]); } catch { faults.push(`${f} is not JSON`); }
       for (const k of ['dependencies', 'peerDependencies', 'optionalDependencies']) for (const d of Object.keys(pkg[k] || {})) faults.push(`${f} depends on ${d} (${k})`);
-      for (const d of Object.keys(pkg.devDependencies || {})) if (!TEST_DEPS.includes(d)) faults.push(`${f} depends on ${d}, not one the tests need (${TEST_DEPS.join(', ')})`);
+      for (const d of Object.keys(pkg.devDependencies || {})) if (!TEST_DEPS.includes(d) && !DATA_DEPS.includes(d)) faults.push(`${f} depends on ${d}, not one the tests need (${TEST_DEPS.join(', ')})`);
     }
     say(21, faults, `holds: ${code.length} file(s) import only node, tools/shared/ and tools/round-trip/`);
   }
