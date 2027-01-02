@@ -1,0 +1,7 @@
+{
+ "report": "713c8134",
+ "at": 1798846793,
+ "test": "tools/toolkit-check/test-figma-doors.mjs",
+ "case": "the connector's node.set, in no typing",
+ "red": "2027-01-02"
+}
