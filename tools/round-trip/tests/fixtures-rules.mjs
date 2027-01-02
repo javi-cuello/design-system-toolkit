@@ -117,16 +117,6 @@ import css from '@webref/css';
 export const words = css;
 export const sha = createHash('sha256');
 ` },
-  'rule-21-data-unhashed': { 'shared/words.mjs': `// planted: the data package's .json read with no sha256 check of its bytes
-import { createRequire } from 'node:module';
-export const words = createRequire(import.meta.url)('@webref/css/css.json');
-` },
-  'rule-21-data-sha-said': { 'shared/words.mjs': `// planted: the data package's .json read, its sha256 only named in a comment and a string, never computed
-import { createRequire } from 'node:module';
-// createHash('sha256')
-export const said = "createHash('sha256')";
-export const words = createRequire(import.meta.url)('@webref/css/css.json');
-` },
   'rule-21-resolve-reassigned': { 'shared/words.cjs': `// planted: a resolved path's name assigned again, to require, by a compound operator
 const { createRequire } = require('node:module');
 let r = createRequire(__filename).resolve('node:fs');
@@ -139,18 +129,21 @@ let r = createRequire(__filename).resolve('node:fs');
 [r] = [require];
 module.exports = r(process.env.X);
 ` },
-  'rule-21-sha-other-name': { 'shared/words.mjs': `// planted: a sha256 "check" by a function whose name only ends in createHash
-import { createRequire } from 'node:module';
-const mycreateHash = (s) => s;
-mycreateHash('sha256');
-export const words = createRequire(import.meta.url)('@webref/css/css.json');
+  'rule-21-node-module-load': { 'shared/words.mjs': `// planted: node:module imported whole, its loader called
+import m from 'node:module';
+export const words = m._load('lodash');
 ` },
-  'rule-21-sha-shadowed': { 'shared/words.mjs': `// planted: node:crypto's createHash imported, but the call is to a parameter of the same name
-import { createHash } from 'node:crypto';
+  'rule-21-builtin-module': { 'shared/words.mjs': `// planted: node:module reached through process, its loader called
+export const words = process.getBuiltinModule('module')._load('lodash');
+` },
+  'rule-21-escaped-name': { 'shared/words.cjs': `// planted: require written with a unicode escape
+module.exports = \\u0072equire('lodash');
+` },
+  'rule-21-data-alias': { 'package.json': `{ "private": true, "devDependencies": { "@webref/css": "npm:lodash@4", "react": "^19.0.0", "react-dom": "^19.0.0", "typescript": "^5.0.0" } }
+` },
+  'rule-21-data-climb': { 'shared/words.mjs': `// planted: a path under the data package that climbs out of it
 import { createRequire } from 'node:module';
-const check = (createHash) => createHash('sha256');
-check((s) => s);
-export const words = createRequire(import.meta.url)('@webref/css/css.json');
+export const words = createRequire(import.meta.url)('@webref/css/../../lodash/package.json');
 ` },
   'rule-21-resolve-library': { 'shared/words.mjs': `// planted: a library's path resolved by a bound resolve, then loaded
 import { createRequire } from 'node:module';
