@@ -89,9 +89,9 @@ test('a mechanical follow-up to a long-context agent is refused; substantive wor
 test('the start says when the token rules are not wired', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'economy-gap-'));
   const put = (name, matcher, stop = true, extra = { autoCompactWindow: COMPACT_WINDOW }, pre = true) => { const f = path.join(d, name); fs.writeFileSync(f, JSON.stringify({ ...extra, hooks: { PreToolUse: [{ matcher, hooks: [{ command: 'node hooks.mjs edit' }] }], ...(stop ? { SubagentStop: [{ hooks: [{ command: 'node hooks.mjs subagent-stop' }] }] } : {}), ...(pre ? { PreCompact: [{ hooks: [{ command: 'node hooks.mjs precompact' }] }] } : {}) } })); return f; };
-  const all = 'Edit|Bash|Agent|Read|Grep|Glob|SubagentHandback|SendMessage';
-  assert.match(economyHookGap([put('a.json', 'Edit|Bash')]), /add Agent\|Read\|Grep\|Glob\|SubagentHandback\|SendMessage to/);
-  assert.match(economyHookGap([put('d.json', 'Edit|Bash|Agent|SubagentHandback|SendMessage')]), /add Read\|Grep\|Glob to/);
+  const all = 'Edit|Bash|Agent|Read|Grep|Glob|SubagentHandback|SendMessage|ExitWorktree';
+  assert.match(economyHookGap([put('a.json', 'Edit|Bash')]), /add Agent\|Read\|Grep\|Glob\|SubagentHandback\|SendMessage\|ExitWorktree to/);
+  assert.match(economyHookGap([put('d.json', 'Edit|Bash|Agent|SubagentHandback|SendMessage|ExitWorktree')]), /add Read\|Grep\|Glob to/);
   assert.match(economyHookGap([put('b.json', all, false)]), /register hooks\.mjs subagent-stop/);
   assert.equal(economyHookGap([put('c.json', all)]), '');
   // compaction at 350k, the person's ruling of 2026-12-24: the window set, the PreCompact hook registered

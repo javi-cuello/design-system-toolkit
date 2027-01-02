@@ -395,7 +395,7 @@ if (run && process.argv[2] === 'mcp-off') {
 }
 
 /* For the start hook: says when no settings file wires the token rules, so they are not taken as running. */
-export const WIRED = ['Agent', 'Read', 'Grep', 'Glob', 'SubagentHandback', 'SendMessage'];
+export const WIRED = ['Agent', 'Read', 'Grep', 'Glob', 'SubagentHandback', 'SendMessage', 'ExitWorktree'];
 
 export function economyHookGap(files, env = process.env) {
   let missing = null, stop = false, any = false, pre = false, top, envWindow = env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
