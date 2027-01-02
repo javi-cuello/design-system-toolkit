@@ -1,0 +1,7 @@
+{
+ "report": "1892a07e",
+ "at": 1798883191,
+ "test": "tools/toolkit-check/test-project-red.mjs",
+ "case": "a step red once, then green when run once more",
+ "red": "2027-01-02"
+}

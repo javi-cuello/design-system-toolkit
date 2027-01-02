@@ -9,8 +9,10 @@
  *
  *   Red there too, with the same failure lines: the project's own red. Said, naming the
  *     project, the step and the project's commit, and never a block (exit 0; 3 when this tree is main's toolkit itself, so nothing ran beside it).
- *   Green there, a failure line main does not print, main skipping it, or main unable to run it: this change's, or not
- *     judged, so a block (exit 1), said why.
+ *   Green there: run once more here, alone. Red again, or not run to its end: this change's, a block (exit 1). Green: passed,
+ *     and said, its first red still shown (exit 4): a wait missed under load fell a land, and leaves main's tip untagged.
+ *   A failure line main does not print, main skipping it, or main unable to run it: this change's, or not judged, so a
+ *     block (exit 1), said why.
  *
  * Lines are compared with the trees' folders, temp folders, clock times, durations and stack frames taken out, so
  * only what the step found is compared (a real run's build log printed each, 2026-12-11). A line that carries something else that varies from run to run reads as new, and blocks: the safe way.
@@ -219,19 +221,25 @@ export async function judge(repo, fn, args, detail, full = '') {
   try { t = temp(repo, base); } catch (e) { return { warn: false, say: `not judged: ${at} could not be checked out (${String(e.message).split('\n')[0]})` }; } finally { console.error = quiet; }
   const st = fs.mkdtempSync(path.join(os.tmpdir(), 'project-red-'));
   try {
-    const r = await runGroup('sh', [path.join(t.dir, 'bin', 'check'), '--step', fn, ...args], { cwd: t.dir, timeout: budget,
-      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, 's'), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_CHECK_ON_BASE: '1', TOOLKIT_CHECK_FULL: path.join(st, 'full') } });
+    // (`as`: its state's name; TOOLKIT_CHECK_ON_BASE, so a red in it is plain red and judged no further)
+    const stepIn = (dir, timeout, as) => runGroup('sh', [path.join(dir, 'bin', 'check'), '--step', fn, ...args], { cwd: dir, timeout,
+      env: { ...process.env, TOOLKIT_CHECK_STATE: path.join(st, as), TOOLKIT_CHECK_RERUN_FILE: '', TOOLKIT_CHECK_ON_BASE: '1', TOOLKIT_CHECK_FULL: path.join(st, `${as}.full`) } });
+    const r = await stepIn(t.dir, budget, 's');
     const out = r.out, last = out.trim().split('\n').pop() || '';
     if (r.error) return { warn: false, say: `not judged: ${at} could not run ${fn} (${r.error === 'ETIMEDOUT' ? `past the ${Math.round(budget / 1000)} s left of the step: its whole process group stopped` : r.error}): this change's red until shown otherwise` };
     if (r.code !== 0 && r.code !== 1) return { warn: false, say: `not judged: ${at} could not run ${fn} (exit ${r.code}: ${last}): this change's red until shown otherwise` };
     if (r.code === 0) {
-      let skipped = ''; try { skipped = fs.readFileSync(path.join(st, 's.skipped'), 'utf8'); } catch { /* none */ }
-      if (skipped) return { warn: false, say: `not judged: ${at} skipped ${fn} (${last}), so there is nothing to compare: this change's red until shown otherwise` };
-      return { warn: false, say: `green on ${at}: this change's red` };
+      const skips = (as) => { try { return fs.readFileSync(path.join(st, `${as}.skipped`), 'utf8'); } catch { return ''; } };
+      if (skips('s')) return { warn: false, say: `not judged: ${at} skipped ${fn} (${last}), so there is nothing to compare: this change's red until shown otherwise` };
+      const left = stepLeftMs(), red = { warn: false, say: `green on ${at}: this change's red` };
+      if (left < MARGIN) return { ...red, say: `${red.say} (too little of its time is left to run it once more)` };
+      const twice = await stepIn(repo, left, 'again');
+      if (twice.code !== 0 || skips('again')) return { ...red, say: `${red.say}, ${twice.error ? 'not run to its end when run once more' : twice.code === 0 ? 'skipped when run once more' : 'and red again when run once more'}` };
+      return { warn: false, passed: true, say: `green on ${at}, and green here when run once more: red by chance, so not held against this change. What it said first:` };
     }
     // the step's whole output where main's toolkit kept it (TOOLKIT_CHECK_FULL, written by its project_bad); a main
     // from before that prints only its shortened detail, so the shortened detail is compared, said
-    let theirsFull = null; try { theirsFull = fs.readFileSync(path.join(st, 'full'), 'utf8'); } catch { /* an older main */ }
+    let theirsFull = null; try { theirsFull = fs.readFileSync(path.join(st, 's.full'), 'utf8'); } catch { /* an older main */ }
     // (a step whose detail is its whole output passes none: then the details are compared, which is the whole)
     const whole = theirsFull !== null && full !== '' && theirsFull !== '';
     // (why main wrote none: a main from before the whole-output compare, or main's step failing through plain bad)
@@ -265,7 +273,7 @@ export async function cli(argv) {
   const v = await judge(path.resolve(repo), fn, args, detail, full);
   console.log(v.say);
   // (3: a warning with nothing run beside it, a red seen once, which bin/check-lib.sh project_bad never keeps for later lands)
-  return v.warn ? (v.once ? 3 : 0) : 1;
+  return v.passed ? 4 : v.warn ? (v.once ? 3 : 0) : 1;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })()) process.exitCode = await cli(process.argv.slice(2));

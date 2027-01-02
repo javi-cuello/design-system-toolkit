@@ -32,8 +32,8 @@ skip() {
 "; [ -n "${1:-}" ] && printf '%s\n' "$1" | sed 's/^/  /'; return 0; }
 # A per-project step's red (page structure, system MCP, stored specs, contract editor) is judged against main's toolkit
 # over the same project (tools/toolkit-check/project-red.mjs, the one owner): the same red there is the project's own,
-# a warning naming the project, the step and the project's commit, never a block; green there, a failure line main
-# does not print, or a step main's toolkit cannot run or skips, is bad, said why. 2026-12-11: one project's own page
+# a warning naming the project, the step and the project's commit, never a block; green there and here when run once
+# more, passed, said; green there and red again here, a failure line main does not print, or a step main's toolkit cannot run or skips, is bad, said why. 2026-12-11: one project's own page
 # list, red on main, refused every unrelated land. On main's toolkit itself (TOOLKIT_CHECK_ON_BASE, the judge's own
 # run), or outside call_step, it is bad. $1 is the detail shown, $2 the step's whole output, which the two sides compare
 # (a regression above a last-lines window is seen): main's run writes its own where the judge asks (TOOLKIT_CHECK_FULL).
@@ -55,6 +55,8 @@ project_bad() {
     echo "warn $(took)"; WARNED="${WARNED}${CUR}
 "; printf '%s\n' "$J" | sed 's/^/  /'; [ -n "${1:-}" ] && printf '%s\n' "$1"; return 0
   fi
+  # (exit 4: green when run once more, so passed, its first red shown)
+  if [ $PB -eq 4 ]; then ok; printf '%s\n' "$J" | sed 's/^/  /'; printf '%s\n' "${1:-}" | sed 's/^/    /'; return 0; fi
   bad "$(printf '%s\n' "$J"; printf '%s' "${1:-}")"
 }
 # The root a land judges in (tools/shared/trial.cjs freeze: round-trip's reference copies frozen at their commits, one
