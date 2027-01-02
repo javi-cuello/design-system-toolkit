@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, treeSig, statePath, carryPath } from './gates.mjs';
+import { rulesBrief, planGate, wentOn, inlineScript, stopGate, scriptWritten, planPath, size, advance, lineDiff, isPush, CHECK_TAIL, citing, reviewedTrees, treeSig, statePath, carryPath, landDir } from './gates.mjs';
 import { stageOrder, orderWarning, reportState, planTitle, exitCommand, numberingGaps, startFile, goalHash } from './stages.mjs';
 import { counter, movesOwed, principleList } from './moves.mjs';
 import { fold } from './reports.mjs';
@@ -677,6 +677,9 @@ test('feedback gate: a background review is waited on until its notification com
 
 test('worktrees: each is its own repo; bin/land is its push; its reviewers diff from where it left main', () => {
   assert.equal(isPush('bin/land'), true);
+  // W1.12: bin/ship pushes the piece's branch to the door, so the review holds it; --wait only waits
+  for (const c of ['bin/ship', 'bin/ship x', 'cd /a/b && bin/ship', 'node tools/shared/ship.mjs']) assert.equal(isPush(c), true, c);
+  for (const c of ['bin/ship --wait 12', 'grep x bin/ship', 'node --check tools/shared/ship.mjs']) assert.equal(isPush(c), false, c);
   assert.equal(isPush('cd /repo/.claude/worktrees/w1 && bin/land 2>&1 | tail -5'), true);
   assert.equal(isPush('bin/land --queue'), false, 'listing the queue sends nothing');
   assert.equal(isPush('bin/land worktree-x --queue-later'), true, 'only bin/land --queue itself is a listing');
@@ -717,6 +720,9 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l3', name: 'Bash', input: { command: 'bin/land worktree-w1' } }, TOOLKIT)), /^Not pushed/, 'a branch named from the main checkout is its worktree');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l4', name: 'Bash', input: { command: 'bin/land w1' } }, TOOLKIT)), /^Not pushed/, 'and so is its work name');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l5', name: 'Bash', input: { command: `bin/land ${W1}` } }, TOOLKIT)), /^Not pushed/, 'and its folder');
+  for (const lead of ['', '& ', '; ', '( ', '&& ']) assert.equal(landDir([`${lead}bin/ship another-name`, 'another-name'], W1, REPOS), W1, `bin/ship's word is only the door's name: it sends the folder it runs in (${lead}bin/ship)`);
+  for (const [id, command] of [['l8', `cd ${W1} && bin/ship another-name`], ['l9', `cd ${W1}; bin/ship another-name`], ['l10', `(cd ${W1} && bin/ship another-name)`]])
+    assert.match(String(planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command } }, TOOLKIT)), new RegExp(`git -C ${W1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} diff`), `bin/ship's word is only the door's name: it sends the folder it runs in (${command})`);
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l7', name: 'Bash', input: { command: `cd ${W1} && bin/train ready` } }, W1)), /^Not pushed/, 'a front is marked ready for the train only reviewed');
   assert.match(String(planGate(s.id, s.file, REPOS, { id: 'l6', name: 'Bash', input: { command: `cd ${W1} && bin/land` } }, W1)), new RegExp(`git -C ${W1.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} diff \\$\\(git -C [^)]* merge-base origin/main HEAD\\)`), 'the reviewers see the committed work too');
   s.clean();
@@ -735,9 +741,9 @@ test('a repo that lands through bin/land is edited in a worktree; a session alre
     assert.equal(planGate(s.id, s.file, REPOS, long('r3b', '.git/info/exclude'), TOOLKIT), null, 'nor is its .git');
     assert.equal(planGate(s.id, s.file, REPOS, long('r3c', 'node_modules/x.js'), TOOLKIT), null, 'nor any file the repo ignores');
     assert.match(String(planGate(s.id, s.file, REPOS, long('r3d', '.claude/hooks/gate-test.sh'), TOOLKIT)), /worked on in a worktree/, "a tracked file under .claude, a repo's hook script, is work like any other: it goes to a worktree");
-    assert.match(String(planGate(s.id, s.file, REPOS, { id: 'r4', name: 'Bash', input: { command: `echo x > ${path.join(TOOLKIT, 'tools/y.mjs')}` } }, TOOLKIT)), /worked on in a worktree/, 'a shell write too');
+    assert.match(String(planGate(s.id, s.file, REPOS, { id: 'r4', name: 'Bash', input: { command: `echo x > ${path.join(TOOLKIT, 'tools/y.mjs')}` } }, TOOLKIT)), /worked on in a worktree.*ship it with bin\/ship from the folder/, 'a shell write too, sent on with bin/ship');
     const B = (id, command) => planGate(s.id, s.file, REPOS, { id, name: 'Bash', input: { command } }, TOOLKIT);
-    { const said = String(B('w1', 'git worktree add -b p2-x /tmp/p2-x main')); assert.match(said, /^Not made: a worktree in .*bin\/worktree <work-name>/, said); }
+    { const said = String(B('w1', 'git worktree add -b p2-x /tmp/p2-x main')); assert.match(said, /^Not made: a worktree in .*bin\/worktree <work-name>/, said); assert.match(said, /ship with bin\/ship/, said); assert.doesNotMatch(said, /bin\/land/, said); }
     assert.match(String(B('w2', `cd ${TOOLKIT} && git -C . worktree add ../temp/x`)), /^Not made/, 'with -C too');
     assert.equal(B('w3', `git worktree add -b worktree-a ${path.join(TOOLKIT, '.claude/worktrees/a')} origin/main`), null, 'one in .claude/worktrees is the layout');
     assert.equal(B('w4', 'git worktree list'), null, 'listing is not making');

@@ -679,8 +679,8 @@ const sends = (cmd, bare) => {
   return [...text.matchAll(new RegExp(PUSH, 'g'))].filter((m) => !/\s(?:--dry-run|-n)(?![\w-])/.test(m[2].replace(/\s#.*$/, ''))
     && (whole || !mentioned(text.slice(0, m.index + m[0].indexOf('git')))));
 };
-// bin/land is the push of a worktree's branch (tools/shared/land.mjs): the same review holds it
-const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/land(?![\w.-])(?:[ \t]+(?!\d*[<>])([^\s;&|()<>-][^\s;&|()<>]*))?/; // (a redirect is no branch: `bin/land 2>&1` was read as the tree "2>")
+// bin/ship (tools/shared/ship.mjs) and bin/land (tools/shared/land.mjs, until it goes) push a worktree's branch: the same review holds them
+const LAND = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/(?:land|ship)(?![\w.-])(?:[ \t]+(?!\d*[<>])([^\s;&|()<>-][^\s;&|()<>]*))?/; // (a redirect is no branch: `bin/land 2>&1` was read as the tree "2>")
 // bin/train ready marks a front for the train, and bin/train run lands the batch (tools/shared/train.mjs): the same review holds both
 const TRAIN = /(?:^|[\n;&|(]\s*)(?:[^\s;&|()]*\/)?bin\/train[ \t]+(?:ready|run)(?![\w.-])/;
 /* A bin/land in one command segment that sends: not one that only withdraws (`--withdraw` anywhere) or lists the
@@ -696,7 +696,7 @@ const LAND_LEAD = /^(?:\{|!|if|then|do|else|exec|env|xargs|time|timeout|nice|noh
 const NODE_NO_SCRIPT = /^(?:-c|--check|-e|--eval|-p|--print|-v|--version|-h|--help)(?:=.*)?$/;
 const landSends = (seg, escaped) => {
   const w = seg.replace(/(?:^|\s)#.*$/, '').replace(/['"\\]/g, '').trim().split(/\s+/);
-  const isLand = (x) => /^(?:\S*\/)?(?:bin\/land|tools\/shared\/land\.mjs)$/.test(x || '');
+  const isLand = (x) => /^(?:\S*\/)?(?:bin\/(?:land|ship)|tools\/shared\/(?:land|ship)\.mjs)$/.test(x || '');
   let i = 0, node = false;
   while (i < w.length && LAND_LEAD.test(w[i])) {
     // node that checks, evaluates or prints runs no script: `node --check tools/shared/land.mjs` only parses it (report 587d6582)
@@ -706,14 +706,14 @@ const landSends = (seg, escaped) => {
   }
   if (!isLand(w[i])) return false;
   const a = w.slice(i + 1);
-  return escaped || (!a.includes('--withdraw') && a[0] !== '--queue');
+  return escaped || (!a.includes('--withdraw') && a[0] !== '--queue' && a[0] !== '--wait'); // (bin/ship --wait only waits)
 };
 const landsIn = (cmd, b) => b.replace(/\d*(?:&>|[<>]+&?)[ \t]*[^\s;&|()`]*/g, ' ').split(/[\n;&|()`]/).some((seg) => landSends(seg, /\\/.test(cmd)));
 /* The folders the shell reader finds for a push, and with `lands` for a land: a quoted -C, a cd through a variable the
    command sets, a land behind another word. They are judged beside the pattern's own, never in their place. */
 const shellPushes = (cmd, cwd, repos, lands) => [...shellCommands(cmd, cwd)].flatMap(({ words, dir, at }) => {
   if (MENTIONS.test(`${words[0]} `)) return [];
-  const l = lands ? words.findIndex((w) => /bin\/land$|land\.mjs$/.test(w)) : -1, to = words[l + 1];
+  const l = lands ? words.findIndex((w) => /bin\/(?:land|ship)$|(?:land|ship)\.mjs$/.test(w)) : -1, to = words[l + 1];
   if (l >= 0) return [dir && landDir([words[l], /^[^-<>\d]/.test(to || '') ? to : undefined], dir, repos)];
   return [...gitCalls(words, dir, at)].filter((c) => c.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a))).map((c) => c.dir);
 });
@@ -728,9 +728,10 @@ const pushDirs = (cmd, cwd, repos = []) => {
 const pushDir = (...a) => pushDirs(...a)[0];
 // the repos a command's pushes send, each once; undefined where one is no known repo's
 const pushRepos = (cmd, cwd, repos) => [...new Set(pushDirs(cmd, cwd, repos).map((d) => where(d, repos)?.repo))];
-// the tree a bin/land run in `d` lands: `d` itself, or the one its argument names
-const landDir = (l, d, repos) => {
-    if (!l[1]) return d;
+// the tree a bin/land run in `d` lands: `d` itself, or the one its argument names; a bin/ship always sends `d`, its word
+// being only the door's name for the piece (ship.mjs's usage)
+export const landDir = (l, d, repos) => {
+    if (!l[1] || /\bbin\/ship(?![\w.-])|\bship\.mjs\b/.test(String(l[0]))) return d;
     const asPath = path.resolve(d, expandHome(l[1]));
     if (fs.existsSync(asPath) || /^[/~.]/.test(l[1])) return asPath;
     // a branch name: the worktree git has it checked out in, else its work name's folder under the main checkout
@@ -746,7 +747,7 @@ const landDir = (l, d, repos) => {
    with the answers: a commit can be amended, squashed, picked or copied, a folder can go; the file it changed stays).
    Answered or not, a tree whose files go along is settled by that push. What is not known is null. */
 const PLACE = String.raw`(?:\/(?!\.\.)[\w.-]+)+\/?`;
-const ALONE = new RegExp(String.raw`^\s*(?:cd[ \t]+${PLACE}[ \t]*&&[ \t]*)?(?:bin\/land|git(?:[ \t]+-C[ \t]+${PLACE})?[ \t]+push(?:[ \t]+-q)?(?:[ \t]+origin(?:[ \t]+HEAD(?::main)?)?)?)[ \t]*(?:2>&1[ \t]*)?(?:\|[ \t]*tail[ \t]+-(?:n[ \t]*)?\d+)?\s*$`);
+const ALONE = new RegExp(String.raw`^\s*(?:cd[ \t]+${PLACE}[ \t]*&&[ \t]*)?(?:bin\/(?:land|ship)|git(?:[ \t]+-C[ \t]+${PLACE})?[ \t]+push(?:[ \t]+-q)?(?:[ \t]+origin(?:[ \t]+HEAD(?::main)?)?)?)[ \t]*(?:2>&1[ \t]*)?(?:\|[ \t]*tail[ \t]+-(?:n[ \t]*)?\d+)?\s*$`);
 const LOOSE = [['diff', '--name-only', '--no-renames', 'HEAD'], ['ls-files', '--others', '--exclude-standard']]; // what no commit has
 // what a tree holds beyond origin/main: committed, changed and new files; null when git cannot say, and its debt's files stay unknown
 const holds = (tree, asks = [['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], ...LOOSE]) => {
@@ -1483,7 +1484,7 @@ export const compound = (call) => call.name === 'Bash' && bareShell(call.input?.
 
 /* PreToolUse: measures a rewrite against the file it replaces, then refuses
    the call that makes the session's work full-size until the plan exists. */
-/* A repo that lands through bin/land is edited in a worktree, one per piece of work, never in its main checkout:
+/* A repo that ships through bin/ship (made by bin/worktree) is edited in a worktree, one per piece of work, never in its main checkout:
    sessions sharing one working tree waited on and blocked one another all day (20 Nov 2026). A session that edited the
    main checkout before this rule finishes its work there. The worktrees this session made are named, so a session
    that moves between pieces of work goes back to the right one. TOOLKIT_WORKTREES=off turns it off. */
@@ -1491,7 +1492,7 @@ function intoMain(st, call, cwd, repos, session) {
   if (process.env.TOOLKIT_WORKTREES === 'off') return null;
   for (const f of writes(call, cwd)) {
     const w = where(f, repos);
-    if (!w || w.worktree || /^\.git(\/|$)/.test(w.rel) || !fs.existsSync(path.join(w.repo, 'bin', 'land'))) continue;
+    if (!w || w.worktree || /^\.git(\/|$)/.test(w.rel) || !fs.existsSync(path.join(w.repo, 'bin', 'worktree'))) continue;
     if (ignored(w)) continue; // an ignored file is no one's work, as add() counts it
     if (st.firstEdit?.[w.repo]) continue;
     let mine = [];
@@ -1499,19 +1500,19 @@ function intoMain(st, call, cwd, repos, session) {
     const have = mine.filter((n) => fs.existsSync(path.join(w.repo, '.claude', 'worktrees', n)));
     return `${w.repo} is worked on in a worktree, one per piece of work, never in its main checkout, which other sessions share. `
       + `Make or reopen the one for this work, named for the work (e.g. check-cache): ${path.join(w.repo, 'bin', 'worktree')} <work-name> — it prints its folder. `
-      + `Then write ${path.join('<folder>', w.rel)} instead, run checks there, commit on its branch, and land with bin/land from the folder.`
+      + `Then write ${path.join('<folder>', w.rel)} instead, run checks there, commit on its branch, and ship it with bin/ship from the folder.`
       + (have.length ? ` This session's worktrees: ${have.join(', ')}.` : '');
   }
   return null;
 }
 
-/* A worktree made by hand, outside .claude/worktrees, in a repo with bin/land: the sweep cannot tell its owner or park
+/* A worktree made by hand, outside .claude/worktrees, in a repo with bin/worktree: the sweep cannot tell its owner or park
    it, and one session made fifteen such, one per attempt, then combined them by hand (2026-11-20). bin/worktree makes
-   one per piece of work where the sweep looks, and bin/land batches several branches into one check. A subagent's
+   one per piece of work where the sweep looks, and bin/ship sends each to main through the door. A subagent's
    isolation worktree is made by Claude Code, never by a shell call, so a subagent's call is held the same way.
    TOOLKIT_WORKTREES=off turns it off. */
 const WT_ADD = /(?:^|[\n;&|({]\s*)(?:\w+=\S*\s+)*git((?:\s+-[Cc]\s+\S+|\s+--(?:git-dir|work-tree)\s+\S+|\s+--[\w-]+(?:=\S+)?)*)\s+worktree\s+add\b([^\n;&|]*)/;
-/* Where a shell call's `git worktree add` runs: { m, at, home }, home the main checkout, if one with bin/land. */
+/* Where a shell call's `git worktree add` runs: { m, at, home }, home the main checkout, if one with bin/worktree. */
 function addsWorktree(call, cwd, repos) {
   if (call.name !== 'Bash') return null;
   const bare = bareShell(call.input?.command || ''), m = bare.match(WT_ADD);
@@ -1519,7 +1520,7 @@ function addsWorktree(call, cwd, repos) {
   const d = shellDir(bare, cwd, m.index), to = /\s-C\s+(\S+)/.exec(m[1])?.[1], at = to ? path.resolve(d, expandHome(to)) : d;
   const w = where(at, repos);
   const home = w && (w.worktree ? w.repo.replace(/\/\.claude\/worktrees\/[^/]+$/, '') : w.repo);
-  return home && fs.existsSync(path.join(home, 'bin', 'land')) ? { m, at, home } : null;
+  return home && fs.existsSync(path.join(home, 'bin', 'worktree')) ? { m, at, home } : null;
 }
 function strayWorktree(call, cwd, repos) {
   const add = process.env.TOOLKIT_WORKTREES === 'off' ? null : addsWorktree(call, cwd, repos);
@@ -1534,7 +1535,7 @@ function strayWorktree(call, cwd, repos) {
   const layout = path.join(home, '.claude', 'worktrees'), into = folder && path.resolve(at, expandHome(folder));
   if (into && (into.startsWith(layout + path.sep) || real(path.dirname(into)) === real(layout))) return null;
   return `Not made: a worktree in ${home} is made with ${path.join(home, 'bin', 'worktree')} <work-name>, one per piece of work, in .claude/worktrees where the sweep finds it, never by hand elsewhere. `
-    + 'Several attempts at one piece of work are commits on its one branch; several pieces each get a worktree and land with bin/land, which checks them together, so nothing is combined by hand.';
+    + 'Several attempts at one piece of work are commits on its one branch; several pieces each get a worktree and ship with bin/ship, each through the door on its own, so nothing is combined by hand.';
 }
 
 // what a review of a repo reads: a worktree's work is mostly committed on its branch, so its diff runs from where the
