@@ -1,0 +1,7 @@
+{
+ "report": "ec03a773",
+ "at": 1798857227,
+ "test": "tools/toolkit-check/test-reader-times.mjs",
+ "case": "a reader four times as slow is red",
+ "red": "2027-01-02"
+}
