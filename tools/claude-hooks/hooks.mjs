@@ -236,6 +236,22 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     await answer(verdict); process.exit(0);
   }
 }
+/* A background command that ended is read before any other call (ended-read.mjs, report 7520bb92): the main session's calls
+   alone, an agent's notices being in its own transcript. First of the session's own rules: a read is a call too, and so is
+   a message that tells another session how the command went. */
+if (mode === 'edit' && !payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && hasTranscript(fs, payload.transcript_path) && inEcosystem(payload.cwd || process.cwd())) {
+  at('the ended commands');
+  let owed = '';
+  try {
+    const [{ endedUnread }, { tail }] = await Promise.all([import('./ended-read.mjs'), import('./economy.mjs')]);
+    // (the last 4 MiB: no judged call went through after a notice left unread)
+    const last = tail(payload.transcript_path);
+    if (last === null) throw new Error('the transcript could not be read');
+    owed = endedUnread(last, payload.tool_input);
+  } catch (e) { timeNote = [timeNote, `Whether an ended background command is unread could not be told, so this call is not judged for it: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
+  if (owed) { await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: owed } }); process.exit(0); }
+}
+
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
   at('the hand-back check');
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
