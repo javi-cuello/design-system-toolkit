@@ -31,7 +31,8 @@ import { render } from './status.mjs';
 import { hold, release } from './lock.mjs';
 import { mainOf, temp } from './worktree.mjs';
 import { atCommit } from './check-cache.mjs';
-import { summaryNames } from './land.mjs';
+import { summaryNames } from './check-summary.mjs';
+import { rederive } from './land-projects.mjs';
 import { events, fold, settling } from '../claude-hooks/reports.mjs';
 
 const require = createRequire(import.meta.url);
@@ -54,7 +55,7 @@ const listedIn = (tail, head) => {
   return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4));
 };
 /* Whether the tip is tagged, from bin/check --mac's exit and last lines: { tag, red, short, warned }, red its failed
-   steps (land.mjs summaryNames), short those skipped, warned those red the same at the last green (project-red.mjs):
+   steps (check-summary.mjs summaryNames), short those skipped, warned those red the same at the last green (project-red.mjs):
    still reds on the commit a project would pin, so never tagged. `owed`: what nothing ran on it at all (doorOwed). */
 export function decide(code, tail, owed = []) {
   const red = summaryNames(tail), short = [...listedIn(tail, /skipped \(could not run here\):$/), ...owed], warned = listedIn(tail, /red on a project's own data, .*warned:$/);
@@ -102,6 +103,14 @@ export const fetchArgs = () => ['fetch', '-q', 'origin', '+refs/heads/main:refs/
 /* Whether the tree at `root` differs from main's `tip`, anywhere: what the job runs (its imports, bin/check, bin/report,
    the check's own tools) is the tree's, so a main checkout nobody pulled runs old code at a new tip (report ae382b47);
    the tip's own is run in its place. The whole tree, never a list of the job's folders, which goes out of step. */
+/* The projects' contracts re-derived for what merged since the last green (land-projects.mjs rederive, bin/land's own
+   until W1.12 removes it): run in a tree at the tip, with the lock let go, whatever the check said, as a merge is main
+   already. Best effort: a crash is said, never the job's failure. `re` is the tests' stand-in. */
+export async function rederiveAfter(dir, base, tip, re = rederive) {
+  const say = (l) => console.log(`after-main: ${l}`);
+  try { return await re(dir, base, tip, say); } catch (e) { const l = `contracts not re-derived: ${e.message.split('\n')[0]}`; say(l); return [l]; }
+}
+
 export const staleAt = (root, tip) => spawnSync('git', ['-C', root, 'diff', '--quiet', tip], { stdio: 'ignore' }).status !== 0;
 
 async function main() {
@@ -140,6 +149,7 @@ async function main() {
   if (!rows.length) rows.push({ step: 'bin/check --mac', result: 'green', gated: true });
   const wt = temp(repo, tip);
   try {
+    await rederiveAfter(wt.dir, last.sha, tip);
     const m = await run('node', [M1], wt.dir, { timeout: M1_MS });
     rows.push({ step: 'round trip m1 (needs the bridge)', result: m.out.split('\n').find((l) => l.startsWith('m1 button:')) || `exited ${m.code}`, gated: false });
   } finally { wt.remove(); }

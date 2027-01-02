@@ -1,0 +1,5 @@
+/* bin/check's closing summary read back: the names of the steps it says failed (summaryNames), a step's name from its
+   tab-separated line (stepName) and its title as a report names it (titleOf). Read by bin/after-main and bin/land. */
+export const summaryNames = (out) => { const l = String(out || '').split('\n'), at = l.findLastIndex((x) => /^== \d+ FAILED/.test(x)); if (at < 0) return []; const rest = l.slice(at + 1), end = rest.findIndex((x) => !/^ {2}- /.test(x)); return rest.slice(0, end < 0 ? undefined : end).map((x) => x.slice(4)).filter((x) => /^\S/.test(x)).map((x) => { const cut = /^step \d+ \((.+?)\)(?: "(.+)")? (?:killed|ended)\b/.exec(x); return cut ? cut[2] || titleOf(cut[1].split(' ').join('\t'), '') : x; }); };
+export const stepName = (line) => line.split('\t').slice(1).filter((f) => !/\/(?:frozen|run)-\d+-/.test(f)).join(' ') || line.split('\t')[0];
+export const titleOf = (s, out) => /^\s*(\S.*?)\s+FAIL\b/m.exec(out)?.[1] || stepName(s).replace(/^(bin|tools|skills|plugins|standards)\//, '').replace('/tests/', '/');

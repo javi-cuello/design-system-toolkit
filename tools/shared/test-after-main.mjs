@@ -185,4 +185,12 @@ assert.deepEqual(unknownMacSteps(src('s_a s_gone')), ['s_gone'], 'a mark naming 
     assert.equal(stale(d, tip), true, 'a change anywhere in the tree (bin/report, the check\'s tools) is the tip\'s code no longer');
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 }
+test('after-main re-derives the projects\' contracts at the tip, from the last green, and a crash is said', async () => {
+  const am = await import('./after-main.mjs'), calls = [];
+  const said = await am.rederiveAfter('/wt', 'base1', 'tip1', async (...a) => { calls.push(a.slice(0, 3)); a[3]('re-derived x'); return ['re-derived x']; });
+  assert.deepEqual(calls, [['/wt', 'base1', 'tip1']]);
+  assert.deepEqual(said, ['re-derived x']);
+  const crashed = await am.rederiveAfter('/wt', 'b', 't', async () => { throw new Error('boom\nmore'); });
+  assert.deepEqual(crashed, ['contracts not re-derived: boom']);
+});
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');

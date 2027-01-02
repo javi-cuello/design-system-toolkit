@@ -114,7 +114,7 @@ test('a red says which checks failed and whose session it was; the checks that t
     assert.deepEqual([red.failed, red.session], [['H3', 'readmes'], 's-1']);
     assert.equal(record(r.dir, { branch: 'b', sha, session: 's-2' }, 'red', file).session, 's-2', 'the session that queued it, whichever land decided it');
     assert.equal(record(r.dir, { branch: 'b', sha, session: null }, 'red', file).session, null, 'one queued by no session is not given to the one deciding');
-    const { summaryNames, titleOf } = await import('./land.mjs');
+    const { summaryNames, titleOf } = await import('./check-summary.mjs');
     // a suite stopped before it printed its name takes the one bin/check prints (s_suite)
     assert.deepEqual(['skills/a/tests/test-a.mjs', 'bin/test-b.mjs', 'tools/shared/test-c.mjs'].map((s) => titleOf(`s_suite\t${s}`, 'stopped at its time')), ['a/test-a.mjs', 'test-b.mjs', 'shared/test-c.mjs']);
     assert.equal(titleOf('s_suite\ttools/shared/test-c.mjs', '  shared/test-c.mjs --live   FAIL\n'), 'shared/test-c.mjs --live');
