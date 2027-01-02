@@ -53,6 +53,16 @@ test('deadline: time that is not judged is said once an agent, on its messages a
   assert.deepEqual([call('u1', 'SendMessage'), call('u1', 'Read'), call('u1', 'SubagentHandback'), call('u2', 'SubagentHandback')], [true, false, false, true]);
 });
 
+test('deadline: who briefs an agent is told its minutes once, and again when the plan changes them (6489d48e)', () => {
+  const session = `test-${process.pid}-${Date.now()}-brief`, brief = { tool: 'Agent', agent: false, session, input: { description: 'count the files', prompt: 'Count them.', model: 'opus', subagent_type: 'Explore' } };
+  const told = (over) => { const { out, deny } = deadlineCase(0, { ...brief, ...over }); assert.equal(deny, ''); return /refused new work (\d+) minutes after/.exec(out.hookSpecificOutput?.additionalContext || '')?.[1]; };
+  assert.equal(told(), '15', 'an Agent call is told the minutes the agent gets');
+  assert.equal(told(), undefined, 'and not at the next one');
+  assert.equal(told({ plan: '# Plan\n\n## Budget\nagent: 40\n' }), '40', 'the plan changes them, so they are told again');
+  assert.equal(told({ plan: '# Plan\n\n## Budget\nagent: 15\n' }), '15', 'and told when they are changed back');
+  assert.equal(told({ tool: 'Bash', input: { command: 'ls' }, session: `${session}-other` }), undefined, 'a call that sends no agent is told nothing');
+});
+
 test('deadline: an agent is told its time at its first call, once, and again when a new message restarts it (a17691cc)', () => {
   const session = `test-${process.pid}-${Date.now()}-told`, at = Date.now(), clock = (m) => new Date(at + m * 60_000).toISOString().slice(11, 16);
   const from = (...starts) => () => starts.map((m) => ({ type: 'user', timestamp: new Date(at - m * 60_000).toISOString(), message: { content: 'a brief' } }));

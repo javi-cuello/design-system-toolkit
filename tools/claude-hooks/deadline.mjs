@@ -127,6 +127,9 @@ export const agentWaited = (file, { session, start, now = Date.now() }) => waite
 
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
+/* What who briefs an agent is told of its time, beside the call that sends it. */
+export const briefNote = (minutes) => `An agent is refused new work ${minutes} minutes after its latest message (the plan's "agent:" line, ${DEFAULT_MIN} where it has none): size its brief to that, or cut it into parts.`;
+
 /* What an agent is told of its time, each time its start or its minutes move: '' when there is nothing to plan for (no start read, the time
    already past, or the call hands back). */
 export function deadlineNote({ tool, start, minutes = DEFAULT_MIN, now = Date.now() }) {
