@@ -23,7 +23,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { needs } from './shares.mjs';
-import { scopesOf } from '../shared/scopes.mjs';
+import { scopesOf, isFn } from '../shared/scopes.mjs';
 import { stripComments } from '../shared/strip.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
 
@@ -66,7 +66,6 @@ function traced(text, file, asked = null) {
   const off = (values, way) => [...values].flatMap((v) => { const at = v.indexOf('|') + 1, rest = v.slice(at), w = [way, '*.', '?.'].find((x) => rest.startsWith(x)); return w ? [v.slice(0, at) + rest.slice(w.length)] : []; });
   const env = (n) => (n.type === 'MemberExpression' && !n.computed && n.object.type === 'MemberExpression' && nameOf(n.object) === 'env' ? `env ${n.property.name}` : null);
   const keyName = (p) => (p.computed ? '?' : p.key.name || String(p.key.value));
-  const isFn = (n) => n && /Function/.test(n.type);
   // the names taken from another file: where each is declared → { from, name }, no name for the whole module
   const taken = new Map();
   const at = (spec) => { const to = path.resolve(path.dirname(file), spec); return ['', '.js', '.cjs', '.mjs'].map((x) => to + x).find((f) => SCRIPT.test(f) && fs.existsSync(f)); };

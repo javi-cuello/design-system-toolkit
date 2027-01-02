@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 
 const { parse } = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs-site/package.json'))('@babel/parser');
 
+// a syntax node that is a function of any form (declaration, expression, arrow)
+export const isFn = (n) => n && /Function/.test(n.type);
+
 export function scopesOf(text, plugins = []) {
   const { program: ast, comments } = parse(text, { sourceType: 'unambiguous', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, errorRecovery: true, plugins: ['importAttributes', ...plugins] });
   const up = new WeakMap(), scopes = new WeakMap(), all = [];

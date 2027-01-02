@@ -17,7 +17,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
-import { scopesOf } from '../shared/scopes.mjs';
+import { scopesOf, isFn } from '../shared/scopes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const FILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/claude-hooks/loose-ends.json'), 'utf8')).files;
@@ -27,7 +27,6 @@ const TIME = new Set(['now', 'clock', 'at']), ISO = /^\d{4}-\d{2}-\d{2}/;
 // a parameter that takes a time → { key } for an option, {} for the parameter itself, or null
 const timeOf = (p) => !p ? null : p.type === 'Identifier' ? (TIME.has(p.name) ? {} : null) : p.type === 'AssignmentPattern' ? timeOf(p.left)
   : p.type === 'ObjectPattern' ? ((q) => (q ? { key: q.key.name } : null))(p.properties.find((q) => q.type === 'ObjectProperty' && q.key.type === 'Identifier' && TIME.has(q.key.name))) : null;
-const isFn = (n) => n && /Function/.test(n.type);
 
 /* A module's exported functions that take a time → Map(name → { i, key? }). */
 export function timed(text) {

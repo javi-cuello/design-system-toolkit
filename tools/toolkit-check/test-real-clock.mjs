@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { put as write } from '../component-contract/fixtures/page-stand-ins.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./real-clock.mjs', import.meta.url));
 const { clockFaults, timed } = await import('./real-clock.mjs');
@@ -16,7 +17,7 @@ const faults = (body) => clockFaults(`import { checkBranch, plain } from './tool
 test('a test that leaves out now, or reads the real clock, beside a date literal is counted', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'test-real-clock-'));
   try {
-    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+    const put = (f, t) => write(path.join(root, f), t);
     execFileSync('git', ['init', '-q', root]);
     put('tools/claude-hooks/loose-ends.json', fs.readFileSync(new URL('../claude-hooks/loose-ends.json', import.meta.url)));
     put('tools/kit/tool.mjs', 'export function checkBranch(repo, { base, now = Date.now() } = {}) { return now; }\n');

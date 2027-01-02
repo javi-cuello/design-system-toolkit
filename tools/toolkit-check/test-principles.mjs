@@ -408,6 +408,7 @@ console.log(JSON.stringify([{ file: 'tools/t.mjs', bad: Number(fs.existsSync(pat
     E2: () => { const dir = at('tools/toolkit-check/red-cases'); rmSync(join(dir, readdirSync(dir)[0])); },
     E3: () => json('tools/parity/aria-exceptions.json', (d) => { d.exceptions.push({ reason: 'planted' }); }),
     E4: () => writeFileSync(at('tools/shared/test-planted.mjs'), `import fs from 'node:fs';\nif (!/planted/.test(fs.readFileSync(new URL('./count.mjs', import.meta.url), 'utf8'))) process.exit(1);\n`),
+    E5: () => { writeFileSync(at('tools/shared/planted-clock.mjs'), 'export function due({ now = Date.now() } = {}) { return now; }\n'); writeFileSync(at('tools/shared/test-planted-clock.mjs'), "import { due } from './planted-clock.mjs';\nif (due() > Date.parse('2026-12-21T00:00:00Z')) process.exit(1);\n"); },
     // (test-ships.mjs shows each of these moves its own part alone)
     K1: () => contract('button', (d) => { d.props.label.default = ''; }),
     K2: () => sample('settings.json', (d) => { d.elements['Graphic/bubble'] = 'summary'; }),
@@ -470,9 +471,9 @@ console.log(JSON.stringify([{ file: 'tools/t.mjs', bad: Number(fs.existsSync(pat
     end(); ok('…and that ends with the check', process.env.TOOLKIT_PLANS_DIR === hadPlans);
     ok('the copy ends with the check, and the next one counts the report', !existsSync(copy) && !process.env.TOOLKIT_REPORTS_FILE && await g2() === live + 1); }
   const second = await counts(repo, { code: CODE, list: only((id) => own.has(id) && ofSample(id)) }), after = Object.fromEntries([...own].map((id) => [id, (ofSample(id) ? second : first)[id]]));
-  // (more than one: A6's fault asks for a component by its name; E4's and I3's are two suites no step is recorded for;
+  // (more than one: A6's fault asks for a component by its name; E4's, E5's and I3's are three suites no step is recorded for;
   // a change C4's fault leaves with no test is followed nowhere either)
-  const more = (id) => ({ D2: 2, H3: 3, C5: 2 })[id] ?? 1;
+  const more = (id) => ({ D2: 2, H3: 4, C5: 2 })[id] ?? 1;
   // (nothing in the toolkit's tree is audited or published: test-ships.mjs plants their faults on a project made there)
   const nowhere = ['F10', 'F12'];
   for (const id of nowhere.filter((x) => own.has(x))) ok(`${id}: not measurable here, and says so on both sides`, [before, after].every((c) => /^not measurable here: /.test(c[id].why)), JSON.stringify([before[id], after[id]]));
