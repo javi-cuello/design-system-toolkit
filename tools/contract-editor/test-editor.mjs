@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 import { findChrome, launch, newPage, attach, navigate, viewport, screenshot, waitFor } from '../shared/cdp.mjs';
 import { writeSample, TWIN_KEY } from './sample-project.mjs';
 import { handsOn } from './hands-on.mjs';
-import { drawnCases } from './drawn-cases.mjs';
+import { drawnCases, spelledOption } from './drawn-cases.mjs';
 import { suggest, fromContract } from './props.mjs';
 import { partName, fromAnatomy } from './anatomy.mjs';
 
@@ -904,11 +904,12 @@ try {
   const [flagName, small] = await js(`(() => { const c = JSON.parse(document.querySelector('[data-json]').value); const [b] = Object.keys(c.props).filter((k) => c.props[k].type === 'boolean'); return [c.props[b].figma || b, c.props.size.values[0]]; })()`);
   await js(`(() => { const s = document.querySelector('[data-part-dialog] [data-switch=${JSON.stringify(JSON.stringify(flagName)).slice(1, -1)}]'); s.checked = true; s.dispatchEvent(new Event('change')); })()`);
   const sizeName = await js(`(() => { const c = JSON.parse(document.querySelector('[data-json]').value); return c.props.size.figma || 'size'; })()`);
-  await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').click()`);
+  const sizePicker = `document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]')`;
+  await js(`${sizePicker}.click()`);
   await waitedFor(`document.activeElement.matches('.ce-picker__pop:popover-open [role=listbox]')`, { timeout: 3000 });
   ok('a prop\'s values open as a list with no search, the list taking the keys', await js(`(() => { const p = document.querySelector('.ce-picker__pop:popover-open'); return p.querySelector('[role=combobox]').hidden && document.activeElement === p.querySelector('[role=listbox]') && !!document.getElementById(document.activeElement.getAttribute('aria-activedescendant')); })()`));
   ok('a combination Figma does not draw is never offered in the modal, and a switch moves the others to one it does', await js(`(() => { const o = [...document.querySelectorAll('.ce-picker__pop:popover-open [role=option]')]; return o.length > 0 && !o.some((x) => x.dataset.value === ${JSON.stringify(small)}); })()`)
-    && (await js(`document.querySelector('[data-part-dialog] [data-picker=${JSON.stringify(JSON.stringify(sizeName)).slice(1, -1)}]').textContent`)).trim().toLowerCase() !== small);
+    && (await js(`${sizePicker}.textContent`)).trim().toLowerCase() !== small);
   await key('Escape');
   await closePart();
   await drawnCases({ js, key, tab, waitedFor, ok, closePart, row, inDialog, renameChip, save, flagName, sizeName });
@@ -1117,19 +1118,20 @@ try {
         const panel = lib.find((c) => c.component === 'Nav panel').anatomy;
         const [placedId, placed] = Object.entries(panel).find(([k, e]) => e.kind === 'instance' && own(e.component).length && !k.split('/').slice(1).some((_, i, a) => (panel[k.split('/').slice(0, i + 1).join('/')] || {}).kind === 'instance')) || [];
         ok('Nav panel places a library component with props of its own, a fixture of these checks', !!placed);
-        const prop = own(placed.component)[0];
+        const prop = own(placed.component)[0], placedName = panel[placedId].name ?? partName(placedId);
         await js(`document.querySelector('[data-view="anatomy"]').click()`);
-        ok('a library component opens one level deep: its parts inside containers folded away', await js(`![...document.querySelectorAll('[data-parts] .ce-row__name')].some(n => n.textContent === ${JSON.stringify(panel[placedId].name ?? partName(placedId))}) && document.querySelector('[data-fold-all]').textContent === 'Expand all'`));
+        ok('a library component opens one level deep: its parts inside containers folded away', await js(`![...document.querySelectorAll('[data-parts] .ce-row__name')].some(n => n.textContent === ${JSON.stringify(placedName)}) && document.querySelector('[data-fold-all]').textContent === 'Expand all'`));
         await js(`document.querySelector('[data-fold-all]').click()`);
-        await selectPart(panel[placedId].name ?? partName(placedId));
+        await selectPart(placedName);
         ok('an instance of a library component lists that component\'s props among its rows', await js(`[...document.querySelectorAll('[data-inspector] .ce-field > span:first-child')].some((x) => x.textContent === ${JSON.stringify(prop.name)})`));
         ok('a part Figma has drawn shows its look, its instance values included, read-only and said to be Figma\'s', await js(`(() => { const g = document.querySelector('[data-inspector] [data-from-figma]'); const i = [...g.querySelectorAll('.ce-field')].find(f => f.firstElementChild.textContent === ${JSON.stringify(prop.name)})?.querySelector('input, button'); return g.disabled && !!i && i.matches(':disabled') && /Figma/.test(g.textContent); })()`));
         ok('and reads as an inspect list: values as text, no control chrome or chevrons, nothing unset', await js(`(() => { const g = document.querySelector('[data-inspector] [data-from-figma]'); return ${some("g.querySelectorAll('.ce-picker')", "(b) => getComputedStyle(b).borderTopColor === 'rgba(0, 0, 0, 0)'")} && ![...g.querySelectorAll('.ce-picker__chevron, .ce-picker__name--none')].some((x) => x.checkVisibility()); })()`));
         await closePart();
         await js(`document.querySelector('[data-edit-draft]').click()`);
         await js(`document.querySelector('[data-view="anatomy"]').click()`);
-        await selectPart(panel[placedId].name ?? partName(placedId));
+        await selectPart(placedName);
         ok('in a draft its links to props and its look are the draft\'s to edit, nothing locked as Figma\'s', await js(`!document.querySelector('[data-inspector] [data-name]').matches(':disabled') && !document.querySelector('[data-inspector] [data-from-figma]:disabled')`));
+        await spelledOption({ js, key, waitedFor, ok, insp, selectPart, closePart });
         // a part added here is not drawn yet: its look, and a placed component's values, are the contract's
         await js(`document.querySelector('[data-parts] [data-uid="root"] [data-edit]').click()`);
         await js(`document.querySelector('[data-part-block="instance"]').click()`);

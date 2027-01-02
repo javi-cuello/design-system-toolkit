@@ -1,0 +1,7 @@
+{
+ "report": "8cf029dd",
+ "at": 1798874531,
+ "test": "tools/contract-editor/test-props.mjs",
+ "case": "a stored word is the option it names, whatever its case",
+ "red": "2027-01-02"
+}

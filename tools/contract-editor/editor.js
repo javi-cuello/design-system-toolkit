@@ -1,7 +1,7 @@
 import { drawnIn, drawnKnown, propKey, spellValue, valueIds } from '../component-contract/layers.mjs';
 // two options are one when they spell alike, signs and all (`a` and `A`); `-50` and `+50` are two (layers.mjs valueIds)
 const sameOption = (a, b) => spellValue(a) === spellValue(b);
-import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, nameClash, move, kebab, camel, draft, applyKind, kindOf, contractProblems, CODE_ONLY, SIDES } from './props.mjs';
+import { blocks, libraryBlocks, suggest, toContract, fromContract, problems, nameClash, move, kebab, camel, draft, applyKind, kindOf, contractProblems, optionNamed, CODE_ONLY, SIDES } from './props.mjs';
 import { icon } from './icons.mjs';
 import { part, root, tree, homes, holds, ids, partProblems, forField, preview, fromAnatomy, place, iconColour, variantParts, partName, KINDS as PART_KINDS } from './anatomy.mjs';
 import { expand, choosers, variantKeys, defaults, offDefault, setField, unset, changed, same, keyDiff, removeAt, restoreAt, moveAt, crossings } from './variants.mjs';
@@ -1100,7 +1100,8 @@ function instanceProps(p) {
       const was = now == null ? dflt : String(now).toLowerCase() === 'true' ? 'True' : 'False';
       return seg(d.name, `with-${kebab(d.name)}`, [['False', 'Off'], ['True', 'On']], was, (v) => put(d.name, v, dflt, `[data-choice="with-${kebab(d.name)}-${v}"]`));
     }
-    if (d.type === 'enum') return picker(d.name, d.values.map((v) => ({ name: v })), now ?? d.default, (v) => put(d.name, v, d.default, `[data-picker=${JSON.stringify(d.name)}]`), { none: `${d.default} (default)`, noun: 'option' });
+    // (a value spelled another way is the option it names, which the preview draws)
+    if (d.type === 'enum') return picker(d.name, d.values.map((v) => ({ name: v })), optionNamed(d.values, now ?? d.default), (v) => put(d.name, v, d.default, `[data-picker=${JSON.stringify(d.name)}]`), { none: `${d.default} (default)`, noun: 'option' });
     if (d.type === 'instance') return componentPicker(d.name, now ?? d.default, (v) => put(d.name, v, d.default));
     return field(d.name, el('input', { class: 'filter', value: now ?? '', placeholder: d.default ?? '', oninput: (e) => put(d.name, e.target.value, d.default) }));
   };
