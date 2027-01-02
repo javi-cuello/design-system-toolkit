@@ -86,7 +86,7 @@ function requiresOf(t) {
   }
   for (const m of blank.matchAll(LOADERS)) out.push({ spec: null, at: said.slice(m.index, m.index + 60).split('\n')[0] });
   for (const m of blank.matchAll(/\\u/g)) out.push({ spec: null, at: `a name written with a \\u escape: ${said.slice(Math.max(0, m.index - 10), m.index + 20).split('\n').pop()}` });
-  for (const m of said.matchAll(/(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)(['"])(?:node:)?module\1/g)) {
+  for (const m of said.matchAll(/(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)(['"`])(?:node:)?module\1/g)) {
     if (blank.slice(m.index, m.index + 4) !== said.slice(m.index, m.index + 4)) continue;
     const before = said.slice(Math.max(0, said.lastIndexOf('\n', m.index) + 1), m.index + m[0].length);
     if (!NODE_MODULE_OK.test(before)) out.push({ spec: null, at: `node:module beyond createRequire and builtinModules: ${before.trim().slice(0, 60)}` });
@@ -97,7 +97,7 @@ function requiresOf(t) {
 const LOADERS = /(?<![\w$])(?:getBuiltinModule|_load|_resolveFilename|registerHooks|dlopen|_linkedBinding)(?![\w$])|(?<=\.\s*)register(?![\w$])|(?<![\w$])process\s*\.\s*binding(?![\w$])/g;
 /* node:module is imported only for createRequire and builtinModules, by name. */
 const NODE_MODULE_NAMES = '(?:createRequire|builtinModules)';
-const NODE_MODULE_OK = new RegExp(`(?:\\bimport\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*from\\s*|\\b(?:const|let|var)\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*=\\s*require\\s*\\(\\s*)(['"])(?:node:)?module\\1$`);
+const NODE_MODULE_OK = new RegExp(`(?:\\bimport\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*from\\s*|\\b(?:const|let|var)\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*=\\s*require\\s*\\(\\s*)(['"\`])(?:node:)?module\\1$`);
 /* A form read from the text with its literals is a form only where the blanked text has the same shape: a literal's contents
    cannot close the call. */
 const re_ok = (blank, i, f) => { const end = i + f[0].length; return blank[end - 1] === ')' && /^[\s\S]*\(\s*(['"`])[^'"`]*\1\s*\)$/.test(blank.slice(i, end)); };

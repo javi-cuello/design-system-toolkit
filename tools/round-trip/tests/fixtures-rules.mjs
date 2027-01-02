@@ -145,6 +145,10 @@ module.exports = \\u0072equire('lodash');
 import { createRequire } from 'node:module';
 export const words = createRequire(import.meta.url)('@webref/css/../../lodash/package.json');
 ` },
+  'rule-21-node-module-template': { 'shared/words.mjs': `// planted: node:module imported whole by a template literal
+const { Module } = await import(\`node:module\`);
+export const words = new Module('x');
+` },
   'rule-21-resolve-library': { 'shared/words.mjs': `// planted: a library's path resolved by a bound resolve, then loaded
 import { createRequire } from 'node:module';
 const at = createRequire(import.meta.url).resolve('lodash');

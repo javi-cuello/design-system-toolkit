@@ -85,6 +85,7 @@ const plants = [
   { plant: 'rule-21-escaped-name', rule: 21, said: /shared\/words\.cjs imports a module named at run time: a name written with a \\u escape/ },
   { plant: 'rule-21-data-alias', rule: 21, said: /package\.json depends on @webref\/css at npm:lodash@4, not an exact registry version/ },
   { plant: 'rule-21-data-climb', rule: 21, said: /shared\/words\.mjs imports @webref\/css\/\.\.\/\.\.\/lodash\/package\.json, outside/ },
+  { plant: 'rule-21-node-module-template', rule: 21, said: /shared\/words\.mjs imports a module named at run time: node:module beyond createRequire/ },
   { plant: 'rule-21-resolve-library', rule: 21, said: /shared\/words\.mjs imports lodash, outside/ },
   { plant: 'rule-17-bridge-picture', rule: 17, said: /tools\/figma-audit\/services\.mjs:2: takes or compares a picture \(exportAsync\)/ },
   { plant: 'rule-17-other-figma-audit', rule: 17, said: /tests\/judge\.mjs imports \.\.\/\.\.\/figma-audit\/audit\.mjs, not a module that reads values/ },
