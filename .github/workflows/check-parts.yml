@@ -24,9 +24,10 @@ permissions:
   contents: read
   actions: read # (the run's own start, read by `whole` for its turn)
 
-# (the workflow's name in the group: called by the door, github.ref is main too, and a run on main's tip must not cancel it)
+# (the workflow's name in the group: called by the door, github.ref is main too, and a run on main's tip must not cancel it;
+# the joined tip's hash in it: two door checks of different tips run side by side, never cancelling each other, W1.10)
 concurrency:
-  group: check-parts-${{ github.workflow }}-${{ github.ref }}
+  group: check-parts-${{ github.workflow }}-${{ github.ref }}-${{ inputs.sha }}
   cancel-in-progress: true
 
 env:

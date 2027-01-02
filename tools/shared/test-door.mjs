@@ -317,6 +317,7 @@ try {
   const jobs = Object.fromEntries(door.slice(door.indexOf('\njobs:\n')).split(/\n(?= {2}[a-z-]+:)/).slice(1).map((b) => [/^ {2}([a-z-]+):/.exec(b)[1], b]));
   assert.deepEqual(Object.keys(jobs), ['turn', 'pick', 'parts-live', 'parts-next', 'close', 'settle'], "the turn, the piece's three steps with the parts at either door, and the settle: the reader is W1.8's, not here");
   assert.match(jobs['parts-live'], /uses: [\w.-]+\/[\w.-]+\/\.github\/workflows\/check-parts\.yml@door-live\n/, 'the live parts are check-parts.yml at door-live');
+  assert.match(parts, /^concurrency:\n  group: [^\n]*\$\{\{ inputs\.sha \}\}\n/m, "two door checks of different joined tips never share a group, so neither cancels the other (W1.10)");
   assert.match(jobs['parts-next'], /uses: [\w.-]+\/[\w.-]+\/\.github\/workflows\/check-parts\.yml@door-next\n/, "a trial's at door-next");
   const same = (job, m) => job.replaceAll(`door-${m}`, 'D').replaceAll(`parts-${m}`, 'X').replaceAll(`'${m}'`, "'M'");
   assert.equal(same(jobs['parts-live'], 'live'), same(jobs['parts-next'], 'next'), 'the two differ only in their door');
