@@ -1052,6 +1052,7 @@ tools/shared/test-land.mjs                                       chrome 3  # lan
 tools/shared/test-land-order.mjs                                 chrome  # land.mjs spawns reading-gate.mjs --warm, a reading; its cases run a stub
 tools/shared/test-lock.mjs                                       -
 tools/shared/test-machines.mjs                                   -
+tools/shared/test-quiet-git.mjs                                  -
 tools/shared/test-mode-description.mjs                           -
 tools/shared/test-model-routing.mjs                              -
 tools/shared/test-names.mjs                                      -
