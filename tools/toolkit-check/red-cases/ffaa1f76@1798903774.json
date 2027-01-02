@@ -1,0 +1,7 @@
+{
+ "report": "ffaa1f76",
+ "at": 1798903774,
+ "test": "tools/claude-hooks/test-rules-read.mjs",
+ "case": "a commit named in a report bin/report files is none",
+ "red": "2027-01-02"
+}
