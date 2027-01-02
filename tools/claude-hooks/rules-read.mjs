@@ -41,11 +41,13 @@ const words = (s) => [...s.matchAll(/'([^']*)'|"((?:[^"\\]|\\.)*)"|([^\s'"]+)/g)
 function commitsOf(command, cwd) {
   const cmd = String(command || ''), runs = RUNS_TEXT.test(cmd), moves = /(?:^|[;&|({\n]|\b(?:do|then|else|if|while|until)\s)[ \t]*(?:\w+=\S*[ \t]+)*(?:pushd|for|select|read)\s/.test(cmd.replace(HEREDOC, '$2'));
   const found = [], told = () => found.some((c) => messageOf({ ...c, guessed: true }) !== null); // (one with no message here, a bare amend, says nothing of the rest)
-  let lost = false; // (one the reader could not place)
+  let lost = false, // (one the reader could not place)
+    carried = 0, other = 0; // (the commands that only carry their words or pass text on, and the rest)
   // a commit's own here-doc that no line closes is fed whole, to the command's end
   const open = (its) => (its.some((w) => /(?<!<)<<(?!<)/.test(w)) ? /(?<!<)<<(?!<)[^\n]*\n([^]*)$/.exec(cmd.replace(HEREDOC, ''))?.[1] ?? null : null);
   read: for (const { words, dir, at, heredoc } of moves ? [] : shellCommands(cmd, cwd)) {
-    if (MENTIONS.test(`${words[0]} `)) continue;
+    if (MENTIONS.test(`${words[0]} `)) { carried++; continue; }
+    if (!/^(?:cd|tail|head|cut|\d)$/.test(words[0])) other++; // (a digit: the end of a 2>&1)
     const note = words.findIndex((w) => w.startsWith('#')), end = note < 0 ? words.length : note;
     for (const c of gitCalls(words, dir, at)) {
       if (c.sub !== 'commit' || c.at >= end) continue;
@@ -54,6 +56,9 @@ function commitsOf(command, cwd) {
     }
   }
   if (found.length && (told() || (!runs && !lost))) return found;
+  // (a line of such commands alone holds none, whatever their words name, report ffaa1f76: unless a part of it could run
+  // from inside a text, or a quote in a ${ }, a \\ that ends a line or a comment's quote or backslash could have misled the reader)
+  if (carried && !other && !runs && !lost && !/\$[({]|`|<<|[<>]\(|\$'/.test(cmd.replace(/\\[^]/g, '')) && !/\\[\\\r]\r?\n/.test(cmd) && !/(?:^|\s)#[^\n]*['"\\]/.test(cmd)) return found;
   const run = cmd.replace(HEREDOC, (doc, word, rest, body) => {
     const live = runs || (!/^<<-?\s*['"]/.test(doc) && /\$\(|`/.test(body)), end = doc.indexOf('\n');
     return live ? doc : doc.slice(0, end) + spaces(doc.slice(end));
