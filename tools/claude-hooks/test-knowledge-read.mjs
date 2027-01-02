@@ -13,10 +13,11 @@ let n = 0;
 const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
 let id = 0;
 const lineCount = (p) => { const t = fs.readFileSync(path.join(TK, p), 'utf8'); return t.split('\n').length - (t.endsWith('\n') ? 1 : 0); };
-/* a tool call, and for a Read its result row as the transcript records it: the lines it showed in toolUseResult.file */
+/* a tool call, and for a Bash call its result (`shown` its text), for a Read its result row as the transcript records it: the lines it showed in toolUseResult.file */
 const call = (name, input, shown) => {
   const i = `t${++id}`;
   const use = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: i, name, input }] } });
+  if (name === 'Bash') return `${use}\n${JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: i, content: shown ?? 'the page' }] } })}`;
   if (name !== 'Read') return use;
   const total = lineCount(path.relative(TK, input.file_path));
   const startLine = input.offset > 1 ? input.offset : 1;
@@ -35,6 +36,23 @@ ok('a commit\'s trailer names its pages; none — why, no trailer and a non-comm
   && trailerPages(`echo "Knowledge: ${FORMS}"`).length === 0);
 ok('a page read whole by Read, or by cat, counts',
   unread(commit, transcript(call('Read', { file_path: path.join(TK, FORMS) }), call('Bash', { command: `cd /repo; cat ${TABLES}` })), TK).length === 0);
+const message = path.join(dir, 'message.txt'); fs.writeFileSync(message, `A change\n\nKnowledge: ${FORMS}\n`);
+ok('a message given by a file is read as one given inline, from the folder the commit runs in (fff8d0b0)',
+  unread(`git commit -q -F ${message}`, transcript(call('Bash', { command: 'ls' })), TK).join() === FORMS
+  && unread(`git -C ${dir} commit -F message.txt`, transcript(call('Bash', { command: 'ls' })), TK).join() === FORMS
+  && unread('git commit -F message.txt', transcript(call('Bash', { command: 'ls' })), TK, dir).join() === FORMS);
+ok('a message the command writes to its file first is read from the command, whatever the file held before',
+  unread(`cat > ${message} <<'E'\nA change\n\nKnowledge: ${TABLES}\nE\ngit commit -F ${message}`, transcript(call('Read', { file_path: path.join(TK, TABLES) })), TK).length === 0
+  && unread(`cat > ${message} <<'E'\nA change\n\nKnowledge: ${TABLES}\nE\ngit commit -F ${message}`, transcript(call('Bash', { command: 'ls' })), TK).join() === TABLES);
+ok('a commit whose output is sent to a file, or whose message file is added to, has its message read all the same',
+  ['>/dev/null 2>&1', '> out.txt', '2>&1 | tail -1'].every((to) => unread(`git commit -F ${message} ${to}`, transcript(call('Bash', { command: 'ls' })), TK).join() === FORMS)
+  && [`echo more >> ${message}`, `echo more >>${message}`, `echo more | tee -a ${message}`, `echo x > ${message}.old`, `echo x > ${path.dirname(message)}/other-${path.basename(message)}`, `echo x > ${path.dirname(message)}/sub/${path.basename(message)}`]
+    .every((w) => unread(`${w}; git commit -F ${message}`, transcript(call('Bash', { command: 'ls' })), TK).join() === FORMS));
+ok('a message file the command writes through a variable is no message of what it held before',
+  unread(`M=${message}; cat > "$M" <<'E'\nx\nE\ngit commit -F "$M"`, transcript(call('Bash', { command: 'ls' })), TK).join() !== FORMS);
+ok('a cat the shell tool cut, to a preview or in its middle, or one refused, is not a whole read',
+  ['<persisted-output>\nOutput too large (30.1KB). Full output saved to: /x', 'first\n... [3789 characters truncated] ...\nlast'].every((cut) => unread(commit, transcript(call('Bash', { command: `cat ${FORMS}` }, cut), call('Bash', { command: `cat ${TABLES}` })), TK).join() === FORMS)
+  && unread(commit, transcript(call('Bash', { command: `cat ${FORMS}` }).replace('"content":"the page"', '"content":"PreToolUse:Bash hook error: no","is_error":true'), call('Bash', { command: `cat ${TABLES}` })), TK).join() === FORMS);
 ok('a section by line range, a Read with a short limit, or a grep does not',
   unread(commit, transcript(call('Bash', { command: `sed -n 5,47p ${FORMS}` }), call('Read', { file_path: path.join(TK, TABLES), offset: 340, limit: 30 })), TK).join() === [FORMS, TABLES].join()
   && unread(commit, transcript(call('Read', { file_path: path.join(TK, FORMS), limit: 10 }), call('Bash', { command: `grep -n "^#" ${TABLES}` })), TK).length === 2);

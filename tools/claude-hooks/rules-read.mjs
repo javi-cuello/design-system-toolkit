@@ -107,7 +107,7 @@ export function amendsAnother(command, cwd, own = process.env.CLAUDE_CODE_BRIDGE
 /* the message git would write, or null where it cannot be seen; -m and -F also close a row of flags that take no word
    (-am), read only where the shell reader placed the commit: a folder guessed from the words is often a throwaway repo's
    (`cd "$D"`), and there no more is asked than was (24f3fe15: 8 of 3,718 real commands, 2026-12-31) */
-function messageOf(c) {
+function messageOf(c, written = null) {
   const ms = [];
   let file = null;
   for (let i = 0; i < c.words.length; i++) {
@@ -122,9 +122,19 @@ function messageOf(c) {
   }
   if (ms.length) return ms.map((m) => (/^\$\(cat\s*\)$/.test(m) && c.heredoc !== null ? c.heredoc : m)).join('\n\n'); // (-m "$(cat <<E …)" is its here-doc)
   if (file === '-') return c.heredoc;
+  if (file && written?.(file)) return null; // (the command writes it: commitMessages)
   if (file) { try { return fs.readFileSync(path.resolve(c.dir, expandHome(file)), 'utf8'); } catch { return null; } }
   return null;
 }
+/* The messages of the commits a command makes, those this can see, one given by a file among them; a file the command
+   itself writes is left out: what it held before is no message, and the command's own words hold the new one. */
+export const commitMessages = (command, cwd) => {
+  const to = [...String(command).matchAll(/(?:(?<!>)>(?!>)\|?|\btee(?!\s+-a))\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|'"<>]+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  const at = (dir, file) => path.resolve(dir, expandHome(file));
+  // (one named through a variable: as the shared reader, which knows its value, gives it)
+  for (const { words } of shellCommands(command, cwd || '/')) words.forEach((w, i) => { const m = /^>\|?(?!>)([^]*)$/.exec(w); if (m) to.push(m[1] || words[i + 1] || ''); });
+  return commitsOf(command, cwd).map((c) => messageOf(c, (file) => to.some((t) => [c.dir, cwd || c.dir].some((d) => at(d, t) === at(c.dir, file))))).filter((m) => m !== null);
+};
 /* the message's trailers of one key (Rules, Figma-facts…), as git reads them */
 export function trailersOf(message, key) {
   const r = spawnSync('git', ['interpret-trailers', '--parse', '--no-divider'], { input: message, encoding: 'utf8' });

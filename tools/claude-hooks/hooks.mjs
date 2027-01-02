@@ -328,7 +328,7 @@ if (mode === 'edit') {
     try {
       const { unread } = await import('./knowledge-read.mjs');
       const own = transcriptOf(payload.agent_id || 'main');
-      const missing = unread(payload.tool_input?.command, own, TOOLKIT);
+      const missing = unread(payload.tool_input?.command, own, TOOLKIT, payload.cwd || process.cwd());
       if (missing.length) refused = `This commit's Knowledge: trailer names pages this session has not read whole (toolkit-standard §D 21). Read each whole with the Read tool, walk it against the work, then retry: a page longer than one Read holds is read on by offset, in parts small enough to be shown, until the parts reach its last line; or name only the pages you did read:\n${missing.map((p) => `  ${SHOWN}/${p}`).join('\n')}`;
     } catch (e) { note = [note, `The Knowledge: read check (${SHOWN}/tools/claude-hooks/knowledge-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
     // a toolkit commit names the rules it applied, each one whose section this session opened (§D 0); its own module,
