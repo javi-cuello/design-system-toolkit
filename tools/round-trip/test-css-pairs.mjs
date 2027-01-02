@@ -436,4 +436,109 @@ test('whether a text property inherits is mdn-data\'s, the Figma writer\'s reade
   const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'label', parent: 'root', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { opacity: '1' } }] }, rows);
   assert.ok(r.told.some((t) => /states no white-space .*inherited from the page/.test(t)), r.told.join('\n'));
 });
+const plateWord = converterOf({ word: 'plate' }), opacityWord = converterOf({ word: 'w', css: 'opacity', figma: 'opacity' });
+const solid = (opacity) => ({ fills: [{ type: 'SOLID', color: '#123456', opacity }] });
+test('an opacity Figma holds that is no byte\'s alpha reads back as a why, never as another colour', () => {
+  assert.match(plateWord.get(solid(Math.fround(0.123))).why || '', /no byte's alpha/);
+  assert.match(plateWord.get(solid(0.2000000000005)).why || '', /no byte's alpha/);
+  assert.deepEqual(plateWord.get(solid(Math.fround(0.3))), { v: 'rgba(18, 52, 86, 0.3)' }, 'what Figma holds once 0.3 is put');
+});
+test('put takes every alpha get writes: a byte\'s b/255 reads back as CSS Color 4\'s shortest word, and that word is put again', () => {
+  for (let b = 0; b <= 255; b++) {
+    for (const held of [b / 255, Math.fround(b / 255)]) {
+      const g = plateWord.get(solid(held));
+      assert.equal(g.why, undefined, `byte ${b}: ${g.why}`);
+      const p = plateWord.put(g.v, {});
+      assert.equal(p.why, undefined, `byte ${b}: ${g.v} is refused: ${p.why}`);
+      assert.deepEqual(plateWord.get(p.fields), g, `byte ${b}`);
+      if (!p.fields.fills[0].opacity) continue;
+      assert.deepEqual(plateWord.get(solid(Math.fround(p.fields.fills[0].opacity))), g, `byte ${b}, as Figma holds it`);
+    }
+  }
+});
+test('an alpha is exact: one a hair off a byte is refused, as is one outside 0 to 1', () => {
+  assert.match(colourOf('rgba(18, 52, 86, 0.2000000000005)').why || '', /no whole byte/);
+  assert.match(colourOf('rgba(0, 0, 0, 2)').why || '', /outside 0 to 1/);
+  assert.match(converterOf({ word: 'shade' }).put('rgba(0, 0, 0, 2) 1px 2px 3px 4px').why || '', /outside 0 to 1/);
+});
+test('a number Figma holds as a 32-bit float reads back as the shortest decimal of that float, and a value it does not hold comes back changed', () => {
+  assert.deepEqual(opacityWord.get({ opacity: Math.fround(0.2) }), { v: '0.2' });
+  const pad = converterOf({ word: 'w', css: 'x', figma: 'paddingTop' });
+  assert.deepEqual(pad.get({ paddingTop: Math.fround(7.1) }, {}), { v: '7.1px' });
+  assert.deepEqual(converterOf({ word: 'shade' }).get({ effects: [{ type: 'DROP_SHADOW', color: '#123456', offset: { x: Math.fround(0.1), y: 2 }, radius: 3, spread: 4, visible: true, blendMode: 'NORMAL' }] }), { v: '#123456 0.1px 2px 3px 4px' });
+  const p = opacityWord.put('0.1234567891');
+  assert.notEqual(opacityWord.get(p.fields).v, '0.1234567891', 'the writer names it lost');
+  assert.deepEqual(opacityWord.get({ opacity: Math.fround(0.1234567891) }), opacityWord.get(p.fields));
+});
+test('a path keeps every digit a 32-bit float holds, and names the ones it does not', () => {
+  const { put, get } = SVG_FIELD.vectorPaths;
+  const r = put('M 0 0 L 0.1234567 1e-7 Z');
+  assert.equal(r.fields.vectorPaths[0].data, 'M 0 0 L 0.1234567 1e-7 Z');
+  assert.equal(get([{ windingRule: 'NONZERO', data: `M 0 0 L ${Math.fround(0.1234567)} ${Math.fround(1e-7)} L 0 0 Z` }]).v, 'M 0 0 L 0.1234567 1e-7 Z');
+  assert.match(put('M 0 0 L 0.1234567891 1 Z').why || '', /0\.1234567891 comes back 0\.12345679/);
+  assert.equal(put('m 0.1 0.2 l 0.2 0').why, undefined, 'a relative sum is the decimal it states');
+});
+test('a stroke weight or miter limit is a decimal number, and a dash length\'s unit lost is named', () => {
+  for (const v of ['', '0x10', ' ', '1e', 'Infinity']) {
+    assert.equal(SVG_FIELD.strokeWeight.put(v).why, 'not a number', JSON.stringify(v));
+    assert.match(SVG_FIELD.strokeMiterLimit.put(v).why || '', /not a number/, JSON.stringify(v));
+  }
+  assert.deepEqual(SVG_FIELD.strokeWeight.put('2'), { fields: { strokeWeight: 2 } });
+  assert.match(SVG_FIELD.strokeWeight.put('0.1234567891').why || '', /comes back "0.12345679"/);
+  const d = SVG_FIELD.dashPattern.put('4px 2px');
+  assert.deepEqual(d.fields, { dashPattern: [4, 2] });
+  assert.match(d.why || '', /comes back "4 2"/);
+  assert.deepEqual(SVG_FIELD.dashPattern.put('4 2'), { fields: { dashPattern: [4, 2] } });
+});
+test('an svg paint comes back word for word, or its put names what comes back instead; a hidden or blended paint reads back as a why', () => {
+  const { put, get } = SVG_FIELD.fills;
+  for (const v of ['#123456', 'rgba(18, 52, 86, 0.2)', 'transparent', 'none']) {
+    const p = put(v);
+    assert.equal(p.why, undefined, v);
+    assert.deepEqual(get(p.fields.fills), { v }, v);
+  }
+  for (const [v, b] of [['#ABCDEF', '#abcdef'], ['#abc', '#aabbcc'], ['rgb(1, 2, 3)', '#010203']]) {
+    const p = put(v);
+    assert.deepEqual(get(p.fields.fills), { v: b }, v);
+    assert.match(p.why || '', new RegExp(`comes back "${b}"`), v);
+  }
+  const solid = (o) => [{ type: 'SOLID', color: '#123456', opacity: 1, ...o }];
+  assert.match(get(solid({ visible: false })).why || '', /hidden/);
+  assert.match(get(solid({ blendMode: 'MULTIPLY' })).why || '', /MULTIPLY/);
+  assert.match(plateWord.get({ fills: solid({ visible: false }) }).why || '', /hidden/);
+  assert.match(plateWord.get({ fills: solid({ blendMode: 'MULTIPLY' }) }).why || '', /MULTIPLY/);
+  assert.deepEqual(plateWord.get({ fills: solid({ visible: true, blendMode: 'NORMAL' }) }), { v: '#123456' });
+});
+test('a relative path sums exactly, a lost digit and a changed spelling are both named, and a path must begin with a moveto', () => {
+  const { put } = SVG_FIELD.vectorPaths;
+  assert.match(put('M 1 0 l 0.000000000000001 5').why || '', /1\.000000000000001 comes back 1/);
+  assert.equal(put('M 0.1 0 l 0.2 5 Z').why, undefined, 'a relative sum a 32-bit float holds');
+  assert.match(put('M 0 0 L 0.10000000000000000001 1').why || '', /0\.10000000000000000001 comes back 0\.1/);
+  const both = put('M 0 0 L 0.1234567891 1 L 0 0 Z').why || '';
+  assert.match(both, /0\.1234567891 comes back/);
+  assert.match(both, /spells every closed subpath/);
+  for (const d of ['L 1 1', 'Q 1 1 2 2', 'z']) assert.match(put(d).why || '', /begins with a moveto/, d);
+});
+test('a value outside its field\'s range is refused, naming the range\'s source; a border\'s colour may hold spaces; a word is found only as an own key', () => {
+  const w = (word) => converterOf({ word });
+  for (const [word, v] of [['edge', '-1px solid #123456'], ['shade', '#123456 1px 2px -3px 4px'], ['corner', '-4px'], ['across', '-7px'], ['down', '-7px'], ['type-size', '-1px'], ['type-size', '0.5px'], ['type-weight', '0'], ['type-weight', '99999']]) {
+    assert.match(w(word).put(v, {}).why || '', /plugin-api\.d\.ts|css-fonts-4/, `${word} ${v}`);
+  }
+  assert.match(converterOf({ word: 'w', css: 'x', figma: 'width' }).put('-7px', {}).why || '', /0\.01/);
+  assert.match(SVG_FIELD.strokeWeight.put('-1').why || '', /non-negative/);
+  assert.match(SVG_FIELD.dashPattern.put('-4 2').why || '', /negative/);
+  assert.equal(w('shade').put('#123456 1px 2px 3px -4px', {}).why, undefined, 'a negative spread shrinks the shadow');
+  assert.equal(w('type-weight').put('1000', {}).why, undefined);
+  const e = w('edge').put('1px solid rgba(18, 52, 86, 0.2)', {});
+  assert.equal(e.why, undefined);
+  assert.deepEqual(w('edge').get(e.fields, e.bound), { v: '1px solid rgba(18, 52, 86, 0.2)' });
+  for (const v of ['constructor', 'toString', '__proto__']) {
+    assert.match(w('main-place').put(v).why || '', /no Figma place/, v);
+    assert.match(w('cross-place').put(v).why || '', /no Figma place/, v);
+    assert.match(SVG_FIELD.strokeCap.put(v).why || '', /no StrokeCap/, v);
+    assert.match(SVG_FIELD.strokeJoin.put(v).why || '', /no StrokeJoin/, v);
+    assert.equal(converterOf({ word: v }), undefined, v);
+    assert.equal(svgConverter({ word: 'w', figma: v }), undefined, v);
+  }
+});
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
