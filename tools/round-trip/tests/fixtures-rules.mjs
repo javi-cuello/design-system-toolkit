@@ -122,6 +122,18 @@ export const sha = createHash('sha256');
 import { createRequire } from 'node:module';
 export const words = createRequire(import.meta.url)('@webref/css/css.json');
 ` },
+  'rule-21-data-sha-said': { 'shared/words.mjs': `// planted: the data package's .json read, its sha256 only named in a comment and a string, never computed
+import { createRequire } from 'node:module';
+// createHash('sha256')
+export const said = "createHash('sha256')";
+export const words = createRequire(import.meta.url)('@webref/css/css.json');
+` },
+  'rule-21-resolve-reassigned': { 'shared/words.cjs': `// planted: a resolved path's name assigned again, to require, by a compound operator
+const { createRequire } = require('node:module');
+let r = createRequire(__filename).resolve('node:fs');
+r &&= require;
+module.exports = r(process.env.X);
+` },
   'rule-21-resolve-library': { 'shared/words.mjs': `// planted: a library's path resolved by a bound resolve, then loaded
 import { createRequire } from 'node:module';
 const at = createRequire(import.meta.url).resolve('lodash');

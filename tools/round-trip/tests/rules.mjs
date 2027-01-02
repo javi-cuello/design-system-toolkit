@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROJECTS, FIGMA_FACTS, BROWSER_FACTS, tree } from './outside.mjs';
 import { moduleNames } from '../../shared/module-names.mjs';
+import { code as stripped } from '../../shared/strip.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE = /\.(m?js|cjs|ts|tsx|jsx)$/;
@@ -60,16 +61,22 @@ const VALUE_MODULES = TEST_DEPS;
    the file naming it checks the bytes by sha256 (test-css-pairs.mjs checks css.json against the sha256 the made files keep). */
 const DATA_DEPS = ['@webref/css'];
 const packageOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
-const SHA256 = /createHash\(\s*['"]sha256['"]\s*\)/;
+const SHA256_CALL = /createHash\(\s*['"]sha256['"]\s*\)/;
+/* A file checks a sha256 only where its code calls createHash('sha256'): a comment naming it, or a string or template quoting it,
+   checks nothing. The call is found in the text with comments stripped, and its name must still stand where literals are blanked. */
+const checksSha256 = (t) => {
+  const bare = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true });
+  return [...bare.matchAll(new RegExp(SHA256_CALL.source, 'g'))].some((m) => blank.startsWith('createHash', m.index));
+};
 /* The Figma bridge's client a judging test reaches Figma through (m1-button.mjs's Figma leg): values only, so allowed to a
    test that decides, never to the tool (node and tools only), and read for a picture like the deciders themselves. */
 const BRIDGE = ['figma-audit', 'services.mjs'];
-/* A name bound once to createRequire(u).resolve('<literal>') holds a path, never a require: moduleNames reads it as a bound
+/* A name bound once to createRequire(u).resolve('<literal>') (assigned by no other `=`, `&&=`, `||=`, `??=` or compound operator) holds a path, never a require: moduleNames reads it as a bound
    require and names each use of it a module named at run time. Those uses are dropped, and the literal resolved is judged. */
 const RESOLVED = /(?:\b(?:const|let|var)\s+|,\s*)([\w$]+)\s*=\s*createRequire\s*\([^)]*\)\s*\.\s*resolve\s*\(\s*(['"`])([^'"`$]+)\2\s*\)/g;
 function namesOf(t) {
   const { names, code } = moduleNames(t);
-  const held = [...code.matchAll(RESOLVED)].filter((m) => (code.match(new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\s*=(?!=)`, 'g')) || []).length === 1);
+  const held = [...code.matchAll(RESOLVED)].filter((m) => (code.match(new RegExp(`(?<![\\w$.])${m[1].replace(/\$/g, '\\$')}\\s*(?:\\*\\*|>>>|<<|>>|&&|\\|\\||\\?\\?|[-+*/%&|^])?=(?![=>])`, 'g')) || []).length === 1);
   const paths = held.map((m) => new RegExp(`^${m[1].replace(/\$/g, '\\$')}(?![\\w$])`));
   return [...names.filter((n) => !(n.spec === null && paths.some((re) => re.test(n.at)))), ...held.map((m) => ({ spec: m[3] }))];
 }
@@ -248,7 +255,7 @@ function check(root, n) {
   if (!files.length) say(21, [], none);
   else {
     const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
-    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && SHA256.test(text[f]);
+    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && checksSha256(text[f]);
     const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec) && !data(f, r)))
       .map((r) => r.spec === null ? `${f} imports a module named at run time: ${r.at}` : `${f} imports ${r.spec}, outside node's built-ins, tools/shared/ and tools/round-trip/`));
     for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
