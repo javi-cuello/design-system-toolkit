@@ -80,9 +80,15 @@ test('css-pairs-raw.json holds one answer per probed type, each the one Figma su
 });
 /* The webref pair, made again from the installed package by the tool's own makers and compared whole. The package is a
    devDependency of this folder: where it is not installed, resolve throws and the case fails. */
+/* webref's css.json, read only as the bytes the made files name by sha256: a read any case makes goes through here. */
+const webrefAt = () => createRequire(import.meta.url).resolve('@webref/css/css.json');
+function webrefJson() {
+  const bytes = fs.readFileSync(webrefAt()), sha = createHash('sha256').update(bytes).digest('hex');
+  assert.equal(JSON.parse(fs.readFileSync(new URL('./css-initials.json', import.meta.url), 'utf8')).sha256, sha, 'the installed css.json is not the one the made files name');
+  return { bytes, sha, json: JSON.parse(bytes) };
+}
 test('css-longhands.json and css-initials.json are what the pinned @webref/css css.json makes', () => {
-  const at = createRequire(import.meta.url).resolve('@webref/css/css.json');
-  const bytes = fs.readFileSync(at), sha = createHash('sha256').update(bytes).digest('hex');
+  const at = webrefAt(), { bytes, sha } = webrefJson();
   const webref = `@webref/css ${JSON.parse(fs.readFileSync(path.join(path.dirname(at), 'package.json'), 'utf8')).version}`;
   const [longhands, inits] = ['css-longhands.json', 'css-initials.json'].map((f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
   for (const text of [longhands, inits]) {
@@ -377,7 +383,7 @@ test('table.json and table-sources.json are what table-sources.mjs writes from t
   for (const r of t.rows.filter(isCssRow)) assert.equal(tripOf(r, trips), null, r.word);
 });
 test('css-initials.json holds every property webref lists, an initial or an inherited webref does not state named, never false', () => {
-  const p = json('css-initials.json').properties, web = createRequire(import.meta.url)('@webref/css/css.json').properties.filter((x) => !x.legacyAliasOf);
+  const p = json('css-initials.json').properties, web = webrefJson().json.properties.filter((x) => !x.legacyAliasOf);
   assert.equal(Object.keys(p).length, web.length);
   assert.deepEqual([p['column-width'].initial, p['column-width'].notStated.initial], [null, 'webref\'s css.json gives it no initial']);
   for (const x of web) assert.equal(p[x.name].inherited, x.inherited === 'yes' ? true : x.inherited === 'no' ? false : null, x.name);
