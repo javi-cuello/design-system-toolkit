@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { deviates, shown } from '../claude-hooks/stages.mjs';
+import { deviates, shown, section, outcomeLines } from '../claude-hooks/stages.mjs';
 
 const TOOLKIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 import { gitIn as git } from './quiet-git.cjs';
@@ -303,6 +303,34 @@ export const overSaid = (f) => `Front ${f.name} holds ${f.own} commits of its ow
   + `The way out: ${landWay(f)}${f.base ? '' : `, or its first part alone (git branch ${f.name}-1 <commit>, then bin/land ${f.name}-1)`}. Edits, reviews and fixups of its commits go on, a new commit does not.`;
 /* Why `name` may not start as a third front, or null. A line `Deviation (<today>): <why>` in the plan lets it through for
    that day only, so one old line never lifts the cap for good. Reopening an open front is never refused. */
+/* W1.13 (the wow plan, How work goes step 2): no tree until the piece's end is written, read from the session plan's Goal
+   (stages.mjs section): an outcome: line, a check: line (the check that shows it), a looked: line whose three parts (old
+   code, trials, outside) each give a place or "none", and a mark: line naming a mark the plan's own measure prints: an
+   id in what its Measure's before: line says the command printed (after its → or ->). A plan with none takes `marks`,
+   the toolkit's (principles.mjs's parts, read by listOf; null when they could not be read, which refuses).
+   null when all hold, else the refusal. */
+const LOOKED = ['old code', 'trials', 'outside'];
+export function endRefusal(text, marks) {
+  const goal = section(String(text || ''), 'Goal') || '', line = (k) => goal.match(new RegExp(`^\\W*${k}\\W*:\\s*(\\S.*)$`, 'im'))?.[1].trim();
+  const missing = [...(outcomeLines(goal) ? [] : ['an outcome: line']), ...['check', 'looked', 'mark'].filter((k) => !line(k)).map((k) => `a ${k}: line`)];
+  const looked = line('looked');
+  // (each part: its name, then a place or "none" before the next part's name or the line's end)
+  if (looked) for (const k of LOOKED) if (!new RegExp(`\\b${k}\\b\\W*(?!(?:${LOOKED.join('|')})\\b)[\\w./~-]`, 'i').test(looked)) missing.push(`looked:'s ${k} part, with its place or "none"`);
+  // (the plan's own marks: the ids its Measure's before: line shows its measure printed; `marks` only for a plan with none)
+  const before = (section(String(text || ''), 'Measure') || '').match(/^\W*before\W*:(.*)$/im)?.[1].split(/→|->/).slice(1).join(' ');
+  const own = before && [...before.matchAll(/\b[A-Z]+\d+(?:\.\d+)*\b/g)].map((m) => m[0]);
+  if (own?.length) marks = own;
+  const mark = line('mark')?.split(/[\s,;]+/)[0].replace(/[*`_]/g, '');
+  if (mark && marks == null) missing.push(`a known mark: the measure's marks could not be read to check ${mark}`);
+  else if (mark && !marks.includes(mark)) missing.push(`a mark: the measure prints (${mark} is not one; it prints ${marks.slice(0, 12).join(', ')}${marks.length > 12 ? ', …' : ''})`);
+  return missing.length ? `worktree: no tree until the piece's end is written under its plan's Goal: ${missing.join('; ')} (check: the check that shows the outcome; looked: old code, trials, outside, each with its place or none; mark: the measure mark it moves)` : null;
+}
+/* The message of a piece's first commit, an empty one bin/worktree makes once endRefusal passes, so the end travels to the
+   door (pick.mjs noEnd) ahead of any work: "The end of <name>", then the Goal's outcome:, check:, looked: and mark: lines. */
+export function endMessage(name, text) {
+  const goal = section(String(text || ''), 'Goal') || '';
+  return `The end of ${name}\n\n${goal.split('\n').filter((l) => /^\W*(outcome|check|looked|mark)\W*:/i.test(l)).map((l) => l.trim()).join('\n')}`;
+}
 export function capRefusal(main, session, name, plan, today, planFile) {
   // (one whose folder is there goes on, whoever made it, and so does a pile itself, its folder made again to land it)
   const over = folderOf(main, name) ? [] : overFronts(main, session);
@@ -395,15 +423,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (repo === null && from === TOOLKIT) { let here = ''; try { here = mainOf(process.cwd()); } catch { /* no repo here */ } if (here && here !== main) console.error(`worktree: this is a worktree of the toolkit; for one of ${here}, add --repo ${here}`); }
     const others = await claimedBy(main, slug(work), me);
     if (others.length && !process.argv.includes('--join')) { console.error(`${slug(work)} is in use by ${others.join(', ')}: pick another name for this work, or ask that session (--join shares the folder anyway)`); process.exit(1); }
+    let end = null; // (a new tree's end, its first commit)
     if (me) {
       const { planPath } = await import('../claude-hooks/state-dir.mjs'), plan = planPath(me);
       let text = ''; try { text = fs.readFileSync(plan, 'utf8'); } catch { /* no plan: nothing parked, no Deviation */ }
       const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const no = capRefusal(main, me, slug(work), text, today, plan);
+      const marks = await import('../toolkit-check/principles.mjs').then((m) => m.listOf(main).flatMap((p) => p.parts.map((x) => x.id).filter(Boolean))).catch(() => null);
+      end = folderOf(main, slug(work)) ? null : endMessage(slug(work), text);
+      const no = (folderOf(main, slug(work)) ? null : endRefusal(text, marks)) || capRefusal(main, me, slug(work), text, today, plan);
       if (no) { console.error(no); process.exit(1); }
     }
     let base; // (a project's default branch may be no `main`, and it may not ignore .claude/)
     if (repo !== null) { exclude(main, ['.claude/worktrees']); try { base = git(main, 'rev-parse', '--abbrev-ref', 'origin/HEAD'); } catch { /* unset: origin/main */ } }
-    const dir = ensure(from, work, base); remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
+    const dir = ensure(from, work, base);
+    if (end) git(dir, 'commit', '-q', '--allow-empty', '-m', end);
+    remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
   } catch (e) { console.error(String(e.stderr || e.message).trim()); process.exit(1); }
 }

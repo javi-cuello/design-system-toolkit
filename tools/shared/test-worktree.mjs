@@ -282,5 +282,25 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   fs.mkdirSync(path.dirname(aside), { recursive: true }); fs.renameSync(at('same', 'node_modules'), aside); link(repo, wt, from);
   ok('what a killed install left aside comes back', has(repo, 'same/node_modules/x.txt') === 'one' && !fs.existsSync(aside)); }
 
+// W1.13: no tree until the piece's end is written in the session's plan Goal: outcome, check, looked:, mark:
+{ const { endRefusal } = await import('./worktree.mjs');
+  const goal = (...l) => `# Plan\n\n## Goal\n\n${l.join('\n')}\n\n## Budget\n\nappetite: 1h\n`;
+  const all = ['outcome: the door refuses X', 'check: test-x.mjs case "x refused"', 'looked: old code tools/x.mjs:12 took; trials none; outside none', 'mark: W1.13'];
+  ok('a piece asked with no plan is refused', /outcome/.test(endRefusal('') || ''));
+  ok('a piece asked with no end is refused', /outcome/.test(endRefusal(goal('fix it')) || ''));
+  ok('a piece with no looked: is refused', /looked:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('looked'))), ['W1.13']) || ''));
+  ok('a piece with no mark: is refused', /mark:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('mark')))) || ''));
+  ok('a piece with no check is refused', /check:/.test(endRefusal(goal(...all.filter((l) => !l.startsWith('check')))) || ''));
+  ok('a one-line fix with its end written goes through', endRefusal(goal(...all), ['W1.13']) === null);
+  ok('a piece whose mark: names no mark the measure prints is refused', /W9\.9/.test(endRefusal(goal(...all.slice(0, 3), 'mark: W9.9'), ['W1.13']) || ''));
+  const measured = (...l) => goal(...l) + '\n## Measure\n\nbefore: python3 -I check.py --phase W1 → W1: 6 of 14 finished; left: W1.5, W1.13, W1.14\n';
+  ok("a plan's own measure names its marks: an id its before: line printed goes through", endRefusal(measured(...all), ['A1']) === null);
+  ok("and the principles' ids are not its marks", /A1/.test(endRefusal(measured(...all.slice(0, 3), 'mark: A1'), ['A1']) || ''));
+  ok('marks the measure could not read refuse, never pass', /could not be read/.test(endRefusal(goal(...all), null) || ''));
+  ok('a looked: short of its three parts is refused', /outside/.test(endRefusal(goal(...all.slice(0, 2), 'looked: old code tools/x.mjs:12; trials none', all[3]), ['W1.13']) || ''));
+  const { endMessage } = await import('./worktree.mjs');
+  ok("the piece's first commit carries its end: \"The end of <name>\" and the four lines", endMessage('fix-x', goal('fix it', ...all)) === `The end of fix-x\n\n${all.join('\n')}`);
+  ok('a looked: part with no place and no "none" is refused', /trials/.test(endRefusal(goal(...all.slice(0, 2), 'looked: old code tools/x.mjs:12; trials; outside none', all[3]), ['W1.13']) || '')); }
+
 console.log(`test-worktree: ${n} assertions passed`);
 fs.rmSync(tmp, { recursive: true, force: true });
