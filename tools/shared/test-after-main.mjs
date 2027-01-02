@@ -11,7 +11,13 @@ import { execFileSync } from 'node:child_process';
 import { table, decide, reportArgs, openReport, EXPECTED, judgedFrom, fetchArgs, doorOwed } from './after-main.mjs';
 import { macSteps, unknownMacSteps, unmarkedCiSkips } from '../toolkit-check/shares.mjs';
 import { baseOf } from '../component-contract/offline-figma.mjs';
-import { startAfterMain } from './ship.mjs';
+import * as ship from './ship.mjs';
+const { startAfterMain } = ship;
+
+// a piece the door merged starts the Mac's job at the new tip (W1.9, enforced.md: "The merge starts the Mac's job")
+{ const asked = []; const log = console.log; console.log = () => {};
+  try { if (ship.onMerged) await ship.onMerged(7, '2027-01-02T00:00:00Z', '/piece', async (dir) => { asked.push(dir); return { ok: true, said: 'started' }; }); } finally { console.log = log; }
+  assert.deepEqual(asked, ['/piece'], 'a merge bin/ship sees starts bin/after-main from the piece\'s checkout'); }
 
 // the verdict, from the run's exit and its last lines (check-cache.mjs atCommit's tail): the failed steps as land.mjs
 // summaryNames reads them, the skipped ones from the closing summary, and a tag only on a green (mac) with neither
