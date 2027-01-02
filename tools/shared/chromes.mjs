@@ -46,6 +46,11 @@ export function toolkitChromes(ps = psList(), tmp = temps(), now = Date.now()) {
   });
 }
 
+/* End what is left of one browser, known by its profile folder: its helpers name it too, and outlive a killed browser by a moment. */
+export function endBrowser(dir) {
+  for (const pid of toolkitChromes().find((c) => c.dir === dir)?.pids || []) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+}
+
 /* Remove the profiles whose Chrome is gone too, so no process speaks for them: each parity-chrome-* folder that no running
    process names and that nothing was made in for an hour (one being launched is named a moment after it is made). With no
    listing nothing is known to run, so nothing goes. The check asks for it, never a launch: the temp folder of a Mac up

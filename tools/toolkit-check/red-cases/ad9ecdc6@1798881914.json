@@ -1,0 +1,7 @@
+{
+ "report": "ad9ecdc6",
+ "at": 1798881914,
+ "test": "tools/shared/test-cdp.mjs",
+ "case": "a browser's helpers end with it",
+ "red": "2027-01-02"
+}

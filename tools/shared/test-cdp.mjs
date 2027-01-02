@@ -31,15 +31,23 @@ import { launch, pageTarget, newPage, attach, navigate, viewport, media, screens
 {
   const bin = mkdtempSync(join(tmpdir(), 'ends-bin-')), chrome = join(bin, 'chrome');
   writeFileSync(chrome, `#!/usr/bin/env node
-const at = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice(16);
+const at = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice(16), fs = require('node:fs');
+// (its helper: named as Chrome's are, and writing in the profile for two seconds, whoever else is gone)
+if (process.argv.some((a) => a.startsWith('--type='))) { for (const end = Date.now() + 2000; Date.now() < end;) try { fs.mkdirSync(at + '/Default', { recursive: true }); fs.writeFileSync(at + '/Default/f', 'x'); } catch { /* removed meanwhile */ } process.exit(); }
+if (process.env.HELPER) require('node:child_process').spawn(process.execPath, [__filename, '--type=renderer', '--user-data-dir=' + at], { stdio: 'ignore' });
 const s = require('node:http').createServer((q, r) => r.end('{}')).listen(0, '127.0.0.1', () => require('node:fs').writeFileSync(at + '/DevToolsActivePort', s.address().port + '\\n'));
 `, { mode: 0o755 });
-  const ends = (how) => new Promise((done) => {
-    const c = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)}; const b = await launch({ chrome: ${JSON.stringify(chrome)} }); console.log(b.profile); ${how.startsWith('SIG') ? 'setInterval(() => {}, 1000)' : how};`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const ends = (how, env = {}) => new Promise((done) => {
+    const c = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)}; const b = await launch({ chrome: ${JSON.stringify(chrome)} }); console.log(b.profile); ${how.startsWith('SIG') ? 'setInterval(() => {}, 1000)' : how};`], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
     let said = ''; c.stdout.on('data', (d) => { said += d; if (how.startsWith('SIG') && said.includes('\n')) c.kill(how); });
     c.on('exit', (code, sig) => done({ how, code, sig, dir: said.trim(), left: !said.trim() || existsSync(said.trim()) }));
   });
   const runs = await Promise.all(['b.close(); process.exit(3)', 'process.exit(3)', 'SIGTERM', 'SIGINT', 'SIGHUP'].map(ends));
+  // (a helper that goes on writing once its browser is killed: looked at again after the moment it would take to write)
+  const helped = await Promise.all(['process.exit(3)', 'SIGTERM'].map((how) => ends(how, { HELPER: '1' })));
+  await new Promise((r) => setTimeout(r, 300));
+  const HELPED = 'a browser\'s helpers end with it, so none writes its profile back';
+  assert.deepEqual(helped.filter((r) => !r.dir || existsSync(r.dir)), [], HELPED); console.log(`ok ${HELPED}`);
   // three browsers in one run, one of them closed, and the run's own work on SIGINT, which asks its browser again
   const own = await new Promise((done) => {
     const c = spawn(process.execPath, ['--input-type=module', '-e', `import { launch } from ${JSON.stringify(new URL('./cdp.mjs', import.meta.url).href)};
