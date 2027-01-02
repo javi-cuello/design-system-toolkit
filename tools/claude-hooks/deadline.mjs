@@ -11,6 +11,9 @@
  * fields" and "PreToolUse decision control"; the review of 2026-12-19). A main-session call (no agent_id) is never
  * judged. The hand-back is never refused, even past the grace: refusing it would lose the agent's report.
  *
+ * It is told the time beforehand (deadlineNote), at its first call and again when a new message restarts its clock or the plan's minutes change: 51
+ * agents were cut off in a week with no word of it, some with work uncommitted (report a17691cc).
+ *
  * Time the agent's own calls spent waiting for the measuring lock does not count (report f53e5239): the deadline moves
  * out by it (waitedMs), read from the lock's record of each wait (tools/shared/lock.mjs lockWaits), matched to the
  * agent by session, by the print of one of its own Bash commands (callPrint) and by falling inside that call's span
@@ -123,6 +126,14 @@ export function waitedMs({ calls = [], waits = [], session, start, now = Date.no
 export const agentWaited = (file, { session, start, now = Date.now() }) => waitedMs({ calls: agentCalls(file), waits: lockWaits(), session, start, now });
 
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+/* What an agent is told of its time, each time its start or its minutes move: '' when there is nothing to plan for (no start read, the time
+   already past, or the call hands back). */
+export function deadlineNote({ tool, start, minutes = DEFAULT_MIN, now = Date.now() }) {
+  const deadline = start + minutes * MIN_MS;
+  if (start == null || now > deadline || tool === 'SubagentHandback') return '';
+  return `Your time ends at ${hhmm(deadline)}, ${minutes} minutes from your latest message (waits for the measuring lock aside); after it new work is refused. Leave no change of yours uncommitted by then, and hand back what will not fit as the next step.`;
+}
 
 /* The verdict on one subagent call: null (go on), or the hook's JSON output. */
 /* waited: the agent's lock wait (agentWaited), which pushes the deadline out. */

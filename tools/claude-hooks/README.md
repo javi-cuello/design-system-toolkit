@@ -96,7 +96,7 @@ A project's start says, once, each reading a land moved in it on purpose: a `Rea
 | `moves.mjs` | `moves:` numbers and the review's answers (§D 13) |
 | `economy.mjs` | token rules and advice (§D 28) |
 | `progress.mjs` | the progress table (§D 28) |
-| `deadline.mjs` | a subagent past its `agent:` minutes, lock waits aside, starts no new work |
+| `deadline.mjs` | tells a subagent when its `agent:` minutes end, then refuses new work |
 | `events.mjs` | failures the Stop hook reads |
 | `refusals.mjs` | gate cost, ranked by `bin/review` (§D 28) |
 | `standards-read.mjs` | which rules govern a file |
@@ -139,6 +139,7 @@ node tools/claude-hooks/loose-ends-history.mjs --replay --since <date> [--ref ma
 
 ```sh
 node tools/claude-hooks/test-hooks.mjs
+node tools/claude-hooks/test-deadline.mjs
 node tools/claude-hooks/test-hooks-loop.mjs
 node tools/claude-hooks/test-standards-read.mjs
 node tools/claude-hooks/test-stop-items.mjs

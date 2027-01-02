@@ -820,6 +820,7 @@ skills/humanizer/tests/test-scan-tells.py                        -
 skills/oklch-color-scale-system/tests/test-oklch.js              -
 skills/type-scale/tests/test-generate.mjs                        -
 skills/design-system-research/tests/test-reference-kits.mjs      -
+tools/claude-hooks/test-deadline.mjs                             -
 tools/claude-hooks/test-economy.mjs                              -
 tools/claude-hooks/test-facts-read.mjs                           -
 tools/claude-hooks/test-gates.mjs                                -
