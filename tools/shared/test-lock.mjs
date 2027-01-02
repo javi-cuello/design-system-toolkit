@@ -34,8 +34,21 @@ await until(() => !holder()); // (its helper ends a moment after the run it serv
 assert.equal(holder(), null, 'both released');
 
 // a holder killed outright (no cleanup of its own) lets go: the system frees the lock, nothing is left to take over
-const k = spawn('node', [LOCK, '--run', 'killed', '--', 'sleep', '30'], { env, detached: true });
-// (its name is written a moment after the lock is taken; until then holder() says 'a run', pid 0)
+// (its name is written a moment after the lock is taken; until then holder() says 'a run', pid 0). That moment is held
+// open 300 ms by a stand-in python3 first on PATH, running lock.mjs's own helper with a holder note's write paused: a
+// wait that took 'a run' for the holder passed here and failed only on CI's slower runner (report 0ed68aaf)
+const slow = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-slow-')), real = spawnSync('python3', ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' }).stdout.trim();
+fs.writeFileSync(path.join(slow, 'python3'), `#!${real}
+import sys, time, builtins
+code, sys.argv = sys.argv[2], ['-c'] + sys.argv[3:]
+opened = builtins.open
+def paused(f, mode='r', *a, **k):
+  if 'w' in mode and str(f).endswith('.json'): time.sleep(0.3)
+  return opened(f, mode, *a, **k)
+builtins.open = paused
+exec(compile(code, '<hold>', 'exec'), {'__name__': '__main__'})
+`, { mode: 0o755 });
+const k = spawn('node', [LOCK, '--run', 'killed', '--', 'sleep', '30'], { env: { ...env, PATH: `${slow}${path.delimiter}${process.env.PATH}` }, detached: true });
 await until(() => (holder() || {}).pid === k.pid);
 assert.equal(holder().what, 'killed');
 process.kill(k.pid, 'SIGKILL'); // the node holder alone: its lock child sees the pipe close and lets go
@@ -44,6 +57,7 @@ assert.equal(holder(), null, 'a killed holder holds nothing');
 try { process.kill(-k.pid, 'SIGKILL'); } catch { /* the sleep it left, if any */ }
 const after = spawnSync('node', [LOCK, '--run', 'after', '--', 'echo', 'ran'], { env, encoding: 'utf8', timeout: 10000 });
 assert.equal(after.stdout.trim(), 'ran', 'and the next run goes straight through');
+fs.rmSync(slow, { recursive: true, force: true });
 
 // a child of a holder never waits
 const c = spawnSync('node', [LOCK, '--run', 'outer', '--', 'node', LOCK, '--run', 'inner', '--', 'echo', 'nested'], { env, encoding: 'utf8', timeout: 10000 });
