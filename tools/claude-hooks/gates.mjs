@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stateDir, planPath, hasTranscript, inFolder } from './state-dir.mjs';
 import { planDone, inFlight, phaseGaps, currentStages, headText, progressGaps, lessonGaps, logProgress, appetiteMs, pieceStart, pieceEnd, openPiece, pieceOf, outcomeLines, section, shown as shownText } from './stages.mjs';
-import { ONLY_READ, isToolkit, movesGaps, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
+import { ONLY_READ, isToolkit, movesGaps, readsGaps, READER_LINE, keepPromise, movesOwed, movesBrief, answered, unanswered, setQuestions, NOTHING, numbers, counter, SHAPE, TEST_FILE, ANSWER, principleList, principleAnswers, principleGaps, principlesBrief, judged, openStages, hearHunt, huntOwed, REPORT_HOW, NO_LIST } from './moves.mjs';
 import { unresearched } from './loose-ends.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1406,6 +1406,7 @@ const planGaps = (text, st = {}, work = [], changed = Infinity, file = '', keep 
   ...(/^\W*before\W*:[ \t*_`"(-]*(?!(?:tbd|todo|later|n\/a)(?![a-z0-9]))[a-z0-9]/im.test(section(text, 'Measure')) ? [] : ['a "before:" line under Measure: the goal measured end to end before any part is built — the command and what it said']),
   // the principles' numbers a toolkit piece moves, from what to what, before its first edit (§D 0)
   ...(planDone(text) || st.sub ? [] : movesGaps(text, { plan: file, measure: section(text, 'Measure'), budget: section(text, 'Budget'), root: tree, keep })),
+  ...(planDone(text) || st.sub ? [] : readsGaps(section(text, 'Claims'), tree)),
   // the piece's appetite, fixed before it starts: what it may spend (time, review rounds, usage) before it is split, parked or
   // killed rather than extended (toolkit-standard §D 28; Shape Up's appetite and circuit breaker)
   ...(APPETITE.test(section(text, 'Budget')) ? [] : ['an "appetite:" line under Budget: what this piece may spend (time, review rounds, usage %) before it is split, parked or killed rather than extended (§D 28)']),
@@ -1707,6 +1708,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     + (today ? `    and "moves: <id> to <n>", the principles' numbers this piece lowers, or "moves: none — <why>" (what each counts: node ${SHOWN}/tools/toolkit-check/principles.mjs). Today: ${numbers(today)}\n` : '')
     + (files.length ? `  (who reads the files it touches, for Claims: node ${SHOWN}/tools/claude-hooks/impact.mjs ${files.map((f) => JSON.stringify(f)).join(' ')})\n` : '')
     + `  ## Claims — what the result rests on, checked or only believed, and what nearby is broken and left (named, with why)\n`
+    + (tree && !sub ? `    and ${READER_LINE}: what this piece reads, and the function that reads it now\n` : '')
     + `  ## Budget — "appetite:" what the piece may spend (time, review rounds, usage %) before it is split, parked or killed, never extended (§D 28)\n`
     + `Then tell the user the plan in a few lines and carry on: it is the work's contract, not a request for approval.${compound(call)}`
     + (work.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');

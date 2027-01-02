@@ -1,0 +1,7 @@
+{
+ "report": "238a4965",
+ "at": 1798854401,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "a toolkit plan says who reads its facts already",
+ "red": "2027-01-02"
+}

@@ -1500,6 +1500,26 @@ test('the promise recorded at the first edit is the one judged: the plan reworde
   s.clean();
 });
 
+test('plan gate: a toolkit plan says who reads its facts already, before the first edit (report 238a4965)', async () => {
+  const ask = (reads, id) => { const s = session([user('build it')]); fs.writeFileSync(planPath(s.id), PLAN_TEXT.replace('reads: none — this plan is a stand-in', reads)); const said = String(bigEdit(s, id)); s.clean(); return said; };
+  assert.match(ask('', 'r1'), /lacks a "reads: <what> — <file:line/, 'nothing said');
+  assert.match(ask('reads: a plan\'s section, somewhere in gates.mjs', 'r2'), /names no file:line/, 'a file is no function');
+  assert.match(ask('reads: a cited place — tools/claude-hooks/no-such.mjs:3', 'r3'), /"reads:" line that stands; it cites tools\/claude-hooks\/no-such\.mjs:3, which does not exist/);
+  assert.match(ask('reads: a cited place — tools/claude-hooks/moves.mjs:999999', 'r4'), /that file has \d+ line/);
+  assert.match(ask('reads: none', 'r5'), /does not say what was searched/); assert.match(ask('reads: none — moves.mjs', 'r6'), /does not say what was searched/);
+  assert.equal(ask('reads: a cited place — tools/claude-hooks/moves.mjs:1', 'r7'), 'null');
+  for (const [i, line] of ['- **reads:** none — searched all the hooks', '**reads**: a cited place — `tools/claude-hooks/moves.mjs:1`', '1. reads: a cited place — tools/claude-hooks/moves.mjs:1', '- [x] reads: none, searched all the hooks', '- reads: a cited place,\n  the one of moves.mjs — tools/claude-hooks/moves.mjs:1', 'reads:\n  - a cited place — tools/claude-hooks/moves.mjs:1'].entries()) assert.equal(ask(line, `w${i}`), 'null', line);
+  assert.match(ask('reads:\n  - a cited place — tools/claude-hooks/moves.mjs:1\n  - another — no-such.mjs:3', 'w9'), /no-such\.mjs:3/);
+  assert.match(ask('reads: a cited place — tools/claude-hooks/moves.mjs:1\nreads: another — no-such.mjs:3', 'r8'), /no-such\.mjs:3/, 'each line stands by itself');
+  // a reader the piece moves is still found where the piece began
+  const { readsGaps } = await import('./moves.mjs');
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), 'reads-')), tree = path.join(at, '.claude/worktrees/w');
+  try {
+    for (const d of [at, tree]) { const f = path.join(d, 'tools/toolkit-check/principles.mjs'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); }
+    fs.writeFileSync(path.join(at, 'old.mjs'), 'a\n'); assert.deepEqual(readsGaps('\nreads: x — old.mjs:1\n', tree), []);
+  } finally { fs.rmSync(at, { recursive: true, force: true }); }
+});
+
 test('plan gate: the promise is recorded when the edit is allowed, never while the plan still lacks something', () => {
   const s = session([user('build it')]);
   fs.writeFileSync(planPath(s.id), MOVES('moves: A1 to 1').replace('## Claims\nnone believed\n', ''));
