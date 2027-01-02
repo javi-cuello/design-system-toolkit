@@ -1,5 +1,6 @@
 # History — design-standard
 
+- 1.8.3 (2027-01-01): rule 7's check measures to the nearest thing drawn, so the padding of a box that draws nothing is room (reports d9c56a01, 8882831e). No requirement changed.
 - 1.8.2 (2026-12-26): rules 7 and 19 are measured on a built page (`tools/ui-check`), and 14 names the gate on its commit; what is left to a reader is said. No requirement changed.
 - 1.8.1 (2026-12-04): *What it does not govern* cites figma-standard rule 39 for visible focus (rule 31 covers distinct states only, and points to 39 for Focus); no rule changed.
 - 1.8.0 (2026-11-26): rule 21 by decree, moved from memory: a modal is centred on both axes, never pinned; one that jumps takes its largest state's height.

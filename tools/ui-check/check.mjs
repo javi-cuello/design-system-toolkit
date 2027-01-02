@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { launch, newPage, attach, navigate, viewport, call, media, screenshot, findChrome } from '../shared/cdp.mjs';
 import { htmlNames } from '../shared/web-names.mjs';
+import { clearOf, outlineDrawn } from '../shared/outline.mjs';
 import { htmlContent } from '../component-contract/html-content.mjs';
 import { crashed, crashNote, allowFrom } from './trouble.mjs';
 
@@ -47,10 +48,12 @@ export const limits = (project) => interfaceLimits(project || null);
 /* A section's headings, off HTML's own list of elements: an h1 names the page. */
 const HEADINGS = htmlNames().names.filter((n) => /^h[2-6]$/.test(n)).join(', ');
 /* What HTML always calls phrasing: words in a line, never a paragraph of their own. */
-const PHRASING = Object.entries(htmlContent().elements).filter(([n, e]) => /^[a-z]+$/.test(n) && e.categories.includes('phrasing')).map(([n]) => n).join(', ');
+const ofKind = (kind, named = ([n]) => /^[a-z]+$/.test(n)) => Object.entries(htmlContent().elements).filter((e) => named(e) && e[1].categories.includes(kind)).map(([n]) => n.split(' ').at(-1)).join(', ');
+const PHRASING = ofKind('phrasing'), EMBEDDED = ofKind('embedded', () => true); // (embedded: a picture, a film, a frame; HTML names svg "SVG svg")
 
+const surveyed = (tab) => tab.evaluate(`(${survey})(${outlineDrawn}, ${clearOf}, ...${JSON.stringify([HEADINGS, PHRASING, EMBEDDED])})`); // (a function travels as its source)
 /* Read in the page: each control the rules speak about, as plain data. */
-function survey(HEADING, PHRASING) {
+function survey(outlineDrawn, clearOf, HEADING, PHRASING, EMBEDDED) {
   const label = (el) => el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].textContent.trim()) || el.getAttribute('name') || el.id || el.tagName.toLowerCase();
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const FACET = 'select, [role="group"], [role="radiogroup"]';
@@ -89,8 +92,22 @@ function survey(HEADING, PHRASING) {
   // button, a count or an icon is measured from the row, since what follows the row is its text.
   const near = (el, step) => { let x = el[step]; while (x && !shown(x)) x = x[step]; return x; };
   const before = (el) => { for (let x = el; x && x !== document.body; x = x.parentElement) { const p = near(x, 'previousElementSibling'); if (p) return p; } return null; };
-  const gap = (a, b) => (a && b ? b.getBoundingClientRect().top - a.getBoundingClientRect().bottom : null);
   const BESIDE = 'a[href], button, input, select, textarea, summary, [role="button"], img, picture, svg';
+  // Where a box starts or ends as the eye sees it: its own edge where it, or a ::before or ::after of it, draws anything
+  // there (a border but the one across, an outline, a shadow, an image, a blur, any colour, words of a ::before), or holds a shadow root, unread here; else where its words or its children
+  // do, so the padding of a box that draws nothing, and a border nobody sees, is room like a gap is.
+  const clear = clearOf(outlineDrawn);
+  const draws = (s, el, across) => ['Top', 'Right', 'Bottom', 'Left'].some((k) => k !== across && parseFloat(s[`border${k}Width`]) > 0 && !clear(s[`border${k}Color`])) || !!outlineDrawn(s, el)
+    || s.boxShadow.split(/,(?![^(]*\))/).some((x) => x !== 'none' && !clear(x.trim().replace(/\).*/, ')'))) || [s.backgroundImage, s.borderImageSource, s.backdropFilter].some((x) => x !== 'none') || !clear(s.backgroundColor);
+  const words = (c) => getComputedStyle(c).display === 'inline' && !c.matches(EMBEDDED) && !c.querySelector(EMBEDDED);
+  const kidsOf = (el) => [...el.children].flatMap((c) => (getComputedStyle(c).display === 'contents' ? kidsOf(c) : shown(c) && getComputedStyle(c).position !== 'fixed' ? [c] : []));
+  const edge = (el, side) => {
+    const s = getComputedStyle(el), box = el.getBoundingClientRect()[side], down = side === 'bottom', across = down ? 'Top' : 'Bottom', kids = kidsOf(el);
+    if (el.shadowRoot || draws(s, el, across) || ['::before', '::after'].map((k) => getComputedStyle(el, k)).some((k) => !/^(?:none|normal)$/.test(k.content) && (k.content !== '""' || draws(k)))) return box;
+    if (!kids.length || kids.some(words) || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return box - (down ? 1 : -1) * (parseFloat(s[down ? 'paddingBottom' : 'paddingTop']) + parseFloat(s[down ? 'borderBottomWidth' : 'borderTopWidth'])); // (a border there draws nothing, or its edge was the answer)
+    return Math[down ? 'min' : 'max'](box, Math[down ? 'max' : 'min'](...kids.map((c) => edge(c, side))));
+  };
+  const gap = (a, b) => (a && b ? edge(b, 'top') - edge(a, 'bottom') : null);
   const texts = (x) => { const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (w.currentNode.data.trim()) out.push(w.currentNode.parentElement); return out; };
   const small = (x) => x.matches(PHRASING) || ((x.matches(BESIDE) || x.querySelector(BESIDE)) && texts(x).every((p) => p.closest(BESIDE)));
   const row = (h) => {
@@ -107,7 +124,7 @@ function survey(HEADING, PHRASING) {
     for (let x = box.parentElement; !own && x && x.matches('header, hgroup'); x = x.parentElement) own = near(x, 'nextElementSibling');
     const prev = before(box);
     if (!own || !prev || own.matches(HEADING) || (own.firstElementChild && own.firstElementChild.matches(HEADING)) || prev.matches(HEADING + ', img, picture, svg, video')) return [];
-    const above = gap(prev, box), below = gap(box, own), kicker = gap(before(prev), prev);
+    const above = gap(prev, box), below = gap(box, own), over = before(prev), kicker = over && prev.getBoundingClientRect().top - edge(over, 'bottom'); // (a line's own box: a section's padding above its words is no room that makes it a kicker)
     if (above < 0 || below < 0 || (box.previousElementSibling === prev && (kicker === null || kicker > above))) return [];
     return [{ name: h.textContent.trim(), above: Math.round(above), below: Math.round(below) }];
   });
@@ -157,7 +174,7 @@ async function tabTops(tab, settle) {
       }, l, i, settle);
       if (top === null) break;
       tops.push(top);
-      views.push(await call(tab, survey, HEADINGS, PHRASING));
+      views.push(await surveyed(tab));
     }
     out.push({ name: lists[l].name, tops });
   }
@@ -237,7 +254,7 @@ export async function checkPages(urls, { project, width, shots, allow } = {}) {
         await navigate(tab, url, { until: 'networkIdle' });
         const broke = crashed(tab.trouble, allow);
         if (broke.length) { results[at] = { url, error: crashNote(broke, 'while it loaded') }; continue; }
-        const s = await call(tab, survey, HEADINGS, PHRASING);
+        const s = await surveyed(tab);
         // narrow, then wide again, before a tab is pressed: the page as it opens is what stacks
         await call(tab, besides);
         await viewport(tab, L.phoneWidth, L.viewportHeight);

@@ -1,6 +1,6 @@
 # Design standard — how an interface the toolkit builds or audits looks, behaves and reads, in a design file and in a built page
 
-**Version 1.8.2** — history in [`changelog/design-standard.md`](changelog/design-standard.md).
+**Version 1.8.3** — history in [`changelog/design-standard.md`](changelog/design-standard.md).
 
 **Scope.** The design of any interface a project or the toolkit itself puts in front of people: a documentation site, a dashboard, a tool, a screen drawn in Figma. Five areas, each owning one kind of decision: **UX** (what and why, across screens), **Interaction** (how it responds, in the moment), **Visual** (how it looks), **Content** (what it says) and **Accessibility** (who it works for). Above them sit the principles every area answers to; below them, **application profiles** say what a kind of product (documentation, dashboards, editorial reading, forms) must specify. A rule applies to a design file and to a built page alike; each says which it can be checked on. Project-agnostic by construction, like `code-standard.md`.
 
@@ -180,7 +180,7 @@ Good visual design makes the most important thing the most visible, groups by pr
 
    *Applies to:* design file and built page.
 
-   *Checked:* `tools/ui-check/test-check.mjs` "rule 7: a heading as far from its text as from what is above it is found" — on a built page, the room above the heading against the room below it, both taken from the row where a button, a count or an icon stands beside it. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — in a design file, and for what the check leaves out: an `h1`, a heading under a picture, under a line that belongs to it or next to another heading, and one with its text beside it.
+   *Checked:* `tools/ui-check/test-check.mjs` "rule 7: a heading as far from its text as from what is above it is found" — on a built page, the room above the heading against the room below it, each up to the nearest thing drawn (the padding of a box that draws nothing is room), both taken from the row where a button, a count or an icon stands beside it. *Reviewed:* `tools/toolkit-check/closing.mjs` "judgement rules to read against this change" — in a design file, and for what the check leaves out: an `h1`, a heading under a picture, under a line that belongs to it or next to another heading, and one with its text beside it.
 
 8. **A fixed set of attributes is columns, not a list in one cell.** When every row can have the same few attributes, each attribute gets its own column with a mark, so the reader scans down a column instead of parsing a sentence in every row.
 
