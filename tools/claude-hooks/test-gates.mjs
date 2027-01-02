@@ -72,7 +72,13 @@ test('a tracked file changed and put back is no longer work; one still changed, 
   fs.appendFileSync(abs, 'x\n');
   try {
     const t = session([edit(f, 150)]);
-    assert.equal(size(advance(t.id, t.file, REPOS).total).lines, 150, 'still changed on disk: work');
+    const st = advance(t.id, t.file, REPOS);
+    assert.equal(size(st.total).lines, 150, 'still changed on disk: work');
+    // W1.7: the repo's stats are kept, and the next call with nothing moved asks git nothing and judges the same
+    assert.ok(st.restoreSig?.[TOOLKIT], 'the look is kept');
+    assert.equal(size(advance(t.id, t.file, REPOS).total).lines, 150, 'unmoved: the same verdict, from the kept look');
+    fs.writeFileSync(abs, was);
+    assert.equal(size(advance(t.id, t.file, REPOS).total).lines, 0, 'put back since the kept look: the file moved, so git is asked and it is no longer work');
     t.clean();
   } finally { fs.writeFileSync(abs, was); }
 });
