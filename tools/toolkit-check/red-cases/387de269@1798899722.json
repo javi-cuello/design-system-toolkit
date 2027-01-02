@@ -1,0 +1,7 @@
+{
+ "report": "387de269",
+ "at": 1798899722,
+ "test": "tools/claude-hooks/test-ran-or-said.mjs",
+ "case": "is sent back by the Stop hook",
+ "red": "2027-01-02"
+}
