@@ -1,3 +1,4 @@
+import test from 'node:test';
 // bin/after-main, the Mac's job at main's tip (plan wow, W1.9): bin/check --mac's closing summary read into a verdict, the
 // table it prints, the tag only where every step passed, the report naming the commits since the last green tag and
 // joining the one still open; the base the gates judge from given as the last green commit (TOOLKIT_CHECK_BASE); and
@@ -15,9 +16,11 @@ import * as ship from './ship.mjs';
 const { startAfterMain } = ship;
 
 // a piece the door merged starts the Mac's job at the new tip (W1.9, enforced.md: "The merge starts the Mac's job")
-{ const asked = []; const log = console.log; console.log = () => {};
-  try { if (ship.onMerged) await ship.onMerged(7, '2027-01-02T00:00:00Z', '/piece', async (dir) => { asked.push(dir); return { ok: true, said: 'started' }; }); } finally { console.log = log; }
-  assert.deepEqual(asked, ['/piece'], 'a merge bin/ship sees starts bin/after-main from the piece\'s checkout'); }
+test('a merge bin/ship sees starts bin/after-main from the piece\'s checkout', async () => {
+  const asked = []; const log = console.log; console.log = () => {};
+  try { await ship.onMerged(7, '2027-01-02T00:00:00Z', '/piece', async (dir) => { asked.push(dir); return { ok: true, said: 'started' }; }); } finally { console.log = log; }
+  assert.deepEqual(asked, ['/piece']);
+});
 
 // the verdict, from the run's exit and its last lines (check-cache.mjs atCommit's tail): the failed steps as land.mjs
 // summaryNames reads them, the skipped ones from the closing summary, and a tag only on a green (mac) with neither
