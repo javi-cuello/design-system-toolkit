@@ -1,0 +1,7 @@
+{
+ "report": "f7cf8e44",
+ "at": 1798897080,
+ "test": "tools/toolkit-check/test-real-clock.mjs",
+ "case": "a test that leaves out now",
+ "red": "2027-01-02"
+}

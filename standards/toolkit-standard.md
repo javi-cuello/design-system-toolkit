@@ -1,6 +1,6 @@
 # Toolkit standard — the root every other standard defers to
 
-**Version 2.155.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
+**Version 2.156.0** — history in [`changelog/toolkit-standard.md`](changelog/toolkit-standard.md).
 
 What holds for everything the toolkit contains, whatever kind of thing it is: how a rule is admitted, enforced, tested, changed and retired (§C), and how the parts hold together as one system (§D). Anything common to two standards belongs here and nowhere else.
 
@@ -169,6 +169,7 @@ line in the same commit.
   - `E2` every fix whose commit names the report it settles (`Report:`) has a case that was red before it, its red run on record; a fix that names no report is not counted, and nothing here says whether it had one: `tools/toolkit-check/red-first.mjs --count`
   - `E3` 0 bounds or waivers changed with no dated reason: `tools/toolkit-check/widened.mjs --count`
   - `E4` 0 tests match a tool's source text rather than its result: `tools/toolkit-check/source-matches.mjs --count`
+  - `E5` 0 tests set a date against the real clock where the code they test takes its time: `tools/toolkit-check/real-clock.mjs --count`
 
 - **F · Ships in real products, both ways.** Rules: toolkit-standard §D 5 and §D 28. The first is over every generated component, the other two over every drawn one.
   - `F9` the file the project ships equals the generated file, byte for byte: `tools/component-contract/ships.mjs --count shipped`
