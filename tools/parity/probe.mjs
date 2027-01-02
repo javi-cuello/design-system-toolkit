@@ -92,7 +92,7 @@
  * values moved.
  */
 import { unstable } from './measurements.mjs';
-import { outlineDrawn } from '../shared/outline.mjs';
+import { clearOf, outlineDrawn } from '../shared/outline.mjs';
 import { gridCellSource, gridMakesSource } from '../shared/page-place.mjs';
 import { stackingChainSource } from '../shared/paint-order.mjs';
 import { liftsAloneSource } from '../component-contract/rules.mjs';
@@ -102,6 +102,7 @@ import { liftsAloneSource } from '../component-contract/rules.mjs';
    at any width, `gridCell` and `gridMakes` (shared/page-place.mjs), the lines a box stands
    on and the tracks a grid makes, and `stackingChain` with `lifts` (rules.mjs liftsAlone), what stacks it, all by the reader's rule: probeSource puts them beside it. */
 export function probe(sections, opts) {
+  const clearColour = clearOf(outlineDrawn);
   opts = opts || {};
   const out = { __theme: document.documentElement.getAttribute('data-theme') };
 
@@ -320,7 +321,6 @@ export function probe(sections, opts) {
    * a picture that is not there has a box and draws nothing, and a layer the
    * design leaves out is not "drawn anyway" by it.
    */
-  const clearColour = (c) => /^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(c).trim());
   const paints = (e) => {
     const r = e.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -387,7 +387,7 @@ export function probe(sections, opts) {
     if (p === '-rings') return pseudo ? null : [el, ...el.querySelectorAll('*')].flatMap((x) => [[getComputedStyle(x), x], ...(after(x) ? [[after(x).cs]] : [])]).filter(([c, x]) => outlineDrawn(c, x) && !clearColour(c.outlineColor)).map(([c]) => c.outlineColor);
     if (p === '-stroke') {
       // an edge drawn in a transparent colour draws nothing
-      const seen = (c) => !/^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(c).trim());
+      const seen = (c) => !clearColour(c);
       const border = ['Top', 'Right', 'Bottom', 'Left'].some((x) => parseFloat(cs[`border${x}Width`]) > 0 && cs[`border${x}Style`] !== 'none' && seen(cs[`border${x}Color`]));
       const inset = cs.boxShadow === 'none' ? [] : cs.boxShadow.split(/,(?![^(]*\))/).filter((l) => /inset/.test(l) && seen((l.match(/(rgba?|color)\([^)]*\)/) || ['transparent'])[0]));
       // (an outline the author draws; the browser's own ring, style auto, is a focus ring, never the box's edge: from-code's strokeless)
@@ -504,7 +504,7 @@ export function probe(sections, opts) {
 }
 
 /** The probe as the source a DevTools evaluate takes. */
-export const probeSource = () => `((outlineDrawn, gridCell, gridMakes, stackingChain, lifts) => (${probe}))(${outlineDrawn}, ${gridCellSource()}, ${gridMakesSource()}, ${stackingChainSource()}, ${liftsAloneSource()})`;
+export const probeSource = () => `((outlineDrawn, clearOf, gridCell, gridMakes, stackingChain, lifts) => (${probe}))(${outlineDrawn}, ${clearOf}, ${gridCellSource()}, ${gridMakesSource()}, ${stackingChainSource()}, ${liftsAloneSource()})`;
 
 /**
  * Read `sections` twice, a fifth of a second apart, through `tab`

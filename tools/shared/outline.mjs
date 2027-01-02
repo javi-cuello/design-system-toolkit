@@ -27,7 +27,11 @@ export function outlineDrawn(s, n) {
     return { width: 2, offset: px(s.outlineOffset) - auto, auto };
   }
   // (a clear outline draws nothing: to-code's beside a ring drawn as a box-shadow, there for forced colours alone)
-  if (/^(transparent|rgba\([^)]*,\s*0\)|rgb\([^)]*\/\s*0\))$/.test(String(s.outlineColor).trim())) return null;
+  if (/^(transparent|rgba\([^)]*,\s*0\)|[a-z]+\([^)]*\/\s*0\))$/.test(String(s.outlineColor).trim())) return null;
   const width = px(s.outlineWidth);
   return width > 0 ? { width, offset: px(s.outlineOffset), ...(s.outlineStyle === 'dashed' && { dashed: true }) } : null;
 }
+
+/* Whether a colour shows nothing, by the rule above: asked of a line drawn in it. Passed to a page as source beside
+   outlineDrawn, and given it there: `clearOf(outlineDrawn)`. */
+export const clearOf = (drawn) => (c) => !drawn({ outlineStyle: 'solid', outlineWidth: '1px', outlineColor: c });

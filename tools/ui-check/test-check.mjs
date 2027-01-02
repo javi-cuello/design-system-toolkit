@@ -9,7 +9,7 @@ import path from 'node:path';
 import { atOnce, checkPages, judge, limits } from './check.mjs';
 
 let n = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, seen = '') => { n++; assert.ok(cond, `${name} ${seen}`.trim()); console.log('ok', name); };
 const L = limits();
 ok('the limits are the house settings', L.maxSegments === 4 && typeof L.shiftTolerance === 'number');
 
@@ -60,16 +60,45 @@ const wide = write('wide.html', '<div style="display:flex"><div style="width:400
 const cut = ['html { overflow-x: hidden }', 'body { overflow-x: hidden }', 'html { overflow-x: clip }', 'html { overflow-x: auto } body { overflow-x: hidden; width: 900px }'].map((css, i) => write(`cut${i}.html`, `<style>${css}</style><div style="display:flex"><div style="width:400px;flex:none">A</div><div style="width:400px;flex:none">B</div></div>`));
 const ROW = (what, below, beside) => `<p>Text before.</p><p>More.</p><div style="display:flex;gap:8px;margin:16px 0 ${below}px"><h2>${what}</h2>${beside}</div><p>Its text.</p>`;
 const rows = write('rows.html', `<style>${GAPS}</style>${ROW('By a button', 60, '<button>Add</button>')}${ROW('By a count', 60, '<span>12</span>')}${ROW('By an icon link', 60, '<div><a href="#"><svg width="16" height="16"></svg></a></div>')}${ROW('Near its text', 8, '<button>Add</button>')}${ROW('Its text beside', 60, '<div><p>Its own text, beside it.</p></div>')}`);
+// Rule 7's room is between what is drawn: padding nothing shows is room, and a box that draws an edge ends at it.
+const ROOM = (what, above, below, gap = 8) => `${above}<h2 style="margin:${gap}px 0">${what}</h2>${below}`, TEXT = '<p>Its text.</p>', BOX = (style) => `<p>Intro.</p><div style="${style}"><p>Above.</p></div>`;
+const rooms = write('rooms.html', `<style>${GAPS} .say::after { content: 'More'; display: block; line-height: 40px } .unmade::after { border-bottom: 1px solid #000 } .rule { position: relative } .rule::after { content: ''; position: absolute; inset: auto 0 0; border-bottom: 1px solid #000 }</style>${[
+  ROOM('Padding above', BOX('padding-bottom:32px'), TEXT), ROOM('Under a top line', BOX('border-top:1px solid #000;padding-bottom:32px'), TEXT), ROOM('Under white on white', BOX('background:#fff;padding-bottom:32px'), TEXT), ROOM('A border nobody sees', BOX('border-bottom:1px solid transparent;padding-bottom:32px'), TEXT),
+  ROOM('Padding deep below', '<p>Intro.</p><p>Above.</p>', '<section><div style="padding-top:24px"><p>Its text.</p></div></section>'), ROOM('Its own padding', BOX(''), TEXT).replace('margin:8px 0', 'margin:8px 0;padding-bottom:24px'),
+  ROOM('Under a card', BOX('background:#ddd;padding-bottom:32px'), TEXT), ROOM('Under a line', BOX('border-bottom:1px solid #000;padding-bottom:32px'), TEXT), ROOM('Under a shadow', BOX('box-shadow:0 1px 2px #000;padding-bottom:32px'), TEXT),
+  ROOM('Under a fill', BOX('background-image:linear-gradient(red,blue);padding-bottom:32px'), TEXT), ROOM('Over a chart', '<p>Intro.</p><p style="margin-bottom:24px">Above.</p>', '<svg width="90" height="90" style="display:block"><rect y="60" width="9" height="9"/></svg>'),
+  ROOM('Under a tall line', '<p>Intro.</p><p style="line-height:80px"><b>Above.</b></p>', TEXT), ROOM('Under loose text', '<p>Intro.</p><div><p>Above.</p>Loose text.</div>', TEXT),
+  ROOM('By a badge', '<p>Intro.</p><div style="position:relative;padding-bottom:32px"><p>Above.</p><div style="position:absolute;bottom:0">New</div></div>', TEXT), ROOM('Under a film', '<p>Intro.</p><div style="position:relative;padding-bottom:90px"><iframe style="position:absolute;inset:0;border:0;height:100%"></iframe></div>', TEXT),
+  ROOM('By a fixed bar', '<p>Intro.</p><div style="padding-bottom:32px"><p>Above.</p><div style="position:fixed;top:0;left:0;width:9px;height:20000px">Bar</div></div>', TEXT), ROOM('Over a film', '<p>Intro.</p><p style="margin-bottom:24px">Above.</p>', '<div style="position:relative;padding-bottom:90px"><iframe style="position:absolute;inset:0;border:0;height:100%"></iframe></div>'),
+  ROOM('Over a figure', '<p>Intro.</p><p style="margin-bottom:24px">Above.</p>', '<figure style="margin:0"><img width="90" height="60" alt="" style="display:block"><figcaption>Its text.</figcaption></figure>'),
+  ROOM('Over a linked figure', '<p>Intro.</p><p style="margin-bottom:24px">Above.</p>', '<figure style="margin:0"><a href="#"><svg width="90" height="60" style="display:block"></svg></a><figcaption>Its text.</figcaption></figure>'),
+  ROOM('Under a captioned image', '<p>Intro.</p><figure style="margin:0"><img width="90" height="60" alt=""><div style="padding-bottom:32px"><p>Its caption.</p></div></figure>', TEXT), ROOM('Under a linked image', '<p>Intro.</p><figure style="margin:0"><a href="#"><img width="90" height="60" alt=""></a><div style="padding-bottom:32px"><p>Its caption.</p></div></figure>', TEXT),
+  ROOM('Under an after never made', '<p>Intro.</p><div class="unmade" style="padding-bottom:32px"><p>Above.</p></div>', TEXT),
+  ROOM('Under words after', '<p>Intro.</p><div class="say"><p>Above.</p></div>', TEXT), ROOM('Under a shadow root', '<p>Intro.</p><div><template shadowrootmode="open"><slot></slot><div style="height:60px;background:#ddd"></div></template><p>Above.</p></div>', TEXT),
+  ROOM('Under a border image', BOX('border-bottom:4px solid transparent;border-image:linear-gradient(red,blue) 1;padding-bottom:32px'), TEXT), ROOM('Under a blur', BOX('backdrop-filter:blur(2px);padding-bottom:32px'), TEXT),
+  ROOM('Under a padded section', '<p>Intro.</p><section style="padding-top:48px"><p>One.</p><p>Two.</p></section>', TEXT),
+  ROOM('Under a button', '<p>Intro.</p><div><p>Above.</p><button style="margin-top:20px">Go</button></div>', TEXT), ROOM('Under a side line', BOX('border-left:4px solid #000;padding-bottom:32px'), TEXT),
+  ROOM('Under an outline', BOX('outline:1px solid #000;padding-bottom:32px'), TEXT), ROOM('Under a drawn after', '<p>Intro.</p><div class="rule" style="padding-bottom:32px"><p>Above.</p></div>', TEXT),
+  ROOM('Under a clipped box', '<p>Intro.</p><div style="height:20px;overflow:hidden"><p>Above.</p><p>Cut.</p><p>Cut.</p></div>', TEXT), ROOM('Under closed details', '<p>Intro.</p><details><summary>Above</summary><p>Shut.</p></details>', TEXT),
+  ROOM('Under a wrapper', '<p>Intro.</p><div><p>Above.</p><div style="display:contents"><p style="margin-top:20px">Wrapped.</p></div></div>', TEXT),
+  ROOM('Wide clear border on a box', BOX('border-bottom:10px solid transparent'), TEXT), ROOM('Wide clear border on words', '<p>Intro.</p><p style="border-bottom:10px solid transparent">Above.</p>', TEXT),
+  ROOM('A shadow nobody sees', BOX('box-shadow:0 0 #0000, 0 1px 2px transparent;padding-bottom:32px'), TEXT), ROOM('A colour nobody sees', BOX('background:oklch(0.5 0.1 200 / 0);padding-bottom:32px'), TEXT),
+].join('')}`);
 // Read side by side: two pages of one origin that write the same key, each moving its tabs where the key is not its own; and
 // one that takes over half the settle time to move, after a tab switch and after it narrows.
 const TABS = (two) => `<div id="lift" style="height:20px"></div><div role="tablist" aria-label="Files"><button role="tab" onclick="lift.style.height='20px'">One</button><button role="tab" onclick="${two}">Two</button></div>`;
 const store = ['a', 'b'].map((k) => write(`store-${k}.html`, `<script>localStorage.setItem('page', '${k}')</script>${TABS(`lift.style.height=localStorage.getItem('page')==='${k}'?'20px':'80px'`)}`));
 const LATE = L.settleMs * 0.6;
 const settles = write('settles.html', `${TABS(`setTimeout(()=>lift.style.height='80px',${LATE})`)}<div id="box">Box</div><script>addEventListener('resize', () => setTimeout(() => { box.style.width = innerWidth < 600 ? '800px' : ''; }, ${LATE}))</script>`);
-const [storeA, storeB, settlesR, farR, wrappedR, narrowR, wideR, rowsR, ...cutR] = await checkPages([...store, settles, far, wrapped, narrow, wide, rows, ...cut]);
+const [storeA, storeB, settlesR, farR, wrappedR, narrowR, wideR, rowsR, roomsR, ...cutR] = await checkPages([...store, settles, far, wrapped, narrow, wide, rows, rooms, ...cut]);
 const of = (r, rule) => (r.findings || [r.error]).filter((x) => x.includes(`rule ${rule}:`));
 ok('rule 7: a heading as far from its text as from what is above it is found; one near its text, one under a kicker, one with no text of its own and one straight under another heading are not', of(farR, 7).length === 1 && /"As far below as above" .*24px.*24px/.test(of(farR, 7)[0]));
 ok('rule 7: a heading in a header is measured to the section above and to the text after its header, and a card beside another is not measured against it', of(wrappedR, 7).length === 1 && /"In a header" .*20px.*16px/.test(of(wrappedR, 7)[0]));
+const ROOMS = (names) => names.filter((h) => of(roomsR, 7).some((x) => x.includes(`"${h}"`)));
+ok('rule 7: padding nothing shows above a heading is room above it, and a drawing below begins at its box', !ROOMS(['Padding above', 'Under a top line', 'A border nobody sees', 'Wide clear border on a box', 'Wide clear border on words', 'A shadow nobody sees', 'A colour nobody sees', 'By a fixed bar', 'Over a film', 'Over a chart', 'Over a figure', 'Over a linked figure', 'Under a captioned image', 'Under a linked image', 'Under an after never made']).length, JSON.stringify(roomsR));
+ok('rule 7: padding nothing shows before its text is room below it, its own included', ['Padding deep below', 'Its own padding'].every((h) => of(roomsR, 7).some((x) => x.includes(`"${h}" stands 32px from its own text and 8px`))), JSON.stringify(roomsR));
+const EDGED = ['a card', 'a line', 'a side line', 'an outline', 'a drawn after', 'a shadow', 'a fill', 'a tall line', 'loose text', 'a button', 'a clipped box', 'closed details', 'a wrapper', 'white on white', 'a film', 'words after', 'a shadow root', 'a border image', 'a blur', 'a padded section'].map((x) => `Under ${x}`);
+ok('rule 7: a box that draws a colour, an image, a line, an outline or a shadow ends at its edge, a clipped one where it clips, and words at their line', EDGED.every((x) => ROOMS([x]).length) && ROOMS(['By a badge']).length, EDGED.filter((x) => !ROOMS([x]).length).join());
 ok('rule 7: a heading in a row with a button, a count or an icon is measured from the row; one whose own text stands beside it is not', of(rowsR, 7).length === 3 && ['By a button', 'By a count', 'By an icon link'].every((h) => of(rowsR, 7).some((x) => x.includes(`"${h}" stands 60px from its own text and 16px`))), JSON.stringify(rowsR));
 ok('rule 19: a page whose sideways overflow is hidden does not scroll; one whose body alone is, under a root that scrolls, does', cutR.map((r) => of(r, 19).filter((x) => /scrolls sideways/.test(x)).length).join() === '0,0,0,1', JSON.stringify(cutR));
 ok('rule 19: columns that stack in the wrong order, or one over the other, are found at phone width; ones that stack in order are not', of(narrowR, 19).length === 2 && of(narrowR, 19).some((x) => /"swap-preview" .*above "swap-list"/.test(x)) && of(narrowR, 19).some((x) => /"over-preview" .*over "over-list"/.test(x)));
