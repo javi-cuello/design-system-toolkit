@@ -61,6 +61,7 @@ says-generated.mjs   what a file says of itself that makes it generated or recor
 name-branches.mjs    converter branches that ask for a design's name
 red-first.mjs        fixes with no case red before them (red-cases/)
                      --prove runs a case on both sides of its fix
+reader-times.mjs     a shared reader much slower than main's (bin/check runs it)
 widened.mjs          bounds and waivers changed with no dated reason
 source-matches.mjs   tests of a tool's source, not its result
                      --unread lists the reads it could not follow
