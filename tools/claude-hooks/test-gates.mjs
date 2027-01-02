@@ -358,6 +358,18 @@ test('plan gate: the call that makes the work full is refused until a plan exist
   fs.writeFileSync(planPath(away.id), PLAN_TEXT);
   assert.match(String(planGate(away.id, away.file, [TOOLKIT, other], next, TOOLKIT)), new RegExp(`a bin/check run in ${TOOLKIT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), "another repo's check, and reading check-lib.sh, are not this repo's run");
   away.clean();
+  // a write that names its tree is asked that tree's check alone, each other tree at its own next write; an inline script,
+  // whose writes no reader sees, is asked every tree's
+  const second = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gates-second-')));
+  fs.mkdirSync(path.join(second, 'bin')); fs.writeFileSync(path.join(second, 'bin', 'check'), '#!/bin/bash\n');
+  const inSecond = call('Edit', { file_path: path.join(second, 'doc.md'), old_string: 'a', new_string: Array(200).fill('b').join('\n') });
+  const two = session([dated(withId(call('Bash', { command: 'bin/check' }), 't1')), dated(checkResult('t1', '== all green')), user('go'), edit('a.mjs', 200), inSecond], { checked: false });
+  fs.writeFileSync(planPath(two.id), PLAN_TEXT);
+  const askedBy = (c) => String(planGate(two.id, two.file, [TOOLKIT, second], c, TOOLKIT)).includes(`a bin/check run in ${second}`);
+  assert.equal(askedBy(next), false, 'an edit in a checked tree is not held by another tree of the session with no check');
+  assert.equal(askedBy({ id: 'two2', name: 'Edit', input: inSecond.message?.content?.[0]?.input }), true, 'and that other tree is asked its own at its next edit');
+  assert.equal(askedBy({ id: 'two3', name: 'Bash', input: { command: `python3 - <<'E'\nopen('x', 'w')\nE\necho a > ${path.join(TOOLKIT, 'a.txt')}` } }), true, 'an inline script is asked for every tree');
+  two.clean(); fs.rmSync(second, { recursive: true, force: true });
   // a repo with no bin/check of its own owes no run (the edit is written in `other` itself: edit() joins
   // onto the toolkit, so the work was never there and the test passed with the gate unfixed)
   const bare = session([user('go'), call('Edit', { file_path: path.join(other, 'doc.md'), old_string: 'a', new_string: Array(200).fill('b').join('\n') })], { checked: false });
