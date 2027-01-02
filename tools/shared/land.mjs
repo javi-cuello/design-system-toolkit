@@ -42,7 +42,6 @@ import { run as check } from './check-cache.mjs';
 import { mainOf, link, unserved, installMoved, temp, fresh } from './worktree.mjs';
 import { rederive } from './land-projects.mjs';
 import { summaryNames, stepName, titleOf } from './check-summary.mjs';
-export { summaryNames, titleOf } from './check-summary.mjs';
 import { dependents } from './dependents.mjs';
 import { heardAgain, sayOwed, settleOwed, wordsIn } from './owed.mjs';
 import { createRequire } from 'node:module';

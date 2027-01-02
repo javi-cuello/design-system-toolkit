@@ -75,8 +75,8 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `worktree.mjs` | worktrees, and commits main lacks |
 | `land.mjs` | `bin/land`: to main, beside the door |
 | `door-time.mjs` | the door's measure (W1.2) |
-| `land-projects.mjs` | projects' contracts, re-derived after a merge (`after-main.mjs`) |
-| `check-summary.mjs` | the failed steps `bin/check`'s summary names |
+| `land-projects.mjs` | projects' contracts, re-derived after a merge |
+| `check-summary.mjs` | `bin/check`'s failed step names |
 | `owed.mjs` | what lands left unjudged |
 | `owned-run.mjs` | what ends with its caller, and what runs under it too |
 | `land-bench.mjs` | what land.mjs's suites share |
@@ -100,7 +100,7 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `figma-rest.cjs` | the one rule for a rate-limited (429) Figma REST call |
 | `real-path.mjs` | a path in its on-disk spelling |
 | `trial.cjs` | a branch's guard against writing a real project, and the copy to try on |
-| `judged-run.mjs` | a check's command over a project as a land judges it; `--site` a site built from that copy, `--build-site` building one |
+| `judged-run.mjs` | a check's command over a project; `--site` a site built from that copy, `--build-site` building one |
 | `output.mjs` | the same written file for the same input |
 | `dependents.mjs` | a changed file's readers, by distance |
 | `import-closure.mjs`, `module-names.mjs`, `strip.mjs` | the files a module runs through; the modules a file names; its code uncommented |
