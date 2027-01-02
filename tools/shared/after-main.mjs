@@ -41,8 +41,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const M1 = 'tools/round-trip/tests/m1-button.mjs';
 const M1_MS = 20 * 60 * 1000; // chosen (2026-12-31): a bound, not a measure; it never gates, and runs outside the lock
 
-/* The rows as a box-drawn table under 80 columns: { step, result, gated }. */
-export const table = (rows) => render(['Step', 'Result', 'Gates'], rows.map((r) => [r.step, r.result, r.gated ? 'yes' : 'no']), 79, [2]);
+/* The rows as a box-drawn table under 80 columns, no cell cut: { step, result, gated }. */
+export const table = (rows) => {
+  const head = ['Step', 'Result', 'Gates'], cells = rows.map((r) => [r.step, r.result, r.gated ? 'yes' : 'no']);
+  return render(head, cells, 79, [2], cells);
+};
 /* The steps a run's closing summary (bin/check-lib.sh green, summary, warned) lists under its last line matching `head`. */
 const listedIn = (tail, head) => {
   const l = String(tail || '').split('\n'), at = l.findLastIndex((x) => head.test(x));

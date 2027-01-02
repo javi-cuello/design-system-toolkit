@@ -1,0 +1,7 @@
+{
+ "report": "26ad82d0",
+ "at": 1798873624,
+ "test": "tools/claude-hooks/test-gates.mjs",
+ "case": "an edit in a checked tree is not held by another tree",
+ "red": "2027-01-02"
+}

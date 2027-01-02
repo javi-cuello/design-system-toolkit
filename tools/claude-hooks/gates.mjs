@@ -1618,9 +1618,12 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   // the open work, asked of git only for a call that writes a repo (or may: an inline script): a read never pays for it
   const live = writes(call, cwd).some((f) => where(f, repos)) || (call.name === 'Bash' && inlineScript(call.input?.command)) ? openWork(st, repos) : st.total;
   const work = [...new Set([...Object.keys(sessionsOwn(st, live, repos).files), ...writes(call, cwd).filter((f) => !sub || !agentsTree(st, f, repos))].map((f) => where(f, repos)?.repo).filter(Boolean))];
+  // the trees asked their check: those this call names as written, each other at its own next write (one finished and waiting
+  // its turn held a two-line edit elsewhere for 23 minutes); all of them where an inline script may write unnamed
+  const into = writes(call, cwd).map((f) => where(f, repos)?.repo), asked = into.some(Boolean) && !(call.name === 'Bash' && inlineScript(call.input?.command)) ? work.filter((r) => into.includes(r)) : work;
   // the toolkit tree this call works in, before any other the session works in: a counter its branch adds is counted there
   const tree = [...writes(call, cwd), ...(call.name === 'Bash' ? [shellDir(bareShell(call.input?.command), cwd)] : [])].map((f) => where(f, repos)?.repo).find(isToolkit) || work.find(isToolkit);
-  const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, work, fs.statSync(plan).mtimeMs, plan, keep, tree) : null;
+  const keep = {}, gaps = planText !== null ? planGaps(planText, sub ? { ...st, sub } : st, asked, fs.statSync(plan).mtimeMs, plan, keep, tree) : null;
   const planned = gaps !== null && !gaps.length;
   wentOn.line = (planned && keep.late) || '';
   delete keep.late; // (said once, never kept with the piece)
@@ -1714,7 +1717,7 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
     + (tree && !sub ? `    and ${READER_LINE}: what this piece reads, and the function that reads it now\n` : '')
     + `  ## Budget — "appetite:" what the piece may spend (time, review rounds, usage %) before it is split, parked or killed, never extended (§D 28)\n`
     + `Then tell the user the plan in a few lines and carry on: it is the work's contract, not a request for approval.${compound(call)}`
-    + (work.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');
+    + (asked.some((r) => !st.checkedAt?.[r] && fs.existsSync(path.join(r, 'bin', 'check'))) && (h = holder({ first: true })) ? `\nbin/check waits for the measuring lock, now held by ${describe(h)}.` : '');
 }
 
 /* A closed piece of work: its window empties; its plan is kept for the next piece, which reviews it first, and put
