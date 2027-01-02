@@ -1,0 +1,7 @@
+{
+ "report": "a17691cc",
+ "at": 1798860797,
+ "test": "tools/claude-hooks/test-deadline.mjs",
+ "case": "an agent is told its time at its first call",
+ "red": "2027-01-02"
+}
