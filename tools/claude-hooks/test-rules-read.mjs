@@ -6,15 +6,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { rulesUnread } from './rules-read.mjs';
+import * as gates from './gates.mjs';
 import { predates } from '../shared/gate-base.mjs';
 import { gitIn } from '../shared/quiet-git.cjs';
+const { isPush, joined, shellCommands } = gates; // (a name an older gates.mjs lacks fails its own case, never the whole suite: red-first.mjs runs this on the old code)
 
 const TK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-read-'));
 let n = 0, id = 0;
-const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name); };
+const ok = (name, cond, saw = '') => { n++; assert.ok(cond, saw ? `${name}: ${saw}` : name); console.log('ok', name); };
 const TS = path.join(TK, 'standards/toolkit-standard.md');
 const d0 = fs.readFileSync(TS, 'utf8').split('\n').findIndex((l) => l.startsWith('### 0 · ')) + 1;
 const call = (name, input) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `c${++id}`, name, input }] } });
@@ -71,6 +73,40 @@ ok('…and one run beside it, or from inside its text, is judged',
   ["bin/report open --repro 'a (b)'; git commit -m x", 'bin/report open --repro "a; b"\ngit commit -m x', 'bin/report list && git commit -m x', 'bin/report open --repro "$(git commit -m x)"', 'bin/report open --repro "`git commit -m x`"', 'bin/report list > >(git commit -m x)', "bin/report open --repro it\\'s; git commit -m 'x'", "bin/report open --repro $'it\\'s'; git commit -m 'x'",
     "# what's staged\necho a && git commit -m x\n# let's see\necho b", "echo a # don't add b\ngit commit -m x # it's ok", 'echo a # note \\\ngit commit -m x', 'echo "$(echo "it\'s done")" && git commit -m x', 'echo "a (b) $(git commit -m x)"', 'echo a \\\\\ngit commit -m x', 'echo a \\\r\ngit commit -m x', 'echo "${x:-"it\'s"}"; git commit -m x; echo "${x:-"it\'s"}"', "echo 'a; b' \\\n&& git commit -m x", '(echo "a;b"; git commit -m x)', 'echo a; if true; then git commit -m x; fi',
     'echo a; for i in 1; do git commit -m x; done', 'f() { git commit -m x; }; echo a; f', "bin/report list <<'E'\na\nE\ngit commit -m x", 'echo a | xargs git commit -m x', `node -e "require('child_process').execSync('git commit -m x')"`, "echo a; python3 -c 'import os; os.system(\"git commit -m x\")'"].every((c) => missing(c) || (console.log('let by:', c), false)));
+// report 6cba4883, 2027-01-02: a line that ended in two backslashes was joined to the next, which the shell ends there
+const wordsOf = (c) => [...shellCommands(c, TK)].map((x) => x.words.join(' '));
+ok('two backslashes at a line\'s end, or one before a CR, join no lines; one joins them, and so do three',
+  wordsOf('echo a \\\\\nls b').length === 2 && wordsOf('echo a \\\r\nls b').length === 2 && wordsOf('echo a \\\nls b').length === 1 && wordsOf('echo a \\\\\\\nls b').length === 1, JSON.stringify(wordsOf('echo a \\\\\nls b')));
+ok('a push or a commit split by a backslash at a line\'s end is judged, and one under a comment that ends in a backslash too',
+  ['git \\\n  push', 'git pu\\\nsh', 'echo a \\\n&& git \\\n push', '# note \\\ngit push', 'echo a \\\n# note \\\ngit push', 'echo a\\\n# && \\git push', '\\git push', '"git" push', 'git pu""sh'].every((c) => isPush(c) || (console.log('let by:', c), false)) && ['git \\\n commit -m x', 'git com\\\nmit -m x', '# note \\\ngit commit -m x'].every((c) => missing(c) || (console.log('let by:', c, rulesUnread(c, readD0(), TK, TK)), false)));
+ok('a here-doc\'s body is never joined, and a # in the quotes of a $( ) inside quotes opens no comment', joined("cat <<'E'\na \\\nE\nls \\\n-l") === "cat <<'E'\na \\\nE\nls -l"
+  && joined('git commit -m "$(printf "fix #12")" \\\n -m "y"') === 'git commit -m "$(printf "fix #12")"  -m "y"' && !isPush("cat > f.md <<'E'\ngit push \\\nE\nls") && missing("pushd .; git commit -F - <<'E'\nTitle\nKey: v\nend \\\nE"));
+/* Report 88b98b45: the readers of a shell line met only lines written by hand, and each review found one more that let a commit by.
+   Here random lines, the same ones each run, are run in a real bash whose git only writes down what it was asked: each that commits
+   or pushes must be judged. A line held that runs neither is no fault: the readers may hold what they cannot read. A new
+   form a review finds joins PIECES. */
+const PIECES = ['bin/report list ', 'bin/report open --repro ', 'echo ', 'cd . ', "'", '"', "'", '"', "\\'", '\\"', '; ', ' && ', '\n', ' | ', ' # ', "# it's ", ' \\\n', '$(', ')', '`', '(', ' a ', "it's ", '{ ', '; }', 'git commit -m x', 'git push', 'git \\\n commit -m x', 'git \\\n push', 'git pu\\\nsh', ' git commit -m x ', ' git push ', "git commit -m 'x'", "$'", ' -m "Fixes #12" ', " 'a #b' ",
+  ' | tail -1', ' 2>&1', ' > /dev/null ', '<(', '&', '!', 'grep x ', 'sed s/a/b/ ', '\\', ' ${x} ', '||', ' \\\\\n', '${x:-"', '"}', '\\\r\n', '\\\\\\\n', 'a\\\n# ', 'a\\ # ', '\\git push'];
+const shells = fs.mkdtempSync(path.join(os.tmpdir(), 'shell-lines-')), its = (...p) => path.join(shells, ...p);
+fs.mkdirSync(its('w', 'bin'), { recursive: true }); fs.mkdirSync(its('bin'));
+fs.writeFileSync(its('bin', 'git'), '#!/bin/bash\nprintf -v said "%q " "$@"; echo "$said" >> "$SAID"\n', { mode: 0o755 }); fs.writeFileSync(its('w', 'bin', 'report'), '#!/bin/bash\n', { mode: 0o755 });
+let seed = 7; const pick = (a) => a[Math.floor((seed = (seed * 48271) % 2147483647) / 2147483647 * a.length)], LINES = [];
+while (LINES.length < 600) { let c = pick(['bin/report open --repro ', 'echo ', 'cd . && bin/report list ', '', 'bin/report list; ']); for (let i = 2 + pick([0, 1, 2, 3, 4, 5, 6, 7, 8]); i--;) c += pick(PIECES); if (/git\b/.test(c)) LINES.push(c); }
+// (the pipe is held by all it starts, so what it put in the background has ended too when it closes)
+const asked = (c, i) => new Promise((end, no) => { const p = spawn('bash', ['-c', c], { cwd: its('w'), env: { PATH: `${its('bin')}:/usr/bin:/bin`, SAID: its(`said${i}`), HOME: shells }, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }); p.stdio[3].resume(); p.on('error', no); p.on('close', () => end(fs.existsSync(its(`said${i}`)) ? fs.readFileSync(its(`said${i}`), 'utf8') : '')); });
+const did = { commit: 0, push: 0, joined: 0 }, missed = [], unlike = [], sorted = (said) => said.split('\n').sort().join('\n');
+for (let i = 0; i < LINES.length; i += 8) for (const [k, said] of (await Promise.all(LINES.slice(i, i + 8).map((c, n) => asked(c, i + n)))).entries()) {
+  const c = LINES[i + k];
+  if (/^commit /m.test(said)) { did.commit++; if (unjudged(c)) missed.push(c); }
+  if (/^push /m.test(said)) { did.push++; if (!isPush(c)) missed.push(c); }
+}
+// (joined, each does in the shell what it did: a reader may then take its lines one by one. Not asked of a line that ends in a lone
+// backslash: bash 3.2 and zsh drop it, dash keeps it)
+const CARRIED = LINES.filter((c) => joined(c) !== c && !/(?<!\\)(?:\\\\)*\\$/.test(c));
+for (let i = 0; i < CARRIED.length; i += 8) await Promise.all(CARRIED.slice(i, i + 8).map(async (c, n) => { const [a, ...rest] = await Promise.all([c, joined(c), joined(c, { bare: true })].map((x, k) => asked(x, `j${i + n}-${k}`))); did.joined += a ? 1 : 0; if (rest.some((b) => sorted(a) !== sorted(b))) unlike.push([c, a, ...rest]); }));
+fs.rmSync(shells, { recursive: true, force: true });
+ok('a line joined, its comments kept or left out, does in a real shell what it did with its backslashes', did.joined > 9 && !unlike.length, JSON.stringify({ ran: did.joined, unlike }));
+ok('of random lines run in a real shell, each that commits or pushes is judged', did.commit > 9 && did.push > 9 && !missed.length, JSON.stringify({ did, missed }));
 // report 24f3fe15, 2026-12-31: only a command's first commit was judged, and a message behind -am was not seen
 ok('each commit of a command is judged, the toolkit\'s after one elsewhere, and named where they are several', missing(`cd /tmp && git commit -m x; cd ${TK} && git commit -m y`)
   && rulesUnread(`${ruled('toolkit-standard §D 0')}; git commit -m "y"`, readD0(), TK, TK).join() === 'the commit "y": it has no Rules: trailer'

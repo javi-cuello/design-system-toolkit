@@ -698,7 +698,7 @@ test('worktrees: each is its own repo; bin/land is its push; its reviewers diff 
   // the independent review's commands: an escaped quote bareShell misreads, a quoted or continued name, a land run through another word
   assert.equal(isPush("bin/land 2>\\'; echo \\' --withdraw"), true, 'a backslash never earns the exemption');
   assert.equal(isPush("bin/land''"), true, 'an empty quote glued to the name is still bin/land');
-  assert.equal(isPush('bin/land\\\n--withdraw'), true, 'a continued line never earns the exemption');
+  assert.equal(isPush('bin/land \\\n--withdraw'), true, 'a continued line never earns the exemption'); // (glued, bash and zsh look for a file named bin/land--withdraw)
   for (const c of ['{ bin/land; }', '! bin/land', 'exec bin/land', 'env X=1 bin/land', 'X=1 bin/land', 'echo x | xargs bin/land']) assert.equal(isPush(c), true, c);
   assert.equal(isPush('bin/land --withdraw >x;bin/land'), true, 'a redirect target stops at the separator');
   assert.equal(isPush('bin/land 2>&1 --withdraw'), false, 'a redirect before the word does not split the segment');
