@@ -40,15 +40,19 @@ export const tooBig = (commits, lines) => [
 ];
 /* Its lines changed from `base` to `head`, added and taken away, and the files left out of them: each whose text at `head`
    says it is generated (says-generated.mjs saysGenerated, the door's own), which C3 then judges at the door's full check,
-   so a false claim is refused there (report 1e13283f). A binary file counts nothing, as numstat gives it. */
+   so a false claim is refused there (report 1e13283f). A binary file counts nothing, as numstat gives it. A file there at
+   `base` and gone at `head` counts one line, listed in `deleted` for the reader to see: its body needs no reading and a
+   revert brings it back whole (W1.12, an independent judge's ruling 2027-01-02, as Google's small-CLs guide counts it).
+   Renames stay off, so a file taken away and put back under another name counts the new one whole. */
 export function linesChanged(git, base, head, saysGenerated) {
   const show = (f) => { try { return git('show', `${head}:${f}`); } catch { return ''; } }; // (gone at head: says nothing)
-  let lines = 0; const generated = [];
+  const gone = new Set(changedIn(git, base, head, '--diff-filter=D'));
+  let lines = 0; const generated = [], deleted = [];
   for (const entry of git('diff', '--numstat', '-z', '--no-renames', base, head).split('\0').filter(Boolean)) {
     const [added, taken, ...rest] = entry.split('\t'), file = rest.join('\t');
-    if (saysGenerated(file, show(file))) generated.push(file); else lines += (Number(added) || 0) + (Number(taken) || 0);
+    if (gone.has(file)) { deleted.push(file); lines += 1; } else if (saysGenerated(file, show(file))) generated.push(file); else lines += (Number(added) || 0) + (Number(taken) || 0);
   }
-  return { lines, generated };
+  return { lines, generated, deleted };
 }
 /* Its commits that another open request or door/* branch also holds (`others`: [{ name, commits }]), a line each. */
 export const sharedWith = (mine, others) => mine.flatMap((c) => others.filter((o) => o.commits.includes(c)).map((o) => `commit ${c.slice(0, 10)} is also in ${o.name}`));
@@ -99,8 +103,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
   const before = (p, HEAD, { fresh, saysGenerated, ...tools }) => {
     const base = git('merge-base', MAIN, HEAD), mine = fresh('.', HEAD);
     if (!mine) throw new Error(`git could not read ${p.head.ref}'s own commits`);
-    const { lines, generated } = linesChanged(git, base, HEAD, saysGenerated);
+    const { lines, generated, deleted } = linesChanged(git, base, HEAD, saysGenerated);
     if (generated.length) console.log(oneLine(`#${p.number} counts apart what says it is generated: ${generated.join(', ')}`));
+    if (deleted.length) console.log(oneLine(`#${p.number} counts a line for each file it deletes whole: ${deleted.join(', ')}`));
     const doors = git('ls-remote', 'origin', 'refs/heads/door/*').split('\n').filter(Boolean).map((l) => l.split('\t')).map(([sha, ref]) => ({ name: ref.replace('refs/heads/', ''), sha }));
     const others = [...pulls.filter((q) => q.number !== p.number).map((q) => ({ name: `#${q.number}`, sha: q.head.sha })), ...doors.filter((d) => d.name !== p.head.ref)]
       .filter((o, i, all) => all.findIndex((x) => x.sha === o.sha) === i)
