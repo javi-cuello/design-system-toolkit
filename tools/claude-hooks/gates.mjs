@@ -731,10 +731,11 @@ const landDir = (l, d, repos) => {
    Answered or not, a tree whose files go along is settled by that push. What is not known is null. */
 const PLACE = String.raw`(?:\/(?!\.\.)[\w.-]+)+\/?`;
 const ALONE = new RegExp(String.raw`^\s*(?:cd[ \t]+${PLACE}[ \t]*&&[ \t]*)?(?:bin\/land|git(?:[ \t]+-C[ \t]+${PLACE})?[ \t]+push(?:[ \t]+-q)?(?:[ \t]+origin(?:[ \t]+HEAD(?::main)?)?)?)[ \t]*(?:2>&1[ \t]*)?(?:\|[ \t]*tail[ \t]+-(?:n[ \t]*)?\d+)?\s*$`);
+const LOOSE = [['diff', '--name-only', '--no-renames', 'HEAD'], ['ls-files', '--others', '--exclude-standard']]; // what no commit has
 // what a tree holds beyond origin/main: committed, changed and new files; null when git cannot say, and its debt's files stay unknown
-const holds = (tree) => {
+const holds = (tree, asks = [['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], ...LOOSE]) => {
   const all = [];
-  for (const a of [['diff', '--name-only', '--no-renames', 'origin/main...HEAD'], ['diff', '--name-only', '--no-renames', 'HEAD'], ['ls-files', '--others', '--exclude-standard']]) {
+  for (const a of asks) {
     const r = fs.existsSync(path.join(tree, '.git')) && spawnSync('git', ['-C', tree, '--no-optional-locks', '-c', 'core.quotePath=off', ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
     if (!r || r.status !== 0) return null;
     all.push(...r.stdout.split('\n').filter(Boolean));
@@ -776,7 +777,7 @@ const landedAway = (tree, st) => {
   }
   return work.every((w) => merged(main, w, 'origin/main'));
 };
-/* The commit an owing tree stands at, where it is one main lacks: kept before each shell call, so before the one that
+/* The commit an owing tree stands at, where it is one main lacks: kept before each shell call and ExitWorktree, so before what
    removes the tree and its branch. One main has is where the work began, or where it landed, and says nothing of it. */
 const ownCommit = (tree) => (fs.existsSync(path.join(tree, '.git')) && spawnSync('git', ['-C', tree, 'rev-list', '-1', 'origin/main..HEAD'], { encoding: 'utf8' }).stdout?.trim()) || null;
 
@@ -1571,20 +1572,22 @@ function planGateRun(session, transcript, repos, call, cwd, sub) {
   }
   const plan = planPath(session);
   advance(session, transcript, repos, st);
-  // (asked before a shell call alone: no other pushes, commits or removes a tree. One let go is kept as landed, for the size of what comes after)
+  // (asked before a shell call and before ExitWorktree: no other pushes, commits or removes a tree. One let go is kept as landed, for the size of what comes after)
   for (const t of Object.keys(st.landed || {})) if (fs.existsSync(t)) delete st.landed[t]; // (a new piece of its name)
   for (const t of Object.keys(st.readers || {})) if (!fs.existsSync(t)) delete st.readers[t]; // (who read a tree that is gone read nothing of the next one of its name)
   // (a tree a plan covered and no review is owed for is kept beside them, in `stood`, so what it landed leaves the size too: report cf1c8bff)
   const sized = new Set(Object.keys(st.settled || {}).map((f) => where(f, repos)).filter((w) => w?.worktree && !st.landed?.[w.repo]).map((w) => w.repo));
-  if (call.name === 'Bash') for (const t of new Set([...Object.keys(st.answers || {}), ...sized])) {
+  if (call.name === 'Bash' || call.name === 'ExitWorktree') for (const t of new Set([...Object.keys(st.answers || {}), ...sized])) {
     if (!st.answers?.[t] && !st.stood?.[t] && !fs.existsSync(t)) continue; // (gone before a commit of its own was seen: no git asked at every call after)
     if (landedAway(t, st)) { for (const k of ['answers', 'stood']) if (st[k]) delete st[k][t]; (st.landed ||= {})[t] = true; continue; }
     const own = ownCommit(t); if (own && sized.has(t)) (st.stood ||= {})[t] ||= {};
     // (`on`: the commit seen on main while the tree stood; asked once it is gone, a later edit of the same lines would hide it. `open`: work uncommitted over
-    // it at the last look is a new piece's, and no commit says it landed; asked afresh at each call, so a file since removed holds nothing back)
+    // the last commit at the last look is a later piece's, and no commit says it landed; asked afresh at each call, so a file since removed holds nothing back)
     const kept = [st.answers?.[t], st.stood?.[t]].filter(Boolean);
-    if (own) for (const a of kept) { a.own = own; delete a.open; }
-    else if (kept.some((a) => a.own) && fs.existsSync(t)) { const open = holds(t)?.length !== 0; for (const a of kept) { a.open = open; if (!open && a.own && a.on !== a.own && merged(t, a.own, 'origin/main')) a.on = a.own; } }
+    if (own) for (const a of kept) a.own = own;
+    if (!kept.some((a) => a.own) || !fs.existsSync(t)) continue;
+    const open = holds(t, LOOSE)?.length !== 0; // (a tree git cannot read counts as holding some)
+    for (const a of kept) { a.open = open; if (!own && !open && a.own && a.on !== a.own && merged(t, a.own, 'origin/main')) a.on = a.own; }
   }
   const away = intoMain(st, call, cwd, repos, session) || strayWorktree(call, cwd, repos);
   if (away) { if (call.id) { st.denied.push(call.id); delete st.pre[call.id]; } save(session, st); return away; }

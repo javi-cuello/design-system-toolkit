@@ -1677,7 +1677,7 @@ test('push gate: a tree owes the set questions for its own batch alone, and its 
   // the tree and its branch gone in one call: the last commit of its own says whether it landed, else what was pushed to the door (report cb744bf7)
   t.after(() => spawnSync('git', ['-C', TOOLKIT, 'worktree', 'remove', '--force', left]));
   const landed = git(['commit-tree', 'origin/main^{tree}', '-p', 'origin/main~1', '-m', 'x'], { env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }); // (what main's last commit changed, under another hash: a squash)
-  const gone = (id, head, at = head) => { owes(left); git(['branch', '-f', branch, at]); git(['worktree', 'add', '-q', '--no-checkout', '--detach', left, head]); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); };
+  const gone = (id, head, at = head) => { owes(left); git(['branch', '-f', branch, at]); tree(left, head); send(id, 'git status'); git(['worktree', 'remove', '--force', left]); };
   const cut = () => git(['branch', '-D', branch]);
   gone('l4', landed); assert.equal(send('l4b', 'git status'), 'null'); cut(); assert.equal(send('l4c', `cd ${apart} && bin/land`), 'null', 'landed and gone: let go at the next call, so its branch may go too');
   const known = () => JSON.parse(fs.readFileSync(f, 'utf8')).landed?.[left];

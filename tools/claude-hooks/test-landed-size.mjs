@@ -29,7 +29,7 @@ function landing() {
   const write = (dir, rel, n) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), lines(n) + '\n'); return call('Write', { file_path: path.join(dir, rel), content: lines(n) }); };
   const commit = (dir) => { git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'work'); };
   const small = (file, id) => ({ id, name: 'Edit', input: { file_path: file, old_string: 'line', new_string: lines(10) } });
-  const thirteen = (dir) => Array.from({ length: 13 }, (_, i) => write(dir, `tools/f${i}.mjs`, 20));
+  const thirteen = (dir, n = 20) => Array.from({ length: 13 }, (_, i) => write(dir, `tools/f${i}.mjs`, n));
   return { tmp, git, R, P, repos: [R, P], tree, write, commit, small, thirteen, done: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 }
 const append = (s, rec) => fs.appendFileSync(s.file, JSON.stringify(rec) + '\n');
@@ -143,11 +143,12 @@ test('plan gate: a planned tree no review was owed for leaves the size once its 
   const L = landing();
   try {
     const shell = (s, id) => planGate(s.id, s.file, L.repos, { id, name: 'Bash', input: { command: 'git status' } }, L.R);
-    const piece = (name, then) => {
-      const W = L.tree(name), s = session([user('build it'), ...L.thirteen(W)]);
-      fs.writeFileSync(path.join(W, `${name}.txt`), 'x\n'); L.commit(W); fs.writeFileSync(planPath(s.id), PLAN_TEXT); // (a second piece writes the same files: one of its own, or its commit would hold nothing)
+    let size = 20; // (each piece one line longer than the last: a file left as main has it is no work, once main's commit of it is some seconds old)
+    const piece = (name, then, last = shell) => {
+      const W = L.tree(name), s = session([user('build it'), ...L.thirteen(W, size++)]);
+      L.commit(W); fs.writeFileSync(planPath(s.id), PLAN_TEXT);
       assert.equal(planGate(s.id, s.file, L.repos, L.small(path.join(W, 'tools/f0.mjs'), `${name}1`), W), null);
-      shell(s, `${name}2`); then(W, s);
+      shell(s, `${name}2`); then(W, s); last(s, `${name}l`);
       L.git(L.R, 'worktree', 'remove', '--force', W); L.git(L.R, 'branch', '-D', `worktree-${name}`); fs.rmSync(planPath(s.id));
       shell(s, `${name}3`);
       const N = L.tree(`${name}-next`); fs.writeFileSync(path.join(N, 'new.mjs'), 'line\n');
@@ -156,8 +157,16 @@ test('plan gate: a planned tree no review was owed for leaves the size once its 
     const land = (name) => { L.git(L.R, 'merge', '-q', '--ff-only', `worktree-${name}`); L.git(L.R, 'push', '-q', 'origin', 'main'); };
     assert.match(piece('kept', () => {}), /full-size/, 'its last commit never reached main');
     assert.equal(piece('sent', () => land('sent')), 'null', 'landed: the new piece is sized alone');
+    // (the tree a session leaves with ExitWorktree is looked at before that call, as before a shell call)
+    const leave = (s, id) => planGate(s.id, s.file, L.repos, { id, name: 'ExitWorktree', input: { action: 'remove', discard_changes: true } }, L.R), more = (W, n) => { fs.writeFileSync(path.join(W, `${n}-more.txt`), 'x\n'); L.commit(W); };
+    assert.match(piece('left', (W, s) => { land('left'); shell(s, 'x'); more(W, 'left'); }, leave), /full-size/, 'a later commit, seen before ExitWorktree alone, never reached main');
+    assert.match(piece('loose', (W) => { fs.writeFileSync(path.join(W, 'late.mjs'), 'x\n'); }, (s, id) => { shell(s, id); land('loose'); }), /full-size/, 'its commit landed, and work was uncommitted over it at the last look');
     const late = (W) => path.join(W, 'late.mjs');
     assert.equal(piece('swept', (W, s) => { land('swept'); fs.writeFileSync(late(W), 'x\n'); shell(s, 'q'); fs.rmSync(late(W)); shell(s, 'r'); }), 'null', 'a file left over it and removed holds nothing back');
+    // (the last look at a tree is never the main checkout's answer, nor one a setting of the person's shortens)
+    const clean = (W) => { fs.writeFileSync(path.join(L.R, '.git/info/exclude'), '.claude/\n'); fs.writeFileSync(late(W), 'x\n'); };
+    assert.match(piece('hollow', (W, s) => { land('hollow'); clean(W); const at = path.join(W, '.git'), was = fs.readFileSync(at); fs.rmSync(at); shell(s, 'h'); fs.writeFileSync(at, was); }, () => {}), /full-size/, 'a folder with no .git: main, clean, does not answer for it');
+    assert.match(piece('hidden', (W, s) => { land('hidden'); clean(W); L.git(L.R, 'config', 'status.showUntrackedFiles', 'no'); shell(s, 'u'); }, () => {}), /full-size/, 'new files a setting hides are seen');
     assert.match(piece('open', (W, s) => { land('open'); fs.writeFileSync(path.join(W, 'late.mjs'), 'x\n'); shell(s, 'p'); }), /full-size/, 'work left uncommitted over what landed: no commit says that one did');
   } finally { L.done(); }
 });

@@ -1,0 +1,7 @@
+{
+ "report": "c8ee1176",
+ "at": 1798852752,
+ "test": "tools/claude-hooks/test-landed-size.mjs",
+ "case": "a planned tree no review was owed for leaves the size",
+ "red": "2027-01-02"
+}
