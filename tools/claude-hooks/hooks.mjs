@@ -67,7 +67,7 @@ if (IN_TIME && process.argv[3] !== '--judge') await new Promise(() => {
   const stop = () => { const [me, ...under] = treeOf(judge.pid); judge.kill('SIGKILL'); for (const p of under) if (p.group === me.group) try { process.kill(p.pid, 'SIGTERM'); } catch { /* it ended */ } };
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY, here = () => { try { return inEcosystem(JSON.parse(asked).cwd || process.cwd()); } catch { return false; } };
   const unread = (why) => { const said = `The checks at this turn's end ${why}, at: ${step}. What it and those after it would have said is unread: run bin/closing and read it.`; return !here() ? {} : off || again() ? { systemMessage: said } : { decision: 'block', reason: said }; };
-  const refuse = (why) => end(`${JSON.stringify(asked ? unread(why) : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not judged: the toolkit's gates ${why}, so this call was not run. That is most often a machine under load: make the same call again. Refused so twice, wait a minute, or split a long command; refused still, tell the person.` } })}\n`, 0);
+  const refuse = (why) => end(`${JSON.stringify(asked ? unread(why) : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Not judged: the toolkit's gates ${why}, at: ${step}, so this call was not run. That is most often a machine under load: make the same call again. Refused so twice, wait a minute, or split a long command; refused still, tell the person.` } })}\n`, 0);
   const late = setTimeout(() => { stop(); refuse(`had no answer in ${IN_TIME} s`); }, Math.max(0, IN_TIME * 1000 - performance.now()));
   judge.stdout.on('data', (d) => out.push(d));
   judge.on('error', (e) => refuse(`could not start (${e.code || e.message})`));
@@ -212,6 +212,7 @@ let untimed = '';
 // (said once an agent, kept where it is printed)
 const untimedSaid = () => { if (untimed) try { fs.appendFileSync(agentSeen().file, 'untimed\n'); } catch { /* said again next call */ } };
 if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
+  at("the agent's deadline");
   let verdict = null;
   try {
     const [d, { planPath }] = await Promise.all([import('./deadline.mjs'), import('./state-dir.mjs')]);
@@ -233,6 +234,7 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
   }
 }
 if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.tool_name)) || mode === 'subagent-stop') {
+  at('the hand-back check');
   const off = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd());
   let reason = '';
   try {
@@ -251,6 +253,7 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
 /* A read tool (Read, Grep, Glob): only the token advice on a long run of one tool in a turn (economy.mjs readRun);
    a read is no edit, so it exits here, before the gates, and fast. */
 if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
+  at('the read checks');
   if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
   let note = untimed;
   try {
@@ -278,6 +281,7 @@ if (mode === 'edit') {
   // also refuse the edit that fixes the gate.
   let refused, broken = '', note = untimed;
   const gatesOff = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
+  at('the plan gate');
   try {
     const { planGate, wentOn } = await import('./gates.mjs');
     // a subagent's call carries agent_id: its worktree edits are counted at the merge, as at Stop
@@ -287,15 +291,18 @@ if (mode === 'edit') {
     // said where the gates act, as at Stop
     if (!gatesOff && inEcosystem(payload.cwd || process.cwd())) broken = `The plan gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this call: ${String(e?.message ?? e)}. Fix it before more full-size work: until then nothing here is gated.`;
   }
+  at('the scratch folder check');
   // the scratch folder is every agent's of the session: emptying it is refused every time (gates.mjs scratchWipe)
   if (!refused && !gatesOff && payload.tool_name === 'Bash') try {
     const wiped = (await import('./gates.mjs')).scratchWipe(payload.tool_input?.command, payload.cwd || process.cwd());
     if (wiped) refused = `This deletes everything in ${wiped}, the scratch folder other agents of this session keep files in. Delete your own files or folders there by name, then retry.`;
   } catch (e) { note = [note, `The scratch folder check (${SHOWN}/tools/claude-hooks/gates.mjs scratchWipe) failed and did not judge this call: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
+  at('the amend check');
   // an amend of a commit this session did not make is refused every time (rules-read.mjs amendsAnother)
   if (!refused && !gatesOff && payload.tool_name === 'Bash') try {
     refused = (await import('./rules-read.mjs')).amendsAnother(payload.tool_input?.command, payload.cwd || process.cwd()) || refused;
   } catch (e) { note = [note, `The amend check (${SHOWN}/tools/claude-hooks/rules-read.mjs amendsAnother) failed and did not judge this call: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
+  at('the Knowledge: trailer check');
   // a commit's Knowledge: trailer names pages read whole, in any repo, registered or not (knowledge-read.mjs);
   // refused every time until they are, since a trailer is the only proof the push check has
   if (!refused && !gatesOff && payload.tool_name === 'Bash') {
@@ -324,6 +331,7 @@ if (mode === 'edit') {
       else if (bad && bad.length) refused = fix;
     } catch (e) { note = [note, `The facts check (${SHOWN}/tools/claude-hooks/facts-read.mjs) failed and did not judge this commit: ${String(e?.message ?? e)}.`].filter(Boolean).join('\n'); }
   }
+  at('the token rules');
   // the token rules on an Agent call (a model per agent) and a Bash command (a long log read whole): economy.mjs.
   // A mechanical brief on the session's model is refused; the rest is advice, a Bash one once a session.
   // (the Bash advice's once-a-session mark, beside the session's other marks, is written by say, when it is printed)
@@ -342,6 +350,7 @@ if (mode === 'edit') {
       }
     } catch { economy = ''; /* advice only: a check that fails never blocks */ }
   }
+  at('the review launch check');
   // a review launched as a type the push gate does not count is refused at launch (gates.mjs reviewLaunch)
   if (!refused && !gatesOff && ['Agent', 'Task'].includes(payload.tool_name) && inEcosystem(payload.cwd || process.cwd())) {
     try {
@@ -350,8 +359,10 @@ if (mode === 'edit') {
       if (why && !fs.existsSync(mark)) { fs.writeFileSync(mark, ''); refused = why; }
     } catch { /* a check that fails never blocks */ }
   }
+  at('the compaction save');
   // the main session nearing a compaction saves its rulings and prunes its plan first, once a cycle (marked in say)
   const save = !refused ? await saveAsk() : '';
+  at('the progress table');
   // the progress table due to the person, handed over beside the call (progress.mjs; marked in say)
   const { due, unread } = refused ? {} : await progressAsk(), progress = due || unread;
   if (refused) {
@@ -373,6 +384,7 @@ if (mode === 'edit') {
     if (all) await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } });
     process.exit(0);
   };
+  at("the measuring lock's holder");
   // a push whose bin/check will wait for the measuring lock says who holds it (tools/shared/lock.mjs)
   if (payload.tool_name === 'Bash') {
     try {
@@ -391,12 +403,14 @@ if (mode === 'edit') {
     repos = repos.concat(contract.repos().map((r) => r.dir));
   } catch { /* the toolkit alone */ }
   const found = new Map(), pages = new Set();
+  at('the files a shell call writes');
   // a shell call changes the files it writes by name (gates.mjs shellWrites, the strict reading): a probe (node -e, a
   // heredoc fed to python), a scratch file in /tmp or a git restore writes no file of an area, so a read-only reviewer
   // is never held for a read (review, 2026-12-13)
   let changed;
   if (payload.tool_name === 'Bash') { const { shellWrites } = await import('./gates.mjs'); changed = shellWrites(payload.tool_input?.command, payload.cwd || process.cwd()); }
   else changed = targets(payload.tool_name, payload.tool_input || {}, payload.cwd || process.cwd());
+  at("the front's rulings");
   // the plan's rulings on the front whose worktree this edits or runs in (gates.mjs frontRulings), so a merge or a
   // script there is told too; a refusal below leaves them unsaid and unmarked, for the retry
   try {
@@ -418,6 +432,7 @@ if (mode === 'edit') {
   const fresh = [...found].filter(([k]) => !seen.has(k));
   // a page is named once a session, so a later dialog still names dialogs.md
   const read = [...pages].filter((p) => !seen.has(`knowledge:${p}`));
+  at('the reads an area needs');
   // What the first change in an area needs opened first, each refused once (so a page that cannot be read never
   // blocks the work), per agent: a subagent's refusal does not spend the main session's, nor one subagent's another's,
   // and a subagent's reads are looked for in its own transcript (transcriptOf).
@@ -430,6 +445,7 @@ if (mode === 'edit') {
   const home = unworktree(TOOLKIT);
   const toolkitUiTouched = changed
     .some((f) => unworktree(f).startsWith(home + path.sep) && areas(f, TOOLKIT, repos).some((a) => a.standard === 'design-standard.md'));
+  at('the facts store');
   // a toolkit file resting on how Figma or the browser works: its facts store, opened before the first change (§D 14)
   const { facing, KINDS } = await import('../shared/facts.mjs');
   const factsStores = [...new Set(changed.filter((f) => unworktree(f).startsWith(home + path.sep)).flatMap((f) => {
@@ -443,6 +459,7 @@ if (mode === 'edit') {
     ...(toolkitUiTouched ? [{ kind: 'design', key: 'knowledge/ui/design/', look: 'knowledge/ui/design/', show: `${SHOWN}/knowledge/ui/design/ (visual.md, ux.md, interaction.md, content.md, accessibility.md: one at least)` }] : []),
     ...factsStores.map((store) => ({ kind: 'facts', key: store, look: store, show: `${SHOWN}/${store}` })),
   ].filter((n) => !seen.has(`kb-refused:${who}:${n.key}`) && !seen.has(`kb-opened:${who}:${n.key}`));
+  at('the transcript read');
   // the transcript read once for every need (opened.mjs, the one notion of opened the Rules: check shares)
   let seenCalls = null;
   try { if (needs.length) seenCalls = calls(transcriptOf(who), needs.map((n) => n.look)); }

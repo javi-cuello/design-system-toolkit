@@ -30,6 +30,7 @@ test('a call the gates have no answer for in time is refused, never let run unju
   assert.ok(fs.existsSync(path.join(bin, 'git.asked')), 'the judge was waiting on it');
   assert.deepEqual([hung.status, said(hung).hookEventName, said(hung).permissionDecision], [0, 'PreToolUse', 'deny']);
   assert.match(said(hung).permissionDecisionReason, /^Not judged: .* was not run\. .*make the same call again/);
+  assert.match(said(hung).permissionDecisionReason, /had no answer in 3 s, at: the plan gate, so this call was not run/, 'it names the gate it was at, so a slow one can be narrowed (W1.7)');
   assert.ok(hung.ms < 15000, `${hung.ms} ms: refused at its limit, not when git ends`);
   // a judge killed by anyone gave no answer either (its git kills it here)
   fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nkill -9 $PPID\n', { mode: 0o755 });
