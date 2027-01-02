@@ -298,6 +298,8 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
   ok("and the principles' ids are not its marks", /A1/.test(endRefusal(measured(...all.slice(0, 3), 'mark: A1'), ['A1']) || ''));
   ok('marks the measure could not read refuse, never pass', /could not be read/.test(endRefusal(goal(...all), null) || ''));
   ok('a looked: short of its three parts is refused', /outside/.test(endRefusal(goal(...all.slice(0, 2), 'looked: old code tools/x.mjs:12; trials none', all[3]), ['W1.13']) || ''));
+  const { endMessage } = await import('./worktree.mjs');
+  ok("the piece's first commit carries its end: \"The end of <name>\" and the four lines", endMessage('fix-x', goal('fix it', ...all)) === `The end of fix-x\n\n${all.join('\n')}`);
   ok('a looked: part with no place and no "none" is refused', /trials/.test(endRefusal(goal(...all.slice(0, 2), 'looked: old code tools/x.mjs:12; trials; outside none', all[3]), ['W1.13']) || '')); }
 
 console.log(`test-worktree: ${n} assertions passed`);
