@@ -18,7 +18,7 @@
  * it (leavesDocument). A plugin is shut too where every write it can make waits for a press (unasked). Every other door is bad.
  * counts less (2026-12-25, I2): a write request is read with the address it goes to, so a POST to this machine's own service (screens-session.mjs restarting it) is no REST write to Figma
  * What it does not open: a script that hands its request to another file's REST call, and which address a request goes to
- * in a file that names the API; a session calling a Figma tool itself, past every script here, and the skills' text and Python
+ * in a file that names the API; a session calling a Figma tool itself (claude-hooks/figma-calls.mjs judges it, where it is registered), and the skills' text and Python
  * that give it code to paste; whether the refusal comes before the first write; and which of the doors a test's helper
  * started, where one helper names two. Nor whether a script that says it reads writes, nor which of a file's calls says
  * it: a call that says neither is refused when it is made, and a read whose code may write (sendRefusal, by figma-writes.mjs `unasked`)

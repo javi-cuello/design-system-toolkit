@@ -15,8 +15,8 @@ import path from 'node:path';
 
 export const SCRIPT = String.raw`[\w./-]+\.(?:mjs|cjs|js|py|sh)\b`;
 export const BANNER = new RegExp(String.raw`^\s*(?://|/\*|<!--|#)\s*(?:Auto-generated|Generated|Regenerated|Written|Made)\b[^\n]*?\bby (?:the toolkit's )?(${SCRIPT})`);
-// (what answers only while it runs; a page or a package can be fetched again, so is no recording)
-const LIVE = /^(figma|chrome \d+(\.\d+)*)$/, BY = new RegExp(`^${SCRIPT}$`), is = (re, v) => typeof v === 'string' && re.test(v);
+// (what answers only while it runs; a page or a package can be fetched again, so is no recording, but for what the bridge to Figma registers, asked of it as it loads)
+const LIVE = /^(figma|(?:chrome|figma-console-mcp) \d+(\.\d+)*)$/, BY = new RegExp(`^${SCRIPT}$`), is = (re, v) => typeof v === 'string' && re.test(v);
 /* A test's case as a head names it: `<test file> "<case name>"`. */
 export const CASE = /^(\S+) "(.+)"$/;
 /* What the head of a recording, `"recorded": { by, on, from, checkedBy }`, leaves out or gets wrong, '' where it is whole. */
@@ -25,7 +25,7 @@ export function unsaid({ recorded: r, heldBy }) {
   if (heldBy !== undefined) return 'recorded and heldBy: a file is made again or it is not';
   if (!is(BY, r?.by)) return `recorded: by "${r?.by}" is no script`;
   if (Number.isNaN(+day) || day.toISOString().slice(0, 10) !== r.on) return `recorded: on "${r.on}" is no date, as 2026-12-31`;
-  if (!is(LIVE, r.from)) return `recorded: from "${r.from}" is neither figma nor chrome <version>`;
+  if (!is(LIVE, r.from)) return `recorded: from "${r.from}" is neither figma nor chrome <version> nor figma-console-mcp <version>`;
   return is(CASE, r.checkedBy) ? '' : `recorded: checkedBy "${r.checkedBy}" is no <test file> "<case name>"`;
 }
 /* A JSON data file's head, as C3 reads it, and what it claims: 'recorded' where that head is whole, 'heldBy' or 'source' where it names either, else ''; null for

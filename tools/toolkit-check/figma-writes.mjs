@@ -604,6 +604,8 @@ export function unasked(main, ui, { methods, props, plain, flat, tables, runs: h
     const c = isCall(n) || n.type === 'NewExpression' ? n.callee : null; if (!c) return;
     // (what the language's own function changes is the first thing it is handed)
     if (isMember(c) && its(c.object, /^Object$/) && !JS.statics.has(said(c))) { if (!nameOf(c) || !own(n.arguments[0])) say(n, `${said(c)} onto what may be a node`); return; }
+    // (the connector's own node.set({ … }) and query(…).set({ … }), in no typing: a table's set takes two)
+    if (isMember(c) && nameOf(c) === 'set' && n.arguments.length === 1 && n.arguments[0].type !== 'SpreadElement' && !own(c.object)) return say(c.property, said(c));
     const PICKED = 'may be a method picked by a name worked out as it runs', byName = isMember(c) && nameOf(c) === null && !index(c.property) && !own(c.object), off = !fnOf(c) && !byName && picked(c);
     if (off || !known(c)) { const named = off ? `${said(c)}: ${PICKED}` : isMember(c) && nameOf(c) === null ? 'a method called by a name worked out as it runs' : null; say(n, named || `${said(c)}: not shown to be no write`, !named && inner(c)); }
     // (a function handed to what calls it is called: by a method that takes one first, or by the language's own function after what it reads)

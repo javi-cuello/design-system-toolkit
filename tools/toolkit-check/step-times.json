@@ -170,6 +170,7 @@
   "s_suite tools/claude-hooks/test-answers.mjs": 400,
   "s_suite tools/claude-hooks/test-economy.mjs": 3710,
   "s_suite tools/claude-hooks/test-facts-read.mjs": 668,
+  "s_suite tools/claude-hooks/test-figma-calls.mjs": 440,
   "s_suite tools/claude-hooks/test-gates.mjs": 15829,
   "s_suite tools/claude-hooks/test-plan-text.mjs": 225,
   "s_suite tools/claude-hooks/test-shell-writes.mjs": 250,
