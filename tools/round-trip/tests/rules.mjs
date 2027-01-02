@@ -57,27 +57,13 @@ const TEST_DEPS = ['react', 'react-dom', 'typescript'];
    to a string, TypeScript compiles); node's built-ins and the toolkit's tools/shared/ and tools/round-trip/ aside, any
    other import, a picture library among them, is refused. */
 const VALUE_MODULES = TEST_DEPS;
-/* A package the tool reads as data, never runs: only a .json under it is named (require parses it, no code of it runs), and
-   the file naming it checks the bytes by sha256 (test-css-pairs.mjs checks css.json against the sha256 the made files keep). */
+/* A package the tool reads as data, never runs: only a .json under it is named (require parses it, no code of it runs), by a path
+   that normalises to itself with no `..` (so it cannot climb out of the package), and the package is pinned to an exact registry
+   version in every package.json of the tool (so an alias or a range cannot bring in other code under its name). Its bytes are
+   checked against a sha256 by test-css-pairs.mjs, not by this reader. */
 const DATA_DEPS = ['@webref/css'];
+const EXACT = /^\d+\.\d+\.\d+$/;
 const packageOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
-/* A file checks a sha256 only where its code calls node:crypto's own createHash('sha256'): a comment or a string naming it, a
-   function of another name, or a name of the same spelling bound anywhere else checks nothing. createHash counts when imported by
-   name from node:crypto (every other use of the name a call), or read off a name node:crypto is imported as (every other use of that
-   name followed by `.`), and one such call is given 'sha256'. Names are read where comments are stripped and literals blanked. */
-const CRYPTO = `(['"])(?:node:)?crypto\\1`;
-function checksSha256(t) {
-  const said = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true });
-  const at = (re) => [...said.matchAll(re)].filter((m) => blank.slice(m.index, m.index + 5) === said.slice(m.index, m.index + 5));
-  const onlyAs = (name, skip, next) => [...blank.matchAll(new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, 'g'))]
-    .every((m) => (m.index >= skip[0] && m.index < skip[1]) || next.test(blank.slice(m.index + name.length)));
-  const sha = (re) => [...blank.matchAll(re)].some((m) => /^\s*(['"])sha256\1\s*\)/.test(said.slice(m.index + m[0].length)));
-  const named = [...at(new RegExp(`\\bimport\\s*\\{([^}]*)\\}\\s*from\\s*${CRYPTO.replace('\\1', '\\2')}`, 'g')), ...at(new RegExp(`\\b(?:const|let|var)\\s*\\{([^}]*)\\}\\s*=\\s*require\\s*\\(\\s*${CRYPTO.replace('\\1', '\\2')}\\s*\\)`, 'g'))]
-    .filter((m) => /(?:^|,)\s*createHash\s*(?:,|$)/.test(m[1]));
-  if (named.some((m) => onlyAs('createHash', [m.index, m.index + m[0].length], /^\s*\(/)) && sha(/(?<![\w$.])createHash\s*\(/g)) return true;
-  const spaces = [...at(new RegExp(`\\bimport\\s+(?:\\*\\s*as\\s+)?([\\w$]+)\\s+from\\s*${CRYPTO.replace('\\1', '\\2')}`, 'g')), ...at(new RegExp(`\\b(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*require\\s*\\(\\s*${CRYPTO.replace('\\1', '\\2')}\\s*\\)`, 'g'))];
-  return spaces.some((m) => { const x = m[1].replace(/\$/g, '\\$'); return onlyAs(x, [m.index, m.index + m[0].length], /^\s*\./) && sha(new RegExp(`(?<![\\w$.])${x}\\s*\\.\\s*createHash\\s*\\(`, 'g')); });
-}
 /* The Figma bridge's client a judging test reaches Figma through (m1-button.mjs's Figma leg): values only, so allowed to a
    test that decides, never to the tool (node and tools only), and read for a picture like the deciders themselves. */
 const BRIDGE = ['figma-audit', 'services.mjs'];
@@ -98,8 +84,20 @@ function requiresOf(t) {
     if (form && !form[2].includes('${')) out.push({ spec: form[2] });
     else out.push({ spec: null, at: shown });
   }
+  for (const m of blank.matchAll(LOADERS)) out.push({ spec: null, at: said.slice(m.index, m.index + 60).split('\n')[0] });
+  for (const m of blank.matchAll(/\\u/g)) out.push({ spec: null, at: `a name written with a \\u escape: ${said.slice(Math.max(0, m.index - 10), m.index + 20).split('\n').pop()}` });
+  for (const m of said.matchAll(/(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)(['"`])(?:node:)?module\1/g)) {
+    if (blank.slice(m.index, m.index + 4) !== said.slice(m.index, m.index + 4)) continue;
+    const before = said.slice(Math.max(0, said.lastIndexOf('\n', m.index) + 1), m.index + m[0].length);
+    if (!NODE_MODULE_OK.test(before)) out.push({ spec: null, at: `node:module beyond createRequire and builtinModules: ${before.trim().slice(0, 60)}` });
+  }
   return out;
 }
+/* node's own ways to load code or reach a module by another road than require and import: each names a module at run time. */
+const LOADERS = /(?<![\w$])(?:getBuiltinModule|_load|_resolveFilename|registerHooks|dlopen|_linkedBinding)(?![\w$])|(?<=\.\s*)register(?![\w$])|(?<![\w$])process\s*\.\s*binding(?![\w$])/g;
+/* node:module is imported only for createRequire and builtinModules, by name. */
+const NODE_MODULE_NAMES = '(?:createRequire|builtinModules)';
+const NODE_MODULE_OK = new RegExp(`(?:\\bimport\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*from\\s*|\\b(?:const|let|var)\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*=\\s*require\\s*\\(\\s*)(['"\`])(?:node:)?module\\1$`);
 /* A form read from the text with its literals is a form only where the blanked text has the same shape: a literal's contents
    cannot close the call. */
 const re_ok = (blank, i, f) => { const end = i + f[0].length; return blank[end - 1] === ')' && /^[\s\S]*\(\s*(['"`])[^'"`]*\1\s*\)$/.test(blank.slice(i, end)); };
@@ -281,13 +279,14 @@ function check(root, n) {
   if (!files.length) say(21, [], none);
   else {
     const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
-    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && checksSha256(text[f]);
+    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && path.posix.normalize(r.spec) === r.spec && !r.spec.split('/').includes('..');
     const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec) && !data(f, r)))
       .map((r) => r.spec === null ? `${f} imports a module named at run time: ${r.at}` : `${f} imports ${r.spec}, outside node's built-ins, tools/shared/ and tools/round-trip/`));
     for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
       let pkg = {};
       try { pkg = JSON.parse(text[f]); } catch { faults.push(`${f} is not JSON`); }
       for (const k of ['dependencies', 'peerDependencies', 'optionalDependencies']) for (const d of Object.keys(pkg[k] || {})) faults.push(`${f} depends on ${d} (${k})`);
+      for (const [d, v] of Object.entries(pkg.devDependencies || {})) if (DATA_DEPS.includes(d) && !EXACT.test(String(v))) faults.push(`${f} depends on ${d} at ${v}, not an exact registry version`);
       for (const d of Object.keys(pkg.devDependencies || {})) if (!TEST_DEPS.includes(d) && !DATA_DEPS.includes(d)) faults.push(`${f} depends on ${d}, not one the tests need (${TEST_DEPS.join(', ')})`);
     }
     say(21, faults, `holds: ${code.length} file(s) import only node, tools/shared/ and tools/round-trip/`);
