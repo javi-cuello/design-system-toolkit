@@ -14,7 +14,10 @@
  *   - a data file that names its source (a `source` at its head), or that a script here writes and whose head holds the
  *     release it was made from.
  * Each is compared by the generator of the tree counted: its own `--check`, a contract by deriving it again in a temp
- * folder, and a generated fixture by running the tests that read it. A data file whose source is outside the repo is
+ * folder, and a generated fixture by running the tests that read it. That a --check looks at the file is shown: the
+ * file is changed in a copy of the tree, and there the --check is red and names it. One that dies of the change shows nothing,
+ * and is told by the line Node ends an uncaught error with; one that catches its own error and names the file is taken at its word.
+ * A data file whose source is outside the repo is
  * equal only by a case that makes it again and compares it, named in its head (`"heldBy": "<test file> \"<case name>\""`):
  * the test is there, names the file and holds the case, and nothing lets the case be skipped (whyNot). bin/check runs the
  * test, so a file that differs is red there. One nothing here can make again (its package, page
@@ -85,46 +88,92 @@ const recordedWhy = (file, head, all, read, scriptOf) => {
 const BLOCK = /^\s*\/\* ([\w-]+)(?: v\d+| generated) start\b([^\n]*)/, BY = new RegExp(String.raw`\b(?:written|made|generated)\b[^\n]*?\bby (${SCRIPT})`), CANONICAL = /\bcanonical: ([\w./-]+[\w-])/;
 export function recordsIn(file, text) {
   const out = [];
-  for (const line of text.split('\n')) {
+  for (const [at, line] of text.split('\n').entries()) {
     const banner = BANNER.exec(line), block = BLOCK.exec(line);
-    if (banner) out.push({ what: 'banner', by: banner[1] });
+    if (banner) out.push({ what: 'banner', by: banner[1], at });
     // (the file a block is written from carries its markers too, and is no copy)
-    else if (block && CANONICAL.exec(block[2])?.[1] !== file) { const by = BY.exec(block[2])?.[1] ?? (Object.hasOwn(GENERATORS, block[1]) ? GENERATORS[block[1]] : null); if (by) out.push({ what: block[1], by }); }
+    else if (block && CANONICAL.exec(block[2])?.[1] !== file) { const by = BY.exec(block[2])?.[1] ?? (Object.hasOwn(GENERATORS, block[1]) ? GENERATORS[block[1]] : null); if (by) out.push({ what: block[1], by, at }); }
   }
   return out;
 }
 /* The records C3 judges of a file: recordsIn's, less any naming the file itself (a script that prints a banner names
    itself), and none for a binary file (opened). */
 export const claimsIn = (file, text) => (opened(file) ? recordsIn(file, text).filter(({ by }) => path.basename(by) !== path.basename(file)) : []);
+/* A file's text with one comment more in what its script wrote, in the form of the line that says so: under that line. A
+   comment, so the file still reads as its kind and only what compares it turns red. */
+const changed = (text, at) => {
+  const lines = text.split('\n'), [open] = /<!--|\/\*|\/\/|#/.exec(lines[at]), close = { '<!--': '-->', '/*': '*/' }[open] || '';
+  lines.splice(at + 1, 0, lines[at].includes(close) ? `${open} changed ${close}` : 'changed'); // (the line's own comment still open: a word in it)
+  return lines.join('\n');
+};
 export function itemsOf(root) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'generated-now-copy-')));
+  // (its real path, as a script asks whether it is the one run; in a folder of its own: a tool here looks for projects beside its tree, and the temp folder holds every other run's: 35 s in one test)
+  try { return judgedIn(root, path.join(dir, 'toolkit')); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+/* itemsOf's items; `copy`: where the tree is copied for a changed file to be judged, once one asks. */
+function judgedIn(root, copy) {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter((f) => f && fs.statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()), all = new Set(files);
   const texts = new Map(), read = (f) => { if (!texts.has(f)) texts.set(f, fs.readFileSync(path.join(root, f), 'utf8')); return texts.get(f); };
-  const run = (script, ...args) => spawnSync(process.execPath, [path.join(root, script), ...args], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const runIn = (tree, script, ...args) => spawnSync(process.execPath, [path.join(tree, script), ...args], { cwd: tree, encoding: 'utf8', maxBuffer: 1 << 26 }), run = (...a) => runIn(root, ...a);
+  // what `ask` answers in the copy, the file changed there under line `at`, or as it is where that is null
+  const inCopy = (file, at, ask) => {
+    if (!fs.existsSync(copy)) for (const f of files) {
+      const from = path.join(root, f), put = path.join(copy, f), link = fs.lstatSync(from).isSymbolicLink() && fs.readlinkSync(from);
+      fs.mkdirSync(path.dirname(put), { recursive: true });
+      // (a link to a file of this tree stays one, so both names change together; one that leads out of it is a file here, never written through)
+      if (link && !path.isAbsolute(link) && all.has(path.join(path.dirname(f), link))) fs.symlinkSync(link, put);
+      else { fs.copyFileSync(from, put, fs.constants.COPYFILE_FICLONE); fs.chmodSync(put, fs.statSync(put).mode | 0o200); }
+    }
+    const to = path.join(copy, file), was = fs.readFileSync(to);
+    if (at !== null) fs.writeFileSync(to, changed(was.toString('latin1'), at), 'latin1'); // (a byte a letter, so no other byte moves)
+    try { return ask(to); } finally { fs.writeFileSync(to, was); }
+  };
   // a script by the path or the name a record gives it; two of one name are neither
   const scriptOf = (said) => { if (all.has(said)) return said; const hits = files.filter((f) => f.endsWith(`/${said}`)); return hits.length === 1 ? hits[0] : null; };
   const found = new Map(), add = (file, by, why, text) => { const was = found.get(file); if (!was) found.set(file, { file, by, bad: why ? 1 : 0, ...(why && { why }), ...(text && { text }) }); else if (why && !was.bad) Object.assign(was, { by, bad: 1, why }); };
   const readers = (file) => files.filter((f) => TEST.test(f) && read(f).includes(path.basename(file)));
-  const judged = (file, by) => {
-    if (!by) return 'the script it names is not in the repo';
-    if (/\.(mjs|cjs|js)$/.test(by) && /['"]--check['"]/.test(read(by))) {
-      const r = run(by, '--check', path.join(root, file)), said = `${r.stdout}${r.stderr}`;
-      if (r.status === 0) return '';
-      if (r.status === 1 && said.includes(file)) return `differs from what ${by} writes now`;
-      // (red over other files alone, each named on a line of its own; a crash exits 1 too, and names none)
-      if (r.status === 1 && said.split('\n').some((l) => all.has(l.split(': ')[0]))) return '';
-      return `${by} --check did not run: ${said.trim().split('\n')[0].slice(0, 160)}`;
-    }
+  const checks = (by) => by && CODE.test(by) && /['"]--check['"]/.test(read(by));
+  const once = (fn) => { const had = new Map(); return (...a) => { const key = a.join('\0'); if (!had.has(key)) had.set(key, fn(...a)); return had.get(key); }; };
+  const DIED = /\nNode\.js v\d\S*\s*$/; // (Node's last line of an error nobody caught: it exits 1 too, and its source line can hold any name)
+  const asked = (script, tree, to) => { const c = runIn(tree, script, '--check', to); return { status: c.status, said: `${c.stdout}${c.stderr}`, died: DIED.test(c.stderr) }; }, firstLine = (r) => r.said.trim().split('\n')[0].slice(0, 160);
+  const inRoot = once((script, file) => asked(script, root, path.join(root, file))), asIs = once((script, file) => inCopy(file, null, (to) => asked(script, copy, to)));
+  // red over other files alone, each named on a line of its own; a crash exits 1 too, and names none
+  const overOthers = (r) => r.status === 1 && r.said.split('\n').some((l) => all.has(l.split(': ')[0]));
+  /* Why nothing shows that a script's --check looks at the file, '' where it turns red and names it once the file is changed (by its path where it was red over others: two may share a name).
+     Both answers are the copy's, so what parts them is the change; one that cannot run there shows nothing. */
+  const blind = (script, file, at) => {
+    const as = asIs(script, file);
+    if (as.status !== 0 && !overOthers(as)) return `${script} --check cannot run in a copy of the tree, so nothing shows that it looks at the file: ${firstLine(as)}`;
+    if (as.status !== 0 && as.said.includes(file)) return `${script} --check is red over the file in a copy of the tree before it is changed, so nothing shows that it looks at it`;
+    const then = inCopy(file, at, (to) => asked(script, copy, to));
+    if (then.died) return `${script} --check dies when the file is changed, so nothing shows that it compares it`;
+    return then.status === 1 && (as.status === 0 ? named(then.said, path.basename(file)) : then.said.includes(file)) ? '' : `${script} --check is not red over the file when it is changed`;
+  };
+  const tested = once((file, by) => {
     const tests = readers(file).filter((t) => read(t).includes(path.basename(by)));
     if (!tests.length) return `${by} has no --check, and no test compares the file with what it writes`;
     const red = tests.find((t) => run(t).status !== 0); return red ? `${red} is red` : '';
+  });
+  const judged = (file, by, at, beside) => {
+    if (!by) return 'the script it names is not in the repo';
+    if (checks(by)) {
+      const r = inRoot(by, file);
+      if (r.status === 1 && r.said.includes(file)) return `differs from what ${by} writes now`;
+      if (r.status !== 0 && !overOthers(r)) return `${by} --check did not run: ${firstLine(r)}`;
+      // (a block another script's --check is red over, as it is over one inside its own, is held by that one)
+      const why = blind(by, file, at);
+      return why && beside.filter(checks).some((script) => !blind(script, file, at)) ? '' : why;
+    }
+    return tested(file, by);
   };
 
   for (const file of files) {
     // (a script that prints a banner names itself; research is prose, a changelog is history)
-    const asked = new Map();
-    for (const { what, by } of claimsIn(file, opened(file) ? read(file) : '')) {
-      if (!asked.has(by)) asked.set(by, judged(file, scriptOf(by)));
-      add(file, by, asked.get(by), what === 'banner' ? undefined : `/* ${what} `);
+    const claims = claimsIn(file, opened(file) ? read(file) : '');
+    for (const { what, by, at } of claims) {
+      const why = judged(file, scriptOf(by), at, claims.map((c) => scriptOf(c.by)).filter((other) => other !== scriptOf(by)));
+      add(file, by, why, what === 'banner' ? undefined : `/* ${what} `);
     }
   }
 
