@@ -1,0 +1,7 @@
+{
+ "report": "573e068e",
+ "at": 1798881239,
+ "test": "tools/toolkit-check/test-generated-now.mjs",
+ "case": "a test that only loads a file",
+ "red": "2027-01-02"
+}
