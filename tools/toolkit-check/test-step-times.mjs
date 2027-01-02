@@ -29,6 +29,12 @@ ok('a recorded step not yet timed waits for its first run', bad(new Map([['s_a',
 ok('…and where nothing is timed, only one the record lacks is bad', bad(one(null), { steps: { s_a: 100 } }) === '' && bad(one(null), { steps: {} }) === 's_a');
 ok('a recorded step that is gone is bad', bad(one(1), { steps: { s_a: 100, s_gone: 5 } }) === 's_gone');
 assert.throws(() => slower(new Map(), { margin: 1, steps: {} }), /no step listed/); n++;
+// the record as it is kept: a suite that was split is held by its own time, not by what the whole one took before
+{
+  const kept = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'step-times.json'), 'utf8')), whole = { 'from-code': 178435, 'to-figma': 94009, resnapshot: 68357, screens: 61258 };
+  const files = Object.entries(whole).map(([t, ms]) => [`tools/component-contract/test-${t}.mjs`, ms]), items = slower(new Map(files.map(([f, ms]) => [`s_suite ${f}`, ms])), kept);
+  assert.deepEqual(files.map(([f]) => f).filter((f) => !items.find((i) => i.file === f).bad), [], 'a split suite back at the time of the whole one is slower'); n++;
+}
 assert.throws(() => slower(one(1), { steps: {} }), /states no margin/); n++;
 
 const list = '-\ts_a\nalone\ts_suite\tx/test-a.mjs\t\n-\ts_suite\tx/test-a.mjs\t--live\n-\ts_p\tone\t/h/one\n-\ts_p\ttwo\t/h/two\n-\ts_f\t<frozen at run>\n-\ts_f\n';
