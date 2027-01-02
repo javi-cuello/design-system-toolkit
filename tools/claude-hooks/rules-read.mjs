@@ -23,7 +23,7 @@ import { citations, rulesOf } from '../toolkit-check/rules.mjs';
 import { unworktree, real } from './standards-read.mjs';
 import { calls, opened } from './opened.mjs';
 import { commitOwner, signsWith, unreadLine } from './owners.mjs';
-import { shellCommands, gitCall, gitCalls, MENTIONS, RUNS_TEXT, mentioned } from './gates.mjs';
+import { joined, shellCommands, gitCall, gitCalls, MENTIONS, RUNS_TEXT, mentioned } from './gates.mjs';
 import { HEREDOC } from './heredoc.mjs';
 import { expandHome } from '../shared/real-path.mjs';
 import { spaces } from '../shared/strip.mjs';
@@ -57,22 +57,23 @@ function commitsOf(command, cwd) {
   }
   if (found.length && (told() || (!runs && !lost))) return found;
   // (a line of such commands alone holds none, whatever their words name, report ffaa1f76: unless a part of it could run
-  // from inside a text, or a quote in a ${ }, a \\ that ends a line or a comment's quote or backslash could have misled the reader)
-  if (carried && !other && !runs && !lost && !/\$[({]|`|<<|[<>]\(|\$'/.test(cmd.replace(/\\[^]/g, '')) && !/\\[\\\r]\r?\n/.test(cmd) && !/(?:^|\s)#[^\n]*['"\\]/.test(cmd)) return found;
-  const run = cmd.replace(HEREDOC, (doc, word, rest, body) => {
+  // from inside a text, or a quote in a ${ } or a comment's quote or backslash could have misled the reader)
+  if (carried && !other && !runs && !lost && !/\$[({]|`|<<|[<>]\(|\$'/.test(cmd.replace(/\\[^]/g, '')) && !/(?:^|\s)#[^\n]*['"\\]/.test(cmd)) return found;
+  const line = joined(cmd);
+  const run = line.replace(HEREDOC, (doc, word, rest, body) => {
     const live = runs || (!/^<<-?\s*['"]/.test(doc) && /\$\(|`/.test(body)), end = doc.indexOf('\n');
     return live ? doc : doc.slice(0, end) + spaces(doc.slice(end));
   });
   const commented = (before) => /(?:^|\s)#[^'"]*$/.test(before.slice(before.lastIndexOf('\n') + 1).split(/[;&|()`]/).at(-1));
   const at = [...run.matchAll(/\bgit\b(?:\s+-[Cc]\s+\S+|\s+-[\w-]+(?:=\S+)?)*\s+commit\b/g)].map((x) => x.index).find((i) => runs || (!mentioned(run.slice(0, i)) && !commented(run.slice(0, i)))) ?? -1;
   if (at < 0) return found;
-  const [heredoc] = cmd.slice(at).matchAll(HEREDOC);
-  const head = cmd.slice(at).replace(HEREDOC, '');
+  const [heredoc] = line.slice(at).matchAll(HEREDOC);
+  const head = line.slice(at).replace(HEREDOC, '');
   const end = head.search(/\s(?:&&|\|\||;|\|)\s|\)\s*$/);
   const w = words(end < 0 ? head : head.slice(0, end));
   // the folder: each cd before it (joined by &&, ; or a subshell's paren), then git's own -C
   let dir = cwd;
-  for (const [, , d] of cmd.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
+  for (const [, , d] of line.slice(0, at).matchAll(/(?:^|[\s;&|(])(?:cd|pushd)\s+(['"]?)([^\s'";&|()]+)\1/g)) dir = path.resolve(dir, expandHome(d));
   for (let i = 1; i < w.length && w[i] !== 'commit'; i++) if (w[i] === '-C') dir = path.resolve(dir, expandHome(w[++i]));
   const its = { words: w.slice(w.indexOf('commit') + 1), dir, heredoc: heredoc ? heredoc[3] : open(w), guessed: true };
   return found.some((c) => c.words.join('\0') === its.words.join('\0')) ? found : [...found, its];

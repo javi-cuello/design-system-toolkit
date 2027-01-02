@@ -17,6 +17,7 @@ test('a shell command writes only where it redirects, tees or edits in place, ne
     ["sed -i '' 's/a/b/' x.md 2>&1 | tail -1", ['x.md'], 'a redirect after the file leaves the file'],
     ["sed -i '' 's/a/b/' x.md >/dev/null", ['x.md'], 'so does one to /dev/null'],
     ["sed -i '' \\\n  -e 's/a/b/' \\\n  x.md", ['x.md'], 'a backslash continuation joins the lines'],
+    ["sed -i '' -e \"s/color: #fff/red/\" \\\n  x.md", ['x.md'], 'a # inside quotes is no comment, so the next line is still its own'],
     ["sed -i '' 's/a/b/' a.md b.md c.md", ['a.md', 'b.md', 'c.md'], 'every file of several'],
     ["sed -E -i 's/a/b/' x.md", ['x.md'], 'a flag before -i'],
     ["sed --in-place -e 's/a/b/' -e 's/c/d/' x.md", ['x.md'], '--in-place, and -e scripts'],

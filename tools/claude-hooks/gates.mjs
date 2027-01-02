@@ -430,12 +430,33 @@ function where(raw, repos) {
 
 // a bare command with its comments blanked, every offset kept
 const uncomment = (bare) => bare.replace(/(^|\s)(#[^\n]*)/g, (_, a, b) => a + ' '.repeat(b.length));
+/* A shell text with the lines a backslash carries on made one, as the shell makes them: two backslashes are one of the line's
+   own, one before a CR joins nothing, one that ends the text is dropped, a comment ends with its line whatever it ends in, and
+   single quotes keep what they hold. A # opens a comment only where a word starts: never inside quotes, nor after a joined line
+   that left its word open, which only a walk from the start knows. One between backticks ends at the closing one. A here-doc's
+   body is left as it stands, and a $( ) inside double quotes is theirs, its own quotes too. `bare`: its comments left out. */
+const QUOTED = String.raw`"(?:[^"\\$]|\\[^]|\$(?!\()|\$\((?:[^()"\\]|\\[^]|"(?:[^"\\]|\\[^])*")*\))*"`;
+const PART = String.raw`${QUOTED}|\$'(?:[^'\\]|\\[^])*'|'[^']*'|"(?:[^"\\]|\\[^])*"|\\(?:[^]|$)|[\w./=-]+|[^]`, IN_WORD = new RegExp(PART, 'y'), AT_WORD = new RegExp(`#[^\\n]*|${PART}`, 'y'), IN_TICKS = new RegExp(`#[^\\n\`]*|${PART}`, 'y');
+const carried = (text) => text.replace(/\\([^]|$)/g, (two, next) => (next === '\n' || !next ? '' : two));
+export function joined(whole, { bare = false } = {}) {
+  const docs = [], text = whole.replace(HEREDOC, (doc) => { const end = doc.indexOf('\n') + 1; return `${doc.slice(0, end)}\x01${docs.push(doc.slice(end)) - 1}\x01`; });
+  let out = '', start = true, ticks = false;
+  for (let i = 0; i < text.length;) {
+    const next = !start ? IN_WORD : ticks ? IN_TICKS : AT_WORD; next.lastIndex = i;
+    const [part] = next.exec(text), comment = start && part[0] === '#';
+    i += part.length;
+    if (!(comment && bare)) out += /^["\\]/.test(part) ? carried(part) : part;
+    if (part === '`') ticks = !ticks;
+    if (part !== '\\\n') start = /^[ \t\n;&|()<>`]$/.test(part);
+  }
+  return docs.length ? out.replace(/\x01(\d+)\x01/g, (_, n) => docs[n]) : out;
+}
 /* What a shell command writes, read strictly: quoted text and heredoc bodies
    removed first, so code inside them (a `=>`, an awk `$2>400`) is never a
    target. stop-items' written() is looser on purpose; a gate that refuses
    cannot be. A write it cannot see (a script's own open()) is found on disk
    after the call (scriptWrites). */
-export const bareShell = (cmd) => String(cmd || '').replace(HEREDOC, '$2')
+export const bareShell = (cmd) => joined(String(cmd || '').replace(HEREDOC, '$2'))
   .replace(/(\bcd[ \t]+)(['"])([^'"$`\s;&|()]+)\2/g, '$1$3').replace(/'[^']*'|"[^"]*"/g, "''");
 /* Whether a shell call only reads: every command in it (split at ; & | and line ends, a leading `cd` and VAR=value
    assignments aside) one that writes nothing, and no redirect but to /dev/null or a stream. Unknown is a write.
@@ -506,7 +527,7 @@ export function* gitCalls(words, from, at) {
 export function* shellCommands(cmd, cwd) {
   // (each here-doc's body is held aside, its place in the words marked)
   const docs = [], mark = /\0(\d+)\0/g;
-  const text = String(cmd || '').replace(/\0/g, '').replace(HEREDOC, (_, w, rest, body) => ` \0${docs.push(body) - 1}\0 ${rest}`).replace(/\\\r?\n/g, ' ');
+  const text = joined(String(cmd || '').replace(/\0/g, '').replace(HEREDOC, (_, w, rest, body) => ` \0${docs.push(body) - 1}\0 ${rest}`));
   let vars = { ...process.env };
   const full = (w) => expandHome(w.replace(/\$(?:\{(\w+)(?::?\?[^}]*)?\}|(\w+))/g, (m, a, b) => vars[a || b] ?? m));
   const at = (dir, to) => (to.includes('$') || !(dir || path.isAbsolute(to)) ? null : path.resolve(dir || '/', to));
@@ -565,7 +586,7 @@ export const shellDir = (bare, cwd, at = null) => {
 function sedFiles(bare, held) {
   const files = [];
   // by any path (`/usr/bin/sed`, Homebrew's gsed), in a subshell or backticks; a comment is no operand
-  for (const m of bare.replace(/\\\r?\n/g, ' ').replace(/(^|\s)#[^\n]*/g, '$1').matchAll(/(?:^|[;&|(`\s/\\])g?sed\s+([^;&|()`\n]*)/gm)) {
+  for (const m of bare.replace(/(^|\s)#[^\n]*/g, '$1').matchAll(/(?:^|[;&|(`\s/\\])g?sed\s+([^;&|()`\n]*)/gm)) {
     const words = m[1].replace(/\d?(?:>>?|<)&?\s*[^\s<>]*/g, ' ').trim().split(/\s+/).filter(Boolean);
     let inPlace = false, script = false, dot = null;
     const ops = [];
@@ -595,7 +616,7 @@ export function shellWrites(cmd, cwd) {
   // quotes still never is (2026-10-30 review)
   // (a $ in single quotes is a letter, kept as the \$ it is out of them)
   const held = [];
-  const bare = String(cmd || '').replace(HEREDOC, '$2')
+  const bare = joined(String(cmd || '').replace(HEREDOC, '$2'))
     .replace(/'([^']*)'|"([^"]*)"/g, (_, a, b) => `\0${held.push(a?.replace(/\$/g, '\\$') ?? b) - 1}\0`);
   const word = (t) => t.replace(/\0(\d+)\0/g, (_, k) => held[k]).replace(/^\$HOME(?=$|\/)/, '~');
   return inDirs(bare, cwd, word).flatMap((p) => writesIn(p.text, p.dir, held, word));
@@ -717,7 +738,8 @@ const shellPushes = (cmd, cwd, repos, lands) => [...shellCommands(cmd, cwd)].fla
   if (l >= 0) return [dir && landDir([words[l], /^[^-<>\d]/.test(to || '') ? to : undefined], dir, repos)];
   return [...gitCalls(words, dir, at)].filter((c) => c.sub === 'push' && !c.args.some((a) => /^(?:--dry-run|-n)$/.test(a))).map((c) => c.dir);
 });
-export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0; };
+// (the patterns read git's name bare; a quoted or escaped one, `\git push`, is the shell reader's to find)
+export const isPush = (cmd) => { const b = bareShell(cmd); return landsIn(cmd, b) || TRAIN.test(b) || sends(cmd, b).length > 0 || shellPushes(joined(String(cmd || ''), { bare: true }), '/').length > 0; };
 /* The folder of each push in the command, a git push first, then a land, then a train, then those the shell reader
    finds: its -C folder, else where it runs. */
 const pushDirs = (cmd, cwd, repos = []) => {

@@ -1,0 +1,7 @@
+{
+ "report": "6cba4883",
+ "at": 1798913720,
+ "test": "tools/claude-hooks/test-rules-read.mjs",
+ "case": "two backslashes at a line's end, or one before a CR, join no lines; one joins them, and so do three",
+ "red": "2027-01-02"
+}
