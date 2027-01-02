@@ -1139,6 +1139,7 @@ tools/toolkit-check/test-same-body.mjs                           -
 tools/toolkit-check/test-separation.mjs                          tree,lockdir  # a worktree of this commit for the gates that read projects only where their code moved; the reading gate names the lock
 tools/toolkit-check/test-sandbox-paste.mjs                       -
 tools/toolkit-check/test-source-matches.mjs                      -
+tools/toolkit-check/test-real-clock.mjs                          -
 tools/toolkit-check/test-step-times.mjs                          -
 tools/toolkit-check/test-traced-values.mjs                       -
 tools/toolkit-check/test-translators.mjs                         -

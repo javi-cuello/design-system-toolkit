@@ -65,6 +65,7 @@ reader-times.mjs     a shared reader much slower than main's (bin/check runs it)
 widened.mjs          bounds and waivers changed with no dated reason
 source-matches.mjs   tests of a tool's source, not its result
                      --unread lists the reads it could not follow
+real-clock.mjs       tests setting a date against the real clock
 code-size.mjs        code files over 100 KB
 step-times.mjs       steps slower than step-times.json says
                      --record writes it, --keep adds one run

@@ -481,6 +481,7 @@
   "s_suite tools/toolkit-check/test-separation.mjs --privacy": 15958,
   "s_suite tools/toolkit-check/test-skill-shape.mjs": 3150,
   "s_suite tools/toolkit-check/test-source-matches.mjs": 367,
+  "s_suite tools/toolkit-check/test-real-clock.mjs": 400,
   "s_suite tools/toolkit-check/test-step-times.mjs": 1693,
   "s_suite tools/toolkit-check/test-traced-values.mjs": 1745,
   "s_suite tools/toolkit-check/test-translators.mjs": 3205,

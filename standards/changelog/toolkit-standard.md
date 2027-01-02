@@ -7,6 +7,7 @@ Parts A and B moved to skill-standard in 2.0.0; a citation of the old form resol
 | toolkit-standard §A | skill-standard §A |
 | toolkit-standard §B | skill-standard §B |
 
+- 2.156.0 (2027-01-02): §D 0: `E5` counts tests that set a date against the real clock beside a function that takes a time (report f7cf8e44: 7ffd34a27's case went red on main when its date passed); 21 of 405 today, held not worse.
 - 2.155.0 (2027-01-02): §D 28: a subagent is told at its first call when its minutes end (report a17691cc: 51 were cut off in a week, none told beforehand).
 - 2.154.0 (2027-01-02): §D 28: a toolkit plan's Claims say who reads each fact already, on a `reads:` line, before the first edit (report 238a4965: twice in two days a second reader was written, seen only by a review after the build).
 - 2.153.0 (2027-01-01): §D 10: a finding a plan's table calls open names its report, and a session's start says its overdue reports first (report 78096635: 12 findings stood open in one shared plan with no report, and 30 reports were over a day old with nothing saying so).
