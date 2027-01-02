@@ -1,0 +1,7 @@
+{
+ "report": "8b4ad556",
+ "at": 1798868959,
+ "test": "tools/shared/test-cdp.mjs",
+ "case": "the browser's own temp files are in its profile",
+ "red": "2027-01-02"
+}

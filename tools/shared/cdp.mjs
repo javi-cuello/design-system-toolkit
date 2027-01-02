@@ -129,7 +129,9 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
     // at exit nothing can wait for Chrome's helpers, so a temp folder they still write is left for the OS
     if (!profile) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the OS clears tmp */ }
   });
-  child = spawn(chrome, [...FLAGS, `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...args, 'about:blank'], { stdio: 'ignore' });
+  // (its temp files go in its profile, removed with it: in the system's temp folder they outlived every run, some 26,000 a
+  // day, report 8b4ad556. On macOS Chrome reads MAC_CHROMIUM_TMPDIR and never TMPDIR: base/files/file_util_apple.mm)
+  child = spawn(chrome, [...FLAGS, `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...args, 'about:blank'], { stdio: 'ignore', env: { ...process.env, TMPDIR: dir, MAC_CHROMIUM_TMPDIR: dir } });
   let failed = null;
   child.once('error', (e) => { failed = e.message; });
   const gone = new Promise((r) => child.once('exit', () => { failed ||= 'it exited before it opened DevTools'; r(); }));
