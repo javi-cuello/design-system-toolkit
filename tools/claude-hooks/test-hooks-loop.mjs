@@ -57,7 +57,7 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   assert.match(JSON.parse(out.stdout).hookSpecificOutput.permissionDecisionReason, /planned before it is built/);
   add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e0', is_error: true, content: 'refused' }] } });
   // 2. the plan written: the same edit goes through
-  fs.writeFileSync(path.join(tmp, `toolkit-plan-${session_id}.md`), '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\n## Beyond scope\nnone\n## Budget\nappetite: 1h\n## Review\n2 agents\n');
+  fs.writeFileSync(path.join(tmp, `toolkit-plan-${session_id}.md`), '# Plan\n## Before\ngreen\n§D 1 no owner; §D 2 yes; §D 5 stored\n## Aim\nwhat the person asked\n## Goal\nx\n## Measure\nbefore: node eval.mjs — 3 of 9 differ\nmoves: none — this plan is a stand-in\n## Impact\ntoolkit: a.mjs (2 readers)\n## Claims\nnone believed\nreads: none — this plan is a stand-in\n## Beyond scope\nnone\n## Budget\nappetite: 1h\n## Review\n2 agents\n');
   // …once the section that governs the change is opened: until then the rules hook refuses it, naming the standard
   out = hook('edit', { ...pre, tool_use_id: 'e1' });
   assert.ok(denied(out), 'an edit whose rules were not opened is refused');

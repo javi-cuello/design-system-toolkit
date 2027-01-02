@@ -57,12 +57,16 @@ const inWords = (t) => (unfiled(t).match(/[a-z]{2,}/gi) || []).length > 2;
 
 // "A1 to 2, C1 to 0" → { A1: 2, C1: 0 }, null when it is not that
 const targets = (line) => { const parts = line.split(/[,;]\s*/).filter(Boolean).map((p) => p.trim().match(/^([A-Z]\d+) to (\d+)\.?$/)); return parts.length && parts.every(Boolean) ? Object.fromEntries(parts.map((m) => [m[1], Number(m[2])])) : null; };
+/* A card's "<word>: …" lines, a list's or a bold one too, each with the indented lines that carry it on, its markup off. */
+const linesOf = (text, word) => [...String(text || '').matchAll(new RegExp(String.raw`^\W*(?:(?:x|\d+)\W+)?${word}\W*:(.*(?:\n[ \t]+\S.*)*)`, 'gim'))].map((m) => m[1].replace(/[*`]/g, '').trim());
+// "none — <why>" → the why, null when the line is not one or its why is not in words
+const noneOf = (line) => { const why = line.match(/^none\s*[—–:,-]+\s*(\S[^]*)$/i)?.[1]; return why && inWords(why) ? why : null; };
 /* The plan's line → { none } | { to: { <id>: n } } | { bad } | null where Measure has none. */
 export function movesOf(measure) {
-  const line = (String(measure || '').match(/^\W*moves\W*:[ \t]*(.*)$/im) || [])[1]?.replace(/[*`_]/g, '').trim();
+  const line = linesOf(measure, 'moves')[0]?.split('\n')[0].replace(/_/g, '').trim();
   if (line === undefined) return null;
-  const none = line.match(/^none\s*[—–:-]+\s*(\S.*)$/i), to = targets(line);
-  return none && inWords(none[1]) ? { none: none[1] } : to ? { to } : { bad: line };
+  const none = noneOf(line), to = targets(line);
+  return none ? { none } : to ? { to } : { bad: line };
 }
 export const SHAPE = '"moves: <id> to <n>" (several, comma-separated) or "moves: none — <why, in words>"';
 const CHANGE = '"moves changed (<date>): <id> to <n> — <why>" (or "none — <why>"), the why in words';
@@ -109,6 +113,21 @@ export function movesGaps(text, { plan, measure, budget, root, keep = {} }) {
   if (behind.length) keep.late = `Went on without a start number for ${behind.join(', ')}: ${say({ late: true, why: (got?.['*']?.late ? got['*'] : from[behind[0]]).why })}. The push counts it, on the tree the change began from.`;
   if (!piece?.promised || grown || Object.keys(h.first).some((id) => !(id in piece.promised))) Object.assign(keep, { before: from && asked(from), root: grown ? root : piece?.root || root, promised: h.first, none: piece?.none || said?.none, seen: h.seen });
   return [];
+}
+/* Who reads the piece's facts already, said before its first edit (report 238a4965): a piece that writes a reader of its own
+   beside one that stands learns it from a review, after the build. A place is looked for in the piece's tree, and in the
+   checkout that tree is cut from: the piece may be what moves the reader. */
+export const READER_LINE = '"reads: <what> — <file:line of the function that reads it already>" or "reads: none — <what was searched, in words>"';
+export function readsGaps(claims, root) {
+  if (!root || !fs.existsSync(path.join(root, LIST))) return []; // no toolkit file, or a tree from before the list
+  const lines = linesOf(claims, 'reads'), ask = `a ${READER_LINE} line under Claims: what the piece reads and who reads it already, so no second reader is written`;
+  if (!lines.length) return [ask];
+  return lines.flatMap((line) => {
+    if (noneOf(line)) return [];
+    if (/^none\b/i.test(line)) return [`${ask}; "${line.slice(0, 60)}" does not say what was searched`];
+    const cited = citations(line, [root, root.replace(TREES, '')]), wrong = cited.find((c) => c.why);
+    return wrong ? [`a "reads:" line that stands; it ${wrong.why}`] : cited.some((c) => c.line) ? [] : [`${ask}; "${line.slice(0, 60)}" names no file:line`];
+  });
 }
 /* A piece's start numbers, with those of a counter its work added since: counted by the tree that has the counter (`root`),
    on the tree its change began from. The same object where none is missing, or that tree has no such counter. */
