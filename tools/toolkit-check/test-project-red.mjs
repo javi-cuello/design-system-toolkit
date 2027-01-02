@@ -29,6 +29,9 @@ ${withStep ? `s_structure() {
     [ -f "$home/skip.txt" ] && [ -f skip-here.txt ] && { skip "no Chrome"; return 0; }
     # hang-here.txt: main's run starts a child of its own and never ends (its group must be stopped, the child too)
     [ -f hang-here.txt ] && { sleep 300 & echo $! > "$home/sleeper.pid"; wait; }
+    # once.txt: this tree's step is red the first time alone; then.txt says what the second run does
+    if [ -f once.txt ] && [ ! -f "$home/seen" ]; then : > "$home/seen"; project_bad "a wait ran out" "a wait ran out"; return 0; fi
+    [ -f then.txt ] && case "$(cat then.txt)" in skip) skip "no Chrome"; return 0 ;; hang) sleep 300 ;; esac
     # silent.txt: the step fails with nothing to say
     [ -f "$home/silent.txt" ] && { project_bad "" ""; return 0; }
     # this tree's own finding first (extra.txt), above the project's; hide.txt drops the project's last line (a check lost)
@@ -103,12 +106,27 @@ assert.equal(b.failed, '', 'nothing failed');
 assert.equal(b.warned, 'page structure: acme\n', 'the step is recorded as warned, for the closing lines');
 assert.equal(worktreesLeft(both.repo), 1, 'main\'s toolkit was checked out in a worktree that is gone');
 
+// Red once here by chance, green on main: run once more here, and passed where it is green then, never a warning (after-main tags no warned tip).
+const CHANCE = 'a step red once, then green when run once more, passes and shows its first red';
+const once = fixture('once', { head: { 'once.txt': '' } }), c1 = step(once);
+assert.equal(c1.code, 0, `${CHANCE}\n${c1.out}`);
+assert.match(c1.out, /^page structure: acme\s+ok \(\d+s\)$/m, CHANCE);
+assert.match(c1.out, /green here when run once more: red by chance[^\n]*\n\s+a wait ran out/, CHANCE);
+assert.equal(c1.failed + c1.warned, '', CHANCE); assert.equal(worktreesLeft(once.repo), 1, CHANCE);
+// …a second run that skips, or never ends, shows nothing: a block
+for (const [then, said, limits] of [['skip', /skipped when run once more/, [0]], ['hang', /not run to its end when run once more/, [6, 30]]]) {
+  // (main's run comes first in the same time: on a slow machine 6 s may end in it, so asked again with 30)
+  let r; for (const s of limits) if (!r || !said.test(r.out)) r = step(fixture(`once-${then}-${s}`, { head: { 'once.txt': '', 'then.txt': then } }), s ? { TOOLKIT_CHECK_STEP_CEILING_MS: String(s * 1000), TOOLKIT_STEP_STARTED: String(Math.floor(Date.now() / 1000)) } : {});
+  assert.equal(r.code, 1, `a second run that does not pass: a block (${then})\n${r.out}`); assert.match(r.out, said);
+}
+console.log(`ok ${CHANCE}`);
+
 // Red only on the branch: the change made it red. Blocks.
 const only = fixture('only', { head: { 'extra.txt': 'a check this change broke\n' } });
 const o = step(only);
 assert.equal(o.code, 1, `red here, green on main: a block\n${o.out}`);
 assert.match(o.out, /FAIL \(\d+s\)/);
-assert.match(o.out, /green on main's toolkit at [0-9a-f]{8}: this change's red/, 'said why it blocks');
+assert.match(o.out, /green on main's toolkit at [0-9a-f]{8}: this change's red, and red again when run once more/, 'said why it blocks');
 assert.equal(o.failed, 'page structure: acme\n');
 assert.equal(o.warned, '');
 
