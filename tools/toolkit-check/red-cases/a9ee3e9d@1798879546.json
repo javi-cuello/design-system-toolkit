@@ -1,0 +1,7 @@
+{
+ "report": "a9ee3e9d",
+ "at": 1798879546,
+ "test": "tools/claude-hooks/test-shell-writes.mjs",
+ "case": "a variable set in the command is its folder",
+ "red": "2027-01-02"
+}

@@ -1,6 +1,7 @@
 // The suite of what a shell command writes, where it runs, and whether it only reads (gates.mjs shellWrites, shellDir, readOnlyShell).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import path from 'node:path';
 import { bareShell, readOnlyShell, shellDir, shellWrites } from './gates.mjs';
 import { TOOLKIT } from './gates-bench.mjs';
@@ -49,6 +50,15 @@ test('a shell command writes only where it redirects, tees or edits in place, ne
   for (const [c, want, re] of [['cd /tmp; python3 gen.py', '/tmp'], ['cd "/tmp"\npython3 gen.py', '/tmp'], ['ls; cd /tmp; ls', TOOLKIT], ['cd /tmp && a && cd /opt && b', '/tmp'],
     ['cd /tmp\ngit push', '/tmp', /git push/], ['cd /tmp && ls; cd /opt; git push', '/opt', /git push/], ['(cd /tmp && ls); git push', TOOLKIT, /git push/]])
     assert.equal(shellDir(bareShell(c), TOOLKIT, re ? bareShell(c).match(re).index : null), want, c);
+  // a folder the command names itself, in a variable it sets once to a literal, is followed (a9ee3e9d)
+  const at = (c) => shellWrites(c, TOOLKIT).map((f) => (f.startsWith(TOOLKIT + path.sep) ? path.relative(TOOLKIT, f) : f));
+  for (const c of ['L=/opt/lab; cd $L\necho a > t.out', 'L=/opt/lab\ncd "$L" && echo a > t.out', 'export L="/opt/lab"\ncd ${L}\necho a > t.out', '# the lab\nS=/tmp; L=/opt && cd $L/lab && echo a > t.out', 'L=/opt/lab; ls ${L} "$L/x"; cd $L; echo a > t.out'])
+    assert.deepEqual(at(c), ['/opt/lab/t.out'], `a variable set in the command is its folder: ${c}`);
+  assert.deepEqual(at('L=~/lab; cd $L; echo a > t.out'), [path.join(os.homedir(), 'lab/t.out')]);
+  for (const c of ['cd $L; echo a > t.out; L=/opt/lab; ls', 'test -d x &&\nL=/opt/lab\ncd $L; echo a > t.out', 'ls |\nL=/opt/lab\ncd $L; echo a > t.out', 'L=/opt/lab; . ./env; cd $L; echo a > t.out', 'L=/opt/lab; source ./env; cd $L; echo a > t.out', 'L=/opt/lab; eval "$X"; cd $L; echo a > t.out', 'PWD=/opt/lab; ls; cd $PWD; echo a > t.out', "L=/opt/lab; cd '$L'; echo a > t.out", 'L="/opt/a b"; cd $L; echo a > t.out', 'L=/opt/*; cd $L; echo a > t.out', 'L="~/lab"; cd $L; echo a > t.out', 'L=/opt/lab; cd $L[1]; echo a > t.out', 'L=/opt/lab; cd $L:h; echo a > t.out', 'L=/opt/lab; IFS=/; cd $L; echo a > t.out', 'L=/opt/lab; cd \\$L; echo a > t.out', 'L=/opt/lab; cd "\\$L"; echo a > t.out',
+    'L=/opt/lab; printf -v L %s .; cd $L; echo a > t.out', 'L=/opt/lab; printf -v "L" %s .; cd $L; echo a > t.out', 'L=/opt/lab; L[0]=.; cd $L; echo a > t.out', 'L=/opt/lab; declare -n M=L; M=.; cd $L; echo a > t.out', 'L=$(pwd); cd $L; echo a > t.out', 'L=/opt/lab; L=/tmp; cd $L; echo a > t.out', 'test -d x && L=/opt/lab; cd $L; echo a > t.out', '(L=/opt/lab; true); cd $L; echo a > t.out', '(ls\nL=/opt/lab\n); cd $L; echo a > t.out',
+    'if x; then\nL=/opt/lab\nfi\ncd $L; echo a > t.out', 'L=/opt/lab; for L in a b; do cd $L; echo a > t.out; done', 'L=/opt/lab; read L; cd $L; echo a > t.out', 'L=/opt/lab ls; cd $L; echo a > t.out', "echo 'L=/opt/lab; '; cd $L; echo a > t.out"])
+    assert.deepEqual(at(c), ['t.out'], `a variable only the shell knows is where the call began: ${c}`);
   assert.deepEqual(shellWrites('cd "$D" && echo hi > notes/a.md', TOOLKIT), [path.join(TOOLKIT, 'notes/a.md')], 'a folder it cannot read never loosens the gate');
   assert.deepEqual(shellWrites('python3 - <<EOF\nopen("a.md","w") > 1\nEOF', TOOLKIT), []);
 });
