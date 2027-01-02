@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addedLines } from './added-lines.mjs';
+import { addedLines, diffFiles } from './added-lines.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -16,12 +16,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export function changedLines(diff) {
   const out = {};
   for (const a of addedLines(diff)) (out[a.file] ||= new Set()).add(a.line);
-  let gone = null, prev = '';
-  for (const l of String(diff).split('\n')) {
-    if (l.startsWith('+++ ') && prev.startsWith('--- ')) { gone = l === '+++ /dev/null' ? prev.slice(4).replace(/^a\/|\t$/g, '') : l.slice(4).replace(/^b\/|\t$/g, ''); if (l === '+++ /dev/null') out[gone] = 'all'; }
-    const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+),0 @@/);
-    if (h && gone && out[gone] !== 'all') for (const n of [Number(h[1]), Number(h[1]) + 1]) (out[gone] ||= new Set()).add(n);
-    prev = l;
+  for (const { from, to, hunks } of diffFiles(diff)) {
+    if (!to) { out[from] = 'all'; continue; }
+    for (const { start, count } of hunks) if (count === 0 && out[to] !== 'all') for (const n of [start, start + 1]) (out[to] ||= new Set()).add(n);
   }
   return out;
 }
