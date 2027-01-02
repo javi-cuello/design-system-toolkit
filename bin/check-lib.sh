@@ -21,9 +21,19 @@ ok() { echo "ok $(took)"; }
 bad() { echo "FAIL $(took)"; FAIL=1; FAILED="${FAILED}${CUR}
 "; [ -z "${1:-}" ] || DETAIL="${DETAIL}$(printf '%s\n' "$1" | brief "$CUR")
 "; [ -n "${1:-}" ] && printf '%s\n' "$1"; return 0; }
-# A failure's detail in brief, under its step's name: whole to six lines, else its first three and last three. A bar opens
-# each, so none reads as a closing line of the run (gates.mjs CHECK_END) or as a failed step's name (land.mjs summaryNames).
-brief() { awk -v step="$1" 'NF { l[++n] = substr($0, 1, 300) } END { print "   | " step ":"; for (i = 1; i <= n; i++) { if (n > 6 && i == 4) { print "   |   … " n - 6 " line(s) left out …"; i = n - 2 } print "   |   " l[i] } }'; }
+# The lines of a failure worth keeping, at most $1 of them: every line naming a failed case first (a suite's FAIL, TAP's
+# not ok, a ✗ or ✖), then its last line (a suite's counts), then its first and last lines in turn; the rest each said as
+# "… N line(s) left out …" where it was. 2027-01-02: a suite's two FAIL lines sat mid-output, the first three and last
+# three kept were passes, and the door's refused note showed only passing cases.
+keep_lines() { awk -v b="$1" 'NF { l[++n] = substr($0, 1, 300) } END {
+  if (n <= b) { for (i = 1; i <= n; i++) print l[i]; exit }
+  k[n] = 1; c = 1
+  for (i = 1; i < n && c < b; i++) if (l[i] ~ /^[[:space:]]*(FAIL|not ok|✗|✖)/) { k[i] = 1; c++ }
+  h = 1; t = n - 1; for (; c < b && h <= t; h++) { if (!k[h]) { k[h] = 1; c++ } if (c < b && !k[t]) { k[t] = 1; c++ } t-- }
+  for (i = 1; i <= n; i++) { if (k[i]) { if (g) print "… " g " line(s) left out …"; g = 0; print l[i] } else g++ } }'; }
+# A failure's detail in brief, under its step's name: its six lines worth keeping (keep_lines). A bar opens each, so none
+# reads as a closing line of the run (gates.mjs CHECK_END) or as a failed step's name (land.mjs summaryNames).
+brief() { keep_lines 6 | sed 's/^/   |   /' | { echo "   | $1:"; cat; }; }
 # In CI (CI set, as GitHub sets it) a skip is a failure: the workflow installs Chrome and names it, so a
 # browser suite that could not run there means the runner lost it, not that this machine lacks it.
 skip() {
