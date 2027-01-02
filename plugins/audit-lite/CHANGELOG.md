@@ -1,6 +1,10 @@
 # Changelog — Audit lite
 All notable changes. Format: Keep a Changelog; versioning: SemVer.
 
+## [0.25.176] - 2027-01-02
+### Fixed
+- In a right-to-left variant, each of two layers with the same name is checked against its own twin. Before, only the last one was.
+
 ## [0.25.175] - 2026-12-26
 ### Added
 - a Disabled variant drawn in Hover or Press, a category named outside the reference list and the library's own, and detached copies outside the component pages are found

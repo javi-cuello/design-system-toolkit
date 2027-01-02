@@ -1,0 +1,7 @@
+{
+ "report": "166be39f",
+ "at": 1798900042,
+ "test": "skills/figma-components-audit/tests/test-audit.mjs",
+ "case": "two siblings of one name are each compared with their own twin",
+ "red": "2027-01-02"
+}

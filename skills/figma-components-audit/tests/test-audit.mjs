@@ -1063,6 +1063,27 @@ expect("a layer that is the same in every variant still fires when some forget i
   expect("an RTL twin's mirrored sides are not noted beside its LTR twin's: one padding, one corners, one alignment",
     bn.filter((c) => /^direction\|(padding|corners|text-align|end-align)/.test(c.key)).map((c) => c.line),
     ["Bubble: aligned to the trailing side", "Bubble: corners 12 12 12 0 (top leading, top trailing, bottom trailing, bottom leading)", "Text: aligned to the leading side", "Padding: 12 leading, 8 trailing"]);
+  {
+    // Two siblings of one name: each has its own twin, by its place, from the other end in a row (report 166be39f).
+    const fy = fresh();
+    const text = (align, o) => leaf("TEXT", "Label", Object.assign({ textAlignHorizontal: align, textAutoResize: "HEIGHT" }, o));
+    const line = (...names) => leaf("FRAME", "Line", { layoutMode: "HORIZONTAL", children: names.map((x) => leaf("FRAME", x)) });
+    const pair = (id, name, mode, ltr, rtl) => leaf("COMPONENT_SET", name, { id, description: "", componentPropertyDefinitions: { Direction: { type: "VARIANT", variantOptions: ["LTR", "RTL"], defaultValue: "LTR" } },
+      children: [["LTR", ltr], ["RTL", rtl]].map(([d, kids]) => leaf("COMPONENT", "Direction=" + d, { layoutMode: mode, width: 100, height: 40, children: kids })) });
+    fy.pages.push({ name: "❖ Same names", id: "0:9210", sets: [
+      pair("9:1", "Lines", "VERTICAL", [line("Icon", "Text"), line("Icon", "Text")], [line("Icon", "Text"), line("Text", "Icon")]),
+      pair("9:2", "Cells", "HORIZONTAL", [text("LEFT"), text("CENTER")], [text("CENTER"), text("RIGHT")]),
+      pair("9:3", "Wrong cells", "HORIZONTAL", [text("LEFT"), text("RIGHT")], [text("LEFT"), text("LEFT")]),
+      pair("9:5", "Pinned third", "HORIZONTAL", [text("LEFT"), text("RIGHT"), text("LEFT", { layoutPositioning: "ABSOLUTE" }), text("CENTER", { layoutPositioning: "ABSOLUTE" })], [text("LEFT"), text("RIGHT"), text("RIGHT", { layoutPositioning: "ABSOLUTE" }), text("CENTER", { layoutPositioning: "ABSOLUTE" })]),
+      pair("9:4", "Hidden one", "VERTICAL", [text("LEFT", { visible: false }), text("LEFT")], [text("LEFT", { visible: false }), text("RIGHT")]),
+    ] });
+    const ry = await run(fy, { tokens: Object.assign({}, fy.settings.tokens, { rtlLanguages: ["he"], rtlInFigma: true }) });
+    const of = (set) => ry.audited.find((e) => e.set === set).candidates.filter((c) => /^direction\|rtl-(order|align|parts)/.test(c.key));
+    expect("two siblings of one name are each compared with their own twin, by place, from the other end in a row",
+      ["Lines", "Cells", "Wrong cells", "Hidden one", "Pinned third"].map((x) => of(x).map((c) => c.key.replace("|Direction=RTL", ""))),
+      [["direction|rtl-order|/Line"], [], ["direction|rtl-align|/Label[2]"], [], []]);
+    expect("and the finding says which of them it is", [of("Lines")[0].text, of("Wrong cells")[0].advice].map((x) => /\(1 of 2\)|\(2 of 2\)/.exec(x)?.[0]), ["(1 of 2)", "(2 of 2)"]);
+  }
   expect("a twin's finding names the project's language, not Arabic", bn.filter((c) => /^direction\|rtl-order/.test(c.key)).map((c) => /Hebrew mockup/.test(c.text)), [true]);
 }
 // ---- The checks moved from probes.js on 2026-11-20 ----------------------
