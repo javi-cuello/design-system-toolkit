@@ -74,6 +74,7 @@ import { lucideVersion } from "./lucide.mjs";
 import { withSettings } from "../snapshot/mcp.mjs";
 import store from "../snapshot/store.cjs";
 import payload from "../snapshot/payload.cjs";
+import { notBeside } from "./rows.mjs";
 const { walkRulings, rulingsOf, textKey, appendRuling, removeRuling, DASHBOARD_WHY } = contract;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -892,14 +893,14 @@ async function writeData(obj, lib) {
  * to the person it happens to, as "I must not have clicked it".
  *
  * A promise chain per record file serialises the read-modify-write so each
- * one sees the previous one's result. This covers every writer INSIDE this
- * process, which is where the reproduced loss was: the page's own ticks, and
- * a page ticking while a run files rows. It does NOT cover a separate
- * process — a session running `rows.mjs --data` directly — and nothing here
- * pretends it does; that needs a lock file, and is called out as such.
+ * one sees the previous one's result: the page's own ticks, and a page
+ * ticking while a run files rows. A session running `rows.mjs --data` is
+ * another process, so each turn also holds the record's lock (rows.mjs
+ * `oneWriter`), which that CLI takes too: of four sessions filing at once,
+ * one to three were lost (report 44e53d63).
  */
 const writeChain = new Map();
-const inOrder = (lib, fn) => chained(recordFor(lib), fn);
+const inOrder = (lib, fn) => { const file = recordFor(lib); return chained(file, async () => (await import("./rows.mjs")).oneWriter(file, "the audit service", fn)); };
 // The context document is a file like a record and takes its writes through the same chain, keyed by its path.
 function chained(key, fn) {
   const prev = writeChain.get(key) || Promise.resolve();
@@ -1729,8 +1730,7 @@ server.listen(PORT, "127.0.0.1", () => {
  * The store grades every snapshot it records; a change that is major for the
  * designers' files or for the code is filed here as a row to decide, once,
  * into the record of the library it came from. Here because this service is
- * the record's one writer: the router filing from its own process would be
- * the cross-process write `inOrder` says it does not cover. Run when the
+ * the record's writer that is always running. Run when the
  * service starts and a moment after the change log settles.
  */
 if (!TRANSIENT) {
@@ -2141,7 +2141,7 @@ if (!TRANSIENT) {
     // macOS delivers events late, for files written before the watch and for a watched folder itself: one already in
     // the last build starts none (2026-12-02: the sample site built twice, and every land went red on test-own-pages)
     for (const [d, names] of byDir) attach(d, {}, () => (_, name) => { if (name && names.has(String(name)) && !alreadyRead(d, name, since)) soon(); });
-    for (const d of trees) attach(d, { recursive: true }, () => { const me = selfName(d); return (_, name) => { if (!alreadyRead(d, name, since, me)) soon(); }; });
+    for (const d of trees) attach(d, { recursive: true }, () => { const me = selfName(d); return (_, name) => { if (notBeside(name) && !alreadyRead(d, name, since, me)) soon(); }; });
     // its official contracts, where it takes the contract as its source (component-contract's official.mjs): watched
     // from the home, so a folder a switch makes while the service runs is seen without a restart
     if (where.projectDir && existsSync(where.projectDir)) watch(where.projectDir, { recursive: true }, (_, name) => { if (/^contracts([\\/]|$)/.test(String(name || "")) && !alreadyRead(where.projectDir, name, since)) soon(); }).on("error", (e) => console.error(`docs site      stopped watching ${where.projectDir}: ${e.message}`));

@@ -78,7 +78,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync, renameSync, copyFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
-import { dirname, resolve as resolvePath } from "node:path";
+import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /*
@@ -119,6 +119,7 @@ import { isOpen } from "./audit-row.mjs";
 import { componentOf } from "./audit-row.mjs";
 import { slug as one } from "../shared/slug.mjs";
 import { fullName } from "../shared/names.js";
+import { holdKey, releaseKey } from "../shared/lock.mjs";
 
 export const slug = (s) => one(s).slice(0, 60);
 export const norm = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
@@ -723,6 +724,22 @@ export function applyRows(record, payload, now = new Date().toISOString()) {
   return Object.assign({ ok: true, added, updated, reopened, closed, ids }, rekeyed ? { rekeyed } : {}, waiting ? { waiting } : {}, unstated ? { gaps: unstated.gaps.length } : {}, refused ? { refused } : {});
 }
 
+/* Whether a path is none of those the record's writers leave beside it: the copy before (.prev), a scratch (.tmp), the
+   lock's folder. A built site copies none of them and is not built again for one. */
+export const notBeside = (p) => !/\.(?:prev|tmp)$|(?:^|[\\/])\.lock(?:[\\/]|$)/.test(String(p || ""));
+
+/* Runs `run` while this process alone may read, change and write the record at `file`: the service and every session
+   filing by the CLI take turns, each reading what the one before wrote. The system's own lock (shared/lock.mjs holdKey),
+   let go however its holder ends, in a folder beside the record: a pinned copy of the toolkit and the main one meet
+   there, and git never lists it. Calls of one process must come one at a time (the service's chained). */
+export async function oneWriter(file, what, run) {
+  const dir = join(dirname(resolvePath(file)), ".lock"), key = basename(file);
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(join(dir, ".gitignore"))) writeFileSync(join(dir, ".gitignore"), "*\n");
+  await holdKey("record", key, what, { every: 0, dir });
+  try { return await run(); } finally { releaseKey("record", key, { dir }); }
+}
+
 // CLI, for a session with no service running. Same function, same file, written
 // atomically the way the service writes it.
 if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } catch { return null; } })() === fileURLToPath(import.meta.url))) {
@@ -737,31 +754,36 @@ if ((process.argv[1] && (() => { try { return realpathSync(process.argv[1]); } c
   if (!arg("--payload") && process.stdin.isTTY) { console.error("no payload: give --payload <file> or pipe the rows in"); process.exit(2); }
   const parse = (text, f) => { try { return JSON.parse(text); } catch (e) { console.error(`${f}: not JSON (${e.message})`); process.exit(1); } };
   const read = (f) => { try { return readFileSync(f, "utf8"); } catch (e) { console.error(`${f}: ${e.code === "ENOENT" ? "no such file" : e.message}`); process.exit(1); } };
-  const src = arg("--payload") ? read(arg("--payload")) : read(0);
+  // (piped rows are waited for: read at once, a pipe with nothing in it yet is an error, EAGAIN, and the findings were lost)
+  const piped = async () => { const all = []; for await (const c of process.stdin) all.push(c); return Buffer.concat(all).toString("utf8"); };
+  const src = arg("--payload") ? read(arg("--payload")) : await piped();
   if (!src.trim()) { console.error(`${payload} is empty: give --payload <file> or pipe the rows in`); process.exit(2); }
-  const record = existsSync(data) ? parse(read(data), data) : { rows: {}, libraries: {}, runs: {} };
   const given = parse(src, payload);
-  let out;
-  try { out = applyRows(record, Object.assign(given, dry ? { dryRun: true } : {})); }
-  catch (e) { console.error(e.message); process.exit(1); }
-  if (!dry) {
-    // a project's record is refused from a toolkit branch not on its upstream (shared/trial.cjs); --dry-run only reads
-    createRequire(import.meta.url)("../shared/trial.cjs").refuseProjectWrite(resolvePath(data));
-    // A project's first run has no audit folder yet — one record per library
-    // means the folder is created by whoever files first, and that is this.
-    // Without it the first audit of a new project died on ENOENT after doing
-    // all its work, which is the one moment the writer is most needed.
-    mkdirSync(dirname(data), { recursive: true });
-    // A tmp name only this process uses. The service writes the same record,
-    // and the README offers this CLI as interchangeable with its route — so
-    // one shared `.tmp` path is two writers in one scratch file, which left
-    // the record unparseable in 11 of 30 concurrent trials. See the same
-    // reasoning at `writeData` in server.mjs.
-    const tmp = data + "." + process.pid + ".tmp";
-    writeFileSync(tmp, JSON.stringify(record, null, 2) + "\n", "utf8");
-    // The previous record kept beside it, as the service does (see writeData).
-    try { copyFileSync(data, data + ".prev"); } catch (e) { if (e.code !== "ENOENT") throw e; }
-    renameSync(tmp, data);
-  }
-  console.log(JSON.stringify(out));
+  // a project's record is refused from a toolkit branch not on its upstream (shared/trial.cjs); --dry-run only reads
+  if (!dry) createRequire(import.meta.url)("../shared/trial.cjs").refuseProjectWrite(resolvePath(data));
+  const file = () => {
+    const record = existsSync(data) ? parse(read(data), data) : { rows: {}, libraries: {}, runs: {} };
+    let out;
+    try { out = applyRows(record, Object.assign(given, dry ? { dryRun: true } : {})); }
+    catch (e) { console.error(e.message); process.exit(1); }
+    if (!dry) {
+      // A project's first run has no audit folder yet — one record per library
+      // means the folder is created by whoever files first, and that is this.
+      // Without it the first audit of a new project died on ENOENT after doing
+      // all its work, which is the one moment the writer is most needed.
+      mkdirSync(dirname(data), { recursive: true });
+      // A tmp name only this process uses. The service writes the same record,
+      // and the README offers this CLI as interchangeable with its route — so
+      // one shared `.tmp` path is two writers in one scratch file, which left
+      // the record unparseable in 11 of 30 concurrent trials. See the same
+      // reasoning at `writeData` in server.mjs.
+      const tmp = data + "." + process.pid + ".tmp";
+      writeFileSync(tmp, JSON.stringify(record, null, 2) + "\n", "utf8");
+      // The previous record kept beside it, as the service does (see writeData).
+      try { copyFileSync(data, data + ".prev"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+      renameSync(tmp, data);
+    }
+    return out;
+  };
+  console.log(JSON.stringify(dry ? file() : await oneWriter(data, "rows.mjs", file)));
 }

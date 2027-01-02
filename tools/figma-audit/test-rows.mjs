@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 // Runs applyRows() against fixture records, with no service and no Figma.
 //   node tools/figma-audit/test-rows.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { applyRows, rowId } from "./rows.mjs";
 
 let failed = 0, passed = 0;
@@ -900,6 +905,26 @@ expect("rowId is the page's old key when free", rowId("Icon button", 'hidden lay
   rec = start(fill("Button — A", "1:1"), ruled);
   u = run(rec, ["Button"], [fill("Button — B", "1:1")]);
   expect("two parts of one component are two findings, not a rename", [u.added, all(rec).length], [1, 2]);
+}
+
+// report 44e53d63, 2027-01-02: each session read the record, added its row and wrote the whole back over the others'
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "test-rows-")), data = path.join(dir, "audit", "f.json"), cli = fileURLToPath(new URL("./rows.mjs", import.meta.url));
+  const file = (i) => new Promise((done) => { const c = spawn("node", [cli, "--data", data], { stdio: ["pipe", "ignore", "ignore"] }); c.on("close", done);
+    c.stdin.end(JSON.stringify({ owner: "figma-screens-audit", fileKey: "f", ran: ["x"], findings: [{ where: "C" + i, check: "bad " + i, rule: "x", sev: "low" }] })); });
+  const codes = await Promise.all([...Array(8).keys()].map(file)), rows = Object.values(JSON.parse(fs.readFileSync(data, "utf8")).rows);
+  expect("eight sessions filing into one record at once each keep their finding", [codes, rows.map((r) => r.where).sort()], [Array(8).fill(0), [...Array(8).keys()].map((i) => "C" + i)]);
+  // (rows that come a moment after the command starts: a pipe read at once was empty, and the command gave up)
+  const late = await new Promise((done) => { const c = spawn("node", [cli, "--data", data], { stdio: ["pipe", "ignore", "ignore"] }); c.on("close", done); c.stdin.on("error", () => {});
+    setTimeout(() => c.stdin.end('{"owner":"figma-screens-audit","fileKey":"f","ran":["x"],"findings":[]}'), 400); });
+  expect("rows piped in late are waited for", late, 0);
+  const { notBeside } = await import("./rows.mjs");
+  fs.writeFileSync(path.join(dir, "audit", "f.json.1.tmp"), "");
+  fs.cpSync(path.join(dir, "audit"), path.join(dir, "site"), { recursive: true, filter: notBeside });
+  expect("a site copies the record and nothing its writers leave beside it", fs.readdirSync(path.join(dir, "site")), [path.basename(data)]);
+  expect("…and no event under the lock's folder builds it again", [".lock", ".lock/toolkit-record-f.json.flock", "audit/.lock/x", "f.json", "a.lock.json"].map(notBeside), [false, false, false, true, true]);
+  expect("the lock beside the record is no file git lists", fs.readFileSync(path.join(dir, "audit", ".lock", ".gitignore"), "utf8"), "*\n");
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 console.log((failed ? "FAIL" : "pass") + " — " + passed + " of " + (passed + failed) + " assertions");
