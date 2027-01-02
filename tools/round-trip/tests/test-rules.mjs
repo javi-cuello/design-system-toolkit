@@ -69,7 +69,7 @@ const plants = [
   { plant: 'rule-21-old', rule: 21, said: /shared\/words\.mjs imports \.\.\/\.\.\/component-contract\/words\.mjs, outside/ },
   { plant: 'rule-21-require', rule: 21, said: /shared\/words\.mjs imports lodash/ },
   { plant: 'rule-21-alias', rule: 21, said: /shared\/words\.mjs imports lodash/ },
-  { plant: 'rule-21-alias-passed', rule: 21, said: /shared\/words\.mjs imports a module named at run time: req\)/ },
+  { plant: 'rule-21-alias-passed', rule: 21, said: /shared\/words\.mjs imports a module named at run time: createRequire\(import\.meta\.url\);/ },
   { plant: 'rule-3-string', rule: 3, said: /write\/css\.mjs:1: a contract value worked with a number, under no exception/ },
   { plant: 'rule-21-dynamic', rule: 21, said: /shared\/words\.mjs imports a module named at run time: import\(name\)/ },
   { plant: 'rule-21-package', rule: 21, said: /package\.json depends on lodash/ },
@@ -77,6 +77,18 @@ const plants = [
   { plant: 'rule-3-gone', rule: '3f', said: /table\.json: the row ring cites figma-fact[:]no-such-fact, which tools\/component-contract\/figma-facts\.json does not hold/ },
   { plant: 'rule-17', rule: 17, said: /compare\.mjs:2: takes or compares a picture \(screenshot\)/ },
   { plant: 'rule-17-judge', rule: 17, said: /tests\/judge\.mjs:2: takes or compares a picture \(captureScreenshot\)/ },
+  { plant: 'rule-21-data-code', rule: 21, said: /shared\/words\.mjs imports @webref\/css, outside/ },
+  { plant: 'rule-21-resolve-reassigned', rule: 21, said: /shared\/words\.cjs imports a module named at run time: require;/ },
+  { plant: 'rule-21-resolve-destructured', rule: 21, said: /shared\/words\.cjs imports a module named at run time: require\];/ },
+  { plant: 'rule-21-node-module-load', rule: 21, said: /shared\/words\.mjs imports a module named at run time: node:module beyond createRequire/ },
+  { plant: 'rule-21-builtin-module', rule: 21, said: /shared\/words\.mjs imports a module named at run time: getBuiltinModule/ },
+  { plant: 'rule-21-escaped-name', rule: 21, said: /shared\/words\.cjs imports a module named at run time: a name written with a \\u escape/ },
+  { plant: 'rule-21-data-alias', rule: 21, said: /package\.json depends on @webref\/css at npm:lodash@4, not an exact registry version/ },
+  { plant: 'rule-21-data-climb', rule: 21, said: /shared\/words\.mjs imports @webref\/css\/\.\.\/\.\.\/lodash\/package\.json, outside/ },
+  { plant: 'rule-21-node-module-template', rule: 21, said: /shared\/words\.mjs imports a module named at run time: node:module beyond createRequire/ },
+  { plant: 'rule-21-resolve-library', rule: 21, said: /shared\/words\.mjs imports lodash, outside/ },
+  { plant: 'rule-17-bridge-picture', rule: 17, said: /tools\/figma-audit\/services\.mjs:2: takes or compares a picture \(exportAsync\)/ },
+  { plant: 'rule-17-other-figma-audit', rule: 17, said: /tests\/judge\.mjs imports \.\.\/\.\.\/figma-audit\/audit\.mjs, not a module that reads values/ },
   { plant: 'rule-17-library', rule: 17, said: /tests\/judge\.mjs imports odiff-bin, not a module that reads values/ },
 ];
 
@@ -90,6 +102,12 @@ for (const p of plants) {
   const only = faults.length > 0 && faults.every((l) => l.startsWith(`${WORD[p.rule]}:`));
   if (r.code === 1 && only && faults.some((l) => p.said.test(l))) console.log(`${p.plant}: refused: ${faults[0]}`);
   else { bad++; console.log(`${p.plant}: NOT refused alone (exit ${r.code})\n${r.out}`); }
+}
+/* A judging test may reach Figma through the bridge's client, tools/figma-audit/services.mjs, when it takes no picture. */
+{
+  const r = run('rule-17-bridge', { milestone: '1' });
+  if (r.code === 0 && /values decide \(17\): holds/.test(r.out)) console.log('rule-17-bridge: the bridge\'s client holds');
+  else { bad++; console.log(`rule-17-bridge: exit ${r.code}\n${r.out}`); }
 }
 /* A project list that cannot be read, or reads empty, is not checked, exit 2, never a pass, and prints no label. */
 for (const [how, said] of [['empty', /no name in the tool \(9\): not checked: the project list is empty/], ['gone', /no name in the tool \(9\): not checked: the projects root is not on this machine/]]) {

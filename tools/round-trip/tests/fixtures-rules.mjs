@@ -6,16 +6,23 @@ import path from 'node:path';
 import '../../shared/figma-route.mjs';
 export const draw = (contract) => path.join('out', contract.id);
 `,
-  'package.json': `{ "private": true, "devDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0", "typescript": "^5.0.0" } }
+  'package.json': `{ "private": true, "devDependencies": { "@webref/css": "8.8.4", "react": "^19.0.0", "react-dom": "^19.0.0", "typescript": "^5.0.0" } }
 `,
-  'read/css.mjs': `// a fake reader: reads CSS back into a contract, through a bound require of node's own (a module named, so inside)
+  'read/css.mjs': `// a fake reader: reads CSS back into a contract, through a require of node's own module (named, so inside)
 import { createRequire } from 'node:module';
-const need = createRequire(import.meta.url);
-const fs = need('node:fs');
+const fs = createRequire(import.meta.url)('node:fs');
 export const read = (f) => fs.readFileSync(f, 'utf8');
 `,
   'shared/words.mjs': `// a fake shared module: the words both sides share
 export const words = { gap: 'gap' };
+`,
+  'shared/data.mjs': `// a fake data read: a package's .json read as data, its bytes checked by sha256, its path found by a bound resolve
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+const at = createRequire(import.meta.url).resolve('@webref/css/css.json');
+export const sha = createHash('sha256').update(fs.readFileSync(at)).digest('hex');
+export const css = () => createRequire(import.meta.url)('@webref/css/css.json');
 `,
   'table.json': `{ "rows": [
   { "word": "between", "css": "gap", "figma": "itemSpacing" },
@@ -103,6 +110,65 @@ export const same = async (tab) => (await screenshot(tab)).length > 0;
 ` },
   'rule-17-judge': { 'tests/judge.mjs': `// planted: a judging test that reads a picture
 export const judge = async (tab) => tab.send('Page.captureScreenshot');
+` },
+  'rule-21-data-code': { 'shared/words.mjs': `// planted: the data package run as code, its main module, not its .json
+import { createHash } from 'node:crypto';
+import css from '@webref/css';
+export const words = css;
+export const sha = createHash('sha256');
+` },
+  'rule-21-resolve-reassigned': { 'shared/words.cjs': `// planted: a resolved path's name assigned again, to require, by a compound operator
+const { createRequire } = require('node:module');
+let r = createRequire(__filename).resolve('node:fs');
+r &&= require;
+module.exports = r(process.env.X);
+` },
+  'rule-21-resolve-destructured': { 'shared/words.cjs': `// planted: a resolved path's name assigned again, to require, by destructuring
+const { createRequire } = require('node:module');
+let r = createRequire(__filename).resolve('node:fs');
+[r] = [require];
+module.exports = r(process.env.X);
+` },
+  'rule-21-node-module-load': { 'shared/words.mjs': `// planted: node:module imported whole, its loader called
+import m from 'node:module';
+export const words = m._load('lodash');
+` },
+  'rule-21-builtin-module': { 'shared/words.mjs': `// planted: node:module reached through process, its loader called
+export const words = process.getBuiltinModule('module')._load('lodash');
+` },
+  'rule-21-escaped-name': { 'shared/words.cjs': `// planted: require written with a unicode escape
+module.exports = \\u0072equire('lodash');
+` },
+  'rule-21-data-alias': { 'package.json': `{ "private": true, "devDependencies": { "@webref/css": "npm:lodash@4", "react": "^19.0.0", "react-dom": "^19.0.0", "typescript": "^5.0.0" } }
+` },
+  'rule-21-data-climb': { 'shared/words.mjs': `// planted: a path under the data package that climbs out of it
+import { createRequire } from 'node:module';
+export const words = createRequire(import.meta.url)('@webref/css/../../lodash/package.json');
+` },
+  'rule-21-node-module-template': { 'shared/words.mjs': `// planted: node:module imported whole by a template literal
+const { Module } = await import(\`node:module\`);
+export const words = new Module('x');
+` },
+  'rule-21-resolve-library': { 'shared/words.mjs': `// planted: a library's path resolved by a bound resolve, then loaded
+import { createRequire } from 'node:module';
+const at = createRequire(import.meta.url).resolve('lodash');
+export const words = await import(at);
+` },
+  'rule-17-bridge': { '../figma-audit/services.mjs': `// the Figma bridge's client, values only
+export const figmaExec = async (svc, file, code) => ({ svc, file, code });
+`, 'tests/judge.mjs': `// a judging test that reads values from Figma through the bridge's client
+import { figmaExec } from '../../figma-audit/services.mjs';
+export const judge = (svc) => figmaExec(svc, 'f', 'return 1');
+` },
+  'rule-17-bridge-picture': { '../figma-audit/services.mjs': `// planted: the bridge's client takes a picture
+export const shot = (node) => node.exportAsync({ format: 'PNG' });
+`, 'tests/judge.mjs': `// a judging test that imports the bridge's client
+import { shot } from '../../figma-audit/services.mjs';
+export const judge = (n) => shot(n);
+` },
+  'rule-17-other-figma-audit': { 'tests/judge.mjs': `// planted: a judging test imports another file of the old tool than the bridge's client
+import { audit } from '../../figma-audit/audit.mjs';
+export const judge = (n) => audit(n);
 ` },
   'rule-17-library': { 'tests/judge.mjs': `// planted: a judging test that lets a picture library no list names decide
 import diff from 'odiff-bin';

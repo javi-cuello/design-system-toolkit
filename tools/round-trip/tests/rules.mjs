@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PROJECTS, FIGMA_FACTS, BROWSER_FACTS, tree } from './outside.mjs';
 import { moduleNames } from '../../shared/module-names.mjs';
+import { code as stripped } from '../../shared/strip.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE = /\.(m?js|cjs|ts|tsx|jsx)$/;
@@ -56,6 +57,53 @@ const TEST_DEPS = ['react', 'react-dom', 'typescript'];
    to a string, TypeScript compiles); node's built-ins and the toolkit's tools/shared/ and tools/round-trip/ aside, any
    other import, a picture library among them, is refused. */
 const VALUE_MODULES = TEST_DEPS;
+/* A package the tool reads as data, never runs: only a .json under it is named (require parses it, no code of it runs), by a path
+   that normalises to itself with no `..` (so it cannot climb out of the package), and the package is pinned to an exact registry
+   version in every package.json of the tool (so an alias or a range cannot bring in other code under its name). Its bytes are
+   checked against a sha256 by test-css-pairs.mjs, not by this reader. */
+const DATA_DEPS = ['@webref/css'];
+const EXACT = /^\d+\.\d+\.\d+$/;
+const packageOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]);
+/* The Figma bridge's client a judging test reaches Figma through (m1-button.mjs's Figma leg): values only, so allowed to a
+   test that decides, never to the tool (node and tools only), and read for a picture like the deciders themselves. */
+const BRIDGE = ['figma-audit', 'services.mjs'];
+/* require and createRequire are read at every place they stand, never by the names a value passes through: each must be
+   require('<literal>'), require.resolve('<literal>'), createRequire(u)('<literal>') or createRequire(u).resolve('<literal>') (a
+   property of a module object, module.createRequire, the same), or createRequire's own import from node:module; the literal is the
+   module judged. Any other use (a require bound to a name, handed on, assigned, destructured) names a module at run time. moduleNames still reads import, export and import(); its run-time entries for requires give way to this reading. */
+const LIT = `\\s*(['"\`])([^'"\`]*)\\1\\s*\\)`;
+const REQUIRE_FORMS = [new RegExp(`^require\\s*(?:\\.\\s*resolve\\s*)?\\(${LIT}`), new RegExp(`^createRequire\\s*\\([^()]*\\)\\s*(?:\\.\\s*resolve\\s*)?\\(${LIT}`)];
+function requiresOf(t) {
+  const said = stripped(t, { keep: true }), blank = stripped(t, { blank: true, keep: true }), out = [];
+  const imports = [...blank.matchAll(/\b(?:import\s*\{[^}]*\}\s*from\s*(['"])[^'"]*\1|(?:const|let|var)\s*\{[^}]*\}\s*=\s*require\s*\(\s*(['"])[^'"]*\2\s*\))/g)]
+    .filter((m) => /(['"])(?:node:)?module\1/.test(said.slice(m.index, m.index + m[0].length)) && /\{\s*createRequire\s*\}/.test(m[0]));
+  for (const m of blank.matchAll(/(?<![\w$])(require|createRequire)(?![\w$])/g)) {
+    if (imports.some((i) => m.index > i.index && m.index < i.index + i[0].length && !/^require/.test(blank.slice(m.index)))) continue;
+    const shown = said.slice(m.index, m.index + 60).split('\n')[0];
+    const form = REQUIRE_FORMS.map((re) => re.exec(said.slice(m.index))).find((f) => f && re_ok(blank, m.index, f));
+    if (form && !form[2].includes('${')) out.push({ spec: form[2] });
+    else out.push({ spec: null, at: shown });
+  }
+  for (const m of blank.matchAll(LOADERS)) out.push({ spec: null, at: said.slice(m.index, m.index + 60).split('\n')[0] });
+  for (const m of blank.matchAll(/\\u/g)) out.push({ spec: null, at: `a name written with a \\u escape: ${said.slice(Math.max(0, m.index - 10), m.index + 20).split('\n').pop()}` });
+  for (const m of said.matchAll(/(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)(['"`])(?:node:)?module\1/g)) {
+    if (blank.slice(m.index, m.index + 4) !== said.slice(m.index, m.index + 4)) continue;
+    const before = said.slice(Math.max(0, said.lastIndexOf('\n', m.index) + 1), m.index + m[0].length);
+    if (!NODE_MODULE_OK.test(before)) out.push({ spec: null, at: `node:module beyond createRequire and builtinModules: ${before.trim().slice(0, 60)}` });
+  }
+  return out;
+}
+/* node's own ways to load code or reach a module by another road than require and import: each names a module at run time. */
+const LOADERS = /(?<![\w$])(?:getBuiltinModule|_load|_resolveFilename|registerHooks|dlopen|_linkedBinding)(?![\w$])|(?<=\.\s*)register(?![\w$])|(?<![\w$])process\s*\.\s*binding(?![\w$])/g;
+/* node:module is imported only for createRequire and builtinModules, by name. */
+const NODE_MODULE_NAMES = '(?:createRequire|builtinModules)';
+const NODE_MODULE_OK = new RegExp(`(?:\\bimport\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*from\\s*|\\b(?:const|let|var)\\s*\\{\\s*${NODE_MODULE_NAMES}(?:\\s*,\\s*${NODE_MODULE_NAMES})*\\s*,?\\s*\\}\\s*=\\s*require\\s*\\(\\s*)(['"\`])(?:node:)?module\\1$`);
+/* A form read from the text with its literals is a form only where the blanked text has the same shape: a literal's contents
+   cannot close the call. */
+const re_ok = (blank, i, f) => { const end = i + f[0].length; return blank[end - 1] === ')' && /^[\s\S]*\(\s*(['"`])[^'"`]*\1\s*\)$/.test(blank.slice(i, end)); };
+function namesOf(t) {
+  return [...moduleNames(t).names.filter((n) => n.spec !== null || /^import\b/.test(n.at)), ...requiresOf(t)];
+}
 /* A browser asked: a module whose name says puppeteer, playwright, chrome or the DevTools protocol (the toolkit's cdp.mjs). */
 const BROWSER = /puppeteer|playwright|chrome|(^|[/-])cdp([./-]|$)|devtools-protocol|selenium|webdriver/i;
 /* The exceptions translate-not-measure.md §3 numbers: 1 arithmetic, 2 a mixed colour, 3 the ring layer and a slanted gradient. */
@@ -77,7 +125,7 @@ function check(root, n) {
   for (const h of hidden) lines.push({ bad: true, line: `the tool's files: ${h}` });
 
   /* A file's imports resolved: { spec, file (relative to the tool, when inside it), abs }. */
-  const resolved = (f) => moduleNames(text[f]).names.map(({ spec, at }) => {
+  const resolved = (f) => namesOf(text[f]).map(({ spec, at }) => {
     if (spec === null) return { spec, at };
     if (!spec.startsWith('.') && !spec.startsWith('/')) return { spec };
     const abs = path.resolve(path.dirname(path.join(dir, f)), spec);
@@ -183,9 +231,16 @@ function check(root, n) {
       for (const [f, t] of deciders) moduleNames(t).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${f}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
       const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
       /* The tool's own files are held to these by node and tools only; the judging tests and exit.mjs here. */
+      const bridge = path.join(root, 'tools', ...BRIDGE);
       for (const [f, t] of deciders.filter(([f]) => !text[f])) for (const { spec } of moduleNames(t).names) {
         if (spec === null || builtin(spec)) continue;
         const abs = spec.startsWith('.') || spec.startsWith('/') ? path.resolve(path.dirname(path.join(dir, f)), spec) : null;
+        if (abs === bridge) {
+          const b = fs.existsSync(bridge) ? fs.readFileSync(bridge, 'utf8') : null, at = path.relative(root, bridge).split(path.sep).join('/');
+          if (b === null) faults.push(`${f} imports ${spec}, which could not be read`);
+          else moduleNames(b).code.split('\n').forEach((l, i) => { const m = PICTURE.exec(l); if (m) faults.push(`${at}:${i + 1}: takes or compares a picture (${m[0]}), where only values decide`); });
+          continue;
+        }
         if (abs ? !inside.some((d) => abs.startsWith(d)) : !VALUE_MODULES.includes(spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0])) faults.push(`${f} imports ${spec}, not a module that reads values (${VALUE_MODULES.join(', ')}, node's built-ins, tools/shared/ and tools/round-trip/)`);
       }
       say(17, faults, `holds: none of ${deciders.length} file(s) that decide takes or compares a picture`);
@@ -224,13 +279,15 @@ function check(root, n) {
   if (!files.length) say(21, [], none);
   else {
     const inside = ALLOWED.map((d) => path.join(root, 'tools', d) + path.sep);
-    const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec)))
+    const data = (f, r) => !r.abs && r.spec && DATA_DEPS.includes(packageOf(r.spec)) && /\.json$/.test(r.spec) && path.posix.normalize(r.spec) === r.spec && !r.spec.split('/').includes('..');
+    const faults = code.flatMap((f) => resolved(f).filter((r) => r.spec === null || (r.abs ? !inside.some((d) => r.abs.startsWith(d)) : !builtin(r.spec) && !data(f, r)))
       .map((r) => r.spec === null ? `${f} imports a module named at run time: ${r.at}` : `${f} imports ${r.spec}, outside node's built-ins, tools/shared/ and tools/round-trip/`));
     for (const f of files.filter((x) => path.basename(x) === 'package.json')) {
       let pkg = {};
       try { pkg = JSON.parse(text[f]); } catch { faults.push(`${f} is not JSON`); }
       for (const k of ['dependencies', 'peerDependencies', 'optionalDependencies']) for (const d of Object.keys(pkg[k] || {})) faults.push(`${f} depends on ${d} (${k})`);
-      for (const d of Object.keys(pkg.devDependencies || {})) if (!TEST_DEPS.includes(d)) faults.push(`${f} depends on ${d}, not one the tests need (${TEST_DEPS.join(', ')})`);
+      for (const [d, v] of Object.entries(pkg.devDependencies || {})) if (DATA_DEPS.includes(d) && !EXACT.test(String(v))) faults.push(`${f} depends on ${d} at ${v}, not an exact registry version`);
+      for (const d of Object.keys(pkg.devDependencies || {})) if (!TEST_DEPS.includes(d) && !DATA_DEPS.includes(d)) faults.push(`${f} depends on ${d}, not one the tests need (${TEST_DEPS.join(', ')})`);
     }
     say(21, faults, `holds: ${code.length} file(s) import only node, tools/shared/ and tools/round-trip/`);
   }
