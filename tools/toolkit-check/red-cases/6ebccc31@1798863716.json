@@ -1,0 +1,7 @@
+{
+ "report": "6ebccc31",
+ "at": 1798863716,
+ "test": "tools/shared/test-door.mjs",
+ "case": "a piece's words come out whole, and none as a command",
+ "red": "2027-01-02"
+}
