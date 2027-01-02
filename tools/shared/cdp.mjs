@@ -21,7 +21,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { reapChromes } from './chromes.mjs';
+import { endBrowser, reapChromes } from './chromes.mjs';
 import { endsWithMe } from './owned-run.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -126,7 +126,8 @@ async function launchOnce({ chrome = findChrome(), port = 0, profile, args = [],
   // what ends with the process must be synchronous, so the kill and the removal are too
   const letGo = endsWithMe(() => {
     try { child?.kill('SIGKILL'); } catch { /* already gone */ }
-    // at exit nothing can wait for Chrome's helpers, so a temp folder they still write is left for the OS
+    // its helpers go too, or the profile they still write outlives its removal; one gone already (close()) asks nothing
+    if (!profile && existsSync(dir)) endBrowser(dir);
     if (!profile) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the OS clears tmp */ }
   });
   // (its temp files go in its profile, removed with it: in the system's temp folder they outlived every run, some 26,000 a
