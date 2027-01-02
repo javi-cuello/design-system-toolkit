@@ -1,0 +1,7 @@
+{
+ "report": "44e53d63",
+ "at": 1798899027,
+ "test": "tools/figma-audit/test-rows.mjs",
+ "case": "eight sessions filing into one record at once",
+ "red": "2027-01-02"
+}
