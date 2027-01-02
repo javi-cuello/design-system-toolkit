@@ -1,0 +1,7 @@
+{
+ "report": "10aa7349",
+ "at": 1798871524,
+ "test": "tools/toolkit-check/test-pre-push-names.mjs",
+ "case": "a fast-forward to a fetched branch over the limit is made",
+ "red": "2027-01-02"
+}
