@@ -86,7 +86,7 @@ import { EXIT_ANSWER, REASON, reviewBlock, readReview, errorLine, SWEEP, SWEPT, 
 import { LINES } from '../claude-hooks/gates.mjs';
 import { TRAILER, linesOf, sessionNamed, sessionsOf, signedOf, touchedNow, unnamed } from './phase-checkout.mjs';
 import { listOf, counts, worse, against, oneStore, calledThen } from '../toolkit-check/principles.mjs';
-import { keyOf } from './count.mjs';
+import { keyOf, whose } from './count.mjs';
 import { importClosure } from './import-closure.mjs';
 import { unread } from './phases.mjs';
 import { openAmong, storeUnread, storePath, lines as reportLines } from '../claude-hooks/reports.mjs';
@@ -676,9 +676,9 @@ async function principlesReview(text, plan, stage, root) {
   if (uncounted) why.push(`the principles' numbers were not counted at its start: ${uncounted}`);
   const n = (c) => c?.n ?? 'not measured', at0 = (id) => (start && !start.was.includes(id) ? 'new' : n(start?.before[id]));
   const how = new Map(numbered.flatMap((p) => p.parts).filter((x) => x.id).map((x) => [x.id, ` (node ${[x.script, ...x.args].join(' ')} --items)`]));
-  // (judged by the item's own file, whatever it is called. A file that holds every item of a counter, as bin/check does H3's, makes each of them the stage's: held, never let go)
-  const itsOwn = (l) => { const key = l.replace(/^[A-Z]\d+: (?:worse, [^:]*|newly bad): /, ''); return touched.find((f) => f === now[value(l)].items.find((i) => keyOf(i) === key)?.file); };
-  for (const l of worst) if (excused[value(l)] && itsOwn(l)) why.push(`${l}: in ${itsOwn(l)}, which a commit on its "Its commits" line changed, so it is ${stage}'s`); else if (excused[value(l)]) told.push(`not held against ${stage}: ${l}`); else why.push(`${l}${how.get(l.split(':')[0]) || ''}`);
+  // (judged by the files its faults are in, not the file that stands in for them: count.mjs whose, reports 4d56d03d and a3242c94)
+  const itsOwn = (l) => { const key = l.replace(/^[A-Z]\d+: (?:worse, [^:]*|newly bad): /, ''), w = whose(now[value(l)].items.find((i) => keyOf(i) === key), touched); return w && `${w}, so it is ${stage}'s`; };
+  for (const l of worst) { const own = excused[value(l)] && itsOwn(l); if (own) why.push(`${l}: ${own}`); else if (excused[value(l)]) told.push(`not held against ${stage}: ${l}`); else why.push(`${l}${how.get(l.split(':')[0]) || ''}`); }
   const said = [...numbered.map((p) => `  ${p.id} · ${p.name}: ${p.parts.filter((x) => x.id).map((x) => `${x.id} ${at0(x.id)} → ${n(now[x.id])}`).join(', ') || 'no number: its parts are held by tests, or by nothing yet'}`), ...told.map((l) => `  ${l}`)];
   return { held: mission.held, said: `${stage}'s principles, at its start (${from.slice(0, 9) || 'not known'}) → now (${head}):\n${said.join('\n')}\n${mission.said}`,
     refused: why.length ? `${why.map((w) => `\n  - ${w}`).join('')}${write ? `\nWrite in the plan, under "# Log"${got ? ', in place of the old one' : ''}, a line a principle, each ${EXIT_ANSWER}, in plain text and with nothing else before the next heading:\n${reviewHead(stage, git('rev-parse', '--short=9', git('merge-base', 'HEAD', 'origin/main') || 'HEAD'), new Date().toLocaleDateString('sv'))}\n${[...list.map((p) => `${p.id}: …`), ...mission.asks].join('\n')}\n(where a commit that is not ${stage}'s moved a number) <counter>: moved by <sha on main> — <why it is not ${stage}'s>\n(and with it) Its commits: <every commit on main that holds work of ${stage}, whoever signed it, or none>` : ''}` : '' };

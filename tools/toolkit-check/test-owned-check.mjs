@@ -55,5 +55,7 @@ try {
   const tree = repoWith(tmpdir(), { [LIST]: owned(['readIt', 'goneIt']), 'lib/a.mjs': 'export function readIt() {}\n', 'b.mjs': 'export function readIt() {}\n', 'old.js': '' });
   made.push(tree);
   ok('--count: a name written again and a file kept out are bad items, a name its owner lost is the list\'s alone', items(tree) === `readIt lib/a.mjs readIt 1,goneIt ${LIST} "goneIt" 0,old.js lib/ - 1`, items(tree));
+  { const at = readItems(execFileSync(process.execPath, [join(HERE, 'owned-check.mjs'), '--count', '--items', '--root', tree], { encoding: 'utf8' })).map((i) => `${i.id} ${i.at ?? '-'}`).join();
+    ok('--count: a bad item says where its faults are, the copy, not its owner\'s file (report 4d56d03d)', at === 'readIt b.mjs,goneIt -,old.js old.js', at); }
 } finally { for (const d of made) rmSync(d, { recursive: true, force: true }); }
 passed();
