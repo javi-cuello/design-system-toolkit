@@ -677,7 +677,7 @@ const SCRATCH = re(VOCAB.state.scratchpad);
    section (state.named): it stays named until its state changes (the worktree gone, the land done) or a later Open:
    section drops it, so no reply repeats it. An earlier item names a land only beside the commits' branch or repo.
    On a writing turn: a worktree, branch or stash this session made that still exists, unless an Open: item names it; its
-   commits not on origin/main with no land queued or running, unless an Open: item names the land (Decision 4); a temp
+   commits not on origin/main with no ship (or land) running, unless an Open: item names the land (Decision 4); a temp
    file it wrote outside its repos and the scratchpad, always. On any turn, "Open: nothing" while one of its background
    tasks or agents runs. Each by its own key, so it blocks once a session: → [{ key, say }] */
 export function stateFindings(state, open, wrote) {
@@ -691,7 +691,7 @@ export function stateFindings(state, open, wrote) {
     || names(earlier.filter((it) => LAND.test(it.text)), [u.branch, u.branch && u.branch.replace(/^worktree-/, ''), path.basename(u.repo)]);
   if (wrote) {
     for (const m of state.made || []) if (!named(m.names)) out.push({ key: `made|${m.kind}|${m.id}`, say: `a ${m.kind} this session made still exists and no Open: item names it: ${m.id}. Remove it, or name it under Open: with what blocks it` });
-    for (const u of state.unlanded || []) if (!u.landing && !landNamed(u)) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no land is queued or running: land them (bin/land), or name the land under Open: with what blocks it` });
+    for (const u of state.unlanded || []) if (!u.landing && !landNamed(u)) out.push({ key: `unlanded|${u.repo}|${u.sha}`, say: `this session's commits on ${u.branch || 'a detached HEAD'} in ${u.repo} (to ${u.sha.slice(0, 8)}) are not on origin/main and no ship is running: ship them (bin/ship, from their worktree), or name the ship under Open: with what blocks it` });
     for (const h of state.added || []) out.push({ key: `added|${h.kind}|${h.file}|${h.text}`, say: `${h.kind} in a line this session added, ${h.file === 'message' ? `commit ${h.commit}'s message` : `${h.file}:${h.line}${h.commit ? ` (commit ${h.commit})` : ''}`}: ${h.text.slice(0, 120)}. Close it, or waive it on its line: keep(${h.kind}): <reason> — <owner>` });
     for (const b of state.bypass || []) out.push({ key: `bypass|${b}`, say: `a hook bypassed by this session's own command (--no-verify): ${b}. Run it again through its hooks` });
     for (const t of state.temps || []) out.push({ key: `temp|${t}`, say: `a temp file this session wrote outside its repos and the scratchpad: ${t}. Delete it, or move what is worth keeping to ${VOCAB.state.keep}` });
@@ -890,7 +890,6 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
   }
   if (tips.size) {
     const { merged } = await import('../toolkit-check/leftovers.mjs');
-    const { queued } = await import('../shared/land.mjs');
     for (const t of tips.values()) {
       // (the branch as it stands, rebased or added to since; a commit on no branch by its own sha)
       const ref = t.branch && git(t.dir, ['rev-parse', '--verify', '-q', `refs/heads/${t.branch}`]);
@@ -899,7 +898,7 @@ export async function sessionState(transcript, { repos = [], tmpdir = os.tmpdir(
       if (merged(t.dir, t.sha, 'origin/main')) continue;
       // (a commit no local branch holds any more was dropped on purpose, not left)
       if (!git(t.dir, ['for-each-ref', '--count=1', '--contains', t.sha, 'refs/heads'])) continue;
-      const landing = queued(t.dir).some((q) => q.branch === t.branch) || run.some((r) => /\bbin\/land\b|\bland\.mjs\b/.test(r.command));
+      const landing = run.some((r) => /\bbin\/(?:ship|land)\b|\b(?:ship|land)\.mjs\b/.test(r.command));
       unlanded.push({ repo: t.repo.replace(/\/\.git$/, ''), branch: t.branch, sha: t.sha, landing });
     }
   }
@@ -975,7 +974,7 @@ export function liveProcesses(budget = VOCAB.state.processBudgetMs, { root = nul
   return { procs: [...procs.values()], self, root, note: '' };
 }
 
-const LAND_RUN = /(?:^|[\s/])bin\/land(?:\s|$)|(?:^|[\s/])land\.mjs(?:\s|$)/;
+const LAND_RUN = /(?:^|[\s/])bin\/(?:land|ship)(?:\s|$)|(?:^|[\s/])(?:land|ship)\.mjs(?:\s|$)/;
 
 /* The process groups under a worktree no running agent of the session holds (`idle`), by their folder (cwd), counting
    only the session's own claude process's descendants (`root`). A land and what runs under it are left out (the land

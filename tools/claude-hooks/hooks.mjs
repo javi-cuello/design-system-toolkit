@@ -634,7 +634,7 @@ if (mode === 'stop') {
     } catch { loose = {}; /* unreadable: the closing pass still lists uncommitted work */ }
     const where = Object.entries(loose);
     if (where.length) {
-      await answer({ decision: 'block', reason: `Your own edits are uncommitted: a session can end at any turn, and work only in its tree is lost to the next one. Commit them now, only these paths (git -C <repo> commit -- <paths>), unfinished work too with a message saying what is left; in a worktree that is its own branch, landed with bin/land once green:\n${where.map(([r, fs_]) => `  ${r}: ${fs_.join(' ')}`).join('\n')}` });
+      await answer({ decision: 'block', reason: `Your own edits are uncommitted: a session can end at any turn, and work only in its tree is lost to the next one. Commit them now, only these paths (git -C <repo> commit -- <paths>), unfinished work too with a message saying what is left; in a worktree that is its own branch, shipped with bin/ship once green:\n${where.map(([r, fs_]) => `  ${r}: ${fs_.join(' ')}`).join('\n')}` });
       process.exit(0);
     }
   }
@@ -642,7 +642,7 @@ if (mode === 'stop') {
 
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
    an empty Open: line; a plan's open findings with no report (unownedFindings); and the session's state against it (sessionState): a worktree, branch or stash it
-   made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
+   made and still holds, unnamed in Open: in this reply or an earlier one; its commits not shipped with no ship running; a temp file it left; "Open:
    nothing" while its background task runs; a check told as passed that nothing ran (ran-or-said.mjs); a failure the turn shows (failureCheck), or a front of this session past its
    appetite or a lock wait of its too long (slowness, each crossing once), with no "lesson:" line in the reply or the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
    block too, so a fix is read; each finding once, by its key kept per session, which is what ends the loop. A turn that
