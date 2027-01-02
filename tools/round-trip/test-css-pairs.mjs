@@ -8,11 +8,15 @@ import { declaredOf } from './defaults.mjs';
 import { fieldsToProbe, probeScript, pairsFile, joined, sum, PAIRS, RAW, PROBED_TYPES } from './css-pairs.mjs';
 import { converterOf, svgConverter, FIELD_WORDS, WEIGHT_CODE, SVG_FIELD, colourOf } from './figma-words.mjs';
 import { drawCode } from './draw/plugin.mjs';
+import { tableFaults } from './table.mjs';
 import { generate, sourceFaults, givenRow, physical, reach, expand, loadSources, longhandsFile } from './table-sources.mjs';
 import { initials } from './defaults.mjs';
 const json = (f) => JSON.parse(fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8'));
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
+import { take } from './take.mjs';
+import { figmaEntries, tripLost } from './losses.mjs';
 
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log(`ok: ${name}`); } catch (e) { failed++; console.log(`FAIL: ${name}: ${e.message}`); } };
@@ -88,6 +92,32 @@ test('css-longhands.json and css-initials.json are what the pinned @webref/css c
   }
   assert.equal(`${JSON.stringify(longhandsFile(JSON.parse(bytes), sha, webref), null, 1)}\n`, longhands, 'css-longhands.json differs from what table-sources.mjs --webref writes');
   assert.equal(`${JSON.stringify(initials(at), null, 1)}\n`, inits, 'css-initials.json differs from what defaults.mjs --webref writes');
+});
+/* Chrome's recorded answers, consistent in themselves: every element html-names.json names, and svg, each answered on every
+   CSS name the table holds, under the engine and the day it was recorded, each name declared by a rule of the engine's own stylesheet or computed, never both. */
+test('browser-answers.json answers every element on every CSS name the table holds, each declared or computed, never both, under the engine and date it was recorded', () => {
+  const b = JSON.parse(fs.readFileSync(new URL('./browser-answers.json', import.meta.url), 'utf8'));
+  const html = JSON.parse(fs.readFileSync(new URL('../ui-check/vendor/html-names.json', import.meta.url), 'utf8')).names;
+  const rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const tableCss = new Set(rows.flatMap((r) => [].concat(r.css ?? [])));
+  assert.deepEqual(b.elements, [...html, 'svg'].sort());
+  assert.ok(b.machine.startsWith(`${b.engine} on `));
+  let names;
+  for (const e of b.elements) {
+    const declared = Object.keys(b.declared[e] ?? {}), computed = Object.keys(b.computed[e] ?? {});
+    assert.deepEqual(declared.filter((n) => computed.includes(n)), [], `${e}: declared and computed`);
+    const all = [...declared, ...computed].sort().join();
+    names ??= all;
+    assert.equal(all, names, `${e} answers other names`);
+    for (const v of Object.values(b.declared[e] ?? {})) assert.ok(v.source.includes(b.engine), `${e}: a source not of ${b.engine}`);
+  }
+  assert.deepEqual(names.split(',').filter((n) => !tableCss.has(n)), [], 'a name the table does not hold');
+  const unanswered = [...tableCss].filter((n) => !names.split(',').includes(n)).sort();
+  assert.deepEqual(unanswered, [], `names the table holds and the recording does not answer, ${unanswered.join(', ')}: record it again with defaults.mjs --browser`);
+  assert.deepEqual(Object.keys(b.declared).filter((e) => !b.elements.includes(e)), []);
+  assert.deepEqual(Object.keys(b.attributes).filter((e) => !b.elements.includes(e)), []);
+  assert.match(b.recorded?.on ?? '', /^\d{4}-\d{2}-\d{2}$/, 'the head records no date');
+  assert.equal(b.recorded.from, `chrome ${b.engine.match(/[\d.]+$/)[0]}`, 'the head names another browser');
 });
 /* table-sources.mjs over a made pairing and webref's longhands as css-longhands.json holds them. */
 const web = { padding: { longhands: ['padding-top', 'padding-left'] }, 'padding-block': { longhands: ['padding-block-start'] }, 'padding-top': { group: 'padding' }, 'padding-left': { group: 'padding' }, 'padding-block-start': { group: 'padding' }, 'padding-inline-start': { group: 'padding' }, opacity: {}, gap: {}, display: {} };
@@ -217,12 +247,105 @@ test('trips.json holds every case of the table, each answer the one Figma summed
   const b = loadBrowser();
   assert.deepEqual(browserCasesOf([...rows, ...TRIP_LOST]).filter((c) => !b[`${c.type} ${c.prop}: ${c.v}`]), []);
 });
+test('table.json\'s generated rows are what the generator makes today', () => {
+  const t0 = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  assert.deepEqual(generate(t0).rows, t0);
+});
+test('a hand row carries no joined or given: the table holds them only as generate() makes them', () => {
+  const t0 = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const forged = /its joined or given is not what table-sources.mjs generate\(\) makes/;
+  assert.ok(!tableFaults(t0).some((f) => forged.test(f)));
+  const j = structuredClone(t0); j.find((r) => r.joined).joined.push('padding-top');
+  assert.ok(tableFaults(j).some((f) => forged.test(f)));
+  const g = structuredClone(t0); g[0] = { ...g[0], given: 'by hand' };
+  assert.ok(tableFaults(g).some((f) => f.startsWith(`${g[0].word}: `) && forged.test(f)));
+});
+test('a shorthand\'s word and its longhand\'s own row stated for one part under one condition to different values are refused, naming both places', () => {
+  const rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'take-overlap-'));
+  try {
+    const c = path.join(tmp, 'contracts'); fs.mkdirSync(c);
+    const doc = { form: 1, id: 'x', name: 'X', folder: 'x', props: { big: { type: 'boolean' } }, parts: [{ id: 'root', element: 'div' }],
+      looks: [{ part: 'root', set: { 'padding-block': '8px' } }, { part: 'root', set: { 'padding-block-start': '4px', 'padding-block-end': '8px' } }, { part: 'root', when: { prop: { big: true } }, set: { 'padding-block-start': '2px' } }] };
+    fs.writeFileSync(path.join(c, 'X.contract.json'), JSON.stringify(doc));
+    const over = take(tmp, rows).faults.filter((f) => /Figma holds one/.test(f));
+    assert.deepEqual(over.length, 1, over.join('\n'));
+    assert.match(over[0], /\/looks\/1\/set\/padding-block-start: .*#\/looks\/0\/set\/padding-block .*paddingTop/);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 test('expand gives each longhand the value its shorthand gives it where webref\'s syntax is one value per longhand, and says nothing where it is not', () => {
   const web = loadSources().web;
   assert.deepEqual([...expand('padding', '1px 2px 3px', web)], [['padding-top', '1px'], ['padding-right', '2px'], ['padding-bottom', '3px'], ['padding-left', '2px']]);
   assert.deepEqual([...expand('padding-inline', '{a.b} calc(1px + 2px)', web)], [['padding-left', '{a.b}'], ['padding-right', 'calc(1px + 2px)']]);
   assert.equal(expand('gap', '1px 2px', web), null);
   assert.equal(expand('padding-block', '1px 2px 3px', web), null);
+});
+test('a shorthand and its longhand agree when the shorthand gives that longhand the longhand\'s value, whatever the whole strings; a real disagreement is still refused', () => {
+  const rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows;
+  const clash = (set1, set2) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'take-agree-'));
+    try {
+      const c = path.join(tmp, 'contracts'); fs.mkdirSync(c);
+      const doc = { form: 1, id: 'x', name: 'X', folder: 'x', parts: [{ id: 'root', element: 'div' }], looks: [{ part: 'root', set: set1 }, { part: 'root', set: set2 }] };
+      fs.writeFileSync(path.join(c, 'X.contract.json'), JSON.stringify(doc));
+      return take(tmp, rows).faults.filter((f) => /Figma holds one/.test(f));
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  };
+  assert.deepEqual(clash({ 'padding-block': '8px 4px' }, { 'padding-block-start': '8px' }), []);
+  assert.deepEqual(clash({ 'padding-block': '4px 8px' }, { 'padding-block-end': '8px' }), []);
+  const real = clash({ 'padding-block': '8px 4px' }, { 'padding-block-start': '6px' });
+  assert.equal(real.length, 1, real.join('\n'));
+  assert.match(real[0], /padding-block-start "6px" and \S+ "8px 4px" at .*#\/looks\/0\/set\/padding-block .*paddingTop/);
+});
+/* take on one in-memory contract, each fact wrapped with a source as a hand-written start states it. */
+const takeOf = (d, rows = JSON.parse(fs.readFileSync(new URL('./table.json', import.meta.url), 'utf8')).rows) => {
+  const S = (v) => ({ value: v, source: 'test' });
+  const doc = { form: 1, id: 'x', name: S('X'), folder: S('x'), kind: { is: S('generic') }, props: Object.fromEntries(Object.entries(d.props ?? {}).map(([k, p]) => [k, Object.fromEntries(Object.entries(p).map(([a, b]) => [a, S(b)]))])),
+    parts: d.parts.map((q, i) => ({ id: q.id, order: S(i), ...Object.fromEntries(['parent', 'element', 'text'].filter((k) => Object.hasOwn(q, k)).map((k) => [k, S(q[k])])) })),
+    looks: d.looks.map((l) => ({ ...l, untokened: 'test', set: Object.fromEntries(Object.entries(l.set).map(([k, v]) => [k, S(v)])) })) };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'take-one-'));
+  try { fs.mkdirSync(path.join(tmp, 'contracts')); fs.writeFileSync(path.join(tmp, 'contracts', 'X.contract.json'), JSON.stringify(doc)); return take(tmp, rows); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+};
+const filledOn = (r, part) => Object.fromEntries(r.facts.filter((f) => f.kind === 'look' && f.part === part && f.when == null).map((f) => [f.word, f.value]));
+const held = (r) => r.faults.filter((f) => /Figma holds one/.test(f));
+const DIV = [{ id: 'root', element: 'div' }];
+test('two names of one row on one part under one condition, to different values, are refused by name', () => {
+  const twins = held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { 'padding-top': '4px', 'padding-block-start': '8px' } }] }));
+  assert.equal(twins.length, 1, twins.join('\n'));
+  assert.match(twins[0], /padding-block-start "8px" and padding-top "4px" .*paddingTop/);
+  assert.equal(held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { gap: '4px' } }, { part: 'root', set: { 'column-gap': '8px' } }] })).length, 1);
+  assert.deepEqual(held(takeOf({ parts: DIV, looks: [{ part: 'root', set: { gap: '4px', 'column-gap': '4px' } }] })), []);
+});
+test('one condition written with its keys in another order is one condition', () => {
+  const props = { a: { type: 'boolean' }, b: { type: 'boolean' } };
+  const r = takeOf({ props, parts: DIV, looks: [{ part: 'root', when: { prop: { a: true, b: true } }, set: { 'padding-block': '8px' } }, { part: 'root', when: { prop: { b: true, a: true } }, set: { 'padding-block-start': '4px' } }] });
+  assert.equal(held(r).length, 1, held(r).join('\n'));
+});
+test('a fill never lands on a longhand a stated declaration reaches: the rest of the row is filled through its own rows', () => {
+  const got = filledOn(takeOf({ parts: DIV, looks: [{ part: 'root', set: { 'padding-block-start': '8px', 'border-color': 'red' } }] }), 'root');
+  assert.equal(got['pad-block'], undefined);
+  assert.equal(got.edge, undefined);
+  assert.deepEqual([got['padding-block-start'], got['padding-block-end'], got['edge-tint']], ['8px', '0', 'red']);
+});
+test('a shorthand whose own initial webref states is filled with it, never one built from its longhands', () => {
+  assert.equal(filledOn(takeOf({ parts: DIV, looks: [{ part: 'root', set: { opacity: '1' } }] }), 'root').shade, 'none');
+});
+test('a row\'s browser answer is looked up under every CSS name it covers, a narrower one filling its own longhand', () => {
+  const r = takeOf({ parts: [{ id: 'opt', element: 'option' }], looks: [{ part: 'opt', set: { opacity: '1' } }] });
+  const got = filledOn(r, 'opt');
+  assert.equal(got['pad-block'], undefined);
+  assert.equal(got['padding-block-start'], '0px');
+});
+test('a browser answer that is Chrome\'s own internal value is refused by name, never filled', () => {
+  const r = takeOf({ parts: [{ id: 'opt', element: 'option' }], looks: [{ part: 'opt', set: { opacity: '1' } }] });
+  assert.ok(r.faults.some((f) => /padding-bottom .*-internal-auto-base\(1px, 0\), is Chrome's own internal value/.test(f)), r.faults.join('\n'));
+  assert.ok(!Object.values(filledOn(r, 'opt')).some((v) => String(v).startsWith('-internal-')));
+});
+test('flex or grid is read from the display value\'s keywords, never a word inside another value', () => {
+  const lays = (display) => takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'in', parent: 'root', element: 'span' }], looks: [{ part: 'root', set: { display } }] }).told.some((t) => /it lays its parts out as/.test(t));
+  assert.ok(lays('inline-flex'));
+  assert.ok(lays('block grid'));
+  assert.ok(!lays('-internal-auto-base(block, flex)'));
 });
 test('the drawer fills its code before its data, and reads no pattern in the data', () => {
   const set = { name: '__WEIGHT__', description: 'say $& and $1 and __DATA__', contract: 'c', properties: {}, variants: [{ name: '__WEIGHT__=a', node: { children: [] } }] };
@@ -281,5 +404,36 @@ test('border joins its three entries only where each declares, at one priority',
   assert.deepEqual(declaredOf(rule('2px !important', 'solid', 'red'), ['border'], 'ua'), {});
   assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.value, '2px solid red');
   assert.equal(declaredOf(rule('2px !important', 'solid !important', 'red !important'), ['border'], 'ua').border.important, true);
+});
+test('a field a kept row\'s trip never writes is a loss by table-sources.json\'s narrowed why, never "no row carries it"', () => {
+  const list = { names: ['strokeAlign', 'zzUnheld'], deprecated: new Set(), readonly: new Set() };
+  const got = figmaEntries(list, new Set(), { edge: { strokeAlign: 'its round trip never writes it (the row\'s trip holds strokes)' } });
+  assert.equal(got.losses.find((l) => l.name === 'strokeAlign').why, 'narrowed: the row edge keeps the fields its round trip writes, and this one its round trip never writes it (the row\'s trip holds strokes)');
+  assert.match(got.losses.find((l) => l.name === 'zzUnheld').why, /^unsupported:/);
+  const narrowed = json('table-sources.json').narrowed, file = json('losses.json').losses;
+  for (const [word, fields] of Object.entries(narrowed)) for (const f of Object.keys(fields)) assert.match(file.find((l) => l.list === 'figma' && l.name === f)?.why ?? '', new RegExp(`^narrowed: the row ${word} `), f);
+});
+test('a fill looks up the name it fills first, and names of one row the browser answers differently are refused, in either list order', () => {
+  const rows = json('table.json').rows, flipped = rows.map((r) => (Array.isArray(r.css) ? { ...r, css: [...r.css].reverse() } : r));
+  const d = { parts: [{ id: 'in', element: 'input' }], looks: [{ part: 'in', set: { opacity: '1' } }] };
+  const [a, b] = [takeOf(d), takeOf(d, flipped)];
+  const pads = (r) => ['pad-start', 'pad-end'].map((w) => filledOn(r, 'in')[w]);
+  assert.deepEqual([pads(a), pads(b)], [[undefined, undefined], [undefined, undefined]]);
+  assert.ok(b.faults.some((f) => /padding-left 0px, padding-inline-start 2px|padding-inline-start 2px, padding-left 0px/.test(f)), b.faults.join('\n'));
+  assert.ok(a.faults.some((f) => /padding-inline-start 2px, padding-left 0px/.test(f)), a.faults.join('\n'));
+});
+test('an inherited text property comes from the nearest part that states it or whose element a browser rule sets it for', () => {
+  const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'btn', parent: 'root', element: 'button' }, { id: 'label', parent: 'btn', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { color: 'red' } }] });
+  assert.equal(filledOn(r, 'btn').ink, 'buttontext');
+});
+test('a name a measured round trip lost is told with tripOf\'s why, as losses.mjs builds it', () => {
+  if (!TRIP_LOST.length) { console.log('not checked: no row of the table is lost by its round trip (table-sources.json dropped)'); return; }
+  const name = [TRIP_LOST[0].css].flat()[0], r = takeOf({ parts: DIV, looks: [{ part: 'root', set: { [name]: '1px' } }] });
+  assert.ok(r.told.some((t) => t.endsWith(`${name} is a loss, kept and not carried: ${tripLost('css').get(name)}`)), r.told.join('\n'));
+});
+test('whether a text property inherits is mdn-data\'s, the Figma writer\'s reader: white-space, which webref leaves unstated', () => {
+  const rows = [...json('table.json').rows, { word: 'ws', node: 'TEXT', css: 'white-space', figma: 'x' }];
+  const r = takeOf({ parts: [{ id: 'root', element: 'div' }, { id: 'label', parent: 'root', element: 'span', text: 'label' }], looks: [{ part: 'root', set: { opacity: '1' } }] }, rows);
+  assert.ok(r.told.some((t) => /states no white-space .*inherited from the page/.test(t)), r.told.join('\n'));
 });
 if (failed) { console.log(`${failed} failed`); process.exit(1); }

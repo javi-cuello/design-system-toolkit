@@ -225,7 +225,7 @@
   {
    "list": "figma",
    "name": "layoutSizingHorizontal",
-   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
+   "why": "narrowed: the row grows keeps the fields its round trip writes, and this one its round trip never writes it (the row's trip holds layoutGrow)"
   },
   {
    "list": "figma",
@@ -345,7 +345,7 @@
   {
    "list": "figma",
    "name": "strokeAlign",
-   "why": "unsupported: no row of the table carries it, so no contract can say it and the round trip drops it"
+   "why": "narrowed: the row edge keeps the fields its round trip writes, and this one its round trip never writes it (the row's trip holds strokes, strokeWeight)"
   },
   {
    "list": "figma",

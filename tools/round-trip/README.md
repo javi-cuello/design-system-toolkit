@@ -19,7 +19,7 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `tests/plan-folder.mjs` | where the plan folder is: `ROUND_TRIP_PLAN`, or the one beside the toolkit. A counted run refuses it ([tests/REFERENCE.md](tests/REFERENCE.md)) |
 | `round-trip.mjs` | the tool's one entry; its verbs so far are in the table below, and [tests/REFERENCE.md](tests/REFERENCE.md) has every verb |
 | `contract.mjs` | the contract's form: one `contract.json`, a list of facts, each with its value and its source. A fact without a source is refused by its place |
-| `take.mjs` | a hand-written start (contracts, tokens and their resolver, icon map) into the contract. A silent field is refused by its place, an unknown word named and kept. An option's type is string, enum, boolean or slot: Figma's plugin typings list `SLOT` among ComponentPropertyType (@figma/plugin-typings 1.142.0, the version losses.mjs reads, plugin-api.d.ts:11136) |
+| `take.mjs` | a hand-written start (contracts, tokens and their resolver, icon map) into the contract. A silent place is filled with its source, asked, or refused by its place; an unknown word is named and kept |
 | `write/css.mjs` | the CSS writer: tokens as custom properties (typed by `@property`), a rule for each mode and state, a class per part. It reads the contract and the table alone, and its `losses.json` names each fact it does not hold |
 | `css-words.mjs` | the CSS side's own spellings, shared by its writer and reader |
 | `write/figma.mjs` | the Figma writer, `figma.json`: tokens as variables in collections, each component as a set of variants. A placed icon is a set too |
@@ -30,7 +30,7 @@ node tools/round-trip/exit.mjs --lot 2 button         # one looked source, drawn
 | `test-make.mjs` | holds the React writer's attribute names to the installed react-dom |
 | `defaults.mjs` | writes the answers `take` fills an unstated place from. With `--webref`, the initial values, read from the one css.json the longhands came from. With `--browser`, what Chrome's own stylesheet declares per element. Each filled fact names its answer |
 | `table.json` | the one table: each neutral word with its CSS and its Figma field |
-| `table.mjs` | the table's check: each row's two sides held to `meanings.json`, and the rows held together; `table` names each wrong row |
+| `table.mjs` | the table's check; `table` names each wrong row |
 | `table-sources.mjs` | makes the table's generated rows again (`table-sources.json`). Each CSS longhand a Figma field owns in Figma's pairing joins a row. A row or field is kept only when its measured round trip holds, else named lost |
 | `css-pairs.mjs`, `css-pairs.json` | Figma's pairing of each settable field with the CSS names `getCSSAsync` changes for it. Its `--script` prints a probe for a scratch file. Its `--record` keeps the answer. Tested by `test-css-pairs.mjs` |
 | `trips.mjs`, `trips.json` | each row's measured round trip: `--script` and `--record` for Figma's fields read back, `--browser` for Chrome's computed values |

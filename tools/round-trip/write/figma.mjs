@@ -7,18 +7,17 @@
    Every contract of the start is a set, a contract another places (an icon, an avatar) too: the placing part is an
    instance of that set's component. An svg's parts are layers: a part with a path (`d`) is a VECTOR, the svg holding it
    a frame. The same contract gives the same bytes. */
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual as same } from 'node:util';
 import { FILE, home, readJson } from '../contract.mjs';
+import { INHERITED } from '../css-words.mjs';
 import { at, faultList, grouped, rootsOf } from './css.mjs';
 import { SIZE_SCOPE, SVG_FIELD, converterOf, colourOf, lengthOf, noteOf, svgRow, variableOf } from '../figma-words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /* Which CSS properties a child takes from its parent where it states none: mdn-data's `inherited`, the published list
    losses.mjs reads too. */
-const MDN = path.join(HERE, '..', '..', 'component-contract', 'vendor', 'mdn-data', 'css', 'properties.json');
 /* The one mode of a collection whose tokens hold a value for every mode: the contract's own key for that value. */
 const ANY = 'any';
 /* A Reaction's trigger type, read from figma-nodes.json's Trigger (made from @figma/plugin-typings): the one type whose
@@ -105,9 +104,8 @@ export function writeFigma(doc, rows) {
   const lose = (i, kind, why) => { if (!gaps.has(i)) gaps.set(i, { kind, whys: [] }); const g = gaps.get(i); if (!g.whys.includes(why)) g.whys.push(why); };
   const { tokens, modes, icons, components, twice } = grouped(doc);
   for (const [place, why] of twice) say(place, why);
-  const inherited = new Set(Object.entries(JSON.parse(fs.readFileSync(MDN, 'utf8'))).filter(([, p]) => p.inherited === true).map(([n]) => n));
   const byWord = new Map(rows.map((r) => [r.word, r]));
-  const inherits = (word) => inherited.has([].concat(byWord.get(word)?.css ?? [])[0]);
+  const inherits = (word) => INHERITED.has([].concat(byWord.get(word)?.css ?? [])[0]);
   const defaultMode = modes?.value.default;
 
   /* The variables: each token in its collection, its value by mode; a collection's modes are the modes fact's where it
