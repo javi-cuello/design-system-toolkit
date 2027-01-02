@@ -1,0 +1,7 @@
+{
+ "report": "8882831e",
+ "at": 1798901089,
+ "test": "tools/ui-check/test-check.mjs",
+ "case": "rule 7: padding nothing shows above a heading is room above it, and a drawing below begins at its box",
+ "red": "2027-01-02"
+}
