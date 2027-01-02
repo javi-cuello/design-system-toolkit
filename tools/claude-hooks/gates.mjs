@@ -1297,8 +1297,16 @@ export function advance(session, transcript, repos, st = load(session, repos)) {
    first edit in their repo. They are not work: counting them held a one-line fix for a review of a 198-line report a
    check had rewritten and the session had restored (20 Nov 2026). */
 function restored(st, repos) {
-  const files = Object.keys({ ...st.since.files, ...st.unread.files });
+  const all = Object.keys({ ...st.since.files, ...st.unread.files });
   prune(st, repos);
+  if (!all.length) return;
+  // a repo whose files, index, HEAD and reflog are as they were when the last look found nothing put back is not asked
+  // git again: three git calls a repo at every hook call took 12 s under load (2027-01-02, W1.7)
+  const mine = {};
+  for (const f of all) { const w = where(f, repos); if (w && st.from[w.repo]) (mine[w.repo] ||= []).push(f); }
+  const sigs = {}, files = [];
+  for (const [repo, list] of Object.entries(mine)) { sigs[repo] = restoreSig(repo, list, st.from[repo]); if ((st.restoreSig ||= {})[repo] !== sigs[repo]) files.push(...list); }
+  for (const repo of Object.keys(st.restoreSig || {})) if (!mine[repo]) delete st.restoreSig[repo];
   if (!files.length) return;
   const open = dirty(files);
   const byRepo = {};
@@ -1307,19 +1315,30 @@ function restored(st, repos) {
     const w = where(f, repos);
     if (w && st.from[w.repo]) (byRepo[w.repo] ||= []).push([f, w.rel]);
   }
+  for (const repo of Object.keys(sigs)) if (files.includes(mine[repo][0])) st.restoreSig[repo] = sigs[repo];
   // two git calls a repo, not one a file: this runs at every hook call
   for (const [repo, list] of Object.entries(byRepo)) {
     const g = (...a) => { const r = spawnSync('git', ['-C', repo, '--literal-pathspecs', ...a], { encoding: 'utf8', maxBuffer: 64 << 20 }); return r.status === 0 ? r.stdout : null; };
     const tracked = g('ls-files', '-z', '--', ...list.map(([, r]) => r));
     // git dates are whole seconds: a commit in the second of the first edit counts as after it
     const since = g('log', '-z', `--since=${new Date(Date.parse(st.from[repo]) - 2000).toISOString()}`, '--name-only', '--format=', '--', ...list.map(([, r]) => r));
-    if (tracked === null || since === null) continue;
+    if (tracked === null || since === null) { delete st.restoreSig[repo]; continue; }
     const isTracked = new Set(tracked.split('\0')), committed = new Set(since.split(/[\0\n]/));
     for (const [f, rel] of list) {
       if (!isTracked.has(rel) || committed.has(rel)) continue; // untracked: not known to be put back; committed since: work
       for (const a of [st.since, st.unread, st.total]) { delete a.files[f]; a.wide = a.wide.filter((x) => x !== f); }
+      delete st.restoreSig[repo]; // its file list moved: looked at afresh next call
     }
   }
+}
+
+/* What restored() reads of a repo, in stats alone: each file's size and time, the git index, HEAD and its reflog. */
+function restoreSig(repo, files, from) {
+  const st = (f) => { try { const s = fs.statSync(f); return `${s.size}:${s.mtimeMs}`; } catch { return 'x'; } };
+  let git = path.join(repo, '.git');
+  try { if (fs.statSync(git).isFile()) git = path.resolve(repo, fs.readFileSync(git, 'utf8').replace(/^gitdir:\s*/, '').trim()); } catch { return null; }
+  let head = ''; try { head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8'); } catch { /* unread: stats say it */ }
+  return [from, head, st(path.join(git, 'index')), st(path.join(git, 'logs', 'HEAD')), ...[...files].sort().map((f) => `${f}=${st(f)}`)].join('|');
 }
 
 /* The session's open work: what the plan gate sizes and asks a check for, never st.total itself, which the Stop gate
