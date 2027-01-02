@@ -17,7 +17,7 @@ import { handOff } from './pin.mjs';
 await handOff(path.resolve(process.argv[2] || '.'), 'tools/project-check/tag-green.mjs'); // a project's pinned toolkit runs it (PS4)
 
 const REPO = path.resolve(process.argv[2] || '.');
-const { PROJECT_GREEN, PENDING, tagAt } = createRequire(import.meta.url)('../shared/green-tags.cjs');
+const require = createRequire(import.meta.url), { PROJECT_GREEN, PENDING, tagAt } = require('../shared/green-tags.cjs'), { quietEnv, whyOf } = require('../shared/quiet-git.cjs');
 const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 /* Thirty seconds: a tag is a few bytes, so a push past it is waiting on a person (an auth prompt) or a dead link. */
 const TIMEOUT_MS = Number(process.env.TOOLKIT_TAG_PUSH_TIMEOUT_MS) || 30000;
@@ -33,8 +33,8 @@ fs.rmSync(pending, { force: true });
 // (a name is the second it was made in: two green pushes in one second take the next free one, never one name twice)
 let tag, t;
 for (let i = 0; i < 10; i++) { tag = tagAt(PROJECT_GREEN, new Date(Date.now() + i * 1000)); t = git('tag', tag, sha); if (t.status === 0) break; }
-if (t.status !== 0) { console.error(`tag-green: ${tag} could not be made (${(t.stderr || '').trim().split('\n').pop()}): copies stay at the last tag`); process.exit(0); }
-const r = spawnSync('git', ['-C', REPO, 'push', '-q', 'origin', `refs/tags/${tag}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS, killSignal: 'SIGKILL', env: createRequire(import.meta.url)('../shared/quiet-git.cjs').quietEnv(REPO) });
-const why = r.error && r.error.code === 'ETIMEDOUT' ? `timed out after ${TIMEOUT_MS / 1000} s` : r.status === 0 ? '' : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`;
+if (t.status !== 0) { console.error(`tag-green: ${tag} could not be made (${whyOf(t)}): copies stay at the last tag`); process.exit(0); }
+const r = spawnSync('git', ['-C', REPO, 'push', '-q', 'origin', `refs/tags/${tag}`], { encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: TIMEOUT_MS, killSignal: 'SIGKILL', env: quietEnv(REPO) });
+const why = r.status === 0 ? '' : whyOf({ ...r, over: r.error?.code === 'ETIMEDOUT' }, TIMEOUT_MS);
 console.error(why ? `tag-green: ${tag} made here, not pushed to origin (${why}): other clones' copies stay at origin's last tag; push it with git push origin refs/tags/${tag}` : `tag-green: green, tagged ${tag} here and on origin`);
 process.exit(0);

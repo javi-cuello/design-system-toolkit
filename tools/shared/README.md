@@ -54,7 +54,7 @@ node tools/shared/gate-base.mjs --check-base                     # a check run's
 | `added-lines.mjs` | diffs' added lines |
 | `repo-config.cjs` | reads a repo's `snapshot.config.json` |
 | `green-tags.cjs` | reads the `green/` and `project-green/` tags of commits checked green |
-| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, time bounds, `runGroup` killing a child's whole tree |
+| `quiet-git.cjs` | git that never waits on a person (`quietEnv`), `gitIn`, `whyOf`, time bounds, `runGroup` killing a child's tree |
 | `toolkit-pin.cjs` | the toolkit commit a project pins (`toolkitPin`): its one reader, writer and judge (`pinOf`) |
 | `privacy.cjs` | a private project's alias, and the masking of its label in a land's lines |
 | `push-hook.mjs` | whether a repo's pushes run its check |

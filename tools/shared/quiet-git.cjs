@@ -53,11 +53,22 @@ function runGroup(file, args, opts) {
 /* git in `dir`, its output trimmed, a name with a letter outside ASCII as it is; throws where git fails, what it said in the error's `stderr`. */
 const gitIn = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-/* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
-   runGroup's result, with `why` where it failed: "timed out after N s", else git's last line. */
-function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
-  const r = runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
-  return r.status === 0 ? r : { ...r, why: r.over ? `timed out after ${ms / 1000} s` : (r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}` };
+/* Why a git call failed, from its result `r` (`over` where it ran past `ms`): each ref it refused, by git's own "! " line;
+   else its last line that says an error and what stood above it, ssh's own word where ssh failed; else its last line.
+   Never its last line first: that is advice ("and the repository exists."), whatever went wrong. */
+function whyOf(r, ms) {
+  if (r.over) return `timed out after ${ms / 1000} s`;
+  const lines = (r.stderr || '').split('\n').map((l) => l.trim().replace(/\s+/g, ' ')), refused = lines.filter((l) => l.startsWith('! '));
+  if (refused.length) return refused.join('; ');
+  const at = lines.findLastIndex((l) => /^(fatal|error): /.test(l));
+  return (at < 0 ? lines.filter(Boolean).slice(-1) : lines.slice(Math.max(0, at - 1), at + 1).filter(Boolean)).join('; ') || `git exited ${r.status}`;
 }
 
-module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, ownRepoEnv, runGroup, gitIn, quietGit };
+/* git in `dir` that reads or writes a remote: quiet, bounded (`ms`, else ORIGIN_TIMEOUT_MS), its group killed past it;
+   runGroup's result, with `why` where it failed (whyOf). */
+function quietGit(dir, args, { ms = originTimeoutMs(), env = process.env } = {}) {
+  const r = runGroup('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env: quietEnv(dir, env) });
+  return r.status === 0 ? r : { ...r, why: whyOf(r, ms) };
+}
+
+module.exports = { originTimeoutMs, fetchTimeoutMs, quietEnv, ownRepoEnv, runGroup, gitIn, whyOf, quietGit };

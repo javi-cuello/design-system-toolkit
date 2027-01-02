@@ -40,7 +40,7 @@ export function wipOf(repo, { ms = originTimeoutMs() } = {}) {
   const net = (...a) => quietGit(repo, a, { ms });
   const url = git(repo, 'remote', 'get-url', 'origin');
   if (url.status !== 0) return { branches: [], unread: '', noOrigin: true };
-  const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : maskWhy((r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`, repo, url.stdout.trim()));
+  const why = (r) => maskWhy(r.why, repo, url.stdout.trim());
   const ls = net('ls-remote', '--symref', 'origin', 'HEAD', 'refs/heads/*');
   if (ls.status !== 0) return { branches: [], unread: why(ls) };
   const heads = new Map(ls.stdout.split('\n').map((l) => l.split('\t')).filter(([s, r]) => /^[0-9a-f]{40,64}$/.test(s) && r && r.startsWith('refs/heads/')).map(([s, r]) => [r.slice('refs/heads/'.length), s]));

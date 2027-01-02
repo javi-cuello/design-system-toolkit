@@ -75,11 +75,11 @@ function onOrigin(dir, prefix, { scratch }) {
   const url = git(dir, 'remote', 'get-url', 'origin');
   if (url.status !== 0) return local;
   // (never asking, bounded: quiet-git.cjs, their one owner; the ssh this clone would run kept)
-  const { quietEnv, originTimeoutMs, runGroup } = require('./quiet-git.cjs');
+  const { quietEnv, originTimeoutMs, runGroup, whyOf } = require('./quiet-git.cjs');
   const ms = originTimeoutMs(), env = quietEnv(dir);
   const net = (cwd, ...a) => runGroup('git', ['-C', cwd, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, env });
-  // (git's line masked, privacy.cjs maskWhy: an https origin's carries its URL, and the URL a private project's label)
-  const why = (r) => (r.over ? `timed out after ${ms / 1000} s` : require('./privacy.cjs').maskWhy((r.stderr || '').trim().split('\n').pop() || `git exited ${r.status}`, dir, url.stdout.trim()));
+  // (git's words masked, privacy.cjs maskWhy: an https origin's carries its URL, and the URL a private project's label)
+  const why = (r) => require('./privacy.cjs').maskWhy(whyOf(r, ms), dir, url.stdout.trim());
   const unread = (w) => (local ? { ...local, unread: w } : { unread: w });
   const ls = net(dir, 'ls-remote', '--symref', 'origin', 'HEAD', 'refs/heads/*', `refs/tags/${prefix}*`);
   if (ls.status !== 0) return unread(why(ls));
