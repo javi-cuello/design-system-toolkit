@@ -1,0 +1,7 @@
+{
+ "report": "6489d48e",
+ "at": 1798876145,
+ "test": "tools/claude-hooks/test-deadline.mjs",
+ "case": "who briefs an agent is told its minutes once",
+ "red": "2027-01-02"
+}
