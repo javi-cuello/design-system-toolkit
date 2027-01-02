@@ -3,7 +3,7 @@
 // ($CHROME, else the macOS default install) and skips, saying so, without one.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
@@ -106,6 +106,7 @@ try {
   ok('launch returns the endpoint of a browser that answers', /^http:\/\/127\.0\.0\.1:\d+$/.test(CDP)
     && (await fetch(`${CDP}/json/version`)).ok);
   ok('launch keeps the browser in a profile of its own: a fresh temporary folder', typeof PROFILE === 'string' && PROFILE.startsWith(join(tmpdir(), 'parity-chrome-')));
+  ok('the browser\'s own temp files are in its profile, gone with it, never in the system\'s temp folder', readdirSync(PROFILE).some((f) => /^\.?(com\.google\.Chrome|org\.chromium)/.test(f)));
   const nothing = await within(2000, failure(launch({ chrome: '/no/such/browser', timeout: 5000 })), 'launch of nothing');
   ok('launch of a browser that cannot start rejects at once, naming it', nothing instanceof Error && /\/no\/such\/browser/.test(nothing.message));
   const muteDir = mkdtempSync(join(tmpdir(), 'test-cdp-'));

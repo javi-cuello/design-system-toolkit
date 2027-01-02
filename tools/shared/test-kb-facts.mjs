@@ -18,6 +18,7 @@ const ok = (name, cond) => { n++; assert.ok(cond, name); console.log('ok', name)
 const good = { kind: 'switch', parts: [{ part: 'switch', element: 'button', role: 'switch', name: ['content', 'aria-labelledby'], aria: ['aria-checked'], pseudo: [':focus-visible'], keys: ['Space', 'Enter'], focus: ['self'] }], sources: ['https://www.w3.org/WAI/ARIA/apg/patterns/switch/'] };
 const page = (b) => b === null ? '# Switch\n\nIntro.\n' : `# Switch\n\nIntro.\n\n\`\`\`kb-facts\n${typeof b === 'string' ? b : JSON.stringify(b, null, 2)}\n\`\`\`\n\n## Build\n`;
 const made = [];
+process.on('exit', () => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); }); // (at the end, so the folders the last cases make go too)
 function fixture({ crlf = false, block = good, extraBlock = false, code = '- [required] Name it. <!-- id: code-a11y.names.1 -->\n', design = '- [strong] See it. <!-- id: design-a11y.focus.1 -->\n' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kb-facts-'));
   made.push(root);
@@ -147,7 +148,6 @@ ok('implicitRole: an element aria-query lacks is read from HTML_ARIA (ARIA in HT
   let err = null; try { createRequire(import.meta.url)('./kb-facts.mjs'); } catch (e) { err = e; }
   ok('kb-facts.mjs loads under require(): no top-level await in its graph', !err || (console.error(err.code), false));
 }
-for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 // the scanner's KBLOCKS constant, as the dashboard and a session's audit both prepend it
 {
   const c = kbConstant(TK);
