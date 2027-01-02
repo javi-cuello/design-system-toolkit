@@ -14,8 +14,8 @@
  *   - a data file that names its source (a `source` at its head), or that a script here writes and whose head holds the
  *     release it was made from.
  * Each is compared by the generator of the tree counted: its own `--check`, a contract by deriving it again in a temp
- * folder, and a generated fixture by running the tests that read it. That a --check looks at the file is shown: the
- * file is changed in a copy of the tree, and there the --check is red and names it. One that dies of the change shows nothing,
+ * folder, and a generated fixture by running the tests that read it. That a --check or a test looks at the file is shown: the
+ * file is changed in a copy of the tree, and there the --check is red and names it, or a test green before turns red. One that dies of the change shows nothing,
  * and is told by the line Node ends an uncaught error with; one that catches its own error and names the file is taken at its word.
  * A data file whose source is outside the repo is
  * equal only by a case that makes it again and compares it, named in its head (`"heldBy": "<test file> \"<case name>\""`):
@@ -150,10 +150,15 @@ function judgedIn(root, copy) {
     if (then.died) return `${script} --check dies when the file is changed, so nothing shows that it compares it`;
     return then.status === 1 && (as.status === 0 ? named(then.said, path.basename(file)) : then.said.includes(file)) ? '' : `${script} --check is not red over the file when it is changed`;
   };
-  const tested = once((file, by) => {
+  /* Why no test holds the file to its script, '' where one is green in the copy as it is and red there once the file is changed. */
+  const tested = once((file, by, at) => {
     const tests = readers(file).filter((t) => read(t).includes(path.basename(by)));
     if (!tests.length) return `${by} has no --check, and no test compares the file with what it writes`;
-    const red = tests.find((t) => run(t).status !== 0); return red ? `${red} is red` : '';
+    const red = tests.find((t) => run(t).status !== 0); if (red) return `${red} is red`;
+    const green = (t, line) => inCopy(file, line, () => runIn(copy, t).status === 0), there = tests.filter((t) => green(t, null));
+    if (there.some((t) => !green(t, at))) return '';
+    const lost = tests.find((t) => !there.includes(t));
+    return lost ? `${lost} cannot run in a copy of the tree, so nothing shows that it compares the file` : `${by} has no --check, and no test turns red when the file is changed`;
   });
   const judged = (file, by, at, beside) => {
     if (!by) return 'the script it names is not in the repo';
@@ -165,7 +170,7 @@ function judgedIn(root, copy) {
       const why = blind(by, file, at);
       return why && beside.filter(checks).some((script) => !blind(script, file, at)) ? '' : why;
     }
-    return tested(file, by);
+    return tested(file, by, at);
   };
 
   for (const file of files) {
