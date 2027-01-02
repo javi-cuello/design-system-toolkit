@@ -169,6 +169,7 @@
   "s_suite skills/oklch-color-scale-system/tests/test-oklch.js": 77157,
   "s_suite skills/type-scale/tests/test-generate.mjs": 228,
   "s_suite tools/claude-hooks/test-answers.mjs": 400,
+  "s_suite tools/claude-hooks/test-deadline.mjs": 5600,
   "s_suite tools/claude-hooks/test-economy.mjs": 3710,
   "s_suite tools/claude-hooks/test-facts-read.mjs": 668,
   "s_suite tools/claude-hooks/test-figma-calls.mjs": 440,

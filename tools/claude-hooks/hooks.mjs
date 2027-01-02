@@ -187,12 +187,13 @@ function refusedRecord(needs, who) {
   try { fs.appendFileSync(path.join(stateDir(), 'toolkit-read-refusals.jsonl'), needs.map((n) => JSON.stringify({ at, session: payload.session_id || '', agent: who, kind: n.kind, need: n.key, tool: payload.tool_name })).join('\n') + '\n'); } catch { /* the refusal stands unrecorded */ }
 }
 
-/* What this agent was told already, one key a line: { file, keys }. */
+/* What this agent was told already, one key a line, in the order said: { file, lines, keys }. */
 function agentSeen() {
   // (an agent without an id is told apart by its transcript, so two never share one seen-set)
   const who = payload.agent_id ? String(payload.agent_id).replace(/[^\w-]/g, '') : createHash('sha1').update(String(payload.agent_transcript_path || payload.transcript_path || 'none')).digest('hex').slice(0, 12);
   const file = path.join(os.tmpdir(), `toolkit-research-${payload.session_id || 'none'}-${who}`);
-  return { file, keys: new Set(fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []) };
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
+  return { file, lines, keys: new Set(lines) };
 }
 /* The token rules (economy.mjs, toolkit-standard §D 28): a report over the cap, and a mechanical follow-up sent to
    a long-context agent, are refused where the gates act; neither call is an edit, so nothing below judges it. A report
@@ -208,9 +209,9 @@ async function researchOnce(text) {
 /* The agent deadline (deadline.mjs, toolkit-standard §D 28): a subagent's call past its plan's `agent:` minutes
    starts no new work, and past the grace stops the subagent; judged first, before any other rule reads the call.
    Main-session calls carry no agent_id and are never judged. TOOLKIT_GATES=off turns it off with the gates. */
-let untimed = '';
-// (said once an agent, kept where it is printed)
-const untimedSaid = () => { if (untimed) try { fs.appendFileSync(agentSeen().file, 'untimed\n'); } catch { /* said again next call */ } };
+let timeNote = '', timeKey = '';
+// (said once an agent, its time once for each start and each change of the plan's minutes, and kept where it is printed)
+const timeSaid = () => { if (timeNote) try { fs.appendFileSync(agentSeen().file, `${timeKey}\n`); } catch { /* said again next call */ } };
 if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' && !process.env.TOOLKIT_EVAL_COPY && inEcosystem(payload.cwd || process.cwd())) {
   at("the agent's deadline");
   let verdict = null;
@@ -222,8 +223,10 @@ if (mode === 'edit' && payload.agent_id && process.env.TOOLKIT_GATES !== 'off' &
     verdict = d.deadlineVerdict(call);
     // (past the wall clock only: the agent's own waits for the measuring lock push the deadline out, report f53e5239)
     if (verdict) verdict = d.deadlineVerdict({ ...call, waited: d.agentWaited(own, { session: payload.session_id || '', start: call.start, now: call.now }) });
-  } catch (e) { verdict = null; untimed = `This agent's deadline could not be read, so its time is not judged: ${String(e?.message ?? e)}.`; }
-  if (untimed && agentSeen().keys.has('untimed')) untimed = '';
+    timeNote = d.deadlineNote(call); timeKey = `time ${call.start} ${call.minutes}`;
+  } catch (e) { verdict = null; timeKey = 'time unread'; timeNote = `This agent's deadline could not be read, so its time is not judged: ${String(e?.message ?? e)}.`; }
+  // (held to what it heard last, not ever: minutes changed and changed back are two changes)
+  if (timeNote && agentSeen().lines.findLast((l) => l.startsWith('time ')) === timeKey) timeNote = '';
   if (verdict) {
     // (the denied agent records it once, by its id, so its later hand-back reads as unfinished: events.mjs, failureCheck)
     try {
@@ -246,7 +249,7 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
     else reason = e.resumeRefusal({ transcript: payload.transcript_path, sessionId: payload.session_id, to: i.to, message: i.message });
   } catch { reason = ''; /* a check that fails never blocks a hand-back */ }
   if (reason) await answer(mode === 'subagent-stop' ? { decision: 'block', reason } : { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
-  else if (untimed) { await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: untimed } }); untimedSaid(); }
+  else if (timeNote) { await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: timeNote } }); timeSaid(); }
   process.exit(0);
 }
 
@@ -255,11 +258,11 @@ if ((mode === 'edit' && ['SubagentHandback', 'SendMessage'].includes(payload.too
 if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   at('the read checks');
   if (process.env.TOOLKIT_GATES === 'off' || process.env.TOOLKIT_EVAL_COPY || !inEcosystem(payload.cwd || process.cwd())) process.exit(0);
-  let note = untimed;
+  let note = timeNote;
   try {
     const e = await import('./economy.mjs');
     const run = e.readRun({ transcript: payload.transcript_path, sessionId: payload.session_id, agent: payload.agent_id, tool: payload.tool_name, id: payload.tool_use_id });
-    note = [untimed, run].filter(Boolean).join('\n\n');
+    note = [timeNote, run].filter(Boolean).join('\n\n');
     // a whole long file read: said once a session, its mark beside the Bash advice's
     const said = path.join(os.tmpdir(), `toolkit-economy-read-${payload.session_id || 'none'}`);
     const whole = payload.tool_name === 'Read' && !fs.existsSync(said) && e.readAdvice(payload.tool_input || {});
@@ -270,7 +273,7 @@ if (mode === 'edit' && ['Read', 'Grep', 'Glob'].includes(payload.tool_name)) {
   const { due, unread } = await progressAsk(), progress = due || unread;
   if (progress) { note = [note, progress].filter(Boolean).join('\n\n'); progressSaid('call'); }
   if (note) await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: note } });
-  untimedSaid();
+  timeSaid();
   process.exit(0);
 }
 
@@ -279,14 +282,14 @@ if (mode === 'edit') {
   // A gate that throws would exit 1, which Claude Code lets through with a one-line notice the session never
   // reads: it is said to the session instead, once a session, beside the rule list. Not denied: a deny would
   // also refuse the edit that fixes the gate.
-  let refused, broken = '', note = untimed;
+  let refused, broken = '', note = timeNote;
   const gatesOff = process.env.TOOLKIT_GATES === 'off' || !!process.env.TOOLKIT_EVAL_COPY;
   at('the plan gate');
   try {
     const { planGate, wentOn } = await import('./gates.mjs');
     // a subagent's call carries agent_id: its worktree edits are counted at the merge, as at Stop
     refused = planGate(payload.session_id, payload.transcript_path, ecosystemDirs(), { id: payload.tool_use_id, name: payload.tool_name, input: payload.tool_input || {} }, payload.cwd || process.cwd(), Boolean(payload.agent_id));
-    note = [untimed, wentOn.line].filter(Boolean).join('\n');
+    note = [timeNote, wentOn.line].filter(Boolean).join('\n');
   } catch (e) {
     // said where the gates act, as at Stop
     if (!gatesOff && inEcosystem(payload.cwd || process.cwd())) broken = `The plan gate (${SHOWN}/tools/claude-hooks/gates.mjs) failed and did not judge this call: ${String(e?.message ?? e)}. Fix it before more full-size work: until then nothing here is gated.`;
@@ -379,7 +382,7 @@ if (mode === 'edit') {
     const all = [broken, note, economy, save, progress, front, text].filter(Boolean).join('\n\n');
     if (save) saveSaid();
     if (progress) progressSaid('call');
-    untimedSaid();
+    timeSaid();
     if (economyMark) try { fs.writeFileSync(economyMark, 'bash\n'); } catch { /* said again next call */ }
     if (all) await answer({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: all } });
     process.exit(0);
