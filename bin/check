@@ -675,6 +675,15 @@ s_phase_record() {
     elif [ "$RC" -eq 77 ]; then skip "$OUT"; else bad "$OUT"; fi
 }
 
+# A shared reader (strip.mjs, module-names.mjs, import-closure.mjs) a change made much slower is paid by every check that
+# reads through it: timed beside the base's, only where one changed (reader-times.mjs, report ec03a773).
+s_reader_times() {
+    NO_RECORD=1  # (it compares with the base, not its tree alone)
+    step "no shared reader is much slower than main's"
+    OUT=$(node tools/toolkit-check/reader-times.mjs 2>&1); RC=$?
+    if [ "$RC" -eq 0 ]; then ok; elif [ "$RC" -eq 77 ]; then skip "$OUT"; else bad "$OUT"; fi
+}
+
 # Every test a skill or tool ships, by discovery: a new suite is covered by
 # existing here, not by being added to a list somebody forgets.
 #
@@ -1006,6 +1015,7 @@ tools/toolkit-check/test-figma-doors.mjs                         -
 tools/toolkit-check/test-generated-now.mjs                       -
 tools/toolkit-check/test-name-branches.mjs                       -
 tools/toolkit-check/test-outside-lists-count.mjs                 -
+tools/toolkit-check/test-reader-times.mjs                        -
 tools/toolkit-check/test-red-first.mjs                           -
 tools/toolkit-check/test-route-callers.mjs                       -
 tools/shared/test-busy.mjs                                       -
@@ -1222,6 +1232,7 @@ steps_list() {
     for q in $QUICK_SUITES; do printf '%s\n' "$q"; done | with_shares -
     l -        s_skills_install
     l -        s_every_skill
+    l -        s_reader_times
     [ "$QUICK" = "1" ] && return 0
     l tree     s_loose_ends_all
     UNREAD=
