@@ -88,7 +88,7 @@ test('the snapshot is read from the repository the project keeps it in', () => {
     files: { library: { key: 'LIBKEY', id: 'libid' } },
     states: [
       { specs: { button: spec('Button') }, tokens: TOKENS },
-      { specs: { button: spec('Button', { width: 40 }), tag: spec('Tag') }, tokens: TOKENS },
+      { specs: { button: spec('Button', { width: 40 }), tag: spec('Tag'), 'botón': spec('Botón') }, tokens: TOKENS },
     ],
   });
   // The reader used to join `projects/<label>/snapshot` onto the toolkit, find
@@ -102,11 +102,11 @@ test('the snapshot is read from the repository the project keeps it in', () => {
   assert.deepEqual(Object.keys(first.specs), ['button'], 'the spec at the first revision');
   assert.ok(first.tokens, 'and its tokens');
   const second = atRev(where, revs[1]);
-  assert.deepEqual(Object.keys(second.specs).sort(), ['button', 'tag'], 'the second revision adds one');
+  assert.deepEqual(Object.keys(second.specs).sort(), ['botón', 'button', 'tag'], 'the second revision adds two, one with a letter outside ASCII in its name');
   assert.equal(second.specs.button.default.width, 40, 'read at that revision, not from disk');
 
   const live = atRev(where, 'WORKTREE');
-  assert.deepEqual(Object.keys(live.specs).sort(), ['button', 'tag'], 'and the working tree reads the same folders');
+  assert.deepEqual(Object.keys(live.specs).sort(), ['botón', 'button', 'tag'], 'and the working tree reads the same folders');
   assert.equal(store.diff({ tokens: second.tokens, specs: second.specs }, { tokens: live.tokens, specs: live.specs }).components.changed.length, 0,
     'a clean tree differs from its own HEAD in nothing');
 });
@@ -143,13 +143,13 @@ test('a project renamed in git is still read at revisions from before the rename
   // could not be graded.
   const { repo, where } = repoProject({ files: { library: { key: 'LIBKEY', id: 'libid' } }, states: [] });
   const git = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  fs.mkdirSync(path.join(repo, 'olddesign'), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'olddesign', 'figma.json'), JSON.stringify(TOKENS));
-  fs.writeFileSync(path.join(repo, 'olddesign', 'index.json'), JSON.stringify({ components: {} }));
+  fs.mkdirSync(path.join(repo, 'el diseño de antes'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'el diseño de antes', 'figma.json'), JSON.stringify(TOKENS));
+  fs.writeFileSync(path.join(repo, 'el diseño de antes', 'index.json'), JSON.stringify({ components: {} }));
   git('add', '-A'); git('commit', '-q', '-m', 'before the rename');
   const before = git('rev-parse', '--short', 'HEAD').trim();
   fs.rmSync(path.join(repo, 'design'), { recursive: true, force: true });   // the fixture's empty folder would take the move inside it
-  git('mv', 'olddesign', 'design'); git('commit', '-q', '-m', 'renamed');
+  git('mv', 'el diseño de antes', 'design'); git('commit', '-q', '-m', 'renamed');
   assert.ok(atRev(where, before).tokens, 'the token file is found under the folder it had then');
   assert.ok(snapshotCommits(where).some((c) => c.rev === before), 'the commit before the rename is in the history');
 });

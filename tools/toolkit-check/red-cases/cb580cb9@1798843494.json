@@ -1,0 +1,7 @@
+{
+ "report": "cb580cb9",
+ "at": 1798843494,
+ "test": "tools/project-check/test-pre-push.mjs",
+ "case": "content whose name has a space or a letter outside ASCII is content still, never a loose file, and so is content renamed",
+ "red": "2027-01-01"
+}

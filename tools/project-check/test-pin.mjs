@@ -157,7 +157,7 @@ try {
   };
   const H1 = fake('H1'), H2 = fake('H2');
   const proj2 = path.join(tmp, 'project2'), store = path.join(proj2, 'store');
-  for (const f of ['a', 'b', 'hand']) { fs.mkdirSync(path.join(store, f), { recursive: true }); fs.writeFileSync(path.join(store, f, 'contract.json'), f === 'hand' ? 'by hand\n' : 'H1\n'); }
+  for (const f of ['a', 'b', 'botón', 'hand']) { fs.mkdirSync(path.join(store, f), { recursive: true }); fs.writeFileSync(path.join(store, f, 'contract.json'), f === 'hand' ? 'by hand\n' : 'H1\n'); }
   fs.writeFileSync(path.join(proj2, 'snapshot.config.json'), JSON.stringify({ name: 'stand-in2', toolkitPin: H1 }, null, 2) + '\n');
   execFileSync('git', ['init', '-q', proj2]); git(proj2, 'add', '-A'); git(proj2, 'commit', '-qm', 'stand-in2');
   const who = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
@@ -177,6 +177,7 @@ try {
   const moved = bump();
   const files = git(proj2, 'show', '--name-only', '--format=%s%n%b', 'HEAD');
   ok('a bump re-derives with the new pin\'s write.cjs the contracts the old pin\'s derive made, held to the old pin', moved.status === 0 && pinned2() === H2 && contract('a') === 'H2' && contract('b') === 'H2' && fs.readFileSync(LOG, 'utf8').trim().split('\n').pop().endsWith(`--against ${H1} --contracts --json`), { moved, log: fs.readFileSync(LOG, 'utf8') });
+  ok('…a component with a letter outside ASCII in its name among them, committed like the rest', git(proj2, 'show', 'HEAD:store/botón/contract.json') === 'H2', moved);
   ok('…a contract neither derive accounts for is said and left as it is', contract('hand') === 'by hand' && /left as it is, 1 contract\(s\).*hand/.test(moved.stdout), moved);
   ok('…and the pin and the re-derived contracts go in one project commit with a Toolkit: trailer, nothing left uncommitted', /^Toolkit pinned at /.test(files) && /Toolkit: tools\/project-check\/pin\.mjs/.test(files) && ['snapshot.config.json', 'store/a/contract.json', 'store/b/contract.json'].every((f) => files.includes(f)) && git(proj2, 'rev-list', '--count', `${head0}..HEAD`) === '1' && git(proj2, 'status', '--porcelain') === '', files);
   const again = bump();

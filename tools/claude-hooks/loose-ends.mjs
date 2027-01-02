@@ -1022,7 +1022,7 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = V
   // (every git call shares one deadline, so the scan holds the Stop hook's 2 s whatever the number of repos; a call past
   // it reads nothing, and its repo's lines are not said this stop)
   const end = Date.now() + budget;
-  const git = (dir, args) => { const left = end - Date.now(); if (left < 20) return null; try { return execFileSync('git', ['-C', dir, '--literal-pathspecs', ...args], { encoding: 'utf8', timeout: left, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
+  const git = (dir, args) => { const left = end - Date.now(); if (left < 20) return null; try { return execFileSync('git', ['-C', dir, '--literal-pathspecs', '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', timeout: left, maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
   const tops = new Map();
   const top = (dir) => { if (!tops.has(dir)) tops.set(dir, (git(dir, ['rev-parse', '--show-toplevel']) || '').trim() || null); return tops.get(dir); };
   const near = (f) => { let d = path.dirname(f); while (d !== path.dirname(d) && !fs.existsSync(d)) d = path.dirname(d); return d; };
@@ -1062,7 +1062,7 @@ export function turnAdded(edited, commits, repos, ctx = defaultCtx(), budget = V
 
 /* ── a branch, a range, the tree ───────────────────────────────────────────────────────────────────────────────────── */
 
-export const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
+export const git = (repo, args) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
 
 /* The tree as it stands on disk: a file's text, a folder's names and what `diff` takes away, for the lines a change has
    not committed yet. */

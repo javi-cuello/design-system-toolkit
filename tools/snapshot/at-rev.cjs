@@ -50,7 +50,7 @@ function pathsAt(where, rev) {
   const key = now.root + '\0' + now.tokens;
   if (!pastPaths.has(key)) {
     let names = [];
-    try { names = execFileSync('git', ['log', '--follow', '--name-only', '--format=', '--', now.tokens], { cwd: now.root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { names = []; }
+    try { names = execFileSync('git', ['-c', 'core.quotePath=off', 'log', '--follow', '--name-only', '--format=', '--', now.tokens], { cwd: now.root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { names = []; }
     pastPaths.set(key, [...new Set([now.tokens, ...names])]);
   }
   const exists = (p) => { try { execFileSync('git', ['cat-file', '-e', `${rev}:${p}`], { cwd: now.root, stdio: 'ignore' }); return true; } catch { return false; } };
@@ -75,7 +75,7 @@ function atRev(where, rev) {
   // figma.json, and nothing else in there is one.
   const list = () => {
     if (rev === 'WORKTREE') { const d = path.join(root, components); return fs.existsSync(d) ? fs.readdirSync(d).map((f) => `${components}/${f}/figma.json`) : []; }
-    try { return execFileSync('git', ['ls-tree', '-r', '--name-only', rev, components], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/figma.json')); } catch { return []; }
+    try { return execFileSync('git', ['-c', 'core.quotePath=off', 'ls-tree', '-r', '--name-only', rev, components], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('/figma.json')); } catch { return []; }
   };
   const json = (p) => { const t = read(p); if (t == null) return null; try { return JSON.parse(t); } catch { return { __unreadable: p }; } };
   const specs = {}, unreadable = [];

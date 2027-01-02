@@ -32,8 +32,8 @@ fs.writeFileSync(path.join(dirty, 'new.txt'), 'x');
 const ignored = wt('agent-ignored');      // merged, but an ignored file (a local .env) git worktree remove would delete
 fs.writeFileSync(path.join(repo, '.git/info/exclude'), '.env\n'); fs.writeFileSync(path.join(ignored, '.env'), 'k');
 const linked = wt('linked');               // merged, holding only bin/worktree's links to installs and a build cache
-fs.appendFileSync(path.join(repo, '.git/info/exclude'), '/tool-bin\n/.astro/\n');
-fs.writeFileSync(path.join(repo, 'tool'), 'x'); fs.symlinkSync(path.join(repo, 'tool'), path.join(linked, 'tool-bin'));
+fs.appendFileSync(path.join(repo, '.git/info/exclude'), '/tool-bin\n/la caña\n/.astro/\n');
+fs.writeFileSync(path.join(repo, 'tool'), 'x'); fs.symlinkSync(path.join(repo, 'tool'), path.join(linked, 'tool-bin')); fs.symlinkSync(path.join(repo, 'tool'), path.join(linked, 'la caña')); // (a name git would put in quotes)
 fs.mkdirSync(path.join(linked, '.astro')); fs.writeFileSync(path.join(linked, '.astro', 'c'), 'x');
 const parked = wt('half-done');             // a piece of work committed but never landed
 commit(parked, 'h.txt', 'unfinished: what is left');

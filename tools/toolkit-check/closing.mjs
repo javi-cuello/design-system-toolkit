@@ -55,8 +55,8 @@ export function chromeOutput({ brief, ...opts } = {}) {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOLKIT = path.resolve(HERE, '../..');
-const gitRaw = (repo, args) => { try { return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
-const git = (repo, args) => { try { return execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+const gitRaw = (repo, args) => { try { return execFileSync('git', ['-C', repo, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; } };
+const git = (repo, args) => { try { return execFileSync('git', ['-C', repo, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 
 /* The files a reader of the product sees drawn: templates, snippets, styles,
    fonts, client scripts — by shape, so a third project's tree fits. */
@@ -65,8 +65,8 @@ const NOT_FACING = /(^|\/)(tests?|__tests__|stories|node_modules|vendor|kirby|me
 export const facing = (files) => files.filter((f) => USER_FACING.test(f) && !NOT_FACING.test(f));
 
 export function repoState(repo) {
-  // porcelain lines start with a status column that may be a space: split before trimming
-  const dirty = gitRaw(repo, ['status', '--porcelain']).split('\n').filter((l) => l.trim() && !/ content\//.test(l));
+  // porcelain entries start with a status column that may be a space: split before trimming (-z: a name with a space is quoted without it)
+  const dirty = gitRaw(repo, ['status', '--porcelain', '-z', '--no-renames']).split('\0').filter((l) => l.trim() && !/ content\//.test(l));
   const upstream = git(repo, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
   const unpushed = upstream ? git(repo, ['log', '--oneline', `${upstream}..HEAD`]).split('\n').filter(Boolean) : [];
   // what origin has that this clone lacks: another machine's pushes, read as of the last fetch (fetchDue below)

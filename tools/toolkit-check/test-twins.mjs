@@ -1,10 +1,12 @@
 // twins.mjs: a scaffold copy is compared body and all, and a licensed tree is
 // not the project's own code. Run by bin/check.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mixins, ownCode } from './twins.mjs';
+import { mixins, ownCode, tracked } from './twins.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(HERE, '../../skills/frontend-build/assets/design-system-scaffold/design-system/base/_hairline.sass'), 'utf8');
@@ -32,5 +34,11 @@ assert.notEqual(mixins('.x { color: red }\n' + scss), want, 'a rule before the f
 const files = ['kirby/LICENSE.md', 'kirby/panel/eslint.config.js', 'kirby/src/Cms/License.php', 'eslint.config.mjs',
   'site/models/License.php', 'assets/fonts/LICENSE-Inter.txt', 'assets/fonts/x.js', 'node_modules/a/b.js'];
 assert.deepEqual(ownCode(files), ['eslint.config.mjs', 'site/models/License.php', 'assets/fonts/x.js']);
+
+// a file with a letter outside ASCII in its name is the project's code like any other (git's quotes hid its extension)
+const repo = mkdtempSync(join(tmpdir(), 'twins-'));
+execFileSync('git', ['init', '-q', repo]); writeFileSync(join(repo, 'botón.mjs'), 'x'); execFileSync('git', ['-C', repo, 'add', '-A']);
+assert.deepEqual(ownCode(tracked(repo)), ['botón.mjs']);
+rmSync(repo, { recursive: true, force: true });
 
 console.log(`test-twins: ${(readFileSync(new URL(import.meta.url)).toString().match(/^assert\./gm) || []).length} assertions passed`);

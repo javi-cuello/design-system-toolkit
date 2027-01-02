@@ -42,7 +42,8 @@ import { execFileSync } from 'node:child_process';
 import { uiFile } from '../shared/knowledge.mjs';
 import { known } from '../claude-hooks/reports.mjs';
 
-const git = (repo, args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+// (a name with a letter outside ASCII comes as it is, never in git's quotes, which no path below would match)
+const git = (repo, args) => execFileSync('git', ['-C', repo, '-c', 'core.quotePath=off', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 // undefined when the value is not a "none"; else null, or why its reason is too thin
 function thinNone(t) {

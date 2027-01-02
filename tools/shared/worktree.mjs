@@ -32,8 +32,8 @@ export const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, 
 
 /* What a worktree lacks that the main checkout has: ignored node_modules folders and ignored executables. */
 export function installs(main) {
-  const out = git(main, '-c', 'core.quotePath=off', 'status', '--porcelain', '--ignored', '--untracked-files=normal');
-  return out.split('\n').filter((l) => l.startsWith('!! ')).map((l) => l.slice(3).replace(/\/$/, ''))
+  const out = git(main, 'status', '--porcelain', '-z', '--ignored', '--untracked-files=normal');
+  return out.split('\0').filter((l) => l.startsWith('!! ')).map((l) => l.slice(3).replace(/\/$/, ''))
     .filter((p) => !p.startsWith('.claude') && (path.basename(p) === 'node_modules' || (() => {
       try { const s = fs.statSync(path.join(main, p)); return s.isFile() && (s.mode & 0o111) !== 0; } catch { return false; }
     })()));

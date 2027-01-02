@@ -944,6 +944,11 @@ test('at Stop, the lines this session added are scanned: uncommitted, in its com
     fs.writeFileSync(path.join(repo, 'a[1].mjs'), '// TO' + 'DO glob\n');
     assert.deepEqual(turnAdded(new Set([path.join(repo, 'a[1].mjs')]), [], [repo], ctx).map((h) => h.file), ['a[1].mjs']);
     assert.deepEqual(turnAdded(new Set([path.join(repo, 'a[1].mjs')]), [], [repo], ctx, 0), [], 'no time left: no git call');
+    // (git quotes a letter outside ASCII in a diff's path unless told not to: the finding named a file that is not there)
+    fs.writeFileSync(path.join(repo, 'botón.mjs'), '// TO' + 'DO accent\n'); g(repo, 'add', '-N', 'botón.mjs');
+    assert.deepEqual(turnAdded(new Set([path.join(repo, 'botón.mjs')]), [], [repo], ctx).map((h) => h.file), ['botón.mjs']);
+    assert.equal(checkBranch(repo, { base: 'origin/main', ctx }).refused.some((h) => h.file === 'botón.mjs'), true);
+    g(repo, 'rm', '-q', '-f', '--cached', 'botón.mjs'); fs.rmSync(path.join(repo, 'botón.mjs'));
     // (a push sends commits only: the project's gate reads no uncommitted line for it)
     assert.equal(checkBranch(repo, { base: 'origin/main', ctx }).refused.some((h) => h.file === 'a[1].mjs'), true);
     assert.equal(checkBranch(repo, { base: 'origin/main', ctx, committed: true }).refused.length, 0);
