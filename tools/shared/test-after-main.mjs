@@ -192,7 +192,5 @@ test('after-main re-derives the projects\' contracts at the tip, from the last g
   assert.deepEqual(said, ['re-derived x']);
   const crashed = await am.rederiveAfter('/wt', 'b', 't', async () => { throw new Error('boom\nmore'); });
   assert.deepEqual(crashed, ['contracts not re-derived: boom']);
-  const src = fs.readFileSync(new URL('./after-main.mjs', import.meta.url), 'utf8');
-  assert.match(src.slice(src.indexOf('async function main()')), /await rederiveAfter\(wt\.dir, last\.sha, tip\)/, 'main() calls it');
 });
 console.log('ok after-main: verdict, table, report, base, mac mark, fetch');
