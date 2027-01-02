@@ -23,7 +23,7 @@ import { spawn, spawnSync, execSync } from 'node:child_process';
 import * as hosts from './hosts.mjs';
 import { launch, pool, forceState, findChrome } from '../shared/cdp.mjs';
 import { variantValues } from '../shared/names.js';
-import { serve } from './serve.mjs';
+import { serve } from '../shared/serve.mjs';
 import { layerAt } from './layers.mjs';
 import { heldOn } from './states.mjs';
 import { createRequire } from 'node:module';

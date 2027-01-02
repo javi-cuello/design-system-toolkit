@@ -1,5 +1,5 @@
 /*
- * tools/parity/serve.mjs — the static server a parity run serves a built
+ * tools/shared/serve.mjs — the static server a parity run serves a built
  * story tool from, part of the design-to-code parity engine (README.md here;
  * the method is skills/design-code-parity gate 26).
  *

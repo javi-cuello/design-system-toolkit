@@ -711,7 +711,7 @@
         "tools/parity/project.mjs",
         "tools/parity/session.mjs",
         "tools/parity/hosts.mjs",
-        "tools/parity/serve.mjs",
+        "tools/shared/serve.mjs",
         "tools/claude-hooks/gates.mjs",
         "tools/component-contract/probes/navigate-goes-to-top-level-only.mjs",
         "tools/component-contract/probes/probe.mjs",
