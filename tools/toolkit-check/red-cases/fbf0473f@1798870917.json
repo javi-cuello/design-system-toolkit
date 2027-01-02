@@ -1,0 +1,7 @@
+{
+ "report": "fbf0473f",
+ "at": 1798870917,
+ "test": "tools/toolkit-check/test-generated-looks.mjs",
+ "case": "a --check that answers the same of a changed file",
+ "red": "2027-01-02"
+}

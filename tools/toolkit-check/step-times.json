@@ -450,6 +450,7 @@
   "s_suite tools/toolkit-check/test-facts-unread.mjs": 4785,
   "s_suite tools/toolkit-check/test-rules-unproved.mjs": 1724,
   "s_suite tools/toolkit-check/test-figma-doors.mjs": 2976,
+  "s_suite tools/toolkit-check/test-generated-looks.mjs": 1881,
   "s_suite tools/toolkit-check/test-generated-now.mjs": 867,
   "s_suite tools/toolkit-check/test-leftovers.mjs": 19171,
   "s_suite tools/toolkit-check/test-local-servers.mjs": 230,
