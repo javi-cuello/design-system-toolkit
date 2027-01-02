@@ -47,6 +47,9 @@ const told = (l) => (l.hid === 'a code fence' ? l.raw : l.text);
    `date`: that day alone, any where none is given. */
 export const deviates = (text, what = '', date = '\\d{4}-\\d{2}-\\d{2}') => new RegExp(`^[ \\t]{0,3}(?:[-*+] +)?[*_]{0,3}Deviation \\(${date}\\):[*_]{0,3}[ \\t]*${what}\\S`, 'm').test(shown(text));
 const cellsOf = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+/* Who a plan says it is of: its "Owner:" line's text whole, and the session it names, the line's first name; '' for none. */
+export const ownerLine = (text) => ((shown(text).match(/^[ \t*_]*owner[ \t*_]*:[ \t*_`]*(\S.*)$/im) || [])[1] || '').replace(/[*_`\s]+$/, '');
+export const ownerOf = (text) => (/^[\w-]+/.exec(ownerLine(text)) || [])[0] || '';
 /* Every table shown whose first header cell is "Stage", in the plan's order, each its rows: { id, cells: { <header>: <text> } }, the id
    plain or marked (**S1**, `S1`). The first that names a stage is the stage table; a later one is a Backlog. A row of theirs whose first
    cell is no stage, and one of a stage the table has already, go to `unread`, never dropped unsaid (stageOrder): a stage missed there is

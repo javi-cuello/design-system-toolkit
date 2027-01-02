@@ -596,7 +596,7 @@ if (mode === 'stop') {
 }
 
 /* The turn's last message (loose-ends.mjs stopCheck, LE3): a deferral outside Open:, an Open: item with no blocker, and
-   an empty Open: line; and the session's state against it (sessionState): a worktree, branch or stash it
+   an empty Open: line; a plan's open findings with no report (unownedFindings); and the session's state against it (sessionState): a worktree, branch or stash it
    made and still holds, unnamed in Open: in this reply or an earlier one; its commits not landed with no land queued; a temp file it left; "Open:
    nothing" while its background task runs; a failure the turn shows (failureCheck), or a front of this session past its
    appetite or a lock wait of its too long (slowness, each crossing once), with no "lesson:" line in the reply or the plan; an Open: item waiting on its own agent, lock or land on a turn that took no step. Run last, after the closing pass has handed its items over, and on a stop after a
@@ -611,7 +611,7 @@ async function looseEnds(said = '') {
   try {
     if (!hasTranscript(fs, payload.transcript_path)) return;
     const { lastTurn } = await import('./stop-items.mjs');
-    const { stopCheck, sessionState, failureCheck } = await import('./loose-ends.mjs');
+    const { stopCheck, sessionState, failureCheck, unownedFindings } = await import('./loose-ends.mjs');
     const seen = new Set(fs.existsSync(seenFile) ? fs.readFileSync(seenFile, 'utf8').split('\n').filter(Boolean) : []);
     const turn = await lastTurn(payload.transcript_path);
     // (the lines a turn added are read only for a turn that wrote: a question answered costs no git call)
@@ -620,7 +620,9 @@ async function looseEnds(said = '') {
     // (a failure the turn shows asks for its lesson that turn; review rounds from the push gate's own state)
     let rounds = {}; try { rounds = (await import('./gates.mjs')).reviewRounds(payload.session_id); } catch { /* no gate state: no round counted */ }
     const failed = await failureCheck(payload.transcript_path, { turn: turn.turn, rounds, session: payload.session_id || process.env.CLAUDE_CODE_SESSION_ID || '', repos: ecosystemDirs() });
-    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed });
+    const plans = turn.wrote ? unownedFindings({ own: (await import('./state-dir.mjs')).planPath(payload.session_id), name: (await import('../shared/lock.mjs')).nameOf(payload.session_id) }) : { found: [], unread: [] };
+    note = [note, ...plans.unread].filter(Boolean).join('\n'); // (a plan that cannot be read is said, and hides no other)
+    found = stopCheck(payload.last_assistant_message || '', { ...turn, seen, state, failed, findings: plans.found });
     // the kept keys are what end the loop: a block whose keys could not be kept is not made; a slowness crossing is kept
     // asked or met (a lesson already in the reply), so it is said once, never again on a later turn
     const keep = [...new Set([...(found ? found.keys : []), ...failed.slow.flatMap((s) => s.keys || [s.key]).filter((k) => !seen.has(k))])];

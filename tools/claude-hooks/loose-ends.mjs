@@ -22,6 +22,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HEREDOC } from './heredoc.mjs';
 import * as STAGES from './stages.mjs';
+import { tablesOf } from '../shared/plan-gaps.mjs';
 import { ruled, rulingLines } from './rulings.mjs';
 import { plansDir, hasTranscript } from './state-dir.mjs';
 import { counting, countRoot, sayCount } from '../shared/count.mjs';
@@ -412,13 +413,37 @@ export function reportCheck(text, seen = new Set()) {
   return { keys: fresh.map((f) => f.key), reason: `This report settles gaps without research:\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n${RESEARCH_FIX} Then hand it back again.` };
 }
 
+/* The rows of every table with a "Finding" column in a plan's head (never under its log) that say they are open: { key, row }, the row's text whole and
+   without its number. What a row says of itself is in its State or Status cell, else its last: open where a clause there has the word and nothing
+   before it denies it (NOT_SO); a thing of the product said to be open ("the dialog stays open") reads so too, and is said once. A table whose rows never say so is not read: nothing tells its open rows from its settled ones. */
+const OPEN_WORD = /(?<![\w/-])open(?![\w/-])/i, NOT_SO = /\b(?:nothing|none|no|not|when|while|if|once|was|were)\b/i, CLAUSE = /[;:,.()–—→]|\s-\s|\b(?:and|but|so)\b/i;
+const openFindings = (text) => tablesOf('', STAGES.headText(text)).tables.flatMap(({ head, rows }) => {
+  const names = head.map((h) => h.replace(/[*_`]/g, '')), state = names.findIndex((h) => /^(?:state|status)$/.test(h));
+  if (!names.some((h) => /^(?:\w+ )?findings?$/.test(h))) return [];
+  return rows.filter(({ cells }) => String(cells.at(state)).split(CLAUSE).some((c) => { const at = c.search(OPEN_WORD); return at >= 0 && !NOT_SO.test(c.slice(0, at)); }))
+    .map(({ cells }) => ({ key: cells.filter((c) => !/^\d+$/.test(c)).join('|'), row: cells.join(' | ') }));
+});
+/* The open findings no open report holds, in the plans this session answers for: its own, and each shared one whose "Owner:"
+   line is its name (lock.mjs nameOf), a done one aside. A row names its report by the id, however it is written.
+   → { found: [{ plan, rows }], unread: [why] }, the plans with any and those that could not be read */
+export function unownedFindings({ own, name = '', dir = plansDir(), ctx = defaultCtx() }) {
+  const found = [], unread = [], held = ({ row }) => (row.match(/\b[0-9a-f]{8}\b/gi) || []).some((id) => ownerResolves(`report ${id}`, ctx));
+  for (const plan of [own, ...(name && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).map((f) => path.join(dir, f)) : [])]) {
+    let text; try { text = fs.readFileSync(plan, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') unread.push(`the open findings of ${plan} were not read: ${e.code || e.message}`); continue; }
+    const rows = STAGES.planDone(text) || (plan !== own && STAGES.ownerOf(text) !== name) ? [] : openFindings(text).filter((r) => !held(r));
+    if (rows.length) found.push({ plan, rows });
+  }
+  return { found, unread };
+}
+
 /* The Stop hook's message checks (LE3), over a turn's last message: a deferral said outside `Open:` (scanMessage), an
    `Open:` item naming no blocker, a gap settled with no source cited (unresearched), and an `Open:` line that lists
-   nothing. A missing `Open:` line is none (the person's ruling, 2026-12-19: an item is named once, never repeated):
+   nothing; and the plans' open findings with no open report (`findings`, unownedFindings), each row once. A
+   missing `Open:` line is none (the person's ruling, 2026-12-19: an item is named once, never repeated):
    what is still open and named in no reply of the session is stateFindings'. Only a turn that wrote: one that answered
    a question is never touched. Each finding blocks once, by its key (`seen`, kept by the hook): a deferral by its phrase
    and line, an item by its text, an empty `Open:` once per turn (the person's message). → { reason, keys } or null */
-export function stopCheck(message, { wrote, stepped = true, turn = '', seen = new Set(), ctx = defaultCtx(), state = null, failed = null } = {}) {
+export function stopCheck(message, { wrote, stepped = true, turn = '', seen = new Set(), ctx = defaultCtx(), state = null, failed = null, findings = [] } = {}) {
   const found = [];
   const open = openItems(message);
   // (an item waiting on the session's own agent, lock or land is blocked only if the turn took a step: one that only
@@ -440,6 +465,10 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
     }
     for (const it of open.items) if (!blocked(it.text)) found.push({ key: `open-item|${it.text}`, say: `an Open: item naming no blocker, line ${it.line}: ${it.text.slice(0, 120)}` });
     for (const h of unresearched(message)) found.push({ key: `research|${h.text}`, say: researchSay(h) });
+    for (const { plan, rows } of findings) {
+      const keyOf = (r) => `finding|${plan}|${r.key}`, left = rows.filter((r) => !seen.has(keyOf(r))), many = left.length > 1;
+      if (left.length) found.push({ key: keyOf(left[0]), keys: left.map(keyOf), say: `${left.length} open finding${many ? 's' : ''} in ${plan} with no open report of ${many ? 'their' : 'its'} own, the first: ${left[0].row.slice(0, 120)}. Open one for each (bin/report open) and name it in the row, "open · report <id>", or settle the row` });
+    }
     if (open.present && !open.clear && !open.items.length) found.push({ key: `open-missing|${turn}`, say: 'an "Open:" line that lists nothing: name each blocked item with its blocker, or leave the line out' });
   }
   if (state) found.push(...stateFindings(state, open, wrote));
@@ -448,7 +477,7 @@ export function stopCheck(message, { wrote, stepped = true, turn = '', seen = ne
   // (a failure's or slowness's lesson has its own fix: an Open: item does not meet it)
   const lesson = fresh.some((f) => f.key.startsWith('lesson|')), rest = fresh.some((f) => !f.key.startsWith('lesson|'));
   return {
-    keys: fresh.map((f) => f.key),
+    keys: fresh.flatMap((f) => f.keys || [f.key]),
     reason: `Loose ends in this turn (toolkit-standard §D 10):\n${fresh.map((f) => `  ${f.say}`).join('\n')}\n`
       + (lesson ? 'Write the "lesson:" line itself, in the reply or the plan: naming the failure or the slowness under Open: does not meet it. ' : '')
       + (rest ? `Close ${lesson ? 'each other one' : 'each'} now, or name it under "Open:" with what blocks it (blocked by, waits on, your decision, report <id>, another session, session <name>, stage <id>); `

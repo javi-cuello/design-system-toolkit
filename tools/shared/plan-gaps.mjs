@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-// (its tablesOf is not shared: it is not exported, reads only tables of stages, and pads a short row where this one refuses it)
+// (its tablesOf is not used here: it reads only tables of stages, and pads a short row where this one refuses it)
 import { shown as withoutFences } from '../claude-hooks/stages.mjs';
 
 const STANDINGS = {
@@ -40,7 +40,7 @@ const holds = (line, word, flags) => new RegExp(`(?<![\\w-])${word.replace(/\./g
 
 /* A file's tables, each { at, head, rows }, and `loose`, the rows under no header. A line right under a row is a row, as markdown has
    it; prose after a blank line does not end a table, a heading does. */
-function tablesOf(file, text) {
+export function tablesOf(file, text) {
   const lines = withoutFences(text).split('\n').map((l) => l.trim()), tables = [], loose = [];
   let table = null, inRow = false;
   lines.forEach((line, i) => {

@@ -76,6 +76,13 @@ test('the loop runs end to end: start, ask, plan, rules, edit, review, close, pu
   env.PATH = `${bin}:${PATH}`;
   // 3. the turn ends unreviewed without a review demand (one review per batch, 2026-12-03); the push is held
   assert.equal(blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' })), null);
+  // (a finding left open in the plan with no report is said, once)
+  const thePlan = path.join(tmp, `toolkit-plan-${session_id}.md`), asItWas = fs.readFileSync(thePlan, 'utf8'), ends = () => blocked(hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done.\nOpen: the review, waits on the push gate' }));
+  fs.writeFileSync(thePlan, `${asItWas}\n\n| Finding | State |\n|---|---|\n| a ring is missing | open |\n`);
+  assert.match(ends() || '', /1 open finding in .*toolkit-plan-.* with no open report of its own, the first: a ring is missing/); assert.equal(ends(), null);
+  fs.rmSync(thePlan); fs.mkdirSync(thePlan); const blind = hook('stop', { session_id, transcript_path, cwd: repo, last_assistant_message: 'Done, not yet wired.\nOpen: the review, waits on the push gate' }).stdout; fs.rmdirSync(thePlan);
+  assert.match(blind, /not yet/i); assert.match(blind, /the open findings of .* were not read: EISDIR/, 'a plan that cannot be read hides no other check');
+  fs.writeFileSync(thePlan, asItWas);
   env.PATH = PATH; const calls = fs.readFileSync(said, 'utf8').trim().split('\n').filter((l) => /^locks=/.test(l));
   assert.ok(calls.some((l) => / status /.test(l)), 'the hook asks for a git status'); assert.deepEqual(calls.filter((l) => !l.startsWith('locks=0 ')), [], 'every git a hook starts has its optional locks off');
   const push = { session_id, transcript_path, cwd: repo, tool_name: 'Bash', tool_input: { command: 'git push' } };

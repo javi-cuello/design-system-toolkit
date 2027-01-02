@@ -40,7 +40,7 @@ import { readSeen, seenLine, SEEN } from '../shared/machines.mjs';
 // (git that never prompts: quiet-git.cjs, its one owner)
 const { quietEnv } = createRequire(import.meta.url)('../shared/quiet-git.cjs');
 import { stateDir, plansDir } from '../claude-hooks/state-dir.mjs';
-import { stageOrder, cellOf, headText, loggedExits, planDone } from '../claude-hooks/stages.mjs';
+import { stageOrder, cellOf, headText, ownerLine, loggedExits, planDone } from '../claude-hooks/stages.mjs';
 import { openPlans } from '../claude-hooks/gates.mjs';
 import { sessions, sessionDir } from '../memory-check/sessions.mjs';
 import { events as reportEvents, fold as foldReports, readMain, counts as reportCounts, countsLine } from '../claude-hooks/reports.mjs';
@@ -415,11 +415,11 @@ export function plansOwed({ dir = plansDir(), state = stateDir(), exits = logged
   try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort(); } catch { /* no folder: nothing parked */ }
   for (const f of names) {
     const plan = path.join(dir, f), text = fs.readFileSync(plan, 'utf8');
-    const owner = (text.match(/^[ \t*_]*owner[ \t*_]*:[ \t*_]*(\S.*)$/im) || [])[1];
-    if (planDone(text)) { out.push(`plans folder: ${f} is done: ${owner ? `${owner.trim()} removes` : 'remove'} it (§D 28)`); continue; }
+    const owner = ownerLine(text);
+    if (planDone(text)) { out.push(`plans folder: ${f} is done: ${owner ? `${owner} removes` : 'remove'} it (§D 28)`); continue; }
     if (!owner) out.push(`plans folder: ${f} names no owner: an "Owner: <session>" line under its title (§D 28)`);
     const u = unestimated(text, plan);
-    if (u.length) out.push(`plans folder: ${f}${owner ? ` (${owner.trim()})` : ''}: stage(s) ${u.join(', ')} with no estimate: an Estimate column, hours or days once its needs are met (§D 28)`);
+    if (u.length) out.push(`plans folder: ${f}${owner ? ` (${owner})` : ''}: stage(s) ${u.join(', ')} with no estimate: an Estimate column, hours or days once its needs are met (§D 28)`);
   }
   // each session's open plan, as the session start lists them: not done, touched within two weeks (openPlans)
   for (const p of openPlans('none', state)) {
