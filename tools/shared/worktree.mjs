@@ -307,7 +307,7 @@ export const overSaid = (f) => `Front ${f.name} holds ${f.own} commits of its ow
    (stages.mjs section): an outcome: line, a check: line (the check that shows it), a looked: line whose three parts (old
    code, trials, outside) each give a place or "none", and a mark: line naming a mark the plan's own measure prints: an
    id in what its Measure's before: line says the command printed (after its → or ->). A plan with none takes `marks`,
-   the toolkit's (principles.mjs's parts, read by listOf; null when they could not be read, which refuses).
+   the toolkit's (principle-list.mjs's parts, read by listOf; null when they could not be read, which refuses).
    null when all hold, else the refusal. */
 const LOOKED = ['old code', 'trials', 'outside'];
 export function endRefusal(text, marks) {
@@ -428,7 +428,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
       const { planPath } = await import('../claude-hooks/state-dir.mjs'), plan = planPath(me);
       let text = ''; try { text = fs.readFileSync(plan, 'utf8'); } catch { /* no plan: nothing parked, no Deviation */ }
       const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const marks = await import('../toolkit-check/principles.mjs').then((m) => m.listOf(main).flatMap((p) => p.parts.map((x) => x.id).filter(Boolean))).catch(() => null);
+      const marks = await import('../toolkit-check/principle-list.mjs').then((m) => m.listOf(main).flatMap((p) => p.parts.map((x) => x.id).filter(Boolean))).catch(() => null);
       end = folderOf(main, slug(work)) ? null : endMessage(slug(work), text);
       const no = (folderOf(main, slug(work)) ? null : endRefusal(text, marks)) || capRefusal(main, me, slug(work), text, today, plan);
       if (no) { console.error(no); process.exit(1); }

@@ -246,6 +246,11 @@ prepare(process.argv[2], (cwd) => { fs.appendFileSync(${JSON.stringify(log)}, 's
 { const run = (w) => spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), w], { encoding: 'utf8', cwd: main, env: { ...env, CLAUDE_CODE_SESSION_ID: '' } });
   for (const w of ['list', 'Remove']) { const r = run(w); ok(`bin/worktree ${w} is refused, the git command named`, r.status === 2 && r.stderr.includes(`git worktree ${w.toLowerCase()}`) && r.stdout === ''); } }
 
+// asked by a session, the command reads the plan's marks without waiting on itself: principles.mjs imports worktree.mjs, so
+// importing it from the command's top-level await never settled and every session's bin/worktree exited 13 (2027-01-02)
+{ const state = fs.mkdtempSync(path.join(tmp, 'state-')), r = spawnSync(process.execPath, [path.join(HERE, 'worktree.mjs'), 'a cycle'], { encoding: 'utf8', cwd: main, timeout: 60000, env: { ...env, CLAUDE_CODE_SESSION_ID: 'cycle-test', TOOLKIT_STATE_DIR: state } });
+  ok('asked by a session with no plan, the command answers: refused for its end, never stuck on its own import', r.status === 1 && !/unsettled top-level await/.test(r.stderr) && r.stdout === '', r); }
+
 // main's packages are its lockfiles': a folder installed from another one, or that does not say, is installed again, a
 // failed or killed install leaves the old packages, known for what they are, and no worktree links to those (2026-12-23)
 { const { installMoved, unserved, link } = await import('./worktree.mjs');
