@@ -325,6 +325,12 @@ export function endRefusal(text, marks) {
   else if (mark && !marks.includes(mark)) missing.push(`a mark: the measure prints (${mark} is not one; it prints ${marks.slice(0, 12).join(', ')}${marks.length > 12 ? ', …' : ''})`);
   return missing.length ? `worktree: no tree until the piece's end is written under its plan's Goal: ${missing.join('; ')} (check: the check that shows the outcome; looked: old code, trials, outside, each with its place or none; mark: the measure mark it moves)` : null;
 }
+/* The message of a piece's first commit, an empty one bin/worktree makes once endRefusal passes, so the end travels to the
+   door (pick.mjs noEnd) ahead of any work: "The end of <name>", then the Goal's outcome:, check:, looked: and mark: lines. */
+export function endMessage(name, text) {
+  const goal = section(String(text || ''), 'Goal') || '';
+  return `The end of ${name}\n\n${goal.split('\n').filter((l) => /^\W*(outcome|check|looked|mark)\W*:/i.test(l)).map((l) => l.trim()).join('\n')}`;
+}
 export function capRefusal(main, session, name, plan, today, planFile) {
   // (one whose folder is there goes on, whoever made it, and so does a pile itself, its folder made again to land it)
   const over = folderOf(main, name) ? [] : overFronts(main, session);
@@ -417,16 +423,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === (() => { try { return 
     if (repo === null && from === TOOLKIT) { let here = ''; try { here = mainOf(process.cwd()); } catch { /* no repo here */ } if (here && here !== main) console.error(`worktree: this is a worktree of the toolkit; for one of ${here}, add --repo ${here}`); }
     const others = await claimedBy(main, slug(work), me);
     if (others.length && !process.argv.includes('--join')) { console.error(`${slug(work)} is in use by ${others.join(', ')}: pick another name for this work, or ask that session (--join shares the folder anyway)`); process.exit(1); }
+    let end = null; // (a new tree's end, its first commit)
     if (me) {
       const { planPath } = await import('../claude-hooks/state-dir.mjs'), plan = planPath(me);
       let text = ''; try { text = fs.readFileSync(plan, 'utf8'); } catch { /* no plan: nothing parked, no Deviation */ }
       const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const marks = await import('../toolkit-check/principles.mjs').then((m) => m.listOf(main).flatMap((p) => p.parts.map((x) => x.id).filter(Boolean))).catch(() => null);
+      end = folderOf(main, slug(work)) ? null : endMessage(slug(work), text);
       const no = (folderOf(main, slug(work)) ? null : endRefusal(text, marks)) || capRefusal(main, me, slug(work), text, today, plan);
       if (no) { console.error(no); process.exit(1); }
     }
     let base; // (a project's default branch may be no `main`, and it may not ignore .claude/)
     if (repo !== null) { exclude(main, ['.claude/worktrees']); try { base = git(main, 'rev-parse', '--abbrev-ref', 'origin/HEAD'); } catch { /* unset: origin/main */ } }
-    const dir = ensure(from, work, base); remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
+    const dir = ensure(from, work, base);
+    if (end) git(dir, 'commit', '-q', '--allow-empty', '-m', end);
+    remember(main, me, slug(work), { join: others.length > 0 }); console.log(dir);
   } catch (e) { console.error(String(e.stderr || e.message).trim()); process.exit(1); }
 }
