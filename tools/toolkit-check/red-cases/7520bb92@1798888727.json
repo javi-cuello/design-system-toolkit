@@ -1,0 +1,7 @@
+{
+ "report": "7520bb92",
+ "at": 1798888727,
+ "test": "tools/claude-hooks/test-ended-read.mjs",
+ "case": "a call after a background command ended is refused until one names its output",
+ "red": "2027-01-02"
+}
